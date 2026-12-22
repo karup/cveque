@@ -302,6 +302,10 @@ body[data-view=latest] #results-screen{display:none}
 body[data-view=environment] .wrap,body[data-view=latest] .wrap,body[data-view=list] .wrap{max-width:none;padding-inline:32px}
 body[data-view=queue] .wrap,body[data-view=compare] .wrap{max-width:none;padding-inline:0}
 body[data-view=queue] #main,body[data-view=compare] #main{max-width:none;padding-inline:32px}
+/* the header is the same in every view: the logo and the links never touch the
+   edge, and the logo has the same x in all five. The queue and compare hold
+   their wrap at 0 for the page, but the header keeps the margin. */
+body[data-view] header.bar{padding-inline:32px}
 
 /* the work view: the headline row, then the counters, then the two columns */
 .env-head{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:.75rem 1.5rem;padding-block:clamp(1.25rem,3vw,2.25rem) 1rem}
@@ -317,7 +321,7 @@ body[data-view=queue] #main,body[data-view=compare] #main{max-width:none;padding
 .env-file-pop button{display:block;width:100%;text-align:start;border:0;background:none;padding:.6rem .8rem;min-height:44px;border-radius:8px;cursor:pointer;color:inherit;font:inherit}
 .env-file-pop button:hover{background:var(--sunk)}
 /* the Export menu, in the same place in every view */
-.export-wrap{position:relative}
+.export-wrap{position:relative;flex:none}
 .export-pop{position:absolute;top:calc(100% + 6px);right:0;z-index:40;min-width:15rem;margin:0;border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:.3rem;box-shadow:0 8px 24px rgb(0 0 0 / .18)}
 .export-pop button{display:block;width:100%;text-align:start;border:0;background:none;padding:.6rem .8rem;min-height:44px;border-radius:8px;cursor:pointer;color:inherit;font:inherit}
 .export-pop button:hover{background:var(--sunk)}
@@ -468,7 +472,13 @@ body.map-open #env-view{flex:1;min-height:0;display:flex;flex-direction:column}
 body.map-open #env-work{flex:1;min-height:0;display:flex;flex-direction:column}
 body.map-open #env-work > .env-foot{display:none}
 body.map-open .env-head h1{font-size:2rem}
-body.map-open .env-head{padding-block:.5rem 0}
+/* the line under the headline keeps at least 12 px before the chips, even
+   though the map view tightens the head's other padding */
+body.map-open .env-head{padding-block:.5rem 14px}
+/* the effect line (the count, and the note of the last change with its Undo)
+   keeps room for two lines, so when the note comes or goes the map below does
+   not jump: its height does not change with the note */
+body.map-open .env-effect{min-height:3em}
 /* the counters on the left and the switches on the right, one row */
 .map-controls{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;margin-bottom:.6rem}
 .map-controls .counters{margin-bottom:0}
@@ -508,6 +518,9 @@ body.no-motion .tile,body.no-motion .tile-sugg{animation:none}
 /* the check sits on the corner of the tile, half outside it: 16 px on the
    small tiles, a little more on the large ones, and never over the icon */
 .tile.ok::after{content:"✓";position:absolute;right:calc(max(16px,var(--face,52px)*.22)/-2);top:calc(max(16px,var(--face,52px)*.22)/-2);width:max(16px,calc(var(--face,52px)*.22));height:max(16px,calc(var(--face,52px)*.22));border-radius:50%;background:#16804c;color:#fff;font-size:max(11px,calc(var(--face,52px)*.14));display:grid;place-items:center}
+/* the sign of a system that has not been checked: a "?" in a dashed circle on
+   the corner, so it is never mistaken for a clean system */
+.tile.unknown::after{content:"?";position:absolute;right:calc(max(16px,var(--face,52px)*.22)/-2);top:calc(max(16px,var(--face,52px)*.22)/-2);width:max(16px,calc(var(--face,52px)*.22));height:max(16px,calc(var(--face,52px)*.22));border-radius:50%;border:1.5px dashed var(--ink-2);background:var(--panel);color:var(--ink-2);font-size:max(11px,calc(var(--face,52px)*.14));font-weight:700;display:grid;place-items:center}
 .tile-sugg{position:absolute;transform:translate(-50%,-50%);border:1.5px dashed var(--edge);border-radius:14px;background:var(--panel);color:var(--ink-2);font-size:.7rem;font-weight:600;padding:.3rem .5rem;min-height:32px;cursor:pointer}
 .map-bin{position:absolute;right:330px;bottom:74px;border:1.5px dashed var(--p1x);border-radius:14px;background:var(--panel);color:var(--p1x);font-weight:650;padding:.8rem 1.2rem;min-height:48px;cursor:pointer}
 .map-card h2{margin:0;font-size:1.1rem}
@@ -521,12 +534,17 @@ body.no-motion .tile,body.no-motion .tile-sugg{animation:none}
 .map-card-cve{flex-basis:100%;display:flex;align-items:center;gap:.4rem;font-size:.85rem;flex-wrap:wrap}
 .map-card-was{color:var(--ink-2);font-size:.78rem}
 .map-card-remove{color:var(--ink-2)}
+/* the update the library names, its repair count, and the one action */
+.map-card-fix{flex-basis:100%;display:flex;flex-direction:column;gap:.2rem;align-items:flex-start;margin-top:.3rem}
+.map-card-fix-to{font-weight:650;font-size:.9rem}
+.map-card-fix-repairs{color:var(--ink-2);font-size:.8rem}
 .dock-q{min-height:40px;border:1px solid var(--edge);border-radius:10px;background:var(--panel);padding:.3rem .7rem;color:inherit;flex:none;width:9rem}
-.dock-items{display:flex;gap:.4rem;flex:none}
-.dock-chip{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;background:transparent;padding:.2rem;min-width:40px;min-height:40px;cursor:grab;color:inherit;font:inherit}
+.dock-items{display:flex;gap:.7rem;flex:none}
+.dock-chip{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;border:0;background:transparent;padding:.2rem .3rem;min-width:64px;min-height:40px;cursor:grab;color:inherit;font:inherit}
 .dock-chip svg{width:24px;height:24px}
-.dock-name{display:none}
-.dock-q:focus ~ .dock-items .dock-name, .map-dock.typing .dock-name{display:inline}
+/* the name under each icon: small, one line, cut with dots; the full name is
+   the chip's title, so the alike icons are told apart */
+.dock-name{display:block;max-width:64px;font-size:11px;line-height:1.25;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .drag-ghost{position:fixed;width:44px;height:44px;margin:-22px;border-radius:14px;background:var(--panel);box-shadow:0 8px 24px rgb(0 0 0 / .3);pointer-events:none;z-index:60}
 .drag-hint{position:fixed;border-radius:8px;background:var(--ink);color:var(--page);font-size:.8rem;font-weight:600;padding:.25rem .6rem;pointer-events:none;z-index:60}
 @media(max-width:1000px){
@@ -554,9 +572,13 @@ body.no-motion .tile,body.no-motion .tile-sugg{animation:none}
   .sys-facts>div{grid-template-columns:1fr}
   .counters{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}
   .counter{justify-content:center;min-width:0}
+  /* the long "check by hand" label may shrink and cut with dots, never push
+     the chip out of its column */
+  .counter .counter-label{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
 }
-/* on the narrowest phones one counter per row, so the numbers never cut */
-@media(max-width:400px){
+/* on the narrowest phones one counter per row, so the numbers never cut; at
+   360 and 390 two per row, so the six chips do not fill the screen */
+@media(max-width:359px){
   .counters{grid-template-columns:1fr}
 }
 
@@ -684,8 +706,10 @@ body.no-motion .tile,body.no-motion .tile-sugg{animation:none}
 /* on a phone the columns stack, the field loses its lead, and the tiers
    never cut a word */
 @media(max-width:860px){
-  body[data-view=latest] .wrap,body[data-view=list] .wrap{padding-inline:16px}
+  body[data-view=latest] .wrap,body[data-view=list] .wrap,body[data-view=environment] .wrap{padding-inline:16px}
   body[data-view=queue] #main,body[data-view=compare] #main{padding-inline:16px}
+  /* the header keeps the same margin as the page in every view */
+  body[data-view] header.bar{padding-inline:16px}
   .latest-hero{grid-template-columns:minmax(0,1fr);row-gap:14px;padding:10px 0 12px}
   .latest-hero h1,.latest-form,.latest-lede{grid-column:1;grid-row:auto}
   .latest-cols{grid-template-columns:minmax(0,1fr);gap:14px}
@@ -746,7 +770,9 @@ body.no-motion .tile,body.no-motion .tile-sugg{animation:none}
 .q-link{color:var(--ink);text-underline-offset:3px}
 .q-barbox{display:flex;flex-direction:column;gap:7px;min-width:0}
 .q-bar{display:flex;height:8px;border-radius:999px;overflow:hidden;background:var(--line)}
-.q-seg{height:100%}
+/* every priority with at least one CVE gets a visible piece, at least 4 px, so
+   a single P1+ among hundreds is still seen (GitLab: 1 of 350) */
+.q-seg{height:100%;min-width:4px}
 .q-counts{display:flex;gap:14px;flex-wrap:wrap}
 .q-count{display:inline-flex;align-items:center;gap:5px;font-size:13px;color:var(--ink-2)}
 .q-count b{color:var(--ink);font-weight:650}
@@ -810,7 +836,6 @@ body.no-motion .queue-panel{transition:none}
 .cmp-row-right{display:flex;flex-direction:column;align-items:flex-end;gap:2px}
 .cmp-row-cve{font-family:ui-monospace,monospace;font-size:12px}
 .cmp-row-pc{font-weight:650;color:var(--ink)}
-.cmp-more{align-self:flex-start}
 .compare-detail{margin-top:14px;background:var(--panel);border-radius:16px;padding:14px 18px;display:flex;flex-direction:column;gap:6px}
 .compare-detail p{margin:0;color:var(--ink-2);font-size:14px}
 .cmp-detail-head{font-weight:680;font-size:16px}

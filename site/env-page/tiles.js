@@ -6,7 +6,8 @@
 // the keyboard; the canvas stays hidden from assistive technology.
 
 import { el, iconNode } from './dom.js';
-import { isClean, CLEAN_TEXT } from './clean.js';
+import { isClean, isUnknownState, tileStateText, CLEAN_TEXT } from './clean.js';
+import { INTERNET } from '../env/graph.js';
 
 export function createTiles(ctx) {
   let layer = null;
@@ -16,16 +17,15 @@ export function createTiles(ctx) {
     host.append(layer);
   }
 
-  // The name a screen reader gets: the system, what is left to fix by
-  // priority, and whether the internet reaches it.
+  // The name a screen reader gets: the system, what is left to fix or what is
+  // missing, and whether the internet reaches it. Every state has its own true
+  // text (site/env-page/clean.js), so an unchecked system is never called
+  // "nothing urgent". The internet is not a system that is looked up, so it
+  // carries no state text and no sign.
   function tileName(state, system, counts, reach) {
+    if (system.kind === INTERNET) return system.name;
     const info = state.systemInfo && state.systemInfo.get(system.id);
-    const urgent = counts.p1plus + counts.p1;
-    let fix;
-    if (isClean(info, counts)) fix = CLEAN_TEXT;
-    else if (urgent) fix = urgent + ' to fix first';
-    else if (counts.total || counts.unsure) fix = counts.total + counts.unsure + ' to look at';
-    else fix = 'nothing urgent';
+    const fix = tileStateText(info, counts);
     const reachText = reach ? reach.text : '';
     return system.name + ', ' + fix + (reachText ? ', ' + reachText : '');
   }
@@ -63,9 +63,13 @@ export function createTiles(ctx) {
       // the tick is the one meaning of clean (site/env-page/clean.js): the
       // products looked up, the version understood, nothing affected and
       // nothing to check by hand. Everything else gets no tick, only its
-      // rings and numbers.
+      // rings and numbers. The internet is not looked up, so it gets neither.
       const info = state.systemInfo && state.systemInfo.get(id);
-      if (isClean(info, counts)) btn.classList.add('ok');
+      const isInternet = system.kind === INTERNET;
+      if (!isInternet && isClean(info, counts)) btn.classList.add('ok');
+      // an unchecked system (no product, a product NVD does not know, a failed
+      // or waiting lookup) carries the "?" sign, so it never looks clean
+      if (!isInternet && isUnknownState(info)) btn.classList.add('unknown');
       const total = counts.p1plus + counts.p1 + counts.p2 + counts.p3 + counts.p4 + counts.unscored;
       if (!total) btn.classList.add('bare'); // no ring, the name sits closer
       btn.append(iconNode(system.kind, system.name, ctx.lineIcons));

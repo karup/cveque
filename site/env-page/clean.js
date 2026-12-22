@@ -30,3 +30,39 @@ export function isClean(info, counts) {
 
 // The text that goes with the tick. One constant, so it never drifts.
 export const CLEAN_TEXT = 'No known CVE';
+
+// The text of a tile for every state, so no state is ever called "nothing
+// urgent" when we do not know. Each state that is not checked has its own true
+// text, and the tile carries a visible "?" sign (the unknown class) so it is
+// never mistaken for a clean system. "Nothing urgent" is gone.
+export function tileStateText(info, counts) {
+  const c = counts || {};
+  if (!info) return 'being looked up';
+  const state = info.state;
+  if (state === 'waiting') return 'being looked up';
+  if (state === 'no_product') return 'choose the product';
+  if (state === 'unknown_product') return 'product not known';
+  if (state === 'too_many' || state === 'failed') return 'could not be checked';
+  // the lookup answered
+  if (info.version_form === 'unknown') return 'version not understood';
+  if (isClean(info, c)) return CLEAN_TEXT;
+  const urgent = (c.p1plus || 0) + (c.p1 || 0);
+  if (urgent) return urgent + ' to fix first';
+  if (c.total) return c.total + ' to look at';
+  if (c.unsure) return c.unsure + ' to check by hand';
+  return CLEAN_TEXT;
+}
+
+// True when the system has not been checked, so the tile shows the "?" sign:
+// no product, a product NVD does not know, a failed or waiting lookup.
+export function isUnknownState(info) {
+  if (!info) return true;
+  const state = info.state;
+  return (
+    state === 'waiting' ||
+    state === 'no_product' ||
+    state === 'unknown_product' ||
+    state === 'too_many' ||
+    state === 'failed'
+  );
+}

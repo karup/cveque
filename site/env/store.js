@@ -39,33 +39,42 @@ function answerKey(products, version) {
  * and how many are new. A finding is matched by its system and its CVE.
  */
 export function effect(before, after) {
-  const was = keyed(before && before.findings);
-  const now = keyed(after && after.findings);
-  let later = 0;
-  let sooner = 0;
-  let gone = 0;
+  const wasRows = (before && before.findings) || [];
+  const nowRows = (after && after.findings) || [];
+  const was = keyed(wasRows);
+  const now = keyed(nowRows);
+  // The words count distinct CVEs, as the rest of the page does, so a CVE in
+  // two systems is one and not two: "860 CVEs are new" never runs past the
+  // total of distinct CVEs. A finding is a CVE on a system; the change is
+  // told at the CVE.
+  const wasCves = new Set();
+  for (const row of wasRows) wasCves.add(row.cve);
+  const nowCves = new Set();
+  for (const row of nowRows) nowCves.add(row.cve);
   let fresh = 0;
-  let lowered = 0;
-  let raised = 0;
+  for (const c of nowCves) if (!wasCves.has(c)) fresh += 1;
+  let gone = 0;
+  for (const c of wasCves) if (!nowCves.has(c)) gone += 1;
+  const loweredCves = new Set();
+  const raisedCves = new Set();
+  const laterCves = new Set();
+  const soonerCves = new Set();
   const drops = new Map();
   for (const [key, row] of was) {
     const next = now.get(key);
-    if (!next) {
-      gone += 1;
-      continue;
-    }
+    if (!next) continue;
+    const cve = row.cve;
     const pr = prioRank(next.priority) - prioRank(row.priority);
     if (pr > 0) {
-      lowered += 1;
+      loweredCves.add(cve);
       const k = row.priority + '>' + next.priority;
       drops.set(k, (drops.get(k) || 0) + 1);
-    } else if (pr < 0) raised += 1;
+    } else if (pr < 0) raisedCves.add(cve);
     const beforeRank = dayRank(row.days);
     const afterRank = dayRank(next.days);
-    if (afterRank > beforeRank) later += 1;
-    else if (afterRank < beforeRank) sooner += 1;
+    if (afterRank > beforeRank) laterCves.add(cve);
+    else if (afterRank < beforeRank) soonerCves.add(cve);
   }
-  for (const key of now.keys()) if (!was.has(key)) fresh += 1;
   // the most common drop, so the sentence can say "from P1 to P2"
   let lowFrom = null;
   let lowTo = null;
@@ -78,7 +87,16 @@ export function effect(before, after) {
       lowTo = pair[1];
     }
   }
-  return { later, sooner, gone, new: fresh, lowered, raised, lowFrom, lowTo };
+  return {
+    later: laterCves.size,
+    sooner: soonerCves.size,
+    gone,
+    new: fresh,
+    lowered: loweredCves.size,
+    raised: raisedCves.size,
+    lowFrom,
+    lowTo,
+  };
 }
 
 // The priority as a number to compare, most urgent first.

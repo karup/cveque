@@ -5,6 +5,23 @@
 
 import { el, iconNode } from './dom.js';
 
+// The things most people run, shown first in this order; the kinds that exist
+// in the library. The rest of the dock follows, by group.
+const FEATURED = [
+  'firewall',
+  'waf',
+  'lb',
+  'nginx',
+  'windows',
+  'linux',
+  'docker',
+  'postgres',
+  'mysql',
+  'jenkins',
+  'gitlab',
+  'wordpress',
+];
+
 export function createDock(ctx) {
   let tray = null;
   let input = null;
@@ -49,8 +66,8 @@ export function createDock(ctx) {
     items.classList.toggle('at-end', end);
   }
 
-  // The things that can be added, grouped; the ones that go well with the
-  // selection first, then the rest by name.
+  // The things that can be added: the ones most people run first, then the
+  // rest by group; the ones that go well with the selection float to the top.
   function render(state, sort) {
     if (!tray) return;
     const knowledge = state.knowledge;
@@ -63,19 +80,33 @@ export function createDock(ctx) {
       // everything the library search returns, in its order, up to 40
       kinds = knowledge.find(needle).slice(0, 40);
     } else {
-      // the entities first, then the products, each by name
-      const entities = [];
-      const products = [];
+      // the ones most people run first, in this order; then the rest by group,
+      // each group by name. Products carry no group, so they follow the
+      // entities. The sort below floats the ones that go well with the
+      // selection to the top and keeps this order within (it is stable).
+      const featured = [];
+      const seen = new Set();
+      for (const id of FEATURED) {
+        const entry = knowledge.get(id);
+        if (entry && id !== 'internet' && entry.role !== 'internet') {
+          featured.push(entry);
+          seen.add(id);
+        }
+      }
+      const rest = [];
       for (const id of knowledge.kinds()) {
         const entry = knowledge.get(id);
-        if (!entry || entry.role === 'internet' || id === 'internet') continue;
-        if (entry.cpe && entry.cpe.length) products.push(entry);
-        else entities.push(entry);
+        if (!entry || id === 'internet' || entry.role === 'internet' || seen.has(id)) continue;
+        rest.push(entry);
       }
-      const byName = (a, b) => a.name.localeCompare(b.name);
-      entities.sort(byName);
-      products.sort(byName);
-      kinds = sort ? [...entities, ...products].sort(sort) : [...entities, ...products];
+      const byGroup = (a, b) => {
+        const ga = a.group || '\uffff';
+        const gb = b.group || '\uffff';
+        return ga.localeCompare(gb) || a.name.localeCompare(b.name);
+      };
+      rest.sort(byGroup);
+      kinds = [...featured, ...rest];
+      if (sort) kinds = kinds.slice().sort(sort);
     }
     const iconFor = (entry) => {
       if (entry.icon) return entry.icon;

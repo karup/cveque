@@ -51,6 +51,30 @@ seen on the example either (it is unit-tested and works). An independent review
 | Medium | A tile says "nothing urgent" for a system whose product is unknown or not chosen | Open, next round |
 | Low | Phone header moves in Fix queue and Compare; one attacked CVE of 350 is not visible in GitLab's bar; dock icons without names | Open, next round |
 
+## Unreleased: the nine corrections, 2026-12-22
+
+Maintainer check: 281 unit tests pass, the end-to-end checks pass (including the
+map card's Fix storing the version as text and lowering the count, and the logo
+at the same x in all five views at 390 and 1440), the performance harness holds
+60 fps with 40 systems and 1,542 findings, and the shots were looked at in light
+and dark at 1440 and 390.
+
+The nine findings of the checkpoint, and what was done:
+
+| Severity | Finding | Result |
+|---|---|---|
+| High | "Fix all of it" stored the whole update object as the version | Fixed: the card names the update and the repairs, its Fix opens the shared in-row version choice (`site/version-choice.js`), `graph.setVersion` refuses a non-text version, and the e2e adds a generated system, clicks Fix, and sees the version is text and the count drops |
+| High | "X or later" was wrong in the fixes headline, the CSV column and the queue | Fixed: one shared `updateText` (`site/version-text.js`) writes "Update to later than X" everywhere; every use of `update.version`, `near.version` and `fixed_in` was walked |
+| Medium | A tile said "nothing urgent" for an unknown state | Fixed: each state has its true text and a "?" dashed-circle sign; the internet is left out; a unit test walks every state |
+| Medium | The phone header moved in Fix queue and Compare, and the Export and counters did not fit | Fixed: the header padding is shared (the logo has the same x in all five views), the nav scrolls only the row, the Export drops to the second line, the counters two per line, and the selected lens is scrolled whole |
+| Medium | The environment header's subtitle was 4 px from the chips and the drawing jumped with the undo note | Fixed: 14 px with and without the note, and the map reserves two lines so the drawing never resizes |
+| Medium | The dock had no names and no order | Fixed: the name sits under each icon (ellipsis, title), the ~12 common kinds come first then the rest by group, and the drawing still fits 1440x900 |
+| Low | GitLab's single P1+ of 350 showed no red in the queue bar | Fixed: every priority with a CVE gets a piece of at least 4 px |
+| Low | "CVEs" counted rows in some places | Fixed: row counts say "rows", distinct counts say "CVEs", and the effect sentence counts distinct CVEs |
+| Low | The compare's "attackers use it" was lowercase, "Attacks likely" touched the edge, and the list had a scroll bar and a "Show more" | Fixed: capitalised, 14 px from the edge, and one control (the scroll bar) |
+
+An independent review (product, security, code) is still due before a release.
+
 ## Unreleased: the seven corrections, the repaired_by rule and the export, 2026-12-22
 
 Maintainer check: 260 unit tests pass, the end-to-end checks pass (including

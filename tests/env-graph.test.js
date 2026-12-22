@@ -95,6 +95,26 @@ test('changeKind, rename and setVersion give a new drawing', () => {
   assert.equal(drawing.systems[1].kind, 'lb');
 });
 
+test('setVersion refuses anything that is not text or null', () => {
+  const { drawing, ids } = small();
+  // the library's answer is an object; putting it in as a version is the bug
+  // this guard exists for, so an object, a number or a boolean is refused
+  assert.throws(() => setVersion(drawing, ids.lb, { version: '1.0' }), TypeError);
+  assert.throws(() => setVersion(drawing, ids.lb, 1.0), TypeError);
+  assert.throws(() => setVersion(drawing, ids.lb, true), TypeError);
+  // text and null are fine
+  assert.equal(setVersion(drawing, ids.lb, '2.0').systems[1].version, '2.0');
+  assert.equal(setVersion(drawing, ids.lb, null).systems[1].version, null);
+  // and the refusal leaves the drawing as it was
+  const before = JSON.stringify(drawing);
+  try {
+    setVersion(drawing, ids.lb, { version: '1.0' });
+  } catch {
+    /* refused */
+  }
+  assert.equal(JSON.stringify(drawing), before);
+});
+
 test('setProducts gives a new drawing and defaults to null', () => {
   const { drawing, ids } = small();
   assert.equal(drawing.systems[1].products, null); // a system starts with none

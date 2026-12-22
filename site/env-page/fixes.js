@@ -15,6 +15,7 @@ import { el, glyph, iconNode, plural, fmtDate } from './dom.js';
 import { judge, inOrder } from '../env/brain.js';
 import { INTERNET } from '../env/graph.js';
 import { canSentence } from '../env/does.js';
+import { updateText, repairsText } from '../version-text.js';
 
 // The sign of each priority, as on the list page.
 const PRIORITY_GLYPH = { 'P1+': 'p1x', P1: 'p1', P2: 'p2', P3: 'p3', P4: 'p4' };
@@ -185,13 +186,12 @@ export function createFixes(ctx) {
       el('span', 'fix-head-name', system ? system.name + (system.version ? ' ' + system.version : '') : sysId)
     );
     if (info.update) {
-      text.append(
-        el(
-          'span',
-          'fix-head-update',
-          'Update to ' + info.update.version + ' or later: repairs ' + info.update.repairs + ' of ' + info.update.of
-        )
-      );
+      // the one text for the update and the repair count: "Update to later
+      // than 8.4.8" when the library only knows the fix is above it, never
+      // "8.4.8 or later", and the repairs from repairsText
+      const to = updateText(info.update);
+      const rep = repairsText(info.update);
+      text.append(el('span', 'fix-head-update', rep ? to + ': ' + rep : to));
     }
     if (reach) text.append(el('span', 'fix-head-reach', reach));
     head.append(text);

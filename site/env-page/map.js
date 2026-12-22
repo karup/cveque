@@ -23,6 +23,8 @@ import {
   usersOf,
 } from '../env/graph.js';
 import { readStored, writeStored } from '../keys.js';
+import { updateText, repairsText } from '../version-text.js';
+import { versionChoice } from '../version-choice.js';
 
 // The sign of each priority, as on the list page.
 const PRIORITY_GLYPH = { 'P1+': 'p1x', P1: 'p1', P2: 'p2', P3: 'p3', P4: 'p4' };
@@ -83,8 +85,9 @@ export function createMap(ctx) {
     return (a, b) => {
       const wa = wanted.has(a.id) ? 0 : 1;
       const wb = wanted.has(b.id) ? 0 : 1;
-      if (wa !== wb) return wa - wb;
-      return a.name.localeCompare(b.name);
+      // only the wanted-ness is compared; the sort is stable, so the dock's
+      // own order (the common ones first, then by group) is kept within
+      return wa - wb;
     };
   };
 
@@ -632,20 +635,54 @@ export function createMap(ctx) {
       card.append(group);
     }
 
-    // "Fix all of it" when the list knows an update that repairs the flaws,
-    // and the quiet remove with its undo in the note
+    // The update the library names, with its repair count, and the button that
+    // sets it. "Update to X" (never "or later" when the library only knows the
+    // fix is above a version), the repairsText line beside it, and one action:
+    // set the version, or, when it is a "later than" and there is no version to
+    // set, open the same small choice as the queue's Done.
     const info = state.systemInfo && state.systemInfo.get(selected);
     if (info && info.update && info.update.version && rows.length) {
-      const fix = el('button', 'btn', 'Fix all of it: ' + info.update.version);
+      const upd = info.update;
+      const later = !!upd.later_than;
+      const box = el('div', 'map-card-fix');
+      box.append(el('span', 'map-card-fix-to', updateText(upd)));
+      const rep = repairsText(upd);
+      if (rep) box.append(el('span', 'map-card-fix-repairs', rep));
+      const fix = el('button', 'btn', 'Fix');
       fix.type = 'button';
       fix.dataset.focusKey = 'card-fix';
       fix.addEventListener('click', () => {
-        ctx.setDrawing(
-          (drawing) => setVersion(drawing, selected, info.update),
-          system.name + ' ' + info.update
-        );
+        if (!later) {
+          ctx.setDrawing(
+            (drawing) => setVersion(drawing, selected, upd.version),
+            system.name + ' set to ' + upd.version
+          );
+          return;
+        }
+        // a "later than" has no version to set: ask which version runs now,
+        // the same small choice the queue's Done opens
+        const old = card.querySelector('.q-choose');
+        if (old) old.remove();
+        let choice = null;
+        choice = versionChoice({
+          question: 'Which version runs now?',
+          versions:
+            info.near && info.near.version && !info.near.later_than ? [info.near.version] : [],
+          fieldLabel: 'the version you run',
+          onPick: (v) => {
+            if (choice) choice.remove();
+            ctx.setDrawing(
+              (drawing) => setVersion(drawing, selected, v),
+              system.name + ' set to ' + v
+            );
+          },
+        });
+        card.append(choice);
+        const field = choice.querySelector('input');
+        if (field) field.focus();
       });
-      card.append(fix);
+      box.append(fix);
+      card.append(box);
     }
     card.append(removeButton(ctx, state, state.knowledge, system, { class: 'map-card-remove' }));
   }

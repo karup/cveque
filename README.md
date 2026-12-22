@@ -200,6 +200,11 @@ fallbacks, so they work without the newest features.
                        judge, store — no DOM in any of them
     site/env-page/     the environment view's DOM: page, empty, systems,
                        fixes, files, the combobox and small helpers
+    site/version-text.js  the one text of an update ("Update to X", "repairs
+                       N of M", "later than X"), shared by the queue, the
+                       map card and the fixes headline
+    site/version-choice.js  the one in-row choice of a version, shared by the
+                       queue's Done and the map card's Fix
     site/fonts/        Hanken Grotesk, with its OFL license text
     dev.mjs            dev server: static site/, proxy or mock /api/*, strict CSP
     mock/*.json        contract-shaped answers for the mock server

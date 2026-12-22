@@ -557,6 +557,19 @@ export function startLatestPage({ api, env, search, onRunThis, onChoose, onGoLis
       });
       box.append(button);
     }
+    // on a narrow screen the row scrolls sideways; move only the row itself so
+    // the selected lens is whole, never the page
+    const current = box.querySelector('button[aria-pressed="true"]');
+    if (current) {
+      const boxRect = box.getBoundingClientRect();
+      const curRect = current.getBoundingClientRect();
+      const pad = 8;
+      if (curRect.left < boxRect.left + pad) {
+        box.scrollLeft -= boxRect.left + pad - curRect.left;
+      } else if (curRect.right > boxRect.right - pad) {
+        box.scrollLeft += curRect.right - (boxRect.right - pad);
+      }
+    }
   }
 
   function renderLayoutView() {

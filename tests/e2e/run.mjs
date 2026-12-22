@@ -603,6 +603,61 @@ async function main() {
       kb.close();
     }
 
+    // E2b: the Fix button on the map card sets the version as text and the
+    // count of CVEs goes down (point 1). A generated system is added so the
+    // mock answers with a real update: the recorded example company is static
+    // and answers the same after the fix.
+    const fixPage = await open(base + '/#environment');
+    try {
+      await waitFor(fixPage, `!document.getElementById('env-empty').hidden`);
+      await fixPage.ev(`document.getElementById('empty-example').click()`);
+      await waitFor(fixPage, `document.querySelectorAll('#run-list .sys').length > 0`);
+      await sleep(400);
+      // add a system whose product the library can look up, through the NVD
+      // option of the add box, so it gets a version-aware answer
+      await fixPage.ev(`document.getElementById('empty-q').focus()`);
+      await fixPage.ev(`(() => { const i = document.getElementById('empty-q'); i.value = 'apache'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+      await waitFor(fixPage, `(() => { const o = [...document.querySelectorAll('#empty-listbox [role=option]')]; return o.some((x) => /CVEs?$/.test((x.querySelector('.detail') || {}).textContent || '')); })()`);
+      await fixPage.ev(`(() => { const o = [...document.querySelectorAll('#empty-listbox [role=option]')].find((x) => /CVEs?$/.test((x.querySelector('.detail') || {}).textContent || '')); o.click(); })()`);
+      await waitFor(fixPage, `document.querySelectorAll('#run-list .sys').length > 1`);
+      await sleep(300);
+      // an old version: every CVE of this product is then affected
+      await fixPage.ev(`(() => { const r = [...document.querySelectorAll('#run-list .sys')].find((x) => x.querySelector('.sys-name').textContent === 'tomcat'); const i = r.querySelector('.sys-ver input'); i.value = '9.0.0'; i.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+      await sleep(300);
+      await fixPage.ev(`document.getElementById('env-run').click()`);
+      await waitFor(fixPage, `document.getElementById('nav-env-count').textContent !== ''`);
+      await sleep(500);
+      const countBefore = await fixPage.ev(`Number(document.getElementById('nav-env-count').textContent.replace(/,/g, ''))`);
+      // open the map card of the generated system and take its Fix
+      await fixPage.ev(`(() => { const t = [...document.querySelectorAll('#map-area .tile')].find((x) => /tomcat/i.test(x.getAttribute('aria-label') || '')); t.click(); })()`);
+      await waitFor(fixPage, `!!document.querySelector('.map-card-fix')`);
+      const fixCard = await fixPage.ev(`(() => {
+        const fix = document.querySelector('.map-card-fix');
+        const to = fix.querySelector('.map-card-fix-to');
+        const rep = fix.querySelector('.map-card-fix-repairs');
+        const btn = [...fix.querySelectorAll('button')].find((b) => b.textContent === 'Fix');
+        return { to: to ? to.textContent : '', rep: rep ? rep.textContent : '', hasBtn: !!btn };
+      })()`);
+      check(
+        'the map card names the update and the repairs',
+        /Update to \d/.test(fixCard.to) && /all \d+|of \d+/.test(fixCard.rep) && fixCard.hasBtn,
+        JSON.stringify(fixCard)
+      );
+      await fixPage.ev(`(() => { const fix = document.querySelector('.map-card-fix'); const btn = [...fix.querySelectorAll('button')].find((b) => b.textContent === 'Fix'); btn.click(); })()`);
+      await sleep(1200);
+      const countAfter = await fixPage.ev(`Number(document.getElementById('nav-env-count').textContent.replace(/,/g, ''))`);
+      const stored = await fixPage.ev(`(() => {
+        const raw = localStorage.getItem('cveque-environment');
+        const d = JSON.parse(raw);
+        const t = d.systems.find((s) => s.name === 'tomcat');
+        return { version: t.version, type: typeof t.version };
+      })()`);
+      check('the Fix stores the version as text', stored.type === 'string' && /^\d/.test(stored.version), JSON.stringify(stored));
+      check('the Fix lowers the count of CVEs', countAfter < countBefore, countBefore + ' -> ' + countAfter);
+    } finally {
+      fixPage.close();
+    }
+
     // E3: a saved file with markup in a name stays text, and save round-trips
     const envDir = mkdtempSync(path.join(os.tmpdir(), 'e2e-env-'));
     const markupFile = path.join(envDir, 'env.json');
@@ -1492,6 +1547,34 @@ async function main() {
       );
     } finally {
       lvp.close();
+    }
+
+    // E13b: the logo sits at the same x in every view, at 390 and at 1440
+    // (point 4). The header padding is shared, so the brand never moves when
+    // the view changes.
+    const brandPage = await open(base + '/?theme=light');
+    try {
+      await waitFor(brandPage, `document.querySelectorAll('#latest-rows .lt-row').length > 0`);
+      const views = ['latest', 'environment', 'queue', 'compare', 'list'];
+      for (const [w, h] of [[390, 844], [1440, 900]]) {
+        await brandPage.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: w < 600 });
+        await sleep(250);
+        const xs = [];
+        for (const v of views) {
+          await brandPage.ev(`window.location.hash = '#${v}'`);
+          await sleep(350);
+          const x = await brandPage.ev(`Math.round(document.querySelector('.brand').getBoundingClientRect().left)`);
+          xs.push({ view: v, x });
+        }
+        const allSame = xs.every((p) => p.x === xs[0].x);
+        check(
+          'the logo sits at the same x in all views at ' + w + 'px',
+          allSame,
+          xs.map((p) => p.view + '=' + p.x).join(' ')
+        );
+      }
+    } finally {
+      brandPage.close();
     }
 
     // the layout on the phone: no sideways scroll, the places stay tappable

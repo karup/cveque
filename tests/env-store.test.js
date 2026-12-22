@@ -622,3 +622,23 @@ test('effect counts lowered and later separately', () => {
   assert.equal(e.lowFrom, 'P1');
   assert.equal(e.lowTo, 'P2');
 });
+
+test('effect counts a CVE in two systems once, not twice', () => {
+  // the same CVE on two systems: the words count the CVE, so it is one
+  const onA = { system: 'a', cve: 'CVE-2024-9', days: 3, priority: 'P1' };
+  const onB = { system: 'b', cve: 'CVE-2024-9', days: 3, priority: 'P1' };
+  // both new: one CVE is new, not two
+  let e = effect({ findings: [] }, { findings: [onA, onB] });
+  assert.equal(e.new, 1, 'one distinct CVE is new');
+  // both gone: one CVE is gone, not two
+  e = effect({ findings: [onA, onB] }, { findings: [] });
+  assert.equal(e.gone, 1, 'one distinct CVE is gone');
+  // the CVE drops on both systems: one CVE dropped, not two findings
+  const loweredA = { system: 'a', cve: 'CVE-2024-9', days: 3, priority: 'P2' };
+  const loweredB = { system: 'b', cve: 'CVE-2024-9', days: 3, priority: 'P2' };
+  e = effect({ findings: [onA, onB] }, { findings: [loweredA, loweredB] });
+  assert.equal(e.lowered, 1, 'one distinct CVE dropped');
+  // a CVE still on one system is not gone when it leaves the other
+  e = effect({ findings: [onA, onB] }, { findings: [onB] });
+  assert.equal(e.gone, 0, 'the CVE is still on system b');
+});

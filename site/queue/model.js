@@ -6,6 +6,8 @@
 // sorts inside a priority. The rows come from the store's findings and its
 // system info, so the queue and the environment tell the same story.
 
+import { updateText } from '../version-text.js';
+
 // The key of one CVE on one system, as the store's maps hold them.
 export function cveKey(systemId, cve) {
   return systemId + '\u0000' + cve;
@@ -300,24 +302,11 @@ export function queueCsvRows(rows) {
   return out;
 }
 
-// "Update to X", or "Update to later than X" when the library only knows that
-// the fix is above a version.
-export function updateText(update) {
-  if (!update || !update.version) return '';
-  return update.later_than ? 'Update to later than ' + update.version : 'Update to ' + update.version;
-}
-
-// "all M" when the version repairs every CVE it is counted against, else
-// "repairs N of M", with ", K to check by hand" when the data could not say
-// for K more. Empty when the library gave no counts, so a row then says
-// "Update to X" and nothing else. The number is always the repairs; "all"
-// only when the repairs equal the total.
-export function repairsText(v) {
-  if (!v || typeof v.repairs !== 'number' || typeof v.of !== 'number') return '';
-  let s = v.repairs === v.of ? 'all ' + v.of : 'repairs ' + v.repairs + ' of ' + v.of;
-  if (typeof v.maybe === 'number' && v.maybe > 0) s += ', ' + v.maybe + ' to check by hand';
-  return s;
-}
+// "Update to X" / "Update to later than X" and the repair count live in one
+// shared place (site/version-text.js), so every view says the same thing; they
+// are re-exported here because the queue and its tests have always read them
+// from this file.
+export { updateText, repairsText } from '../version-text.js';
 
 // One cell, quoted as RFC 4180 asks and safe in a spreadsheet: a text cell
 // that starts with = + - @ tab or CR gets a leading apostrophe, as toCsv on

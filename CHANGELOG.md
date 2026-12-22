@@ -150,6 +150,53 @@ The ten corrections of 22 December, after the run on the real data:
 - The dock shows no empty square: an entry without a path uses the first letter
   of its name in a circle. Checked against the real entities.json.
 
+The nine corrections of 22 December, after the checkpoint commit:
+
+- The map card's "Fix all of it" no longer sets the whole update object as the
+  version. The card names the update ("Update to 9.2.26") and the repairs
+  ("repairs 12 of 14, 1 to check by hand"), and its Fix button opens the same
+  in-row version choice the queue's Done uses (`site/version-choice.js`), so a
+  picked version is text. `graph.setVersion` refuses a non-text, non-null
+  version with a TypeError, and the store leaves the drawing as it was. The
+  end-to-end check adds a generated system, runs, clicks Fix, and sees the
+  stored version is text and the count of CVEs goes down.
+- "Update to X or later" was wrong in three places: the fixes headline, the CSV
+  "Update to" column, and the queue. One shared text function (`updateText` in
+  `site/version-text.js`) now writes it everywhere, and `later_than` reads "Update
+  to later than X". Every use of `update.version`, `near.version` and
+  `fixed_in` was walked: the queue's alt line and choice buttons (version numbers
+  only), the map card and the fixes head (now shared), the store's map building
+  and the findings table's "Fixed in" column (plain version, correct).
+- The tiles no longer say "nothing urgent" when the state is unknown. Each state
+  has its true text ("choose the product", "product not known", "could not be
+  checked", "being looked up") and a visible "?" dashed-circle sign; the internet
+  is left out because the store skips it. A unit test walks every state.
+- On a phone (390 px) the queue and compare headers sit 14 px further left and
+  the logo at the edge: the header padding is shared, so the brand has the same x
+  in all five views (the end-to-end check measures it at 390 and 1440). The nav
+  scrolls only the row's scrollLeft, not the page. The Export button drops to the
+  second line and the counters one per line where they did not fit. The first
+  page's selected lens ("Dependencies") is scrolled whole into view.
+- The environment header at 1440 keeps 14 px between the subtitle and the chips,
+  with and without the undo note, and the drawing does not jump when the note
+  comes or goes (the map reserves two lines).
+- The dock names every chip under its icon (small, one line, ellipsis, the full
+  name as the title), and the ~12 common kinds come first (firewall, web filter,
+  load balancer, nginx, Windows, Linux, Docker, PostgreSQL, MySQL, Jenkins,
+  GitLab, WordPress), then the rest by group. The dock may grow, but the drawing
+  still fits 1440x900.
+- Every priority with at least one CVE gets a visible piece of at least 4 px in
+  the queue bars (`min-width: 4px`), so GitLab's single P1+ no longer shows no
+  red.
+- "CVEs" always means distinct CVEs. The row counts say "rows" (the CSV of 897
+  rows is 897 rows, not 897 CVEs), and the list and latest say "CVEs" because
+  their rows are distinct. The effect sentence counts distinct CVEs, so a CVE on
+  two systems is one.
+- The compare's "attackers use it" is capitalised ("Attackers use it") next to
+  "Attackers can …"; the "Attacks likely →" label keeps 14 px from the card edge;
+  and the list keeps its own scroll bar with no "Show more" beside it (one
+  control, not two).
+
 ### Fixed
 
 - The legend under the layouts carries its signs again: the entries are flex

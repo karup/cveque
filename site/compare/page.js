@@ -14,6 +14,14 @@ import { INTERNET } from '../env/graph.js';
 const PRIORITY_SIGN = { 'P1+': ['p1x', true], P1: ['p1', false], P2: ['p2', false], P3: ['p3', false], P4: ['p4', false] };
 const FILTERS = ['all', 'P1+', 'P1', 'P2', 'P3', 'P4'];
 
+// The first letter of a sentence capitalised, so the row's second line reads
+// as a sentence whichever way it is filled: "Attackers can …" or, when the
+// library has no words for the flaw, "Attackers use it".
+function capFirst(text) {
+  const s = String(text ?? '');
+  return s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
+}
+
 export function startComparePage({ env, api, lineIcons, onSay }) {
   const $ = (id) => document.getElementById(id);
   let axes = builtInAxes();
@@ -21,7 +29,6 @@ export function startComparePage({ env, api, lineIcons, onSay }) {
   let yId = 'cvss';
   let filter = 'all';
   let active = -1;
-  let shown = 50;
   let findings = [];
   let points = null;
   let detailKey = null;
@@ -163,8 +170,11 @@ export function startComparePage({ env, api, lineIcons, onSay }) {
     const padL = 46;
     const padB = 34;
     const padT = 12;
+    // room at the right edge, so the "Attacks likely →" end label and the axis
+    // never touch the card
+    const padR = 14;
     const stripW = points.unknownX ? 64 : 0;
-    const plotW = r.width - padL - stripW;
+    const plotW = r.width - padL - stripW - padR;
     const plotH = r.height - padT - padB;
     const css = getComputedStyle(document.documentElement);
     const ink2 = css.getPropertyValue('--ink-2').trim() || '#565a62';
@@ -238,7 +248,9 @@ export function startComparePage({ env, api, lineIcons, onSay }) {
     const list = $('cmp-list');
     list.replaceChildren();
     const css = getComputedStyle(document.documentElement);
-    const slice = points.points.slice(0, shown);
+    // every point is in the list; it scrolls on its own, so there is no
+    // "Show more" button beside a scroll bar
+    const slice = points.points;
     slice.forEach((p, i) => {
       const li = el('li', 'cmp-row');
       li.tabIndex = -1;
@@ -254,9 +266,10 @@ export function startComparePage({ env, api, lineIcons, onSay }) {
       nameLine.append(chip);
       mid.append(nameLine);
       // the second text line, as on the first page: what attackers can do, and
-      // only for P1+; for the rest the line is left out
+      // only for P1+; for the rest the line is left out. The first letter is
+      // capitalised, so it reads as a sentence next to "Attackers can …"
       if (p.priority === 'P1+') {
-        const what = el('span', 'cmp-row-what', p.can || p.reason || '');
+        const what = el('span', 'cmp-row-what', capFirst(p.can || p.reason || ''));
         if (what.textContent) mid.append(what);
       }
       li.append(mid);
@@ -276,13 +289,6 @@ export function startComparePage({ env, api, lineIcons, onSay }) {
       });
       list.append(li);
     });
-    const more = $('cmp-more');
-    if (points.points.length > shown) {
-      more.hidden = false;
-      more.textContent = 'Show more (' + (points.points.length - shown) + ')';
-    } else {
-      more.hidden = true;
-    }
     void css;
   }
 
@@ -352,7 +358,6 @@ export function startComparePage({ env, api, lineIcons, onSay }) {
     b.type = 'button';
     b.addEventListener('click', () => {
       filter = f;
-      shown = 50;
       for (const other of document.querySelectorAll('.cmp-filter')) other.classList.remove('on');
       b.classList.add('on');
       render(env.store.state);
@@ -360,10 +365,6 @@ export function startComparePage({ env, api, lineIcons, onSay }) {
     });
     $('cmp-filters').append(b);
   }
-  $('cmp-more').addEventListener('click', () => {
-    shown += 50;
-    draw();
-  });
   const canvas = $('cmp-c');
   canvas.addEventListener('pointermove', (ev) => {
     const box = canvas.getBoundingClientRect();

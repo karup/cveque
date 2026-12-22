@@ -133,9 +133,15 @@ export function rename(drawing, id, name) {
 }
 
 /**
- * Set the version a system runs, as read from an image tag.
+ * Set the version a system runs, as read from an image tag. The version must be
+ * text or null: the library's answer is an object, and putting that object in
+ * as a version is the bug this guard exists for. Anything else is refused with
+ * an error (the store's change() catches it, so the drawing is left as it was).
  */
 export function setVersion(drawing, id, version) {
+  if (version !== null && typeof version !== 'string') {
+    throw new TypeError('The version must be text or null');
+  }
   return {
     systems: drawing.systems.map((s) => (s.id === id ? { ...s, version } : s)),
     seq: drawing.seq,

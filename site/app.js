@@ -13,6 +13,7 @@ import { INTERNET, addSystem } from './env/graph.js';
 import { readStored, writeStored } from './keys.js';
 import { PRIVACY_NOTE } from './privacy.js';
 import { queueRows, queueCsv, queueText } from './queue/model.js';
+import { updateText } from './version-text.js';
 import { toFile, fromFile } from './env/files.js';
 import { buildViewFile, readViewFile, isViewFile, viewFileName } from './viewfile.js';
 import {
@@ -1589,7 +1590,7 @@ function findingsTable(st, rows, withHand) {
       r.kev ? r.kev.added : '',
       f.exposed ? 'Yes' : 'No',
       (st.fixedIn && st.fixedIn.get(f.system + '\u0000' + f.cve)) || '',
-      upd ? upd.version : '',
+      upd ? updateText(upd) : '',
       hand ? f.why || 'check by hand' : certainText(f),
       ((f.estimated || []).join(', ')) || '',
       date,
@@ -1608,13 +1609,16 @@ function findingsTable(st, rows, withHand) {
   return { header: FINDINGS_HEADER, body };
 }
 
-// The rows and the text of "what you see" in the current view.
+// The rows and the text of "what you see" in the current view. The noun tells
+// what the number counts: "rows" where the export holds one row per finding
+// (a CVE on a system), "CVEs" where it holds distinct CVEs. One CVE in two
+// systems is two rows, so those say "rows", never "CVEs".
 function exportData() {
   const view = document.body.dataset.view;
   const st = envPage && envPage.store ? envPage.store.state : null;
   if (view === 'queue' && st) {
     const rows = queueRows(st);
-    return { view, csv: queueCsv(rows), text: queueText(rows), count: rows.reduce((n, r) => n + r.cves.length, 0), noun: 'CVEs' };
+    return { view, csv: queueCsv(rows), text: queueText(rows), count: rows.reduce((n, r) => n + r.cves.length, 0), noun: 'rows' };
   }
   if (view === 'list') {
     const rows = filteredSorted();
@@ -1627,7 +1631,7 @@ function exportData() {
   if ((view === 'environment' || view === 'compare') && st) {
     const rows = view === 'compare' && comparePage ? comparePage.exportRows() : st.findings || [];
     const { header, body } = findingsTable(st, rows, view === 'environment');
-    return { view, csv: tableCsv(header, body), text: tableText(header, body), count: body.length, noun: 'CVEs' };
+    return { view, csv: tableCsv(header, body), text: tableText(header, body), count: body.length, noun: 'rows' };
   }
   return { view, csv: '', text: '', count: 0, noun: 'CVEs' };
 }
@@ -1954,10 +1958,19 @@ function applyView() {
         current = a;
       } else a.removeAttribute('aria-current');
     }
-    // the row scrolls sideways on a phone; the current link is scrolled into
-    // view so it is never hidden
-    if (current && current.scrollIntoView) {
-      current.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    // The row scrolls sideways on a phone; move only the row itself (its
+    // scrollLeft) so the current link is whole and the logo and the rest of the
+    // header stay put. scrollIntoView would scroll the page and the bar too,
+    // which is what pushed the logo off the edge in the queue and the compare.
+    if (current) {
+      const navBox = nav.getBoundingClientRect();
+      const linkBox = current.getBoundingClientRect();
+      const pad = 8;
+      if (linkBox.left < navBox.left) {
+        nav.scrollLeft -= navBox.left - linkBox.left + pad;
+      } else if (linkBox.right > navBox.right) {
+        nav.scrollLeft += linkBox.right - navBox.right + pad;
+      }
     }
   }
   document.title =
