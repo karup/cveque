@@ -1084,7 +1084,8 @@
       "name": "nginx",
       "role": "webserver",
       "cpe": [
-        "f5:nginx"
+        "f5:nginx",
+        "f5:nginx_open_source"
       ]
     },
     {
@@ -1180,7 +1181,8 @@
       "name": "Spring",
       "role": "library",
       "cpe": [
-        "vmware:spring_framework"
+        "vmware:spring_framework",
+        "pivotal_software:spring_framework"
       ]
     },
     {
@@ -1266,7 +1268,9 @@
         "mariadb"
       ],
       "cpe": [
-        "oracle:mysql"
+        "oracle:mysql",
+        "oracle:mysql_server",
+        "mysql:mysql"
       ]
     },
     {
@@ -1286,7 +1290,8 @@
       "name": "Redis",
       "role": "cache",
       "cpe": [
-        "redis:redis"
+        "redis:redis",
+        "redislabs:redis"
       ]
     },
     {
@@ -1294,8 +1299,9 @@
       "name": "RabbitMQ",
       "role": "queue",
       "cpe": [
-        "pivotal_software:rabbitmq",
-        "vmware:rabbitmq"
+        "broadcom:rabbitmq_server",
+        "vmware:rabbitmq",
+        "pivotal_software:rabbitmq"
       ]
     },
     {
@@ -1347,7 +1353,8 @@
       "role": "wiki",
       "cpe": [
         "atlassian:confluence_server",
-        "atlassian:confluence_data_center"
+        "atlassian:confluence_data_center",
+        "atlassian:confluence"
       ]
     },
     {
@@ -1355,7 +1362,10 @@
       "name": "Jira",
       "role": "wiki",
       "cpe": [
-        "atlassian:jira"
+        "atlassian:jira",
+        "atlassian:jira_server",
+        "atlassian:jira_data_center",
+        "atlassian:jira_software_data_center"
       ]
     },
     {
@@ -1374,22 +1384,34 @@
     {
       "id": "haproxy",
       "name": "HAProxy",
-      "role": "rproxy"
+      "role": "rproxy",
+      "cpe": [
+        "haproxy:haproxy"
+      ]
     },
     {
       "id": "traefik",
       "name": "Traefik",
-      "role": "rproxy"
+      "role": "rproxy",
+      "cpe": [
+        "traefik:traefik"
+      ]
     },
     {
       "id": "bind",
       "name": "BIND",
-      "role": "dnsserv"
+      "role": "dnsserv",
+      "cpe": [
+        "isc:bind"
+      ]
     },
     {
       "id": "coredns",
       "name": "CoreDNS",
-      "role": "dnsserv"
+      "role": "dnsserv",
+      "cpe": [
+        "coredns.io:coredns"
+      ]
     },
     {
       "id": "teleport",
@@ -1409,12 +1431,18 @@
     {
       "id": "openldap",
       "name": "OpenLDAP",
-      "role": "ldap"
+      "role": "ldap",
+      "cpe": [
+        "openldap:openldap"
+      ]
     },
     {
       "id": "freeipa",
       "name": "FreeIPA",
-      "role": "ldap"
+      "role": "ldap",
+      "cpe": [
+        "freeipa:freeipa"
+      ]
     },
     {
       "id": "echo",
@@ -1425,17 +1453,26 @@
     {
       "id": "harbor",
       "name": "Harbor",
-      "role": "registry"
+      "role": "registry",
+      "cpe": [
+        "linuxfoundation:harbor"
+      ]
     },
     {
       "id": "nexus",
       "name": "Sonatype Nexus",
-      "role": "registry"
+      "role": "registry",
+      "cpe": [
+        "sonatype:nexus_repository_manager"
+      ]
     },
     {
       "id": "istio",
       "name": "Istio",
-      "role": "mesh"
+      "role": "mesh",
+      "cpe": [
+        "istio:istio"
+      ]
     },
     {
       "id": "linkerd",
@@ -1462,5 +1499,6 @@
         "patched_by_provider"
       ]
     }
-  ]
+  ],
+  "parsers": []
 }

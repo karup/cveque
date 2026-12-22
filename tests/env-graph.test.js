@@ -16,6 +16,7 @@ import {
   reaches,
   removeSystem,
   rename,
+  setProducts,
   setVersion,
   settle,
   usersOf,
@@ -92,6 +93,18 @@ test('changeKind, rename and setVersion give a new drawing', () => {
   const versed = setVersion(named, ids.lb, '3-alpine');
   assert.equal(versed.systems[1].version, '3-alpine');
   assert.equal(drawing.systems[1].kind, 'lb');
+});
+
+test('setProducts gives a new drawing and defaults to null', () => {
+  const { drawing, ids } = small();
+  assert.equal(drawing.systems[1].products, null); // a system starts with none
+  const named = setProducts(drawing, ids.lb, ['haproxy:haproxy']);
+  assert.deepEqual(named.systems[1].products, ['haproxy:haproxy']);
+  assert.equal(drawing.systems[1].products, null); // the input is untouched
+  const cleared = setProducts(named, ids.lb, null);
+  assert.equal(cleared.systems[1].products, null);
+  // an unknown system changes nothing
+  assert.deepEqual(setProducts(drawing, 'nope', ['x']).systems, drawing.systems);
 });
 
 test('reaches follows the connections', () => {

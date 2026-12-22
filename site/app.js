@@ -4,6 +4,7 @@
 // Priority and reason always come from the API; nothing here invents one.
 
 import { createApi } from './api.js';
+import { startEnvPage } from './env-page/page.js';
 import {
   extractCves,
   createCveScanner,
@@ -1492,11 +1493,32 @@ function renderAll() {
       : '';
 }
 
+// --- views ---------------------------------------------------------------
+// #environment (the default, also for an empty hash) shows the environment;
+// #list shows the page of today. The list keeps its state when one switches:
+// its screens are only hidden by CSS (body[data-view]), never rebuilt.
+
+function applyView() {
+  const list = window.location.hash === '#list';
+  document.body.dataset.view = list ? 'list' : 'environment';
+  const nav = document.querySelector('.viewnav');
+  if (nav) {
+    for (const a of nav.querySelectorAll('a')) {
+      if (a.hash === (list ? '#list' : '#environment')) a.setAttribute('aria-current', 'page');
+      else a.removeAttribute('aria-current');
+    }
+  }
+  document.title = list ? 'CVE Prioritizer' : 'Your environment - CVE Prioritizer';
+}
+
 function init() {
   const params = new URLSearchParams(window.location.search);
   if (params.get('theme') === 'light' || params.get('theme') === 'dark') {
     document.documentElement.dataset.theme = params.get('theme');
   }
+  applyView();
+  window.addEventListener('hashchange', applyView);
+  startEnvPage({ api });
   readSettings();
 
   buildGroups();

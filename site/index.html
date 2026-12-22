@@ -10,10 +10,14 @@
 <link rel="stylesheet" href="styles.css">
 <script type="module" src="app.js"></script>
 </head>
-<body>
+<body data-view="environment">
 <a class="skip-link visually-hidden" href="#main">Skip to main content</a>
 <header class="wrap bar">
-  <span class="brand"><svg viewBox="0 0 22 22" aria-hidden="true"><rect x="1" y="1" width="9" height="9" rx="2" fill="var(--p3)"/><rect x="12" y="1" width="9" height="9" rx="2" fill="var(--p1x)"/><rect x="1" y="12" width="9" height="9" rx="2" fill="var(--p4)"/><rect x="12" y="12" width="9" height="9" rx="2" fill="var(--p2)"/></svg>CVE Prioritizer</span>
+  <a class="brand" href="#environment"><svg viewBox="0 0 22 22" aria-hidden="true"><rect x="1" y="1" width="9" height="9" rx="2" fill="var(--p3)"/><rect x="12" y="1" width="9" height="9" rx="2" fill="var(--p1x)"/><rect x="1" y="12" width="9" height="9" rx="2" fill="var(--p4)"/><rect x="12" y="12" width="9" height="9" rx="2" fill="var(--p2)"/></svg>CVE Prioritizer</a>
+  <nav class="viewnav" aria-label="Views">
+    <a href="#environment" id="nav-env">Environment</a>
+    <a href="#list" id="nav-list">CVE list</a>
+  </nav>
   <span class="meta-date" id="data-from"></span>
 </header>
 
@@ -22,6 +26,87 @@
     <p id="banner-text"></p>
     <button class="btn" id="banner-retry" hidden>Retry</button>
   </div>
+
+  <section id="env-view" aria-label="Your environment">
+    <div class="banner env-banner" id="env-banner" hidden>
+      <p id="env-banner-text"></p>
+      <button class="btn" id="env-banner-retry" type="button" hidden>Retry</button>
+      <button class="btn" id="env-banner-undo" type="button" hidden>Undo</button>
+      <button class="btn" id="env-banner-dismiss" type="button" hidden>Dismiss</button>
+    </div>
+    <div class="visually-hidden" id="env-status" role="status" aria-live="polite"></div>
+    <input type="file" id="env-file-input" hidden accept=".json,.yml,.yaml,.csv,.txt,.xml" />
+
+    <div id="env-empty" class="env-empty">
+      <div class="env-empty-panel">
+        <h1>What do you run?</h1>
+        <p class="env-empty-sub">Add your systems and see which CVEs matter there, and how soon.</p>
+        <div class="combo env-empty-combo">
+          <label class="visually-hidden" for="empty-q">Add a system</label>
+          <input id="empty-q" type="text" role="combobox" aria-expanded="false" aria-controls="empty-listbox" aria-autocomplete="list" autocomplete="off" placeholder="Add a system, e.g. nginx or Tomcat" />
+          <ul class="listbox" id="empty-listbox" role="listbox" hidden></ul>
+        </div>
+        <p class="env-empty-acts">
+          <button class="btn main" id="empty-example" type="button">Start with an example</button>
+          <button class="btn" id="empty-open" type="button">Open a file</button>
+        </p>
+        <p class="env-priv">Your drawing stays in this browser. Only product names and versions are sent.</p>
+      </div>
+    </div>
+
+    <div id="env-work" hidden>
+      <div class="head env-head">
+        <div>
+          <h1 id="env-title"></h1>
+          <p class="env-effect" id="env-effect" hidden>
+            <span id="env-effect-text"></span>
+            <button class="link" id="env-undo" type="button" data-focus-key="undo">Undo</button>
+          </p>
+        </div>
+        <div class="acts">
+          <button class="btn" id="env-open-btn" type="button">Open a file</button>
+          <button class="btn" id="env-save-btn" type="button">Save file</button>
+          <button class="btn" id="env-again-btn" type="button">Start again</button>
+        </div>
+      </div>
+
+      <div class="counters" id="env-counters" role="group" aria-label="Filter by how soon"></div>
+
+      <div class="env-cols">
+        <section class="run" aria-labelledby="run-title">
+          <div class="col-head">
+            <h2 id="run-title">What you run</h2>
+            <div class="combo add-combo">
+              <label class="visually-hidden" for="add-q">Add a system</label>
+              <input id="add-q" type="text" role="combobox" aria-expanded="false" aria-controls="add-listbox" aria-autocomplete="list" autocomplete="off" placeholder="Add a system" data-focus-key="add-q" />
+              <ul class="listbox" id="add-listbox" role="listbox" hidden></ul>
+            </div>
+          </div>
+          <ul class="sys-list" id="run-list"></ul>
+        </section>
+
+        <section class="fix" aria-labelledby="fix-title">
+          <h2 id="fix-title">What to fix first</h2>
+          <div id="fix-list"></div>
+        </section>
+      </div>
+
+      <div class="env-foot">
+        <p id="env-foot-count" hidden></p>
+        <p id="env-foot-date" hidden></p>
+        <p>The deadlines are CISA's (BOD 26-04), binding for US federal agencies, good advice for everyone else.</p>
+      </div>
+    </div>
+
+    <dialog id="env-start-again" class="env-dialog" aria-labelledby="env-again-title">
+      <h2 id="env-again-title">Start again?</h2>
+      <p>This clears your drawing. You can undo it afterwards.</p>
+      <p class="env-dialog-acts">
+        <button class="btn main" id="env-again-yes" type="button">Start again</button>
+        <button class="btn" id="env-again-no" type="button">Keep it</button>
+      </p>
+    </dialog>
+  </section>
 
   <section id="start-screen" aria-labelledby="start-title">
     <div class="head">

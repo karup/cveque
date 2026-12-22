@@ -1,0 +1,707 @@
+{
+  "meta": {
+    "built_at": "2026-12-21T08:15:10Z",
+    "epss_date": "2026-12-21",
+    "without_products": 100240
+  },
+  "products": [
+    {
+      "id": "f5:nginx",
+      "vendor": "f5",
+      "product": "nginx",
+      "cves": 6,
+      "aliases": [
+        "f5:nginx_open_source"
+      ]
+    },
+    {
+      "id": "wordpress:wordpress",
+      "vendor": "wordpress",
+      "product": "wordpress",
+      "cves": 5,
+      "aliases": []
+    },
+    {
+      "id": "apache:tomcat",
+      "vendor": "apache",
+      "product": "tomcat",
+      "cves": 5,
+      "aliases": []
+    },
+    {
+      "id": "php:php",
+      "vendor": "php",
+      "product": "php",
+      "cves": 4,
+      "aliases": []
+    },
+    {
+      "id": "oracle:mysql",
+      "vendor": "oracle",
+      "product": "mysql",
+      "cves": 3,
+      "aliases": [
+        "oracle:mysql_server",
+        "mysql:mysql"
+      ]
+    },
+    {
+      "id": "apache:log4j",
+      "vendor": "apache",
+      "product": "log4j",
+      "cves": 4,
+      "aliases": []
+    },
+    {
+      "id": "postgresql:postgresql",
+      "vendor": "postgresql",
+      "product": "postgresql",
+      "cves": 4,
+      "aliases": []
+    },
+    {
+      "id": "redis:redis",
+      "vendor": "redis",
+      "product": "redis",
+      "cves": 4,
+      "aliases": [
+        "redislabs:redis"
+      ]
+    },
+    {
+      "id": "gitlab:gitlab",
+      "vendor": "gitlab",
+      "product": "gitlab",
+      "cves": 4,
+      "aliases": []
+    },
+    {
+      "id": "atlassian:confluence_server",
+      "vendor": "atlassian",
+      "product": "confluence",
+      "cves": 4,
+      "aliases": [
+        "atlassian:confluence_data_center",
+        "atlassian:confluence"
+      ]
+    },
+    {
+      "id": "jenkins:jenkins",
+      "vendor": "jenkins",
+      "product": "jenkins",
+      "cves": 4,
+      "aliases": []
+    },
+    {
+      "id": "docker:docker",
+      "vendor": "docker",
+      "product": "docker",
+      "cves": 4,
+      "aliases": [
+        "mobyproject:moby"
+      ]
+    },
+    {
+      "id": "haproxy:haproxy",
+      "vendor": "haproxy",
+      "product": "haproxy",
+      "cves": 3,
+      "aliases": []
+    },
+    {
+      "id": "openssl:openssl",
+      "vendor": "openssl",
+      "product": "openssl",
+      "cves": 3,
+      "aliases": []
+    },
+    {
+      "id": "apache:http_server",
+      "vendor": "apache",
+      "product": "http_server",
+      "cves": 3,
+      "aliases": []
+    }
+  ],
+  "data": {
+    "f5:nginx": {
+      "latest": "1.27.4",
+      "cves": [
+        {
+          "cve": "CVE-2024-24242",
+          "since": null,
+          "fixed": "1.25.4",
+          "cvss": 8.6,
+          "epss": 0.4,
+          "kev": null
+        },
+        {
+          "cve": "CVE-2024-31079",
+          "since": null,
+          "fixed": "1.25.5",
+          "cvss": 6.1,
+          "epss": 0.05,
+          "kev": null
+        },
+        {
+          "cve": "CVE-2023-44487",
+          "since": null,
+          "fixed": "1.25.3",
+          "cvss": 9.8,
+          "epss": 0.9,
+          "kev": true
+        },
+        {
+          "cve": "CVE-2022-41741",
+          "since": null,
+          "fixed": "1.23.2",
+          "cvss": 6.1,
+          "epss": 0.05,
+          "kev": null
+        },
+        {
+          "cve": "CVE-2021-23017",
+          "since": null,
+          "fixed": "1.21.0",
+          "cvss": 8.6,
+          "epss": 0.4,
+          "kev": null
+        },
+        {
+          "cve": "CVE-2019-20372",
+          "since": null,
+          "fixed": "1.17.7",
+          "cvss": 7.9,
+          "epss": 0.02,
+          "kev": null,
+          "network": false
+        }
+      ]
+    },
+    "wordpress:wordpress": {
+      "latest": "6.7.1",
+      "cves": [
+        {
+          "cve": "CVE-2024-2389",
+          "since": null,
+          "fixed": "6.4.3",
+          "cvss": 8.6,
+          "epss": 0.4,
+          "kev": null
+        },
+        {
+          "cve": "CVE-2023-39610",
+          "since": null,
+          "fixed": "6.3.2",
+          "cvss": 6.1,
+          "epss": 0.05,
+          "kev": null
+        },
+        {
+          "cve": "CVE-2023-2745",
+          "since": null,
+          "fixed": "6.2",
+          "cvss": 8.8,
+          "epss": 0.3,
+          "kev": null,
+          "weakness": "CWE-89"
+        },
+        {
+          "cve": "CVE-2022-21661",
+          "since": null,
+          "fixed": "5.8.3",
+          "cvss": 6.1,
+          "epss": 0.05,
+          "kev": null
+        },
+        {
+          "cve": "CVE-2024-2776",
+          "since": null,
+          "fixed": "6.4.3",
+          "cvss": 8.1,
+          "epss": 0.2,
+          "kev": null,
+          "estimated": [
+            "automatable",
+            "impact"
+          ]
+        }
+      ]
+    },
+    "apache:tomcat": {
+      "latest": "9.0.99",
+      "cves": [
+        {
+          "cve": "CVE-2024-21733",
+          "since": null,
+          "fixed": "9.0.85",
+          "cvss": 8.6,
+          "epss": 0.4,
+          "kev": null
+        },
+        {
+          "cve": "CVE-2023-45648",
+          "since": null,
+          "fixed": "9.0.81",
+          "cvss": 6.1,
+          "epss": 0.05,
+          "kev": null
+        },
+        {
+          "cve": "CVE-2023-41080",
+          "since": null,
+          "fixed": "9.0.80",
+          "cvss": 8.1,
+          "epss": 0.2,
+          "kev": null,
+          "estimated": [
+            "automatable",
+            "impact"
+          ]
+        },
+        {
+          "cve": "CVE-2020-1938",
+          "since": null,
+          "fixed": "9.0.31",
+          "cvss": 9.8,
+          "epss": 0.9,
+          "kev": true
+        },
+        {
+          "cve": "CVE-2024-24549",
+          "since": null,
+          "fixed": "9.0.83",
+          "cvss": 3.7,
+          "epss": 0.01,
+          "kev": null
+        }
+      ]
+    },
+    "php:php": {
+      "latest": "8.1.31",
+      "cves": [
+        {
+          "cve": "CVE-2024-4577",
+          "since": null,
+          "fixed": "8.1.29",
+          "cvss": 9.8,
+          "epss": 0.9,
+          "kev": true
+        },
+        {
+          "cve": "CVE-2023-3824",
+          "since": null,
+          "fixed": "8.1.22",
+          "cvss": 8.6,
+          "epss": 0.4,
+          "kev": null
+        },
+        {
+          "cve": "CVE-2023-32432",
+          "since": null,
+          "fixed": "8.1.20",
+          "cvss": 6.1,
+          "epss": 0.05,
+          "kev": null
+        },
+        {
+          "cve": "CVE-2024-1874",
+          "since": null,
+          "fixed": "8.1.29",
+          "cvss": 6.5,
+          "epss": 0.03,
+          "kev": null,
+          "maybe": "platform"
+        }
+      ]
+    },
+    "oracle:mysql": {
+      "latest": "8.0.40",
+      "cves": [
+        {
+          "cve": "CVE-2023-22084",
+          "since": null,
+          "fixed": "8.0.35",
+          "cvss": 8.6,
+          "epss": 0.4,
+          "kev": null
+        },
+        {
+          "cve": "CVE-2023-21980",
+          "since": null,
+          "fixed": "8.0.35",
+          "cvss": 6.1,
+          "epss": 0.05,
+          "kev": null
+        },
+        {
+          "cve": "CVE-2022-21434",
+          "since": null,
+          "fixed": "8.0.28",
+          "cvss": 3.7,
+          "epss": 0.01,
+          "kev": null
+        }
+      ]
+    },
+    "apache:log4j": {
+      "latest": "2.24.3",
+      "cves": [
+        {
+          "cve": "CVE-2021-44228",
+          "since": null,
+          "fixed": "2.15.0",
+          "cvss": 9.8,
+          "epss": 0.9,
+          "kev": true
+        },
+        {
+          "cve": "CVE-2021-45046",
+          "since": null,
+          "fixed": "2.16.0",
+          "cvss": 9.8,
+          "epss": 0.9,
+          "kev": true
+        },
+        {
+          "cve": "CVE-2021-45105",
+          "since": null,
+          "fixed": "2.17.0",
+          "cvss": 8.6,
+          "epss": 0.4,
+          "kev": null
+        },
+        {
+          "cve": "CVE-2023-26464",
+          "since": null,
+          "fixed": "2.20.0",
+          "cvss": 6.1,
+          "epss": 0.05,
+          "kev": null
+        }
+      ]
+    },
+    "postgresql:postgresql": {
+      "latest": "15.12",
+      "cves": [
+        {
+          "cve": "CVE-2024-10979",
+          "since": null,
+          "fixed": "15.8",
+          "cvss": 8.6,
+          "epss": 0.4,
+          "kev": null
+        },
+        {
+          "cve": "CVE-2024-0988",
+          "since": null,
+          "fixed": "15.6",
+          "cvss": 6.1,
+          "epss": 0.05,
+          "kev": null
+        },
+        {
+          "cve": "CVE-2023-5869",
+          "since": null,
+          "fixed": "15.5",
+          "cvss": 7.9,
+          "epss": 0.02,
+          "kev": null,
+          "network": false
+        },
+        {
+          "cve": "CVE-2023-3941",
+          "since": null,
+          "fixed": "15.4",
+          "cvss": 8.8,
+          "epss": 0.3,
+          "kev": null,
+          "weakness": "CWE-89"
+        }
+      ]
+    },
+    "redis:redis": {
+      "latest": "7.0.15",
+      "cves": [
+        {
+          "cve": "CVE-2023-41056",
+          "since": null,
+          "fixed": "7.0.12",
+          "cvss": 8.6,
+          "epss": 0.4,
+          "kev": null
+        },
+        {
+          "cve": "CVE-2022-35977",
+          "since": null,
+          "fixed": "7.0.15",
+          "cvss": 6.1,
+          "epss": 0.05,
+          "kev": null
+        },
+        {
+          "cve": "CVE-2021-32626",
+          "since": null,
+          "fixed": "6.2.6",
+          "cvss": 6.1,
+          "epss": 0.05,
+          "kev": null
+        },
+        {
+          "cve": "CVE-2023-28858",
+          "since": null,
+          "fixed": "7.0.11",
+          "cvss": 3.7,
+          "epss": 0.01,
+          "kev": null
+        }
+      ]
+    },
+    "gitlab:gitlab": {
+      "latest": "17.8.2",
+      "cves": [
+        {
+          "cve": "CVE-2024-6385",
+          "since": null,
+          "fixed": "17.0.3",
+          "cvss": 8.6,
+          "epss": 0.4,
+          "kev": null
+        },
+        {
+          "cve": "CVE-2023-7028",
+          "since": null,
+          "fixed": "16.4.2",
+          "cvss": 9.8,
+          "epss": 0.9,
+          "kev": true
+        },
+        {
+          "cve": "CVE-2023-5357",
+          "since": null,
+          "fixed": "16.4.1",
+          "cvss": 6.1,
+          "epss": 0.05,
+          "kev": null
+        },
+        {
+          "cve": "CVE-2024-4545",
+          "since": null,
+          "fixed": "16.9.1",
+          "cvss": 6.5,
+          "epss": 0.03,
+          "kev": null,
+          "maybe": "platform"
+        }
+      ]
+    },
+    "atlassian:confluence_server": {
+      "latest": "8.5.4",
+      "cves": [
+        {
+          "cve": "CVE-2023-22515",
+          "since": null,
+          "fixed": "8.5.4",
+          "cvss": 9.8,
+          "epss": 0.9,
+          "kev": true
+        },
+        {
+          "cve": "CVE-2022-26134",
+          "since": null,
+          "fixed": "7.19.4",
+          "cvss": 9.8,
+          "epss": 0.9,
+          "kev": true
+        },
+        {
+          "cve": "CVE-2023-22501",
+          "since": null,
+          "fixed": "8.5.3",
+          "cvss": 6.5,
+          "epss": 0.03,
+          "kev": null,
+          "maybe": "platform"
+        },
+        {
+          "cve": "CVE-2021-26084",
+          "since": null,
+          "fixed": "7.13.3",
+          "cvss": 8.8,
+          "epss": 0.3,
+          "kev": null,
+          "weakness": "CWE-89"
+        }
+      ]
+    },
+    "jenkins:jenkins": {
+      "latest": "2.440",
+      "cves": [
+        {
+          "cve": "CVE-2024-23897",
+          "since": null,
+          "fixed": "2.440",
+          "cvss": 8.6,
+          "epss": 0.4,
+          "kev": null
+        },
+        {
+          "cve": "CVE-2023-27898",
+          "since": null,
+          "fixed": "2.403",
+          "cvss": 6.1,
+          "epss": 0.05,
+          "kev": null
+        },
+        {
+          "cve": "CVE-2022-43405",
+          "since": null,
+          "fixed": "2.375",
+          "cvss": 5.9,
+          "epss": 0.02,
+          "kev": null,
+          "maybe": "update"
+        },
+        {
+          "cve": "CVE-2023-25760",
+          "since": null,
+          "fixed": "2.388",
+          "cvss": 3.7,
+          "epss": 0.01,
+          "kev": null
+        }
+      ]
+    },
+    "docker:docker": {
+      "latest": "24.0.9",
+      "cves": [
+        {
+          "cve": "CVE-2023-28840",
+          "since": null,
+          "fixed": "24.0.7",
+          "cvss": 8.6,
+          "epss": 0.4,
+          "kev": null
+        },
+        {
+          "cve": "CVE-2023-28841",
+          "since": null,
+          "fixed": "23.0.1",
+          "cvss": 7.9,
+          "epss": 0.02,
+          "kev": null,
+          "network": false
+        },
+        {
+          "cve": "CVE-2022-36109",
+          "since": null,
+          "fixed": "20.10.22",
+          "cvss": 5.2,
+          "epss": 0.02,
+          "kev": null,
+          "maybe": "version"
+        },
+        {
+          "cve": "CVE-2024-29018",
+          "since": null,
+          "fixed": "24.0.9",
+          "cvss": 8.1,
+          "epss": 0.2,
+          "kev": null,
+          "estimated": [
+            "automatable",
+            "impact"
+          ]
+        }
+      ]
+    },
+    "haproxy:haproxy": {
+      "latest": "3.0.2",
+      "cves": [
+        {
+          "cve": "CVE-2023-40225",
+          "since": null,
+          "fixed": "2.8.10",
+          "cvss": 8.6,
+          "epss": 0.4,
+          "kev": null
+        },
+        {
+          "cve": "CVE-2023-25728",
+          "since": null,
+          "fixed": "2.6.12",
+          "cvss": 6.1,
+          "epss": 0.05,
+          "kev": null
+        },
+        {
+          "cve": "CVE-2021-34558",
+          "since": null,
+          "fixed": "2.2.17",
+          "cvss": 3.7,
+          "epss": 0.01,
+          "kev": null
+        }
+      ]
+    },
+    "openssl:openssl": {
+      "latest": "3.0.15",
+      "cves": [
+        {
+          "cve": "CVE-2023-5678",
+          "since": null,
+          "fixed": "3.0.13",
+          "cvss": 6.1,
+          "epss": 0.05,
+          "kev": null
+        },
+        {
+          "cve": "CVE-2022-3786",
+          "since": null,
+          "fixed": "3.0.7",
+          "cvss": 8.6,
+          "epss": 0.4,
+          "kev": null
+        },
+        {
+          "cve": "CVE-2014-0160",
+          "since": null,
+          "fixed": "1.0.1f",
+          "cvss": 9.8,
+          "epss": 0.9,
+          "kev": true
+        }
+      ]
+    },
+    "apache:http_server": {
+      "latest": "2.4.62",
+      "cves": [
+        {
+          "cve": "CVE-2023-31122",
+          "since": null,
+          "fixed": "2.4.58",
+          "cvss": 6.1,
+          "epss": 0.05,
+          "kev": null
+        },
+        {
+          "cve": "CVE-2023-25690",
+          "since": null,
+          "fixed": "2.4.56",
+          "cvss": 8.6,
+          "epss": 0.4,
+          "kev": null
+        },
+        {
+          "cve": "CVE-2021-40438",
+          "since": null,
+          "fixed": "2.4.50",
+          "cvss": 8.8,
+          "epss": 0.3,
+          "kev": null,
+          "weakness": "CWE-89"
+        }
+      ]
+    }
+  }
+}

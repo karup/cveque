@@ -1,0 +1,568 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createStore, effect, STORAGE_KEY, BROKEN_KEY } from '../site/env/store.js';
+import { addSystem, connect, setVersion, setProducts, emptyDrawing } from '../site/env/graph.js';
+import { toFile } from '../site/env/files.js';
+
+// addSystem gives a new drawing; this returns the drawing and the new id.
+function add(drawing, kind, options) {
+  const next = addSystem(drawing, kind, options);
+  return { drawing: next, id: next.systems[next.systems.length - 1].id };
+}
+
+const environment = JSON.parse(readFileSync(new URL('../mock/environment.json', import.meta.url), 'utf8'));
+
+// A tiny product dataset for the fake lookup: two products, a few CVEs, one
+// KEV that is never fixed, one maybe, one that needs a web filter.
+const DATA = {
+  'f5:nginx': {
+    latest: '1.27.4',
+    vendor: 'f5',
+    product: 'nginx',
+    cves: [
+      { cve: 'CVE-2024-0001', since: null, fixed: '1.25.4', cvss: 8.6, epss: 0.4, kev: null },
+      { cve: 'CVE-2023-0002', since: null, fixed: null, cvss: 9.8, epss: 0.9, kev: true },
+      { cve: 'CVE-2022-0003', since: null, fixed: '1.23.2', cvss: 6.1, epss: 0.05, kev: null, weakness: 'CWE-89' },
+    ],
+  },
+  'apache:tomcat': {
+    latest: '9.0.99',
+    vendor: 'apache',
+    product: 'tomcat',
+    cves: [
+      { cve: 'CVE-2024-0010', since: null, fixed: '9.0.81', cvss: 6.1, epss: 0.05, kev: null },
+      { cve: 'CVE-2024-0011', since: null, fixed: null, cvss: 6.5, epss: 0.03, kev: null, maybe: 'platform' },
+    ],
+  },
+};
+
+function compareVersions(a, b) {
+  const pa = String(a).split('.').map((n) => parseInt(n, 10) || 0);
+  const pb = String(b).split('.').map((n) => parseInt(n, 10) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i += 1) {
+    const x = pa[i] || 0;
+    const y = pb[i] || 0;
+    if (x !== y) return x < y ? -1 : 1;
+  }
+  return 0;
+}
+
+function isAffected(version, cve) {
+  if (cve.since != null && compareVersions(version, cve.since) < 0) return false;
+  if (cve.fixed != null && compareVersions(version, cve.fixed) >= 0) return false;
+  return true;
+}
+
+// The fake API: answers lookups from DATA, records every call, and lets a
+// test make a call fail or hang. facts mirrors the mock.
+function makeApi({ failRefs = new Set(), hangRefs = new Set(), tooManyRefs = new Set(), nullFactsCves = new Set() } = {}) {
+  const calls = [];
+  const deferred = new Map();
+  // an alias NVD name points at the product it is another name of, as the
+  // knowledge names some products by more than one name
+  const alias = new Map();
+  for (const prod of environment.products) {
+    const cpe = prod.cpe || [];
+    for (const a of cpe.slice(1)) alias.set(a, cpe[0]);
+  }
+  const api = {
+    calls,
+    deferred,
+    async getEnvironment() {
+      return environment;
+    },
+    async getProducts(q) {
+      return { products: Object.keys(DATA).filter((id) => id.includes(q)).map((id) => ({ id })) };
+    },
+    async lookup(systems, options) {
+      const entry = { systems, options };
+      calls.push(entry);
+      const hanging = systems.find((s) => hangRefs.has(s.ref));
+      if (hanging) {
+        await new Promise((resolve) => {
+          deferred.set(hanging.ref, resolve);
+        });
+      }
+      const tooMany = systems.find((s) => tooManyRefs.has(s.ref));
+      if (tooMany) {
+        const err = new Error('more than 10,000 CVEs');
+        err.code = 'too_many_results';
+        throw err;
+      }
+      const out = {
+        meta: { built_at: '2026-12-21T08:15:10Z', without_products: 100240 },
+        systems: [],
+        results: [],
+      };
+      const seen = new Set();
+      for (const sys of systems) {
+        if (failRefs.has(sys.ref)) {
+          const err = new Error('Could not reach the server.');
+          err.code = 'network';
+          throw err;
+        }
+        const unknown = [];
+        const affected = [];
+        const maybe = [];
+        let notAffected = 0;
+        let latest = null;
+        // the products of this system, each known one once under its first name
+        const primaries = new Map();
+        for (const pid of sys.products) {
+          const primary = alias.get(pid) || pid;
+          if (!DATA[primary]) {
+            unknown.push(pid);
+            continue;
+          }
+          primaries.set(primary, true);
+        }
+        const seenCve = new Set();
+        for (const primary of primaries.keys()) {
+          const data = DATA[primary];
+          if (!latest || compareVersions(data.latest, latest) > 0) latest = data.latest;
+          for (const cve of data.cves) {
+            if (seenCve.has(cve.cve)) continue;
+            seenCve.add(cve.cve);
+            if (cve.maybe) {
+              maybe.push({ cve: cve.cve, why: cve.maybe, fixed_in: null });
+              continue;
+            }
+            if (sys.version != null && !isAffected(sys.version, cve)) {
+              notAffected += 1;
+              continue;
+            }
+            affected.push({ cve: cve.cve, fixed_in: cve.fixed ?? null });
+            if (!seen.has(cve.cve)) {
+              seen.add(cve.cve);
+              out.results.push({
+                cve: cve.cve,
+                priority: cve.kev ? 'P1+' : 'P4',
+                reason: 'because',
+                status: 'ok',
+                cvss: cve.cvss == null ? null : { score: cve.cvss },
+                epss: cve.epss == null ? null : { score: cve.epss },
+                kev: cve.kev ? { added: '2024-01-01', due: '2024-01-22', ransomware: false } : null,
+                vendor: data.vendor,
+                product: data.product,
+                facts: nullFactsCves.has(cve.cve)
+                  ? null
+                  : {
+                      kev: !!cve.kev,
+                      automatable: cve.cvss != null && cve.cvss >= 7.5,
+                      impact: cve.cvss != null && cve.cvss >= 9 ? 'total' : 'partial',
+                      estimated: cve.estimated || [],
+                      network: cve.network === false ? false : true,
+                      weakness: cve.weakness || null,
+                    },
+              });
+            }
+          }
+        }
+        let repairs = 0;
+        if (latest) {
+          for (const row of affected) {
+            if (row.fixed_in != null && compareVersions(row.fixed_in, latest) <= 0) repairs += 1;
+          }
+        }
+        out.systems.push({
+          ref: sys.ref,
+          unknown_products: unknown,
+          not_affected: notAffected,
+          update: affected.length && repairs ? { version: latest, repairs, of: affected.length } : null,
+          affected,
+          maybe,
+        });
+      }
+      return out;
+    },
+  };
+  return api;
+}
+
+// A fake clock: timers are stored, the test fires them with flush().
+function makeClock() {
+  let id = 0;
+  const timers = new Map();
+  const drain = async () => {
+    for (let i = 0; i < 300; i += 1) await Promise.resolve();
+  };
+  return {
+    setTimeout: (fn) => {
+      id += 1;
+      timers.set(id, fn);
+      return id;
+    },
+    clearTimeout: (tid) => {
+      timers.delete(tid);
+    },
+    pending: () => timers.size,
+    async flush() {
+      const fns = [...timers.values()];
+      timers.clear();
+      for (const fn of fns) fn();
+      await drain();
+    },
+    drain,
+  };
+}
+
+function makeStorage() {
+  const mem = new Map();
+  return {
+    mem,
+    getItem: (k) => (mem.has(k) ? mem.get(k) : null),
+    setItem: (k, v) => mem.set(k, String(v)),
+    removeItem: (k) => mem.delete(k),
+  };
+}
+
+// A store wired to a fake api, clock and storage. nginx on the internet, so
+// it is exposed; the fake lookup answers from DATA.
+function makeStore({ api = makeApi(), storage = makeStorage(), clock = makeClock(), delay = 300 } = {}) {
+  const changes = [];
+  const store = createStore({
+    api,
+    storage,
+    delay,
+    onChange: (state) => changes.push(state),
+    setTimeout: clock.setTimeout,
+    clearTimeout: clock.clearTimeout,
+  });
+  return { store, api, storage, clock, changes };
+}
+
+// Add an nginx system on the internet and judge it.
+function withNginx(store, version = '1.25.3') {
+  const net = add(emptyDrawing(), 'internet');
+  const nginx = add(net.drawing, 'nginx', { version });
+  const linked = connect(nginx.drawing, net.id, nginx.id);
+  return { drawing: linked.drawing, nginxId: nginx.id };
+}
+
+test('start loads the environment once, builds the knowledge and opens the saved drawing', async () => {
+  const { store, api, storage } = makeStore();
+  // a saved drawing in storage
+  const { drawing } = withNginx(store, '1.25.3');
+  storage.setItem(STORAGE_KEY, toFile(drawing));
+  await store.start();
+  assert.equal(store.state.ready, true);
+  assert.equal(store.state.knowledge !== null, true);
+  assert.equal(store.state.drawing.systems.length, 2); // internet + nginx
+  assert.equal(api.calls.filter((c) => c.systems).length, 0, 'no lookup before the delay');
+  // the environment is asked for once
+  assert.equal(store.state.environment, environment);
+});
+
+test('start keeps a broken saved drawing under the broken key and reports it', async () => {
+  const { store, storage } = makeStore();
+  storage.setItem(STORAGE_KEY, 'this is not json');
+  await store.start();
+  assert.equal(store.state.ready, true);
+  assert.equal(store.state.drawing.systems.length, 0, 'starts empty');
+  assert.equal(store.state.broken, 'this is not json', 'the broken text is reported');
+  assert.equal(storage.mem.get(BROKEN_KEY), 'this is not json', 'kept under the broken key');
+});
+
+test('change saves, judges at once and looks up after the delay', async () => {
+  const { store, api, storage, clock } = makeStore();
+  await store.start();
+  const { drawing, nginxId } = withNginx(store, '1.25.3');
+  store.change(() => drawing);
+  // saved right away
+  assert.equal(storage.mem.get(STORAGE_KEY), toFile(drawing));
+  // the lookup has not gone out yet: the delay has not passed
+  assert.equal(api.calls.length, 0);
+  assert.equal(clock.pending(), 1, 'one lookup scheduled');
+  await clock.flush();
+  assert.equal(api.calls.length, 1);
+  assert.equal(api.calls[0].systems.length, 1);
+  // the finding is judged from the answer
+  assert.equal(store.state.findings.length, 2); // two affected nginx CVEs
+  assert.equal(store.state.systemInfo.get(nginxId).state, 'ok');
+});
+
+test('change looks up only the systems that have no answer yet', async () => {
+  const { store, api, clock } = makeStore();
+  await store.start();
+  const first = withNginx(store, '1.25.3');
+  store.change(() => first.drawing);
+  await clock.flush();
+  assert.equal(store.state.findings.length, 2);
+  // add a tomcat system: only it is looked up, the nginx answer is kept
+  const second = add(first.drawing, 'tomcat', { version: '9.0.80' });
+  const secondDrawing = connect(second.drawing, first.drawing.systems[0].id, second.id).drawing;
+  api.calls.length = 0;
+  store.change(() => secondDrawing);
+  await clock.flush();
+  assert.equal(api.calls.length, 1);
+  assert.deepEqual(api.calls[0].systems.map((s) => s.ref), [second.id]);
+  // the tomcat answer adds its finding; the nginx ones are still there
+  assert.ok(store.state.findings.some((f) => f.cve === 'CVE-2024-0010'));
+  assert.ok(store.state.findings.some((f) => f.cve === 'CVE-2024-0001'));
+});
+
+test('an answer is kept per products and version, so a repeat needs no request', async () => {
+  const { store, api, clock } = makeStore();
+  await store.start();
+  const { drawing, nginxId } = withNginx(store, '1.25.3');
+  store.change(() => drawing);
+  await clock.flush();
+  const firstCalls = api.calls.length;
+  // change something else, then change nginx back to the same version
+  const renamed = { ...drawing, systems: drawing.systems.map((s) => (s.id === nginxId ? { ...s, name: 'Web' } : s)) };
+  store.change(() => renamed);
+  await clock.flush();
+  assert.equal(api.calls.length, firstCalls, 'the same products and version need no new answer');
+});
+
+test('a late answer for a version that has changed since is dropped', async () => {
+  const { store, api, clock } = makeStore();
+  await store.start();
+  const { drawing, nginxId } = withNginx(store, '1.25.3');
+  store.change(() => drawing);
+  await clock.flush();
+  assert.equal(store.state.findings.length, 2);
+  // now hang a lookup for 1.26.0 and change the version while it is in flight
+  const hangApi = makeApi({ hangRefs: new Set([nginxId]) });
+  const hangStore = createStore({
+    api: hangApi,
+    storage: makeStorage(),
+    onChange: () => {},
+    setTimeout: clock.setTimeout,
+    clearTimeout: clock.clearTimeout,
+  });
+  await hangStore.start();
+  hangStore.change(() => drawing);
+  await clock.flush(); // the lookup for 1.25.3 is now hanging
+  // change the version to 1.26.0 while the first answer is still out
+  const changed = setVersion(drawing, nginxId, '1.26.0');
+  hangStore.change(() => changed);
+  // let the hanging answer resolve: it is for 1.25.3, which has changed
+  const resolve = hangApi.deferred.get(nginxId);
+  hangApi.deferred.delete(nginxId);
+  resolve();
+  await clock.drain();
+  // the 1.25.3 answer is dropped; the system waits for its 1.26.0 answer
+  const info = hangStore.state.systemInfo.get(nginxId);
+  assert.equal(info.state, 'waiting');
+  assert.equal(hangStore.state.findings.length, 0);
+});
+
+test('more than 100 systems go as several requests, one after the other', async () => {
+  const { store, api, clock } = makeStore();
+  await store.start();
+  const net = add(emptyDrawing(), 'internet');
+  let drawing = net.drawing;
+  const ids = [];
+  for (let i = 0; i < 150; i += 1) {
+    const added = add(drawing, 'nginx', { version: '1.25.3' });
+    drawing = added.drawing;
+    ids.push(added.id);
+  }
+  // connect every system to the internet
+  const netId = net.id;
+  let wired = drawing;
+  for (const id of ids) {
+    const linked = connect(wired, netId, id);
+    if (linked.drawing) wired = linked.drawing;
+  }
+  store.change(() => wired);
+  await clock.flush();
+  assert.equal(api.calls.length, 2, '150 systems are two requests');
+  assert.equal(api.calls[0].systems.length, 100);
+  assert.equal(api.calls[1].systems.length, 50);
+  assert.equal(store.state.findings.length > 0, true);
+});
+
+test('too_many_results asks each system alone and marks the ones that fail', async () => {
+  const bad = 't2';
+  const api = makeApi({ tooManyRefs: new Set([bad]) });
+  const { store, clock } = makeStore({ api });
+  await store.start();
+  const net = add(emptyDrawing(), 'internet');
+  // two systems with different products, so they do not share an answer
+  const a = add(net.drawing, 'nginx', { version: '1.25.3' });
+  let drawing = connect(a.drawing, net.id, a.id).drawing;
+  const b = add(drawing, 'tomcat', { version: '9.0.80' });
+  drawing = connect(b.drawing, net.id, b.id).drawing;
+  assert.equal(a.id, 't2');
+  assert.equal(b.id, 't3');
+  store.change(() => drawing);
+  await clock.flush();
+  // the batch failed with too_many, so each was asked alone
+  const batch = api.calls.filter((c) => c.systems.length > 1);
+  const alone = api.calls.filter((c) => c.systems.length === 1);
+  assert.equal(batch.length, 1);
+  assert.equal(alone.length, 2);
+  assert.equal(store.state.systemInfo.get(bad).state, 'too_many');
+  assert.equal(store.state.systemInfo.get(b.id).state, 'ok');
+});
+
+test('a failed system is marked and retry() looks at it again', async () => {
+  const bad = 't2';
+  let fail = true;
+  const api = makeApi();
+  const realLookup = api.lookup;
+  api.lookup = async (systems, options) => {
+    if (fail && systems.some((s) => s.ref === bad)) {
+      const err = new Error('Could not reach the server.');
+      err.code = 'network';
+      throw err;
+    }
+    return realLookup(systems, options);
+  };
+  const { store, clock } = makeStore({ api });
+  await store.start();
+  const { drawing, nginxId } = withNginx(store, '1.25.3');
+  assert.equal(nginxId, 't2');
+  store.change(() => drawing);
+  await clock.flush();
+  assert.equal(store.state.systemInfo.get(bad).state, 'failed');
+  fail = false;
+  store.retry(bad);
+  await clock.flush();
+  assert.equal(store.state.systemInfo.get(bad).state, 'ok');
+});
+
+test('a system with no NVD name is no_product and the page can ask', async () => {
+  const { store, clock } = makeStore();
+  await store.start();
+  const net = add(emptyDrawing(), 'internet');
+  const linux = add(net.drawing, 'linux');
+  const linked = connect(linux.drawing, net.id, linux.id);
+  store.change(() => linked.drawing);
+  await clock.flush();
+  assert.equal(store.state.systemInfo.get(linux.id).state, 'no_product');
+  assert.equal(store.state.summary.systems.no_product, 1);
+});
+
+test('an unknown product name is marked unknown_product', async () => {
+  const { store, clock } = makeStore();
+  await store.start();
+  const net = add(emptyDrawing(), 'internet');
+  const odd = add(net.drawing, 'box', { products: ['made:up'], version: '1.0' });
+  const linked = connect(odd.drawing, net.id, odd.id);
+  store.change(() => linked.drawing);
+  await clock.flush();
+  const info = store.state.systemInfo.get(odd.id);
+  assert.equal(info.state, 'unknown_product');
+  assert.deepEqual(info.unknown_products, ['made:up']);
+});
+
+test('findings come from facts through judge, and a maybe is sure:false with its why', async () => {
+  const { store, clock } = makeStore();
+  await store.start();
+  const { drawing, nginxId } = withNginx(store, '1.25.3');
+  // a tomcat system with the maybe CVE
+  const tom = add(drawing, 'tomcat', { version: '9.0.80' });
+  const both = connect(tom.drawing, drawing.systems[0].id, tom.id).drawing;
+  store.change(() => both);
+  await clock.flush();
+  // the sure findings are judged: the unfixed KEV on nginx is 3 days
+  const kev = store.state.findings.find((f) => f.cve === 'CVE-2023-0002');
+  assert.ok(kev, 'the KEV finding is here');
+  assert.equal(kev.days, 3);
+  assert.equal(kev.triage, true);
+  assert.equal(kev.attacked, true);
+  // the maybe is judged but sure:false, with the why, and never in the counts
+  const maybe = store.state.unsure.find((f) => f.cve === 'CVE-2024-0011');
+  assert.ok(maybe, 'the maybe finding is here');
+  assert.equal(maybe.sure, false);
+  assert.equal(maybe.why, 'platform');
+  assert.equal(store.state.summary.unsure, 1);
+  assert.equal(store.state.summary.days3, 1, 'the maybe is not counted in the sure days');
+});
+
+test('facts null counts as everything unknown', async () => {
+  // a result whose facts are null: the store judges it with everything
+  // unknown, names all of it estimated, and fills nothing but the names
+  const api = makeApi({ nullFactsCves: new Set(['CVE-2024-0001']) });
+  const { store, clock } = makeStore({ api });
+  await store.start();
+  const { drawing } = withNginx(store, '1.25.3');
+  store.change(() => drawing);
+  await clock.flush();
+  const row = store.state.findings.find((f) => f.cve === 'CVE-2024-0001');
+  assert.ok(row, 'the finding is here');
+  assert.deepEqual(row.estimated, ['kev', 'automatable', 'impact', 'network', 'weakness']);
+  // exposed, no attacks, automatable filled as no, impact filled as total: 14 days
+  assert.equal(row.days, 14);
+  assert.equal(row.attacked, false);
+});
+
+test('summary counts sure findings by deadline, triage, unsure, estimated and states', async () => {
+  const { store, clock } = makeStore();
+  await store.start();
+  const { drawing } = withNginx(store, '1.25.3');
+  store.change(() => drawing);
+  await clock.flush();
+  const sum = store.state.summary;
+  assert.equal(sum.without_products, 100240);
+  assert.equal(sum.systems.ok, 1);
+  // CVE-2024-0001 (8.6, partial, fixed) and CVE-2023-0002 (KEV, total, unfixed)
+  assert.ok(sum.days3 >= 1, 'the KEV is 3 days');
+  assert.equal(sum.triage >= 1, true);
+  assert.equal(sum.cves, 2, 'two different CVEs');
+});
+
+test('one CVE on two systems counts twice, and the different CVEs once', async () => {
+  const { store, clock } = makeStore();
+  await store.start();
+  const first = withNginx(store, '1.25.3');
+  const second = add(first.drawing, 'nginx', { version: '1.25.3' });
+  const netId = first.drawing.systems[0].id;
+  const drawing = connect(second.drawing, netId, second.id).drawing;
+  store.change(() => drawing);
+  await clock.flush();
+  const sum = store.state.summary;
+  // both nginx systems share the same two CVEs: four findings, two CVEs
+  assert.ok(sum.days3 + sum.days14 + sum.days60 + sum.daysNull >= 4);
+  assert.equal(sum.cves, 2);
+});
+
+test('effect counts later, sooner, gone and new between two states', () => {
+  const before = {
+    summary: null,
+    findings: [
+      { system: 't1', cve: 'CVE-1', days: 3 },
+      { system: 't1', cve: 'CVE-2', days: 14 },
+      { system: 't1', cve: 'CVE-3', days: null },
+    ],
+  };
+  const after = {
+    summary: null,
+    findings: [
+      { system: 't1', cve: 'CVE-1', days: 14 }, // later
+      { system: 't1', cve: 'CVE-2', days: 3 }, // sooner
+      // CVE-3 is gone
+      { system: 't1', cve: 'CVE-4', days: 60 }, // new
+    ],
+  };
+  assert.deepEqual(effect(before, after), { later: 1, sooner: 1, gone: 1, new: 1 });
+});
+
+test('undo and redo walk the history and keep at most 50 steps', async () => {
+  const { store, clock } = makeStore();
+  await store.start();
+  const { drawing } = withNginx(store, '1.25.3');
+  store.change(() => drawing);
+  assert.equal(store.state.canUndo, true);
+  assert.equal(store.state.drawing.systems.length, 2);
+  store.undo();
+  assert.equal(store.state.drawing.systems.length, 0, 'undo empties the drawing');
+  assert.equal(store.state.canRedo, true);
+  store.redo();
+  assert.equal(store.state.drawing.systems.length, 2, 'redo brings it back');
+  // 60 changes keep the last 50
+  let d = emptyDrawing();
+  for (let i = 0; i < 60; i += 1) {
+    const added = addSystem(d, 'nginx');
+    d = added;
+    store.change(() => d);
+  }
+  assert.equal(store.state.canUndo, true);
+  // undo 50 times reaches the start of the kept history, no further
+  for (let i = 0; i < 60; i += 1) store.undo();
+  assert.equal(store.state.canUndo, false);
+});

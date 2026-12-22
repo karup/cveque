@@ -10,6 +10,7 @@ import {
   toFile,
 } from '../site/env/files.js';
 import { makeKnowledge } from '../site/env/knowledge.js';
+import { setProducts } from '../site/env/graph.js';
 import {
   buildSample,
   loadEnvironment,
@@ -221,7 +222,14 @@ test('toFile writes the shape of a saved environment', () => {
   assert.equal(saved.format, 'cve-prioritizer-environment');
   assert.equal(saved.version, 1);
   assert.equal(saved.systems.length, 15);
-  assert.deepEqual(Object.keys(saved.systems[0]), ['id', 'kind', 'name', 'version', 'uses']);
+  assert.deepEqual(Object.keys(saved.systems[0]), [
+    'id',
+    'kind',
+    'name',
+    'version',
+    'products',
+    'uses',
+  ]);
 });
 
 test('fromFile(toFile(d)) gives d back', () => {
@@ -229,6 +237,37 @@ test('fromFile(toFile(d)) gives d back', () => {
   const { drawing: back, notes } = fromFile(toFile(drawing));
   assert.deepEqual(back, drawing);
   assert.deepEqual(notes, []);
+});
+
+test('products ride along in a saved file, within the limits', () => {
+  const { drawing, ids } = buildSample();
+  const named = setProducts(drawing, ids.nginx, ['f5:nginx', 'f5:nginx_open_source']);
+  assert.deepEqual(named.systems.find((s) => s.id === ids.nginx).products, [
+    'f5:nginx',
+    'f5:nginx_open_source',
+  ]);
+  const { drawing: back } = fromFile(toFile(named));
+  assert.deepEqual(back.systems.find((s) => s.id === ids.nginx).products, [
+    'f5:nginx',
+    'f5:nginx_open_source',
+  ]);
+  // back to null takes the cpe list of the kind from the knowledge
+  const cleared = setProducts(named, ids.nginx, null);
+  assert.equal(cleared.systems.find((s) => s.id === ids.nginx).products, null);
+
+  // the limits: at most 10 names, each up to 128 characters
+  const ten = file([
+    { ...row('t1'), products: Array.from({ length: 10 }, (_, i) => 'p' + i) },
+  ]);
+  assert.doesNotThrow(() => fromFile(ten));
+  const longName = file([{ ...row('t1'), products: ['x'.repeat(128)] }]);
+  assert.doesNotThrow(() => fromFile(longName));
+  const tooMany = file([{ ...row('t1'), products: Array.from({ length: 11 }, (_, i) => 'p' + i) }]);
+  assert.throws(() => fromFile(tooMany), /products of t1 are not valid/);
+  const tooLong = file([{ ...row('t1'), products: ['x'.repeat(129)] }]);
+  assert.throws(() => fromFile(tooLong), /products of t1 are not valid/);
+  const notAList = file([{ ...row('t1'), products: 'f5:nginx' }]);
+  assert.throws(() => fromFile(notAList), /products of t1 are not valid/);
 });
 
 test('fromFile refuses files over the limits', () => {
@@ -260,7 +299,15 @@ test('fromFile ignores unknown fields and keeps unknown kinds', () => {
   const { drawing, notes } = fromFile(text);
   assert.deepEqual(notes, []);
   assert.equal(drawing.systems[0].kind, 'mystery'); // unknown kinds kept
-  assert.deepEqual(Object.keys(drawing.systems[0]), ['id', 'kind', 'name', 'version', 'uses']);
+  assert.deepEqual(Object.keys(drawing.systems[0]), [
+    'id',
+    'kind',
+    'name',
+    'version',
+    'products',
+    'uses',
+  ]);
+  assert.equal(drawing.systems[0].products, null); // an old file without it is fine
   assert.deepEqual(drawing.systems[1].uses, ['t1']);
   assert.equal(drawing.systems[0].version, '1');
 });

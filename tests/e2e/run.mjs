@@ -71,7 +71,7 @@ async function main() {
   const noData = await startServer('no_data', dataPort);
   const slowServer = await startServer('slow', slowPort);
   const base = 'http://127.0.0.1:' + port;
-  const page = await open(base + '/');
+  const page = await open(base + '/#list');
 
   try {
     // 1. sample ranking, headline and the default order
@@ -331,8 +331,9 @@ async function main() {
     const dir = mkdtempSync(path.join(os.tmpdir(), 'e2e-file-'));
     const file = path.join(dir, 'scan.txt');
     writeFileSync(file, Buffer.from('\uFEFFCVE-2021-44228\nCVE-21-1234\nCVE 2021 44228\n', 'utf16le'));
-    await page.ev(`location.href='/'`);
-    await sleep(1200);
+    await page.send('Page.reload');
+    await waitFor(page, `!document.getElementById('start-screen').hidden && document.getElementById('results-screen').hidden`);
+    await sleep(400);
     await page.file('#file-input', file);
     check('file ranks without another click', await waitFor(page, `!document.querySelector('#results-screen').hidden`));
     s = await page.ev(state);
@@ -364,7 +365,7 @@ async function main() {
     );
 
     // 10. no sideways scroll at 360 px
-    const phone = await open(base + '/?sample&theme=light', { w: 360, h: 800 });
+    const phone = await open(base + '/?sample&theme=light#list', { w: 360, h: 800 });
     try {
       await waitFor(phone, `document.querySelectorAll('#table-body tr.row').length > 0`);
       const scroll = await phone.ev(`document.documentElement.scrollWidth - window.innerWidth`);
@@ -377,7 +378,7 @@ async function main() {
     const denseIds = Object.keys(
       JSON.parse(readFileSync(path.join(REPO, 'mock', 'dense.json'), 'utf8'))
     );
-    const pager = await open(base + '/');
+    const pager = await open(base + '/#list');
     try {
       await pager.ev(`(()=>{const i=document.querySelector('#cve-text');i.value=${JSON.stringify(denseIds)};i.dispatchEvent(new Event('input',{bubbles:true}))})()`);
       await pager.ev(`document.querySelector('#rank-btn').click()`);
@@ -409,7 +410,7 @@ async function main() {
 
     // B1-2/C1: two quick limit changes in slow mode, with abort disabled, so
     // only the score gate can stop the late old answer
-    const racer = await open('http://127.0.0.1:' + slowPort + '/');
+    const racer = await open('http://127.0.0.1:' + slowPort + '/#list');
     try {
       await racer.ev(`AbortController.prototype.abort = () => {}`);
       await racer.ev(`document.querySelector('#sample-btn').click()`);
@@ -426,7 +427,7 @@ async function main() {
     }
 
     // A7: the three export buttons share one even row on a phone, at 360 and 390
-    const expPhone = await open(base + '/?sample', { w: 360, h: 900 });
+    const expPhone = await open(base + '/?sample#list', { w: 360, h: 900 });
     try {
       await waitFor(expPhone, `document.querySelectorAll('#table-body tr.row').length > 0`);
       const boxesAt = async () =>
@@ -459,7 +460,7 @@ async function main() {
     }
 
     // 11. error state with Retry
-    const errPage = await open('http://127.0.0.1:' + errPort + '/');
+    const errPage = await open('http://127.0.0.1:' + errPort + '/#list');
     try {
       await waitFor(errPage, `!document.querySelector('#banner').hidden`);
       const bannerText = await errPage.ev(`document.querySelector('#banner-text').textContent`);
@@ -474,13 +475,234 @@ async function main() {
     }
 
     // 12. no-data state
-    const dataPage = await open('http://127.0.0.1:' + dataPort + '/');
+    const dataPage = await open('http://127.0.0.1:' + dataPort + '/#list');
     try {
       await waitFor(dataPage, `!document.querySelector('#banner').hidden`);
       const bannerText = await dataPage.ev(`document.querySelector('#banner-text').textContent`);
       check('no data says the download is running', bannerText.includes('The first data download is running.'), bannerText);
     } finally {
       dataPage.close();
+    }
+
+    // --- the environment view ------------------------------------------
+    // E1: the empty page, the example, what would help, undo, a version
+    // change, a filter and a reload, on one page, undoing each change.
+    const env = await open(base + '/');
+    try {
+      await waitFor(env, `!document.getElementById('env-empty').hidden`);
+      const emptyState = await env.ev(`(() => ({
+        headline: document.querySelector('#env-empty h1').textContent,
+        sub: document.querySelector('.env-empty-sub').textContent,
+        example: !!document.getElementById('empty-example'),
+        openBtn: !!document.getElementById('empty-open'),
+        field: !!document.getElementById('empty-q'),
+        priv: document.querySelector('.env-priv').textContent,
+        scrollX: document.documentElement.scrollWidth - window.innerWidth,
+      }))()`);
+      check('empty page headline', emptyState.headline === 'What do you run?', emptyState.headline);
+      check(
+        'empty page has the sentence, field, buttons and privacy line',
+        emptyState.sub.length > 0 && emptyState.example && emptyState.openBtn && emptyState.field &&
+          emptyState.priv.includes('stays in this browser'),
+        JSON.stringify(emptyState)
+      );
+      check('empty page has no sideways scroll', emptyState.scrollX <= 0, String(emptyState.scrollX));
+
+      // the example loads and the work view shows numbers
+      await env.ev(`document.getElementById('empty-example').click()`);
+      await waitFor(env, `document.querySelectorAll('#fix-list .fix-cve').length > 0`);
+      await sleep(400);
+      const work = await env.ev(`(() => ({
+        headline: document.getElementById('env-title').textContent,
+        rows: document.querySelectorAll('#run-list .sys').length,
+        groups: document.querySelectorAll('#fix-list .fix-group').length,
+        counters: document.querySelectorAll('.counter').length,
+        hand: [...document.querySelectorAll('.counter')].some((b) => b.textContent.includes('Check by hand')),
+      }))()`);
+      check('example shows the work view with rows, groups and counters', work.rows > 0 && work.groups > 0 && work.counters === 5, JSON.stringify(work));
+      check('example headline comes from the numbers', /Fix \d+ now|Nothing urgent|Which versions|Checking/.test(work.headline), work.headline);
+      check('the counters include Check by hand', work.hand);
+
+      // a firewall through "What would help": open the first system, take an offer
+      await env.ev(`document.querySelector('#run-list .sys-open').click()`);
+      await sleep(300);
+      const helpBtn = await env.ev(`(() => { const b = document.querySelector('.sys-help .btn'); return b ? b.textContent : null; })()`);
+      check('an open system offers what would help', !!helpBtn, String(helpBtn));
+      if (helpBtn) {
+        await env.ev(`document.querySelector('.sys-help .btn').click()`);
+        await sleep(700);
+        const guarded = await env.ev(`document.querySelectorAll('#run-list .sys').length`);
+        check('taking an offer adds the guard', guarded === work.rows + 1, work.rows + ' -> ' + guarded);
+        await env.ev(`document.getElementById('env-undo').click()`);
+        await sleep(600);
+        const unguarded = await env.ev(`document.querySelectorAll('#run-list .sys').length`);
+        check('undo removes the guard', unguarded === work.rows, guarded + ' -> ' + unguarded);
+      }
+
+      // a version change changes the numbers, and undo puts them back
+      const before14 = await env.ev(`document.querySelector('[data-focus-key="filter-14"] .counter-n').textContent`);
+      await env.ev(`(() => { const i = [...document.querySelectorAll('#run-list .sys-ver input')].find((x) => x.value); i.value = '1.0'; i.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+      await sleep(1000);
+      const after14 = await env.ev(`document.querySelector('[data-focus-key="filter-14"] .counter-n').textContent`);
+      check('a version change changes the numbers', before14 !== after14, before14 + ' -> ' + after14);
+      await env.ev(`document.getElementById('env-undo').click()`);
+      await sleep(700);
+      const undone14 = await env.ev(`document.querySelector('[data-focus-key="filter-14"] .counter-n').textContent`);
+      check('undo puts the numbers back', undone14 === before14, before14 + ' -> ' + undone14);
+
+      // a counter filters the fix list and marks itself pressed
+      await env.ev(`document.querySelector('[data-focus-key="filter-3"]').click()`);
+      await sleep(300);
+      const filtered = await env.ev(`document.querySelector('[data-focus-key="filter-3"]').getAttribute('aria-pressed')`);
+      check('a counter marks itself pressed', filtered === 'true', String(filtered));
+      await env.ev(`document.querySelector('[data-focus-key="filter-3"]').click()`);
+      await sleep(300);
+
+      // reload keeps the environment
+      await env.send('Page.reload');
+      await waitFor(env, `!document.getElementById('env-work').hidden && document.querySelectorAll('#run-list .sys').length > 0`);
+      const reloaded = await env.ev(`document.querySelectorAll('#run-list .sys').length`);
+      check('reload keeps the environment', reloaded === work.rows, work.rows + ' -> ' + reloaded);
+      const envLog = env.log.filter((l) => l.startsWith('EXC') || l.startsWith('error'));
+      check('no console errors on the environment page', envLog.length === 0, envLog.join(' | '));
+    } finally {
+      env.close();
+    }
+
+    // E2: adding by keyboard only, on a fresh empty page
+    const kb = await open(base + '/');
+    try {
+      await waitFor(kb, `!document.getElementById('env-empty').hidden`);
+      await kb.ev(`document.getElementById('empty-q').focus()`);
+      await kb.ev(`(() => { const i = document.getElementById('empty-q'); i.value = 'nginx'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+      await waitFor(kb, `document.querySelectorAll('#empty-listbox [role=option]').length > 0`);
+      await kb.key('ArrowDown');
+      await kb.key('Enter');
+      await waitFor(kb, `!document.getElementById('env-work').hidden`);
+      const kbState = await kb.ev(`(() => ({
+        rows: document.querySelectorAll('#run-list .sys').length,
+        focus: document.activeElement && document.activeElement.tagName,
+        isVersion: document.activeElement && document.activeElement.closest('.sys-ver') !== null,
+      }))()`);
+      check('keyboard-only add makes a system', kbState.rows === 1, JSON.stringify(kbState));
+      check('the cursor lands in the version field', kbState.isVersion === true, JSON.stringify(kbState));
+    } finally {
+      kb.close();
+    }
+
+    // E3: a saved file with markup in a name stays text, and save round-trips
+    const envDir = mkdtempSync(path.join(os.tmpdir(), 'e2e-env-'));
+    const markupFile = path.join(envDir, 'env.json');
+    writeFileSync(
+      markupFile,
+      JSON.stringify({
+        format: 'cve-prioritizer-environment',
+        version: 1,
+        systems: [
+          { id: 't1', kind: 'internet', name: 'Internet', version: null, products: null, uses: ['t2'] },
+          { id: 't2', kind: 'box', name: '<img src=x onerror=alert(1)>', version: '1.0', products: ['made:up'], uses: [] },
+        ],
+      })
+    );
+    const mk = await open(base + '/');
+    try {
+      await waitFor(mk, `!document.getElementById('env-empty').hidden`);
+      await mk.file('#env-file-input', markupFile);
+      await waitFor(mk, `!document.getElementById('env-work').hidden`);
+      const nameText = await mk.ev(`document.querySelector('#run-list .sys-name').textContent`);
+      const imgs = await mk.ev(`document.querySelectorAll('#run-list img').length`);
+      check('markup in a saved name stays text', nameText === '<img src=x onerror=alert(1)>' && imgs === 0, nameText + ' imgs:' + imgs);
+      // save: capture the blob the page hands to the download and read it back
+      await mk.ev(`window.__saved = null; const orig = URL.createObjectURL; URL.createObjectURL = (b) => { window.__saved = b; return orig(b); };`);
+      await mk.ev(`document.getElementById('env-save-btn').click()`);
+      const savedText = await mk.ev(`window.__saved ? window.__saved.text() : ''`);
+      let savedOk = false;
+      try {
+        const parsed = JSON.parse(savedText);
+        savedOk = parsed.format === 'cve-prioritizer-environment' && parsed.systems.some((s) => s.name === '<img src=x onerror=alert(1)>');
+      } catch {
+        savedOk = false;
+      }
+      check('save round-trips the drawing', savedOk, savedText.slice(0, 60));
+      const mkLog = mk.log.filter((l) => l.startsWith('EXC') || l.startsWith('error'));
+      check('no console errors opening a saved file', mkLog.length === 0, mkLog.join(' | '));
+    } finally {
+      mk.close();
+    }
+
+    // E4: a broken saved drawing is reported, kept aside, and starts empty
+    const broken = await open(base + '/');
+    try {
+      await broken.ev(`localStorage.setItem('cpv-environment', '{not valid json')`);
+      await broken.send('Page.reload');
+      await waitFor(broken, `!document.getElementById('env-banner').hidden`);
+      const brokenText = await broken.ev(`document.getElementById('env-banner-text').textContent`);
+      check('a broken saved drawing is reported', brokenText.includes('could not be read'), brokenText);
+      const startsEmpty = await broken.ev(`!document.getElementById('env-empty').hidden`);
+      check('a broken saved drawing starts empty', startsEmpty);
+      const kept = await broken.ev(`localStorage.getItem('cpv-environment-broken') !== null`);
+      check('the broken drawing is kept aside, not deleted', kept);
+    } finally {
+      broken.close();
+    }
+
+    // E5: the API down state with Retry, on the error mock
+    const errEnv = await open('http://127.0.0.1:' + errPort + '/');
+    try {
+      await waitFor(errEnv, `!document.getElementById('env-banner').hidden`);
+      const errText = await errEnv.ev(`document.getElementById('env-banner-text').textContent`);
+      check('the environment error state shows a banner', errText.length > 0, errText);
+      const errRetry = await errEnv.ev(`!document.getElementById('env-banner-retry').hidden`);
+      check('the environment error offers Retry', errRetry);
+      await errEnv.ev(`document.getElementById('env-banner-retry').click()`);
+      await sleep(800);
+      check('Retry keeps the error while the backend is down', (await errEnv.ev(`!document.getElementById('env-banner').hidden`)) === true);
+    } finally {
+      errEnv.close();
+    }
+
+    // E6: a late answer for an older version is dropped (slow mock)
+    const slowEnv = await open('http://127.0.0.1:' + slowPort + '/');
+    const control = await open(base + '/');
+    try {
+      const addNginx = async (pg) => {
+        await waitFor(pg, `!document.getElementById('env-empty').hidden`);
+        await pg.ev(`document.getElementById('empty-q').focus()`);
+        await pg.ev(`(() => { const i = document.getElementById('empty-q'); i.value = 'nginx'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+        await waitFor(pg, `document.querySelectorAll('#empty-listbox [role=option]').length > 0`);
+        await pg.key('ArrowDown');
+        await pg.key('Enter');
+        await waitFor(pg, `!document.getElementById('env-work').hidden`);
+      };
+      await addNginx(control);
+      await control.ev(`(() => { const i = document.querySelector('#run-list .sys-ver input'); i.value = '1.27.4'; i.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+      await sleep(1200);
+      const want = await control.ev(`[...document.querySelectorAll('.counter-n')].map((n) => n.textContent).join(',')`);
+
+      await addNginx(slowEnv);
+      // fire the first lookup, then change the version while it is in flight
+      await slowEnv.ev(`(() => { const i = document.querySelector('#run-list .sys-ver input'); i.value = '1.25.3'; i.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+      await sleep(450);
+      await slowEnv.ev(`(() => { const i = document.querySelector('#run-list .sys-ver input'); i.value = '1.27.4'; i.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+      await sleep(2600);
+      const got = await slowEnv.ev(`[...document.querySelectorAll('.counter-n')].map((n) => n.textContent).join(',')`);
+      check('a late answer for the older version is dropped', got === want, want + ' vs ' + got);
+    } finally {
+      slowEnv.close();
+      control.close();
+    }
+
+    // E7: the work view at 360 px has no sideways scroll
+    const narrow = await open(base + '/?theme=light', { w: 360, h: 900 });
+    try {
+      await waitFor(narrow, `!document.getElementById('env-empty').hidden`);
+      await narrow.ev(`document.getElementById('empty-example').click()`);
+      await waitFor(narrow, `document.querySelectorAll('#run-list .sys').length > 0`);
+      await sleep(500);
+      const scroll = await narrow.ev(`document.documentElement.scrollWidth - window.innerWidth`);
+      check('the work view has no sideways scroll at 360', scroll <= 0, String(scroll));
+    } finally {
+      narrow.close();
     }
   } finally {
     page.close();

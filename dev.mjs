@@ -105,7 +105,13 @@ function loadMock(root) {
   // dense.json holds the 620 synthetic records the big-list shots rank
   const densePath = path.join(dir, 'dense.json');
   if (fs.existsSync(densePath)) Object.assign(cves, read('dense.json'));
-  return { health: read('health.json'), meta: read('meta.json'), cves };
+  return {
+    health: read('health.json'),
+    meta: read('meta.json'),
+    cves,
+    products: read('products.json'),
+    environment: read('environment.json'),
+  };
 }
 
 // Only loopback Host headers are answered: a rebinding page on a foreign
@@ -230,11 +236,11 @@ async function proxyApi(req, res, pathname, search, apiUrl) {
 async function mockApi(req, res, pathname, search, ctx) {
   const { mockMode, mockData } = ctx;
   if (mockMode === 'slow') {
-    // score answers: 500 ms, then one long answer so two requests can be in
-    // flight and the earlier one finishes last, then fast: a deterministic
-    // race for tests. Other endpoints get a plain 500 ms.
+    // score and lookup answers: 500 ms, then one long answer so two requests
+    // can be in flight and the earlier one finishes last, then fast: a
+    // deterministic race for tests. Other endpoints get a plain 500 ms.
     const delays = [500, 1600];
-    const isScore = pathname === '/api/v1/score';
+    const isScore = pathname === '/api/v1/score' || pathname === '/api/v1/lookup';
     const delay = isScore ? (ctx.slowCount < delays.length ? delays[ctx.slowCount++] : 400) : 500;
     await sleep(delay);
   }
@@ -257,6 +263,30 @@ async function mockApi(req, res, pathname, search, ctx) {
   }
   if (pathname === '/api/v1/meta' && req.method === 'GET') {
     sendJson(res, 200, mockData.meta);
+    return;
+  }
+  if (pathname === '/api/v1/environment') {
+    if (req.method !== 'GET') {
+      sendJson(res, 405, { error: { code: 'method_not_allowed', message: 'method not allowed' } });
+      return;
+    }
+    sendJson(res, 200, mockData.environment);
+    return;
+  }
+  if (pathname === '/api/v1/products') {
+    if (req.method !== 'GET') {
+      sendJson(res, 405, { error: { code: 'method_not_allowed', message: 'method not allowed' } });
+      return;
+    }
+    mockProducts(res, search, mockData);
+    return;
+  }
+  if (pathname === '/api/v1/lookup') {
+    if (req.method !== 'POST') {
+      sendJson(res, 405, { error: { code: 'method_not_allowed', message: 'method not allowed' } });
+      return;
+    }
+    await mockLookup(req, res, mockData);
     return;
   }
   if (pathname === '/api/v1/score') {
@@ -355,6 +385,228 @@ async function mockScore(req, res, mockData) {
   });
 }
 
+// GET /products?q=…&limit=… : the NVD product names, searched by id, vendor
+// or product. q is 2 to 64 characters; limit defaults to 20 and is capped.
+function mockProducts(res, search, mockData) {
+  const q = String(search.get('q') ?? '').trim();
+  if (q.length < 2 || q.length > 64) {
+    sendJson(res, 422, { error: { code: 'validation', message: 'q must be 2 to 64 characters' } });
+    return;
+  }
+  let limit = Number(search.get('limit') ?? 20);
+  if (!Number.isInteger(limit) || limit < 1) limit = 20;
+  if (limit > 100) limit = 100;
+  const needle = q.toLowerCase();
+  const out = mockData.products.products
+    .filter(
+      (p) =>
+        p.id.toLowerCase().includes(needle) ||
+        p.vendor.toLowerCase().includes(needle) ||
+        p.product.toLowerCase().includes(needle)
+    )
+    .slice(0, limit);
+  sendJson(res, 200, { products: out });
+}
+
+// Two dotted numbers compared part by part; a letter after the digits (as in
+// "1.0.1f") is read as the number before it, so the mock can compare any tag.
+function compareVersions(a, b) {
+  const pa = String(a).split('.').map((n) => parseInt(n, 10) || 0);
+  const pb = String(b).split('.').map((n) => parseInt(n, 10) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i += 1) {
+    const x = pa[i] || 0;
+    const y = pb[i] || 0;
+    if (x !== y) return x < y ? -1 : 1;
+  }
+  return 0;
+}
+
+// True while the version sits in the range a CVE covers: at or after "since"
+// (from the start when there is none) and before "fixed" (never when there is
+// no fix).
+function isAffected(version, cve) {
+  if (cve.since != null && compareVersions(version, cve.since) < 0) return false;
+  if (cve.fixed != null && compareVersions(version, cve.fixed) >= 0) return false;
+  return true;
+}
+
+function severityOf(score) {
+  if (score == null) return null;
+  if (score >= 9) return 'CRITICAL';
+  if (score >= 7) return 'HIGH';
+  if (score >= 4) return 'MEDIUM';
+  return 'LOW';
+}
+
+// The facts of one CVE, worked out from its score the way the backend does:
+// automatable when the score is high, total control at 9 and up.
+function factsOf(cve) {
+  return {
+    kev: !!cve.kev,
+    automatable: cve.cvss != null && cve.cvss >= 7.5,
+    impact: cve.cvss != null && cve.cvss >= 9 ? 'total' : 'partial',
+    estimated: cve.estimated || [],
+    network: cve.network === false ? false : true,
+    weakness: cve.weakness || null,
+  };
+}
+
+// POST /lookup : for each system, the CVEs its products and version are
+// affected by, the ones that are not, the update that would repair them, the
+// ones to check by hand, and the score result of every affected CVE.
+async function mockLookup(req, res, mockData) {
+  let body;
+  try {
+    body = await readBody(req, BODY_LIMIT);
+  } catch (err) {
+    if (err.tooLarge) {
+      sendJson(res, 413, { error: { code: 'body_too_large', message: 'request body too large' } });
+    } else {
+      sendJson(res, 500, { error: { code: 'internal', message: 'dev server failure' } });
+    }
+    return;
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(body.toString('utf8'));
+  } catch {
+    sendJson(res, 422, { error: { code: 'validation', message: 'body is not JSON' } });
+    return;
+  }
+  if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.systems)) {
+    sendJson(res, 422, { error: { code: 'validation', message: 'systems must be an array' } });
+    return;
+  }
+  if (parsed.systems.length > 100) {
+    sendJson(res, 422, { error: { code: 'validation', message: 'at most 100 systems per request' } });
+    return;
+  }
+  for (const sys of parsed.systems) {
+    if (!sys || typeof sys !== 'object' || typeof sys.ref !== 'string' || !sys.ref) {
+      sendJson(res, 422, { error: { code: 'validation', message: 'each system needs a ref' } });
+      return;
+    }
+    if (!Array.isArray(sys.products) || sys.products.length > 10) {
+      sendJson(res, 422, {
+        error: { code: 'validation', message: 'each system holds at most 10 products' },
+      });
+      return;
+    }
+  }
+  const thresholds = readThresholds(parsed, mockData.meta.defaults);
+  if (!thresholds) {
+    sendJson(res, 422, { error: { code: 'validation', message: 'bad thresholds' } });
+    return;
+  }
+
+  const data = mockData.products.data;
+  const info = new Map(mockData.products.products.map((p) => [p.id, p]));
+  // an alias NVD name points at the product it is another name of
+  const alias = new Map();
+  for (const p of mockData.products.products) {
+    for (const a of p.aliases || []) alias.set(a, p.id);
+  }
+  const systemsOut = [];
+  const byCve = new Map(); // cve -> {product, cve}
+  for (const sys of parsed.systems) {
+    const version = typeof sys.version === 'string' ? sys.version : null;
+    const unknown = [];
+    const affected = [];
+    const maybe = [];
+    let notAffected = 0;
+    let latest = null;
+    // the products of this system, each known one once under its first name
+    const primaries = new Map();
+    for (const pid of sys.products) {
+      const primary = alias.get(pid) || pid;
+      if (!data[primary]) {
+        unknown.push(pid);
+        continue;
+      }
+      primaries.set(primary, true);
+    }
+    const seenCve = new Set();
+    for (const primary of primaries.keys()) {
+      const entry = data[primary];
+      if (!latest || compareVersions(entry.latest, latest) > 0) latest = entry.latest;
+      for (const cve of entry.cves) {
+        if (seenCve.has(cve.cve)) continue;
+        seenCve.add(cve.cve);
+        if (cve.maybe) {
+          maybe.push({ cve: cve.cve, why: cve.maybe, fixed_in: null });
+          continue;
+        }
+        if (version != null && !isAffected(version, cve)) {
+          notAffected += 1;
+          continue;
+        }
+        affected.push({ cve: cve.cve, fixed_in: cve.fixed ?? null });
+        if (!byCve.has(cve.cve)) byCve.set(cve.cve, { product: primary, cve });
+      }
+    }
+    // The update that would repair the affected CVEs, or nothing to repair.
+    let repairs = 0;
+    if (latest) {
+      for (const row of affected) {
+        if (row.fixed_in != null && compareVersions(row.fixed_in, latest) <= 0) repairs += 1;
+      }
+    }
+    systemsOut.push({
+      ref: sys.ref,
+      unknown_products: unknown,
+      not_affected: notAffected,
+      update: affected.length && repairs ? { version: latest, repairs, of: affected.length } : null,
+      affected,
+      maybe,
+    });
+  }
+
+  if (byCve.size > 10000) {
+    sendJson(res, 422, { error: { code: 'too_many_results', message: 'more than 10,000 CVEs' } });
+    return;
+  }
+
+  const results = [];
+  for (const [cve, { product, cve: row }] of byCve) {
+    const owner = info.get(product);
+    const { priority, reason } = ladder(row.cvss, row.epss, row.kev, thresholds);
+    results.push({
+      cve,
+      priority,
+      reason,
+      status: 'ok',
+      cvss:
+        row.cvss == null
+          ? null
+          : {
+              score: row.cvss,
+              version: '3.1',
+              severity: severityOf(row.cvss),
+              vector: 'AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N',
+              source: 'NVD',
+            },
+      epss: row.epss == null ? null : { score: row.epss, percentile: 0.5 },
+      kev: row.kev ? { added: '2024-01-01', due: '2024-01-22', ransomware: false, name: null } : null,
+      vendor: owner ? owner.vendor : null,
+      product: owner ? owner.product : null,
+      facts: factsOf(row),
+    });
+  }
+
+  sendJson(res, 200, {
+    meta: {
+      built_at: mockData.products.meta.built_at,
+      epss_date: mockData.products.meta.epss_date,
+      without_products: mockData.products.meta.without_products,
+      cvss_threshold: thresholds.cvss_threshold,
+      epss_threshold: thresholds.epss_threshold,
+      cvss_version: thresholds.cvss_version,
+    },
+    systems: systemsOut,
+    results,
+  });
+}
+
 function mockDetail(res, rawId, search, mockData) {
   const defaults = mockData.meta.defaults;
   const id = decodeURIComponent(rawId).trim().toUpperCase();
@@ -405,27 +657,12 @@ function mockResult(mockData, id, thresholds) {
       product: null,
     };
   }
-  let priority;
-  let reason;
-  if (record.kev) {
-    priority = 'P1+';
-    reason = 'Listed in CISA KEV: attackers are known to use it.';
-  } else if (!record.cvss || !record.epss) {
-    priority = 'Unscored';
-    reason = 'Not enough data to rank: check by hand.';
-  } else if (record.cvss.score >= thresholds.cvss_threshold && record.epss.score >= thresholds.epss_threshold) {
-    priority = 'P1';
-    reason = 'Severe and likely: both scores are at or above your limits.';
-  } else if (record.cvss.score >= thresholds.cvss_threshold) {
-    priority = 'P2';
-    reason = 'Severe but unlikely: EPSS is below your limit.';
-  } else if (record.epss.score >= thresholds.epss_threshold) {
-    priority = 'P3';
-    reason = 'Likely but less severe: CVSS is below your limit.';
-  } else {
-    priority = 'P4';
-    reason = 'Below both of your limits.';
-  }
+  const { priority, reason } = ladder(
+    record.cvss && record.cvss.score,
+    record.epss && record.epss.score,
+    record.kev,
+    thresholds
+  );
   return {
     cve: id,
     priority,
@@ -437,6 +674,27 @@ function mockResult(mockData, id, thresholds) {
     vendor: record.vendor,
     product: record.product,
   };
+}
+
+// The ladder alone: KEV first, then a missing score, then the CVSS/EPSS
+// quadrant against the thresholds. Shared by /score and /lookup.
+function ladder(cvssScore, epssScore, kev, thresholds) {
+  if (kev) {
+    return { priority: 'P1+', reason: 'Listed in CISA KEV: attackers are known to use it.' };
+  }
+  if (cvssScore == null || epssScore == null) {
+    return { priority: 'Unscored', reason: 'Not enough data to rank: check by hand.' };
+  }
+  if (cvssScore >= thresholds.cvss_threshold && epssScore >= thresholds.epss_threshold) {
+    return { priority: 'P1', reason: 'Severe and likely: both scores are at or above your limits.' };
+  }
+  if (cvssScore >= thresholds.cvss_threshold) {
+    return { priority: 'P2', reason: 'Severe but unlikely: EPSS is below your limit.' };
+  }
+  if (epssScore >= thresholds.epss_threshold) {
+    return { priority: 'P3', reason: 'Likely but less severe: CVSS is below your limit.' };
+  }
+  return { priority: 'P4', reason: 'Below both of your limits.' };
 }
 
 function sleep(ms) {

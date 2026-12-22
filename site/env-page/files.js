@@ -1,0 +1,167 @@
+// Files in and files out for the environment view: "Open a file" (and a file
+// dropped anywhere on the view) takes a saved environment or a docker-compose
+// file and shows the notes; anything else is a scanner report and goes to the
+// list page, which is built for those. "Save file" downloads the drawing as
+// JSON. "Start again" asks first and can be undone. "Start with an example"
+// loads the example company.
+
+import { fromFile, readCompose, toFile } from '../env/files.js';
+import { emptyDrawing } from '../env/graph.js';
+
+// The same limit the saved files carry: over it, a compose or saved file is
+// refused, and a report is left to the list page, which reads big files.
+const MAX_FILE_BYTES = 1024 * 1024;
+
+function isSavedEnv(text) {
+  try {
+    const file = JSON.parse(text);
+    return !!file && file.format === 'cve-prioritizer-environment';
+  } catch {
+    return false;
+  }
+}
+
+function noteText(name, notes) {
+  if (notes && notes.length) return name + ': ' + notes.join(' ');
+  return 'Opened ' + name;
+}
+
+// Hand a file to the list page: switch to it and put the file in its input,
+// which reads it as a report.
+function forwardToList(file) {
+  window.location.hash = '#list';
+  const input = document.getElementById('file-input');
+  if (!input || typeof DataTransfer === 'undefined') return;
+  const transfer = new DataTransfer();
+  transfer.items.add(file);
+  input.files = transfer.files;
+  input.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
+function download(name, text, type) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export function createFiles(ctx) {
+  const $ = (id) => document.getElementById(id);
+
+  async function handleFile(file) {
+    if (!file) return;
+    const name = String(file.name || '').toLowerCase();
+    if (name.endsWith('.yml') || name.endsWith('.yaml')) {
+      // a docker-compose file
+      if (file.size > MAX_FILE_BYTES) {
+        ctx.showNote('That file is too large');
+        ctx.render();
+        return;
+      }
+      const knowledge = ctx.knowledge();
+      if (!knowledge) {
+        ctx.showNote('Wait a moment for the knowledge to load, then try again');
+        ctx.render();
+        return;
+      }
+      try {
+        const text = await file.text();
+        const loaded = readCompose(text, knowledge);
+        ctx.showNote(noteText(file.name, loaded.notes));
+        ctx.setDrawing(() => loaded.drawing, file.name + ' opened');
+      } catch (err) {
+        ctx.showNote((err && err.message) || 'That file could not be read');
+        ctx.render();
+      }
+      return;
+    }
+    if (name.endsWith('.json')) {
+      if (file.size > MAX_FILE_BYTES) {
+        forwardToList(file);
+        return;
+      }
+      const text = await file.text();
+      if (isSavedEnv(text)) {
+        try {
+          const loaded = fromFile(text);
+          ctx.showNote(noteText(file.name, loaded.notes));
+          ctx.setDrawing(() => loaded.drawing, file.name + ' opened');
+        } catch (err) {
+          ctx.showNote((err && err.message) || 'That file could not be read');
+          ctx.render();
+        }
+      } else {
+        // a JSON report, not a saved environment: the list page reads it
+        forwardToList(file);
+      }
+      return;
+    }
+    // anything else is a scanner report, for the list page
+    forwardToList(file);
+  }
+
+  function openFile() {
+    const input = $('env-file-input');
+    if (input) input.click();
+  }
+
+  async function loadExample() {
+    try {
+      const res = await fetch('env-page/example.json');
+      if (!res.ok) throw new Error('The example could not be loaded');
+      const text = await res.text();
+      const loaded = fromFile(text);
+      ctx.showNote(loaded.notes.length ? loaded.notes.join(' ') : 'Example company loaded');
+      ctx.setDrawing(() => loaded.drawing, 'example company loaded');
+    } catch (err) {
+      ctx.showNote((err && err.message) || 'The example could not be loaded');
+      ctx.render();
+    }
+  }
+
+  function saveFile() {
+    download('environment.json', toFile(ctx.store.state.drawing), 'application/json');
+  }
+
+  function startAgain() {
+    const dialog = $('env-start-again');
+    if (dialog && dialog.showModal) dialog.showModal();
+  }
+
+  // the file input of this view
+  $('env-file-input').addEventListener('change', (event) => {
+    const file = event.target.files && event.target.files[0];
+    event.target.value = '';
+    if (file) handleFile(file);
+  });
+
+  // the "Start again" dialog
+  const dialog = $('env-start-again');
+  $('env-again-yes').addEventListener('click', () => {
+    if (dialog) dialog.close();
+    ctx.showNote({ text: 'Started again', undo: true });
+    ctx.setDrawing(() => emptyDrawing(), '');
+  });
+  $('env-again-no').addEventListener('click', () => {
+    if (dialog) dialog.close();
+  });
+
+  // a file dropped anywhere on this view: this view decides, so the list
+  // page's own drop handler must not also fire
+  const view = $('env-view');
+  view.addEventListener('dragover', (event) => {
+    event.preventDefault();
+  });
+  view.addEventListener('drop', (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const file = event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files[0];
+    if (file) handleFile(file);
+  });
+
+  return { openFile, loadExample, saveFile, startAgain, handleFile };
+}

@@ -50,6 +50,9 @@ const environment = {
   weakness_groups: entities.weakness_groups,
   entities: entities.entities,
   products: entities.products,
+  // Server-side compose parsers; the mock has none, the page reads compose
+  // itself in site/env/files.js.
+  parsers: [],
 };
 
 const out = new URL('./environment.json', import.meta.url);

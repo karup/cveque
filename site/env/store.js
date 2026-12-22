@@ -1,0 +1,526 @@
+// The store of the environment page. No DOM in here: it holds the drawing,
+// the answers of the lookup, the judged findings and the undo history, and
+// it tells the page when something changed. The page reads the state and
+// calls the actions; nothing else touches the API for this view.
+//
+// createStore({api, storage, onChange, delay = 300}) gives one object with
+// the state and the actions. api is the client of site/api.js (injectable
+// for tests), storage reads and writes the saved drawing, onChange is called
+// after every change, and delay is how long a change waits before the lookup
+// goes out, so a few quick changes make one lookup.
+
+import { INTERNET, emptyDrawing } from './graph.js';
+import { fromFile, toFile } from './files.js';
+import { makeKnowledge } from './knowledge.js';
+import { judge, inOrder } from './brain.js';
+
+// The key of the saved drawing, and the key a broken one is kept under.
+export const STORAGE_KEY = 'cpv-environment';
+export const BROKEN_KEY = 'cpv-environment-broken';
+// At most this many steps for undo, and this many systems in one request.
+const MAX_STEPS = 50;
+const MAX_PER_REQUEST = 100;
+
+// A deadline as a number to compare: null ("at the next upgrade") is the
+// longest of all.
+function dayRank(days) {
+  return days === null || days === undefined ? Infinity : days;
+}
+
+// The key an answer is kept under: the product names and the version.
+function answerKey(products, version) {
+  return products.join('|') + '\u0000' + (version ?? '');
+}
+
+/**
+ * What a change did, from the state before and after: how many findings can
+ * wait longer (later), how many got more urgent (sooner), how many are gone
+ * and how many are new. A finding is matched by its system and its CVE.
+ */
+export function effect(before, after) {
+  const was = keyed(before && before.findings);
+  const now = keyed(after && after.findings);
+  let later = 0;
+  let sooner = 0;
+  let gone = 0;
+  let fresh = 0;
+  for (const [key, row] of was) {
+    const next = now.get(key);
+    if (!next) {
+      gone += 1;
+      continue;
+    }
+    const beforeRank = dayRank(row.days);
+    const afterRank = dayRank(next.days);
+    if (afterRank > beforeRank) later += 1;
+    else if (afterRank < beforeRank) sooner += 1;
+  }
+  for (const key of now.keys()) if (!was.has(key)) fresh += 1;
+  return { later, sooner, gone, new: fresh };
+}
+
+function keyed(findings) {
+  const map = new Map();
+  for (const row of findings || []) map.set(row.system + '\u0000' + row.cve, row);
+  return map;
+}
+
+// A finding with everything unknown, the way a "facts: null" answer or a
+// maybe entry is judged: the front end fills nothing but the names of what
+// is unknown, as the task asks.
+function unknownFinding(system, cve, result) {
+  return {
+    system,
+    cve,
+    kev: false,
+    sighted: null,
+    automatable: null,
+    impact: null,
+    estimated: ['kev', 'automatable', 'impact', 'network', 'weakness'],
+    network: null,
+    weakness: null,
+    account: null,
+    epss: result && result.epss ? result.epss.score : null,
+  };
+}
+
+// The finding of one affected CVE, from the result the lookup gave.
+function findingOf(system, cve, result) {
+  const facts = result && result.facts;
+  if (!facts) return unknownFinding(system, cve, result);
+  return {
+    system,
+    cve,
+    kev: facts.kev,
+    sighted: null,
+    automatable: facts.automatable,
+    impact: facts.impact,
+    estimated: facts.estimated || [],
+    network: facts.network,
+    weakness: facts.weakness,
+    account: null,
+    epss: result.epss ? result.epss.score : null,
+  };
+}
+
+/**
+ * Build the store. See the comment at the top of the file.
+ */
+export function createStore({
+  api,
+  storage,
+  onChange,
+  delay = 300,
+  thresholds,
+  setTimeout: setTimer = (fn, ms) => globalThis.setTimeout(fn, ms),
+  clearTimeout: clearTimer = (id) => globalThis.clearTimeout(id),
+} = {}) {
+  const state = {
+    ready: false, // the environment is loaded
+    loading: false, // start() is running
+    error: null, // {message} when the API could not be reached
+    broken: null, // the text of a saved drawing that could not be read
+    knowledge: null,
+    environment: null,
+    drawing: emptyDrawing(),
+    notes: [], // the notes of the last file or example that was loaded
+    summary: null,
+    findings: [], // the judged sure findings, in order
+    unsure: [], // the judged maybe findings, sure: false and why
+    systemInfo: new Map(), // system id -> what the page shows for it
+    byCve: new Map(), // cve -> the score result of the lookup
+    fixedIn: new Map(), // system+cve -> the version that repairs it
+    meta: null, // the lookup meta: built_at, epss_date, without_products
+    lastEffect: null, // what the last change did
+    canUndo: false,
+    canRedo: false,
+  };
+
+  const answerCache = new Map(); // key -> the answer of one system
+  const systemState = new Map(); // system id -> waiting, ok, no_product, …
+  const history = [];
+  const future = [];
+  let changeSnapshot = null; // the state before the last change, for the effect
+  let lookupTimer = null;
+  let lookupRunning = false;
+  let lookupAgain = false;
+  let withoutProducts = null;
+
+  function emit() {
+    state.canUndo = history.length > 0;
+    state.canRedo = future.length > 0;
+    if (onChange) onChange(state);
+  }
+
+  // The NVD product names of a system: the ones it carries, else the cpe
+  // list of its kind from the knowledge.
+  function resolveProducts(system) {
+    if (Array.isArray(system.products)) return system.products;
+    const entry = state.knowledge ? state.knowledge.get(system.kind) : null;
+    return (entry && entry.cpe) || [];
+  }
+
+  function readStorage(key) {
+    try {
+      return storage.getItem(key);
+    } catch {
+      return null;
+    }
+  }
+
+  function writeStorage(key, value) {
+    try {
+      storage.setItem(key, value);
+    } catch {
+      // never fatal
+    }
+  }
+
+  // Open the saved drawing. A broken one is kept under the broken key and
+  // reported, not deleted; the page starts empty.
+  function openSaved() {
+    const raw = readStorage(STORAGE_KEY);
+    if (!raw) {
+      state.drawing = emptyDrawing();
+      state.notes = [];
+      return;
+    }
+    try {
+      const loaded = fromFile(raw);
+      state.drawing = loaded.drawing;
+      state.notes = loaded.notes;
+      state.broken = null;
+    } catch {
+      writeStorage(BROKEN_KEY, raw);
+      writeStorage(STORAGE_KEY, '');
+      state.drawing = emptyDrawing();
+      state.broken = raw;
+      state.notes = [];
+    }
+  }
+
+  function save() {
+    writeStorage(STORAGE_KEY, toFile(state.drawing));
+  }
+
+  function snapshot() {
+    return { summary: state.summary, findings: state.findings };
+  }
+
+  // Judge what is known and rebuild the summary and the per-system info.
+  function recompute() {
+    const info = new Map();
+    if (!state.knowledge) {
+      // Before the environment is loaded there is nothing to judge with.
+      state.systemInfo = info;
+      state.fixedIn = new Map();
+      state.findings = [];
+      state.unsure = [];
+      state.summary = summarize(info, [], [], 0);
+      return info;
+    }
+    const sure = [];
+    const maybe = [];
+    const fixedIn = new Map();
+    let notAffected = 0;
+    for (const system of state.drawing.systems) {
+      if (system.kind === INTERNET) continue;
+      const products = resolveProducts(system);
+      if (!products.length) {
+        systemState.set(system.id, 'no_product');
+        info.set(system.id, { state: 'no_product', products: [], version: system.version });
+        continue;
+      }
+      const key = answerKey(products, system.version);
+      const entry = answerCache.get(key);
+      if (!entry) {
+        const held = systemState.get(system.id);
+        const st = held === 'failed' || held === 'too_many' ? held : 'waiting';
+        info.set(system.id, { state: st, products, version: system.version });
+        continue;
+      }
+      const st = entry.unknown_products && entry.unknown_products.length ? 'unknown_product' : 'ok';
+      systemState.set(system.id, st);
+      notAffected += entry.not_affected || 0;
+      info.set(system.id, {
+        state: st,
+        products,
+        version: system.version,
+        update: entry.update,
+        not_affected: entry.not_affected || 0,
+        unknown_products: entry.unknown_products || [],
+      });
+      for (const row of entry.affected || []) {
+        const result = state.byCve.get(row.cve);
+        fixedIn.set(system.id + '\u0000' + row.cve, row.fixed_in);
+        sure.push(findingOf(system.id, row.cve, result));
+      }
+      for (const m of entry.maybe || []) {
+        maybe.push({ finding: unknownFinding(system.id, m.cve, null), why: m.why });
+      }
+    }
+    state.fixedIn = fixedIn;
+    state.findings = inOrder(judge(state.drawing, sure, state.knowledge));
+    const judgedMaybe = judge(
+      state.drawing,
+      maybe.map((m) => m.finding),
+      state.knowledge
+    );
+    state.unsure = judgedMaybe.map((row, i) => ({ ...row, sure: false, why: maybe[i].why }));
+    state.systemInfo = info;
+    state.summary = summarize(info, state.findings, state.unsure, notAffected);
+    if (changeSnapshot) state.lastEffect = effect(changeSnapshot, snapshot());
+    return info;
+  }
+
+  function summarize(info, findings, unsure, notAffected) {
+    const out = {
+      days3: 0,
+      days14: 0,
+      days60: 0,
+      daysNull: 0,
+      triage: 0,
+      unsure: unsure.length,
+      estimated: 0,
+      not_affected: notAffected,
+      without_products: withoutProducts === null ? 0 : withoutProducts,
+      systems: { waiting: 0, ok: 0, no_product: 0, unknown_product: 0, too_many: 0, failed: 0 },
+      cves: 0,
+    };
+    const seen = new Set();
+    for (const entry of info.values()) {
+      if (out.systems[entry.state] !== undefined) out.systems[entry.state] += 1;
+    }
+    for (const row of findings) {
+      if (row.days === 3) out.days3 += 1;
+      else if (row.days === 14) out.days14 += 1;
+      else if (row.days === 60) out.days60 += 1;
+      else if (row.days === null) out.daysNull += 1;
+      if (row.triage) out.triage += 1;
+      if (row.estimated && row.estimated.length) out.estimated += 1;
+      seen.add(row.cve);
+    }
+    out.cves = seen.size;
+    return out;
+  }
+
+  // --- the lookup -----------------------------------------------------
+
+  function scheduleLookup(ms = delay) {
+    clearTimer(lookupTimer);
+    lookupTimer = setTimer(() => {
+      lookupTimer = null;
+      runLookups();
+    }, ms);
+  }
+
+  async function runLookups() {
+    if (lookupRunning) {
+      lookupAgain = true;
+      return;
+    }
+    lookupRunning = true;
+    try {
+      do {
+        lookupAgain = false;
+        await runOnce();
+      } while (lookupAgain);
+    } finally {
+      lookupRunning = false;
+    }
+  }
+
+  async function runOnce() {
+    const needed = [];
+    for (const system of state.drawing.systems) {
+      if (system.kind === INTERNET) continue;
+      const products = resolveProducts(system);
+      if (!products.length) continue; // no_product: the page asks, no lookup
+      const key = answerKey(products, system.version);
+      if (answerCache.has(key)) continue;
+      needed.push({ ref: system.id, products, version: system.version, key });
+    }
+    if (!needed.length) {
+      recompute();
+      emit();
+      return;
+    }
+    for (const n of needed) {
+      const held = systemState.get(n.ref);
+      if (held !== 'failed' && held !== 'too_many') systemState.set(n.ref, 'waiting');
+    }
+    recompute();
+    emit();
+    for (let i = 0; i < needed.length; i += MAX_PER_REQUEST) {
+      // eslint-disable-next-line no-await-in-loop
+      await lookupChunk(needed.slice(i, i + MAX_PER_REQUEST));
+    }
+    recompute();
+    emit();
+  }
+
+  function lookupOptions() {
+    return { facts: true, thresholds: thresholds ? thresholds() : undefined };
+  }
+
+  async function lookupChunk(chunk) {
+    const body = chunk.map((n) => ({ ref: n.ref, products: n.products, version: n.version }));
+    try {
+      // eslint-disable-next-line no-await-in-loop
+      const answer = await api.lookup(body, lookupOptions());
+      applyAnswer(answer, chunk);
+    } catch (err) {
+      if (err && err.code === 'too_many_results') {
+        // Ask each system of this request alone, and mark the ones that fail.
+        for (const n of chunk) {
+          try {
+            // eslint-disable-next-line no-await-in-loop
+            const one = await api.lookup(
+              [{ ref: n.ref, products: n.products, version: n.version }],
+              lookupOptions()
+            );
+            applyAnswer(one, [n]);
+          } catch (alone) {
+            systemState.set(
+              n.ref,
+              alone && alone.code === 'too_many_results' ? 'too_many' : 'failed'
+            );
+          }
+        }
+      } else {
+        for (const n of chunk) systemState.set(n.ref, 'failed');
+      }
+    }
+  }
+
+  function applyAnswer(answer, chunk) {
+    if (answer && answer.meta) {
+      if (answer.meta.without_products != null) withoutProducts = answer.meta.without_products;
+      state.meta = {
+        built_at: answer.meta.built_at ?? (state.meta && state.meta.built_at) ?? null,
+        epss_date: answer.meta.epss_date ?? (state.meta && state.meta.epss_date) ?? null,
+        without_products: withoutProducts,
+      };
+    }
+    for (const result of (answer && answer.results) || []) state.byCve.set(result.cve, result);
+    const byRef = new Map(((answer && answer.systems) || []).map((s) => [s.ref, s]));
+    for (const n of chunk) {
+      const entry = byRef.get(n.ref);
+      if (!entry) {
+        systemState.set(n.ref, 'failed');
+        continue;
+      }
+      // A late answer for something that has changed since is dropped.
+      const system = state.drawing.systems.find((s) => s.id === n.ref);
+      if (!system) continue;
+      if (answerKey(resolveProducts(system), system.version) !== n.key) continue;
+      answerCache.set(n.key, entry);
+      systemState.set(
+        n.ref,
+        entry.unknown_products && entry.unknown_products.length ? 'unknown_product' : 'ok'
+      );
+    }
+  }
+
+  // --- the actions ----------------------------------------------------
+
+  const store = {
+    state,
+
+    /** Load the environment once and open the saved drawing. */
+    async start() {
+      if (state.loading) return;
+      state.loading = true;
+      state.error = null;
+      emit();
+      let environment;
+      try {
+        environment = await api.getEnvironment();
+        state.environment = environment;
+        state.knowledge = makeKnowledge(environment);
+        state.ready = true;
+      } catch (err) {
+        state.loading = false;
+        state.error = {
+          message: err && err.message ? err.message : 'Could not reach the server.',
+          code: err && err.code ? err.code : null,
+        };
+        emit();
+        return;
+      }
+      openSaved();
+      state.loading = false;
+      recompute();
+      scheduleLookup();
+      emit();
+    },
+
+    /**
+     * Change the drawing. fn gives a new drawing; the change is saved, kept
+     * for undo, judged at once with what is known, and looked up after the
+     * delay for the systems that have no answer yet.
+     */
+    change(fn) {
+      const before = snapshot();
+      let next;
+      try {
+        next = fn(state.drawing);
+      } catch {
+        return;
+      }
+      if (!next || next === state.drawing) return;
+      history.push(state.drawing);
+      if (history.length > MAX_STEPS) history.shift();
+      future.length = 0;
+      state.drawing = next;
+      changeSnapshot = before;
+      save();
+      recompute();
+      scheduleLookup();
+      emit();
+    },
+
+    undo() {
+      if (!history.length) return;
+      const before = snapshot();
+      future.push(state.drawing);
+      state.drawing = history.pop();
+      changeSnapshot = before;
+      save();
+      recompute();
+      scheduleLookup();
+      emit();
+    },
+
+    redo() {
+      if (!future.length) return;
+      const before = snapshot();
+      history.push(state.drawing);
+      state.drawing = future.pop();
+      changeSnapshot = before;
+      save();
+      recompute();
+      scheduleLookup();
+      emit();
+    },
+
+    /** Look again at the systems whose lookup failed; one by id, or all. */
+    retry(id) {
+      for (const [sysId, st] of systemState) {
+        if (st === 'failed' && (id === undefined || sysId === id)) systemState.set(sysId, 'waiting');
+      }
+      scheduleLookup(0);
+      emit();
+    },
+
+    summary() {
+      return state.summary;
+    },
+
+    effect(before, after) {
+      return effect(before, after);
+    },
+  };
+
+  return store;
+}

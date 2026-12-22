@@ -128,6 +128,7 @@ export function toFile(drawing) {
       kind: s.kind,
       name: s.name,
       version: s.version,
+      products: s.products === undefined ? null : s.products,
       uses: [...s.uses],
     })),
   };
@@ -216,8 +217,28 @@ function readSystem(row, at, ids) {
     kind: row.kind,
     name: row.name,
     version,
+    products: readProducts(row, row.id),
     uses: row.uses.filter((target) => typeof target === 'string'),
   };
+}
+
+// The NVD product names of one row: null when the file has none (older
+// files are fine), else a list of at most 10 names of up to 128 characters.
+const MAX_PRODUCTS = 10;
+const MAX_PRODUCT_LENGTH = 128;
+
+function readProducts(row, id) {
+  if (row.products === undefined || row.products === null) return null;
+  const list = row.products;
+  if (!Array.isArray(list) || list.length > MAX_PRODUCTS) {
+    throw new Error(`The products of ${id} are not valid`);
+  }
+  for (const name of list) {
+    if (typeof name !== 'string' || name.length > MAX_PRODUCT_LENGTH) {
+      throw new Error(`The products of ${id} are not valid`);
+    }
+  }
+  return [...list];
 }
 
 // Why a connection cannot stay, or null when it can: the target must be in

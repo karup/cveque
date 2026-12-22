@@ -1,6 +1,9 @@
 // The drawing, as immutable data. A drawing is:
 //
-//   { systems: [{ id, kind, name, version, uses: [id, ...] }], seq }
+//   { systems: [{ id, kind, name, version, products, uses: [id, ...] }], seq }
+//
+// "products" is a list of NVD product names a system runs, or null to take
+// the cpe list of its kind from the knowledge.
 //
 // "uses" points from a system to what it uses or hands traffic to: a web
 // server uses the apps behind it, a guard uses what it protects, a part (a
@@ -31,6 +34,7 @@ export function addSystem(drawing, kind, options = {}) {
     kind,
     name: options.name || kind,
     version: options.version === undefined ? null : options.version,
+    products: options.products === undefined ? null : options.products,
     uses: [],
   };
   return { systems: [...drawing.systems, system], seq: drawing.seq + 1 };
@@ -118,6 +122,19 @@ export function rename(drawing, id, name) {
 export function setVersion(drawing, id, version) {
   return {
     systems: drawing.systems.map((s) => (s.id === id ? { ...s, version } : s)),
+    seq: drawing.seq,
+  };
+}
+
+/**
+ * Set the NVD product names a system runs, or null to take the cpe list of
+ * its kind from the knowledge. The limits (at most 10 names, each up to 128
+ * characters) are checked by files.js when a file is read.
+ */
+export function setProducts(drawing, id, products) {
+  const value = products === undefined ? null : products;
+  return {
+    systems: drawing.systems.map((s) => (s.id === id ? { ...s, products: value } : s)),
     seq: drawing.seq,
   };
 }

@@ -1,0 +1,21 @@
+{
+  "format": "cve-prioritizer-environment",
+  "version": 1,
+  "systems": [
+    { "id": "t1", "kind": "internet", "name": "Internet", "version": null, "products": null, "uses": ["t2", "t3", "t4"] },
+    { "id": "t2", "kind": "haproxy", "name": "HAProxy", "version": "2.8.3", "products": null, "uses": ["t5"] },
+    { "id": "t3", "kind": "confluence", "name": "Confluence", "version": "8.5.3", "products": null, "uses": ["t12"] },
+    { "id": "t4", "kind": "jenkins", "name": "Jenkins", "version": "2.426.2", "products": null, "uses": ["t14"] },
+    { "id": "t5", "kind": "nginx", "name": "nginx", "version": "1.25.3", "products": null, "uses": ["t6", "t7", "t8"] },
+    { "id": "t6", "kind": "wordpress", "name": "WordPress", "version": "6.4.1", "products": null, "uses": ["t9", "t10"] },
+    { "id": "t7", "kind": "tomcat", "name": "Tomcat", "version": "9.0.80", "products": null, "uses": ["t11", "t12", "t13"] },
+    { "id": "t8", "kind": "gitlab", "name": "GitLab", "version": "16.5.0", "products": null, "uses": ["t12", "t13"] },
+    { "id": "t9", "kind": "php", "name": "PHP", "version": "8.1.20", "products": null, "uses": [] },
+    { "id": "t10", "kind": "mysql", "name": "MySQL", "version": "8.0.34", "products": null, "uses": [] },
+    { "id": "t11", "kind": "log4j", "name": "Log4j", "version": "2.14.1", "products": null, "uses": [] },
+    { "id": "t12", "kind": "postgres", "name": "PostgreSQL", "version": "15.3", "products": null, "uses": [] },
+    { "id": "t13", "kind": "redis", "name": "Redis", "version": "7.0.11", "products": null, "uses": [] },
+    { "id": "t14", "kind": "docker", "name": "Docker", "version": "24.0.5", "products": null, "uses": ["t15"] },
+    { "id": "t15", "kind": "linux", "name": "Linux", "version": null, "products": null, "uses": [] }
+  ]
+}

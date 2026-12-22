@@ -64,6 +64,35 @@ export function createApi(fetchImpl = globalThis.fetch) {
       return request(PREFIX + '/meta', { signal });
     },
 
+    /** The environment: the knowledge, the deadline table and the parsers. */
+    getEnvironment(signal) {
+      return request(PREFIX + '/environment', { signal });
+    },
+
+    /**
+     * NVD product names matching q, which must be 2 to 64 characters. At
+     * most limit of them come back, newest match first as the backend orders
+     * them.
+     */
+    getProducts(q, { limit = 20, signal } = {}) {
+      const query = new URLSearchParams({ q: String(q), limit: String(limit) });
+      return request(PREFIX + '/products?' + query.toString(), { signal });
+    },
+
+    /**
+     * Look up the CVEs of some systems. systems is [{ref, products, version}];
+     * facts asks for the worked-out facts of every result; thresholds carries
+     * the options of /score. At most 100 systems and 10 products per system
+     * in one request; the caller splits larger drawings.
+     */
+    lookup(systems, { facts = true, thresholds, signal } = {}) {
+      return request(PREFIX + '/lookup', {
+        method: 'POST',
+        body: { systems, facts, ...(thresholds || {}) },
+        signal,
+      });
+    },
+
     /**
      * Score ids. Above maxPerRequest the ids are sent as several requests and
      * the answers are merged in request order. thresholds carries

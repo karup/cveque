@@ -40,7 +40,7 @@ async function main() {
 
   try {
     for (const theme of ['light', 'dark']) {
-      const page = await open(base + '/?theme=' + theme);
+      const page = await open(base + '/?theme=' + theme + '#list');
       await sleep(800);
       await page.shot(path.join(SHOTS, 'start-' + theme + '-1360.webp'));
       await page.ev(`document.querySelector('#sample-btn').click()`);
@@ -76,7 +76,7 @@ async function main() {
       await page.shot(path.join(SHOTS, 'big-' + theme + '-1360.webp'), true);
       page.close();
 
-      const phone = await open(base + '/?theme=' + theme, { w: 390, h: 2000 });
+      const phone = await open(base + '/?theme=' + theme + '#list', { w: 390, h: 2000 });
       await phone.ev(`(()=>{const i=document.querySelector('#cve-text');i.value=${JSON.stringify(denseIds)};i.dispatchEvent(new Event('input',{bubbles:true}))})()`);
       await phone.ev(`document.querySelector('#rank-btn').click()`);
       for (let i = 0; i < 80; i++) {
@@ -86,6 +86,28 @@ async function main() {
       await sleep(600);
       await phone.shot(path.join(SHOTS, 'big-phone-' + theme + '.webp'), true);
       phone.close();
+    }
+
+    // the environment view: empty, the example, one system opened, in light
+    // and dark at 1440 and 390
+    for (const theme of ['light', 'dark']) {
+      for (const [width, height] of [[1440, 1000], [390, 1400]]) {
+        const envPage = await open(base + '/?theme=' + theme, { w: width, h: height });
+        await sleep(900);
+        const tag = theme + '-' + width;
+        await envPage.shot(path.join(SHOTS, 'env-empty-' + tag + '.webp'), true);
+        await envPage.ev(`document.getElementById('empty-example').click()`);
+        for (let i = 0; i < 50; i++) {
+          await sleep(150);
+          if (await envPage.ev(`document.querySelectorAll('#fix-list .fix-cve').length > 0`)) break;
+        }
+        await sleep(500);
+        await envPage.shot(path.join(SHOTS, 'env-example-' + tag + '.webp'), true);
+        await envPage.ev(`document.querySelector('#run-list .sys-open').click()`);
+        await sleep(400);
+        await envPage.shot(path.join(SHOTS, 'env-open-' + tag + '.webp'), true);
+        envPage.close();
+      }
     }
 
     // the 390 px composite of the start and results screens

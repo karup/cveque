@@ -314,6 +314,140 @@ test('mock detail endpoint follows the contract', async () => {
   }
 });
 
+test('mock environment endpoint answers the knowledge and the deadline table', async () => {
+  const srv = await start({ mock: true });
+  try {
+    const res = await srv.get('/api/v1/environment');
+    assert.equal(res.status, 200);
+    const body = JSON.parse(res.text);
+    assert.equal(body.decision.rows.length, 16);
+    assert.ok(Array.isArray(body.entities) && body.entities.length > 0);
+    assert.ok(Array.isArray(body.products) && body.products.length > 0);
+    assert.ok(body.weakness_groups && typeof body.weakness_groups === 'object');
+    assert.deepEqual(body.parsers, []);
+    const wrong = await srv.raw('POST', '/api/v1/environment', '{}');
+    assert.equal(wrong.status, 405);
+  } finally {
+    await srv.close();
+  }
+});
+
+test('mock products endpoint searches and validates q', async () => {
+  const srv = await start({ mock: true });
+  try {
+    const ok = await srv.get('/api/v1/products?q=ngin&limit=20');
+    assert.equal(ok.status, 200);
+    const body = JSON.parse(ok.text);
+    assert.ok(body.products.some((p) => p.id === 'f5:nginx'));
+    assert.ok(body.products.every((p) => typeof p.cves === 'number'));
+    // a search finds by vendor and by product too
+    const byVendor = await srv.get('/api/v1/products?q=apache');
+    assert.ok(JSON.parse(byVendor.text).products.some((p) => p.id === 'apache:tomcat'));
+    // q of one character or too many are refused
+    const short = await srv.get('/api/v1/products?q=n');
+    assert.equal(short.status, 422);
+    assert.equal(JSON.parse(short.text).error.code, 'validation');
+    const long = await srv.get('/api/v1/products?q=' + 'n'.repeat(65));
+    assert.equal(long.status, 422);
+    const missing = await srv.get('/api/v1/products');
+    assert.equal(missing.status, 422);
+    const wrong = await srv.raw('POST', '/api/v1/products', '{}');
+    assert.equal(wrong.status, 405);
+  } finally {
+    await srv.close();
+  }
+});
+
+test('mock lookup answers affected, not affected, update and maybe', async () => {
+  const srv = await start({ mock: true });
+  try {
+    const body = {
+      systems: [
+        { ref: 't1', products: ['apache:log4j'], version: '2.14.1' },
+        { ref: 't2', products: ['apache:log4j'], version: '2.24.3' },
+        { ref: 't3', products: ['made:up'], version: null },
+      ],
+      facts: true,
+    };
+    const res = await srv.post('/api/v1/lookup', JSON.stringify(body));
+    assert.equal(res.status, 200);
+    const answer = JSON.parse(res.text);
+    assert.equal(answer.meta.without_products, 100240);
+    const [old, patched, unknown] = answer.systems;
+    // the old version is affected by Log4Shell and the KEV fact is set
+    assert.ok(old.affected.some((a) => a.cve === 'CVE-2021-44228'));
+    assert.equal(old.update.version, '2.24.3');
+    assert.ok(old.update.repairs >= 1 && old.update.of >= 1);
+    const log4shell = answer.results.find((r) => r.cve === 'CVE-2021-44228');
+    assert.equal(log4shell.facts.kev, true);
+    assert.equal(log4shell.priority, 'P1+');
+    // the patched version is not affected and has no update to suggest
+    assert.equal(patched.affected.length, 0);
+    assert.equal(patched.update, null);
+    assert.ok(patched.not_affected >= 1);
+    // an unknown product is named back
+    assert.deepEqual(unknown.unknown_products, ['made:up']);
+    assert.equal(unknown.affected.length, 0);
+  } finally {
+    await srv.close();
+  }
+});
+
+test('mock lookup validates the request and carries the maybe entries', async () => {
+  const srv = await start({ mock: true });
+  try {
+    const noSystems = await srv.post('/api/v1/lookup', JSON.stringify({}));
+    assert.equal(noSystems.status, 422);
+    const tooMany = await srv.post(
+      '/api/v1/lookup',
+      JSON.stringify({ systems: Array.from({ length: 101 }, (_, i) => ({ ref: 't' + i, products: [] })) })
+    );
+    assert.equal(tooMany.status, 422);
+    const tooManyProducts = await srv.post(
+      '/api/v1/lookup',
+      JSON.stringify({ systems: [{ ref: 't1', products: Array.from({ length: 11 }, (_, i) => 'p' + i) }] })
+    );
+    assert.equal(tooManyProducts.status, 422);
+    // a maybe entry comes back with its doubt and no fix
+    const res = await srv.post(
+      '/api/v1/lookup',
+      JSON.stringify({ systems: [{ ref: 't1', products: ['atlassian:confluence_server'], version: '8.5.3' }] })
+    );
+    const answer = JSON.parse(res.text);
+    const maybe = answer.systems[0].maybe;
+    assert.ok(maybe.length >= 1);
+    assert.ok(['platform', 'update', 'version'].includes(maybe[0].why));
+    assert.equal(maybe[0].fixed_in, null);
+  } finally {
+    await srv.close();
+  }
+});
+
+test('the new endpoints fail with the other mock error modes', async () => {
+  const err = await start({ mock: true, mockMode: 'error' });
+  try {
+    for (const p of ['/api/v1/environment', '/api/v1/products?q=ngin']) {
+      const res = await err.get(p);
+      assert.equal(res.status, 500);
+      assert.equal(JSON.parse(res.text).error.code, 'internal');
+    }
+    const lookup = await err.post('/api/v1/lookup', JSON.stringify({ systems: [] }));
+    assert.equal(lookup.status, 500);
+  } finally {
+    await err.close();
+  }
+  const noData = await start({ mock: true, mockMode: 'no_data' });
+  try {
+    const res = await noData.get('/api/v1/environment');
+    assert.equal(res.status, 503);
+    assert.equal(JSON.parse(res.text).error.code, 'no_data');
+    const lookup = await noData.post('/api/v1/lookup', JSON.stringify({ systems: [] }));
+    assert.equal(lookup.status, 503);
+  } finally {
+    await noData.close();
+  }
+});
+
 test('mock=slow delays answers so the loading state is visible', async () => {
   const srv = await start({ mock: true, mockMode: 'slow' });
   try {

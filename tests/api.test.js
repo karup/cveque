@@ -166,3 +166,50 @@ test('a dead network becomes an ApiError, not a crash', async () => {
     (err) => err instanceof ApiError && err.code === 'network'
   );
 });
+
+test('getEnvironment returns the knowledge and the deadline table', async () => {
+  const env = { decision: { rows: [] }, entities: [], products: [], parsers: [] };
+  const { fetchImpl, calls } = script([{ body: env }]);
+  assert.deepEqual(await createApi(fetchImpl).getEnvironment(), env);
+  assert.equal(calls[0].url, '/api/v1/environment');
+});
+
+test('getProducts sends q and limit as query parameters', async () => {
+  const { fetchImpl, calls } = script([{ body: { products: [] } }]);
+  await createApi(fetchImpl).getProducts('ngin', { limit: 5 });
+  assert.equal(calls[0].url, '/api/v1/products?q=ngin&limit=5');
+  // the limit defaults to 20
+  const { fetchImpl: f2, calls: c2 } = script([{ body: { products: [] } }]);
+  await createApi(f2).getProducts('redis');
+  assert.equal(c2[0].url, '/api/v1/products?q=redis&limit=20');
+});
+
+test('lookup posts the systems, facts and thresholds', async () => {
+  const answer = { meta: { without_products: 1 }, systems: [], results: [] };
+  const { fetchImpl, calls } = script([{ body: answer }]);
+  const api = createApi(fetchImpl);
+  const systems = [{ ref: 't1', products: ['f5:nginx'], version: '1.25.3' }];
+  assert.deepEqual(
+    await api.lookup(systems, { thresholds: { cvss_threshold: 6, epss_threshold: 0.2, cvss_version: 3 } }),
+    answer
+  );
+  assert.equal(calls[0].url, '/api/v1/lookup');
+  assert.equal(calls[0].init.method, 'POST');
+  assert.deepEqual(JSON.parse(calls[0].init.body), {
+    systems,
+    facts: true,
+    cvss_threshold: 6,
+    epss_threshold: 0.2,
+    cvss_version: 3,
+  });
+});
+
+test('lookup turns a too_many_results answer into an ApiError with its code', async () => {
+  const { fetchImpl } = script([
+    { status: 422, body: { error: { code: 'too_many_results', message: 'more than 10,000 CVEs' } } },
+  ]);
+  await assert.rejects(
+    createApi(fetchImpl).lookup([{ ref: 't1', products: [] }]),
+    (err) => err instanceof ApiError && err.code === 'too_many_results' && err.status === 422
+  );
+});

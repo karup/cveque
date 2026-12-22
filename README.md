@@ -1,7 +1,9 @@
 # cve_prioritizer_view
 
-The front end for the CVE prioritizer: one page that takes a list of CVE IDs
-and shows them ranked on a severity/likelihood map and a sortable table.
+The front end for the CVE prioritizer: two views. The first is your
+environment — what you run, which CVEs matter there, and how soon — and the
+second takes a list of CVE IDs and shows them ranked on a severity/likelihood
+map and a sortable table.
 
 Plain ES modules, no framework, no bundler, no npm packages.
 
@@ -13,7 +15,32 @@ Plain ES modules, no framework, no bundler, no npm packages.
 </picture>
 
 More screenshots live in `docs/screens/`: the start screen, a 620-CVE list and
-the 390 px phone layout, each in both themes.
+the 390 px phone layout, each in both themes. The environment view is there
+too — the empty page, the example company and one system opened, in both
+themes at 1440 and 390 px.
+
+## The environment view
+
+The header switches between `#environment` (the default) and `#list` (the CVE
+list). The environment view is for what you run:
+
+- Say what you run in the "Add a system" field (it searches the knowledge and
+  the NVD product names), start with an example company, or open a
+  docker-compose file or a saved environment.
+- Each system gets a version field. The page asks the API which CVEs that
+  version is affected by (`POST /lookup`) and groups them by system, most
+  urgent first, each with its CISA deadline (BOD 26-04: 3 days, 14 days,
+  60 days, or at the next upgrade).
+- The counters above the columns filter the list; "Check by hand" holds the
+  flaws the lookup is not sure about, never mixed into the sure counts.
+- Open a system to see its connections, whether the internet reaches it and
+  why, what would help (a firewall, a sign-in or a backup in front), and what
+  the system does to the deadlines of the others.
+
+The drawing stays in your browser: it is saved in `localStorage` under
+`cpv-environment` and never sent. Only the product names and versions you
+type go to the API, in the lookup request. "Save file" downloads it as JSON;
+"Start again" clears it, and that can be undone.
 
 ## Quick start
 
@@ -92,7 +119,11 @@ fallbacks, so they work without the newest features.
     site/styles.css    design tokens and layout, light and dark
     site/logic.js      pure functions: extract, sort, filter, CSV, chunking, gate
     site/api.js        the only file that calls fetch
-    site/app.js        all DOM code: screens, map, table, states, exports
+    site/app.js        the list view's DOM code and the switch between views
+    site/env/          the environment's brain: knowledge, graph, files,
+                       judge, store — no DOM in any of them
+    site/env-page/     the environment view's DOM: page, empty, systems,
+                       fixes, files, the combobox and small helpers
     site/fonts/        Hanken Grotesk, with its OFL license text
     dev.mjs            dev server: static site/, proxy or mock /api/*, strict CSP
     mock/*.json        contract-shaped answers for the mock server
@@ -125,11 +156,13 @@ the NVD.
 ## Privacy
 
 Only the CVE IDs you submit are sent, to the API you point the page at; the
-API answers from a local snapshot and does not store your list. The page
-keeps nothing on your machine except your three threshold values, in
-`localStorage`. There are no cookies, no analytics and no third-party
-requests; the only external links are the NVD links in the row details and
-the credit link in the footer, which you click yourself.
+API answers from a local snapshot and does not store your list. In the
+environment view, only the product names and versions you type are sent, in
+the lookup request; the drawing itself stays in `localStorage`
+(`cpv-environment`). The page keeps nothing else on your machine except your
+three threshold values, in `localStorage`. There are no cookies, no analytics
+and no third-party requests; the only external links are the NVD links in the
+row details and the credit link in the footer, which you click yourself.
 
 ## Licence and credit
 
