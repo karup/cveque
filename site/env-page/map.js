@@ -50,13 +50,15 @@ export function createMap(ctx) {
   // --- what the tiles, the dock and the drag ask of the page --------------
 
   ctx.countsOf = (state, id) => {
-    const out = { p1plus: 0, p1: 0, p2: 0, p3: 0, p4: 0, unscored: 0 };
+    const out = { p1plus: 0, p1: 0, p2: 0, p3: 0, p4: 0, unscored: 0, unsure: 0, total: 0 };
     for (const row of state.findings) {
       if (row.system !== id) continue;
       const slot = { 'P1+': 'p1plus', P1: 'p1', P2: 'p2', P3: 'p3', P4: 'p4' }[row.priority];
       if (slot) out[slot] += 1;
       else out.unscored += 1;
+      out.total += 1;
     }
+    for (const row of state.unsure || []) if (row.system === id) out.unsure += 1;
     return out;
   };
 

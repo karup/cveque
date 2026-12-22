@@ -111,6 +111,45 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - The chance is told by one function everywhere, so a CVE never says 100% in
   one view and 99% in another; over 99.5% reads "over 99%".
 
+The ten corrections of 22 December, after the run on the real data:
+
+- The queue's count text is one function (`repairsText`): the number is always
+  the repairs, and "all M" only when the repairs equal the total. GitLab's
+  "repairs 343 of 350" no longer says "all 350", and PHP's 29 of 30 no longer
+  says "all 30". A unit test has the case where they differ.
+- The green tick is one meaning, one function (`isClean`), for the map tiles,
+  the system lists and the screen reader: the products looked up, the version
+  understood, 0 affected and 0 to check by hand. Its text is "No known CVE". A
+  system with any CVE, without a version or without products gets no tick, only
+  its rings and numbers; MySQL with 220 CVEs is no longer ticked.
+- Without `repaired_by` the queue leads with the named `update` (not `near`),
+  the start is every system with a P1+, and the headline says "Patch these N
+  systems first." with no promise and no sentence about missing fixes. With
+  `repaired_by`, `near` leads only when it repairs at least one P1+ or P1 and
+  covers every attacked one that `update` repairs.
+- One "Done" button per row. When a row has two answers or a "later than",
+  Done opens a small choice in the row ("Which version runs now?") with the
+  versions as buttons and a field. The rows are a fixed grid, 74 px high, and
+  the other version is a quiet grey line ("or 9.2.26: all 13").
+- The environment header drops "Save file" (Export carries the view now); "Open
+  a file" and "Start again" stay, and the old environment files still open.
+- Replacing what you have with a view file asks in the page (Add, Replace,
+  Cancel), not in a browser dialog, and the undo brings back both the drawing
+  and the CVE list.
+- The environment CSV carries the columns of the specification: system,
+  version, CVE, priority here and general, reason, fix within days, deadline
+  reason, CVSS, EPSS, KEV added, reachable, fixed in, update to, certain,
+  estimated and data date. The "check by hand" rows are in it with certain =
+  the reason; they are never left out.
+- The footer is one constant: "Your files are read in this browser. CVE IDs,
+  product names and versions are sent to the server of this page to look them
+  up; nothing is stored." It changes when the lookup moves into the browser.
+- The compare row says "attackers use it" only for P1+ and leaves the line out
+  for the rest; the logo is 32 px and the name and the priority chip sit on one
+  line, as on the first page, so more rows fit.
+- The dock shows no empty square: an entry without a path uses the first letter
+  of its name in a circle. Checked against the real entities.json.
+
 ### Fixed
 
 - The legend under the layouts carries its signs again: the entries are flex

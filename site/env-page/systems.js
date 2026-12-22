@@ -12,6 +12,7 @@ import { createCombobox } from './combobox.js';
 import { INTERNET, changeKind, rename, setProducts, setTags, usersOf } from '../env/graph.js';
 import { judge, influence } from '../env/brain.js';
 import { kindName, reachText, versionField, chipGroup, helpNode, addGuard, removeButton } from './details.js';
+import { isClean, CLEAN_TEXT } from './clean.js';
 
 // What the state of a system says, in words.
 const STATE_WORDS = {
@@ -249,17 +250,20 @@ export function createSystems(ctx) {
         node.textContent = text;
         return;
       }
-      // clean only when nothing is affected and nothing is left to check by
-      // hand; a system whose CVEs are all "check by hand" says the number,
-      // it does not look clean
+      // the one meaning of clean (site/env-page/clean.js): the products looked
+      // up, the version understood, nothing affected and nothing to check by
+      // hand. Then the text is "No known CVE", the tick's text. A system whose
+      // CVEs are all "check by hand" says the number, it does not look clean.
       if (!counts.total) {
         if (counts.unsure) {
           node.textContent = plural(counts.unsure, 'CVE') + ' to check by hand';
           return;
         }
-        node.textContent = info.not_affected
-          ? plural(info.not_affected, 'CVE') + ' do not affect this version'
-          : 'No CVEs found for this version';
+        node.textContent = isClean(info, counts)
+          ? CLEAN_TEXT
+          : info.not_affected
+            ? plural(info.not_affected, 'CVE') + ' do not affect this version'
+            : 'No CVEs found for this version';
         return;
       }
       return; // the signs in the row say it

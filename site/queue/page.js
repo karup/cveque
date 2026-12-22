@@ -13,6 +13,7 @@ import {
   deadlineText,
   kevDueNote,
   updateText,
+  repairsText,
   queueCsv,
   queueText,
   PRIORITY_KEYS,
@@ -22,16 +23,6 @@ import { canSentence } from '../env/does.js';
 
 const TIER_GLYPH = { p1plus: 'p1x', p1: 'p1', p2: 'p2', p3: 'p3', p4: 'p4', unscored: 'none' };
 const TIER_COLOR = { p1plus: '--p1x', p1: '--p1', p2: '--p2', p3: '--p3', p4: '--p4', unscored: '--p4' };
-
-// "repairs N of M", with ", K to check by hand" when the library could not say
-// for K more. Empty when the answer carries no repaired_by, so the row then
-// says "Update to X" and nothing else.
-function repairsText(v) {
-  if (!v || typeof v.repairs !== 'number' || typeof v.of !== 'number') return '';
-  let s = 'repairs ' + v.repairs + ' of ' + v.of;
-  if (typeof v.maybe === 'number' && v.maybe > 0) s += ', ' + v.maybe + ' to check by hand';
-  return s;
-}
 
 export function startQueuePage({ env, lineIcons, onSay }) {
   const $ = (id) => document.getElementById(id);
@@ -152,10 +143,13 @@ export function startQueuePage({ env, lineIcons, onSay }) {
       upd.append(t);
       const rep = repairsText(row.lead);
       if (rep) upd.append(el('span', 'q-repairs', rep));
-      // the other version, quiet, when both are there
+      // the other version, quiet, when both are there: "or X: all N" in the
+      // small grey style, with the same repairs text rule as the lead
       if (row.near && row.lead === row.near && row.update) {
-        const all = typeof row.near.of === 'number' ? ': all ' + row.near.of : '';
-        upd.append(el('span', 'q-alt', 'or ' + row.update.version + all));
+        const other = row.update;
+        const rep2 = repairsText(other);
+        const tail = rep2 ? ': ' + rep2 : ': all ' + other.of;
+        upd.append(el('span', 'q-alt', 'or ' + other.version + tail));
       } else if (row.near && row.lead === row.update) {
         const nearRep = repairsText(row.near);
         if (nearRep) upd.append(el('span', 'q-alt', row.near.version + ' ' + nearRep));
@@ -197,18 +191,14 @@ export function startQueuePage({ env, lineIcons, onSay }) {
       });
       right.append(field, ok);
     } else if (row.lead) {
+      // one Done button per row. When the row has two answers (update and
+      // near) or the lead is a "later than", Done opens a small choice in the
+      // row: which version runs now, the versions as buttons and a field.
+      const twoAnswers = !!(row.update && row.near && row.update.version !== row.near.version);
       const done = el('button', 'btn q-done', 'Done');
       done.type = 'button';
-      done.addEventListener('click', () => startDone(row, done, row.lead));
+      done.addEventListener('click', () => startDone(row, done, twoAnswers));
       right.append(done);
-      // when both versions are there, Done offers the other one too
-      if (row.update && row.near) {
-        const other = row.lead === row.near ? row.update : row.near;
-        const alt = el('button', 'btn q-done q-done-alt', 'or ' + other.version);
-        alt.type = 'button';
-        alt.addEventListener('click', () => startDone(row, alt, other));
-        right.append(alt);
-      }
     }
     section.append(right);
 
@@ -216,31 +206,61 @@ export function startQueuePage({ env, lineIcons, onSay }) {
     return section;
   }
 
-  // Done sets the version. When the library only knows the fix is above a
-  // version (later_than), the page asks for the version you installed.
-  function startDone(row, btn, target) {
+  // Done sets the version. With two answers it asks first; when the library
+  // only knows the fix is above a version (later_than) it asks for the
+  // version you installed. The choice opens inside the row, not a dialog.
+  function startDone(row, btn, twoAnswers) {
     const section = btn.closest('.q-row');
-    if (section.querySelector('.q-askver')) return;
-    const want = target || row.lead;
-    if (!want.later_than) {
+    const old = section.querySelector('.q-choose, .q-askver');
+    if (old) old.remove();
+    const want = row.lead;
+    const options = [];
+    if (row.update) options.push({ version: row.update.version, later: !!row.update.later_than });
+    if (row.near && row.near.version !== (row.update && row.update.version)) {
+      options.push({ version: row.near.version, later: !!row.near.later_than });
+    }
+    const needsChoice = twoAnswers || (options.length > 1);
+    const needsLater = want.later_than || (needsChoice && options.some((o) => o.later));
+    if (!needsChoice && !needsLater) {
       setVersion(row, want.version);
       return;
     }
-    const ask = el('div', 'q-askver');
+    const ask = el('div', needsChoice ? 'q-choose' : 'q-askver');
+    if (needsChoice) {
+      const head = el('p', 'q-choose-q', 'Which version runs now?');
+      ask.append(head);
+      const opts = el('div', 'q-choose-opts');
+      for (const opt of options) {
+        const b = el('button', 'btn q-choose-opt', opt.version);
+        b.type = 'button';
+        b.addEventListener('click', () => {
+          ask.remove();
+          setVersion(row, opt.version);
+        });
+        opts.append(b);
+      }
+      ask.append(opts);
+    }
     const field = el('input');
     field.type = 'text';
-    field.placeholder = 'the version you installed';
-    field.setAttribute('aria-label', 'the version you installed');
+    field.placeholder = needsChoice ? 'or the version you run' : 'the version you installed';
+    field.setAttribute('aria-label', needsChoice ? 'or the version you run' : 'the version you installed');
     const ok = el('button', 'btn', 'Set');
     ok.type = 'button';
     ok.addEventListener('click', () => {
       const v = field.value.trim();
-      if (v) setVersion(row, v);
+      if (v) {
+        ask.remove();
+        setVersion(row, v);
+      }
     });
     field.addEventListener('keydown', (ev) => {
       if (ev.key === 'Enter') {
         const v = field.value.trim();
-        if (v) setVersion(row, v);
+        if (v) {
+          ask.remove();
+          setVersion(row, v);
+        }
       }
     });
     ask.append(field, ok);

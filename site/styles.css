@@ -622,6 +622,11 @@ body.no-motion .tile,body.no-motion .tile-sugg{animation:none}
 .layout-foot button{flex:none;border:1px solid var(--edge);background:none;border-radius:999px;min-height:40px;padding:8px 16px;color:var(--ink);font-weight:620;white-space:nowrap;cursor:pointer}
 .layout-ask{display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:var(--panel);border-radius:16px;padding:12px 14px;box-shadow:0 1px 2px rgb(28 35 51 / .12),0 8px 22px rgb(28 35 51 / .18)}
 .layout-ask .q{flex:1 1 100%;margin:0 0 2px;color:var(--ink-2);font-size:14.5px}
+/* the in-page question before a view file replaces what is there, and the undo
+   line after: the page's own, not a browser dialog */
+.view-ask{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:60;display:flex;flex-wrap:wrap;gap:10px;align-items:center;max-width:min(560px,calc(100vw - 32px));background:var(--panel);border:1px solid var(--edge);border-radius:16px;padding:14px 16px;box-shadow:0 2px 4px rgb(28 35 51 / .14),0 12px 30px rgb(28 35 51 / .22)}
+.view-ask-q{flex:1 1 100%;margin:0 0 2px;color:var(--ink-2);font-size:14.5px}
+.view-undo{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:60;display:flex;gap:10px;align-items:center;background:var(--panel);border:1px solid var(--edge);border-radius:999px;padding:8px 16px;box-shadow:0 2px 4px rgb(28 35 51 / .14),0 12px 30px rgb(28 35 51 / .22);font-size:14px;color:var(--ink-2)}
 .lt-flow{position:relative;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) auto;column-gap:clamp(34px,6vw,80px);align-items:center}
 .lt-flow svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
 .lt-flow path{fill:none;stroke-width:1.5;opacity:.38}
@@ -757,6 +762,15 @@ body.no-motion .tile,body.no-motion .tile-sugg{animation:none}
 .q-cve-triage{color:var(--p1x);font-size:12.5px;font-weight:600}
 .q-askver{grid-column:2/-1;display:flex;gap:8px;align-items:center;padding-top:6px}
 .q-askver input{min-height:38px;border-radius:10px;border:1px solid var(--edge);background:var(--panel);color:var(--ink);padding:6px 10px}
+/* the quiet line under the lead: "or 9.2.26: all 13" in the small grey style */
+.q-alt{color:var(--ink-2);font-size:12.5px;font-weight:400}
+/* the in-row choice when a row has two answers or a "later than": which
+   version runs now, the versions as buttons and a field */
+.q-choose{grid-column:2/-1;display:flex;flex-direction:column;gap:8px;padding-top:8px}
+.q-choose-q{margin:0;font-weight:650;font-size:13.5px;color:var(--ink)}
+.q-choose-opts{display:flex;gap:8px;flex-wrap:wrap}
+.q-choose-opt{min-height:38px}
+.q-choose input{min-height:38px;border-radius:10px;border:1px solid var(--edge);background:var(--panel);color:var(--ink);padding:6px 10px;flex:1;min-width:140px}
 /* the line between the rows: a rule with a handle that can be dragged */
 .queue-line{position:relative;height:44px;margin:6px 0;display:flex;align-items:center}
 .queue-rule{position:absolute;left:0;right:0;top:50%;height:2px;background:var(--ink-2);opacity:.5}
@@ -779,15 +793,17 @@ body.no-motion .queue-panel{transition:none}
 .cmp-tip-head svg{width:16px;height:16px}
 .compare-side{display:flex;flex-direction:column;gap:8px}
 .compare-list{margin:0;padding:8px;background:var(--panel);border-radius:12px;list-style:none;max-height:520px;overflow:auto;font-size:13.5px;color:var(--ink-2)}
-.cmp-row{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:8px;align-items:center;padding:8px 10px;border-top:1px solid var(--line);border-radius:8px;cursor:pointer}
-.cmp-row>.icon{width:22px;height:22px;border-radius:8px}
-.cmp-row>.icon svg{width:22px;height:22px}
+.cmp-row{display:grid;grid-template-columns:32px minmax(0,1fr) auto;gap:8px;align-items:center;padding:8px 10px;border-top:1px solid var(--line);border-radius:8px;cursor:pointer}
+.cmp-row>.icon{width:32px;height:32px;border-radius:8px}
+.cmp-row>.icon svg{width:32px;height:32px}
 .cmp-row:first-child{border-top:0}
 .cmp-row:hover,.cmp-row:focus{background:var(--line)}
-.cmp-row svg{width:22px;height:22px}
+.cmp-row svg{width:32px;height:32px}
 .cmp-row-mid{display:flex;flex-direction:column;gap:2px;min-width:0}
-.cmp-row-name{font-weight:650;color:var(--ink);font-size:14px}
-.cmp-chip{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--ink-2)}
+/* the name and the priority chip on one line, as on the first page */
+.cmp-row-nameline{display:flex;align-items:center;gap:8px;min-width:0}
+.cmp-row-name{font-weight:650;color:var(--ink);font-size:14px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cmp-chip{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--ink-2);flex:none}
 .cmp-chip svg{width:11px;height:11px}
 .cmp-chip b{color:var(--ink);font-weight:650}
 .cmp-row-what{color:var(--ink-2);font-size:12.5px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -805,7 +821,7 @@ body.no-motion .queue-panel{transition:none}
   .q-update{grid-area:upd}
   .q-barbox{grid-area:bar}
   .q-right{grid-area:right;align-items:flex-start}
-  .q-opened,.q-askver{grid-column:2/-1}
+  .q-opened,.q-askver,.q-choose{grid-column:2/-1}
   .compare-cols{grid-template-columns:minmax(0,1fr)}
   .compare-box{height:340px}
 }

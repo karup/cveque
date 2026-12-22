@@ -220,7 +220,19 @@ export function iconNode(kind, name, roleIcons, iconPath) {
     // the entity's own path from the library, so no entry is an empty square
     svg.append(svgEl('path', { fill: 'none', stroke: 'currentColor', 'stroke-width': 1.6, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', d: iconPath }));
   } else {
-    svg.append(svgEl('rect', { x: 4, y: 4, width: 16, height: 16, rx: 4, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.6 }));
+    // no path anywhere: the first letter of the name, never an empty square
+    const letter = String(name || kind || '?').trim().charAt(0).toUpperCase() || '?';
+    svg.append(svgEl('circle', { cx: 12, cy: 12, r: 10, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.4 }));
+    const text = svgEl('text', {
+      x: 12,
+      y: 16.5,
+      'text-anchor': 'middle',
+      'font-size': 12,
+      'font-weight': 650,
+      fill: 'currentColor',
+    });
+    text.textContent = letter;
+    svg.append(text);
   }
   box.append(svg);
   return box;

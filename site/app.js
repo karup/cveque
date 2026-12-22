@@ -11,6 +11,7 @@ import { startComparePage } from './compare/page.js';
 import { parseHash } from './latest/model.js';
 import { INTERNET, addSystem } from './env/graph.js';
 import { readStored, writeStored } from './keys.js';
+import { PRIVACY_NOTE } from './privacy.js';
 import { queueRows, queueCsv, queueText } from './queue/model.js';
 import { toFile, fromFile } from './env/files.js';
 import { buildViewFile, readViewFile, isViewFile, viewFileName } from './viewfile.js';
@@ -1517,7 +1518,95 @@ function tableText(header, rows) {
 }
 
 const LIST_HEADER = ['Priority', 'CVE', 'Vendor', 'Product', 'CVSS', 'EPSS', 'Status'];
-const FINDINGS_HEADER = ['System', 'Version', 'CVE', 'Priority here', 'Fix within days', 'CVSS', 'EPSS', 'KEV added', 'Fixed in', 'Update to', 'Data date'];
+// The environment's columns, as the task lists them. "Check by hand" rows are
+// in it with certain = the reason; they are never left out.
+const FINDINGS_HEADER = [
+  'System',
+  'Version',
+  'CVE',
+  'Priority here',
+  'Priority general',
+  'Reason',
+  'Fix within days',
+  'Deadline reason',
+  'CVSS',
+  'EPSS',
+  'KEV added',
+  'Reachable',
+  'Fixed in',
+  'Update to',
+  'Certain',
+  'Estimated',
+  'Data date',
+];
+
+// The deadline reason in a few words, from the four answers the table asks:
+// whether the internet reaches it, whether attackers use it, whether the attack
+// can be automated, and how much control the flaw gives.
+function deadlineReason(f) {
+  const bits = [];
+  if (f.exposed) bits.push('reachable from the internet');
+  else bits.push('not reachable from the internet');
+  if (f.attacked) bits.push('attackers use it');
+  const auto = f.reasons && f.reasons.some((r) => r.code === 'automation_yes');
+  if (auto) bits.push('the attack can be automated');
+  const full = f.reasons && f.reasons.some((r) => r.code === 'impact_total');
+  if (full) bits.push('gives full control');
+  return bits.join('; ');
+}
+
+// Whether the data for this row is certain, or why not: the names of what was
+// worked out instead of known. "Yes" when nothing was estimated.
+function certainText(f) {
+  const est = (f && f.estimated) || [];
+  if (!est.length) return 'Yes';
+  return 'No: ' + est.join(', ');
+}
+
+// The environment's rows as the task's columns. The judged findings first, then
+// (for the environment view) the "check by hand" rows with certain = the
+// reason, never left out.
+function findingsTable(st, rows, withHand) {
+  const byId = new Map((st.drawing.systems || []).map((s) => [s.id, s]));
+  const date = (st.meta && st.meta.built_at) || '';
+  const cellFor = (f, hand) => {
+    const sys = byId.get(f.system);
+    const info = (st.systemInfo && st.systemInfo.get(f.system)) || {};
+    const r = (st.byCve && st.byCve.get(f.cve)) || {};
+    const upd = info.update;
+    const reasons = (f.reasons || []).map((x) => x.text).join('; ');
+    return [
+      sys ? sys.name : f.system,
+      (sys && sys.version) || info.version || '',
+      f.cve,
+      f.priority || '',
+      f.base || '',
+      reasons,
+      f.days == null ? '' : f.days,
+      deadlineReason(f),
+      r.cvss ? r.cvss.score : '',
+      r.epss ? r.epss.score : '',
+      r.kev ? r.kev.added : '',
+      f.exposed ? 'Yes' : 'No',
+      (st.fixedIn && st.fixedIn.get(f.system + '\u0000' + f.cve)) || '',
+      upd ? upd.version : '',
+      hand ? f.why || 'check by hand' : certainText(f),
+      ((f.estimated || []).join(', ')) || '',
+      date,
+    ];
+  };
+  const body = rows.map((f) => cellFor(f, false));
+  // the check-by-hand rows, with certain = the reason, never left out
+  if (withHand) {
+    const seen = new Set(rows.map((f) => f.system + '\u0000' + f.cve));
+    for (const u of st.unsure || []) {
+      const key = u.system + '\u0000' + u.cve;
+      if (seen.has(key)) continue; // already in the sure rows
+      body.push(cellFor(u, true));
+    }
+  }
+  return { header: FINDINGS_HEADER, body };
+}
 
 // The rows and the text of "what you see" in the current view.
 function exportData() {
@@ -1537,8 +1626,8 @@ function exportData() {
   }
   if ((view === 'environment' || view === 'compare') && st) {
     const rows = view === 'compare' && comparePage ? comparePage.exportRows() : st.findings || [];
-    const { header, body } = findingsTable(st, rows);
-    return { view, csv: tableCsv(header, body), text: tableText(header, body), count: rows.length, noun: 'CVEs' };
+    const { header, body } = findingsTable(st, rows, view === 'environment');
+    return { view, csv: tableCsv(header, body), text: tableText(header, body), count: body.length, noun: 'CVEs' };
   }
   return { view, csv: '', text: '', count: 0, noun: 'CVEs' };
 }
@@ -1553,32 +1642,6 @@ function listRow(r) {
     r.epss ? r.epss.score : '',
     r.status || '',
   ];
-}
-
-// The environment's rows as the task's columns it can fill from the store.
-function findingsTable(st, rows) {
-  const byId = new Map((st.drawing.systems || []).map((s) => [s.id, s]));
-  const date = (st.meta && st.meta.built_at) || '';
-  const body = rows.map((f) => {
-    const sys = byId.get(f.system);
-    const info = (st.systemInfo && st.systemInfo.get(f.system)) || {};
-    const r = (st.byCve && st.byCve.get(f.cve)) || {};
-    const upd = info.update;
-    return [
-      sys ? sys.name : f.system,
-      (sys && sys.version) || info.version || '',
-      f.cve,
-      f.priority || '',
-      f.days == null ? '' : f.days,
-      r.cvss ? r.cvss.score : '',
-      r.epss ? r.epss.score : '',
-      r.kev ? r.kev.added : '',
-      (st.fixedIn && st.fixedIn.get(f.system + '\u0000' + f.cve)) || '',
-      upd ? upd.version : '',
-      date,
-    ];
-  });
-  return { header: FINDINGS_HEADER, body };
 }
 
 function safeExportData() {
@@ -1701,9 +1764,12 @@ function saveView() {
   announce('The view was saved. It holds your input and the view, not the results.');
 }
 
-// Open a view file: replace what is there (asked, and undoable for the
-// drawing), then judge it with the data of the day.
-function openViewFile(text) {
+// Open a view file: replace what is there (asked in the page, and undoable for
+// the drawing and the CVE list), then judge it with the data of the day.
+let pendingView = null; // the view file waiting for the answer
+let viewUndo = null; // { drawing, cves, view } to restore on undo
+
+function askOpenView(text) {
   let v;
   try {
     v = readViewFile(text);
@@ -1714,10 +1780,60 @@ function openViewFile(text) {
   const st = envPage && envPage.store ? envPage.store.state : null;
   const hasEnv = !!(st && st.drawing.systems.some((s) => s.kind !== 'internet'));
   const hasList = !!(state.rows && state.rows.length) || !!($('cve-text') && $('cve-text').value.trim());
-  if ((hasEnv || hasList) && !window.confirm('Replace what you have with this view?')) {
-    announce('The view was not opened.');
-    return false;
+  if (!hasEnv && !hasList) {
+    applyOpenView(v);
+    return true;
   }
+  // the question in the page, not a browser dialog
+  pendingView = v;
+  showViewAsk();
+  return true;
+}
+
+function showViewAsk() {
+  hideViewAsk();
+  const bar = el('div', 'view-ask');
+  bar.id = 'view-ask';
+  bar.setAttribute('role', 'alertdialog');
+  bar.setAttribute('aria-labelledby', 'view-ask-q');
+  const q = el('p', 'view-ask-q', 'This view holds your systems, versions and CVE list. Replace what you have with it? Replacing can be undone.');
+  q.id = 'view-ask-q';
+  const rep = el('button', 'btn', 'Replace');
+  rep.type = 'button';
+  rep.addEventListener('click', () => answerViewAsk('replace'));
+  const cancel = el('button', 'quiet', 'Cancel');
+  cancel.type = 'button';
+  cancel.addEventListener('click', () => answerViewAsk(null));
+  bar.append(q, rep, cancel);
+  document.body.append(bar);
+  rep.focus();
+}
+
+function hideViewAsk() {
+  const old = document.getElementById('view-ask');
+  if (old) old.remove();
+}
+
+function answerViewAsk(mode) {
+  const v = pendingView;
+  pendingView = null;
+  hideViewAsk();
+  if (!v) return;
+  if (!mode) {
+    announce('The view was not opened.');
+    return;
+  }
+  applyOpenView(v);
+}
+
+function applyOpenView(v) {
+  // remember what is there, so undo brings it back: the drawing and the list
+  const st = envPage && envPage.store ? envPage.store.state : null;
+  viewUndo = {
+    drawing: st ? JSON.parse(JSON.stringify(st.drawing)) : null,
+    cves: $('cve-text') ? $('cve-text').value : '',
+    view: document.body.dataset.view,
+  };
   if (v.options) {
     if (typeof v.options.cvss_threshold === 'number') state.thresholds.cvss_threshold = v.options.cvss_threshold;
     if (typeof v.options.epss_threshold === 'number') state.thresholds.epss_threshold = v.options.epss_threshold;
@@ -1736,10 +1852,47 @@ function openViewFile(text) {
   if (v.cves && $('cve-text')) $('cve-text').value = v.cves.join('\n');
   if (v.view) window.location.hash = '#' + v.view;
   announce(
-    'The view was opened.' +
-      (v.counts && v.dataDate ? ' It was saved with data of ' + v.dataDate + '.' : '')
+    'The view was opened. ' +
+      (v.counts && v.dataDate ? 'It was saved with data of ' + v.dataDate + '. ' : '') +
+      'Undo brings what you had back.'
   );
+  showViewUndo();
   return true;
+}
+
+function showViewUndo() {
+  hideViewUndo();
+  const bar = el('div', 'view-undo');
+  bar.id = 'view-undo';
+  bar.append(document.createTextNode('The view replaced what you had.'));
+  const undo = el('button', 'link', 'Undo');
+  undo.type = 'button';
+  undo.addEventListener('click', undoView);
+  bar.append(undo);
+  document.body.append(bar);
+}
+
+function hideViewUndo() {
+  const old = document.getElementById('view-undo');
+  if (old) old.remove();
+}
+
+function undoView() {
+  if (!viewUndo) return;
+  const st = envPage && envPage.store ? envPage.store.state : null;
+  if (viewUndo.drawing && st && envPage) {
+    const drawing = viewUndo.drawing;
+    envPage.ctx.setDrawing(() => drawing, 'the view was undone');
+  }
+  if ($('cve-text')) $('cve-text').value = viewUndo.cves;
+  if (viewUndo.view) window.location.hash = '#' + viewUndo.view;
+  viewUndo = null;
+  hideViewUndo();
+  announce('What you had is back.');
+}
+
+function openViewFile(text) {
+  return askOpenView(text);
 }
 
 function download(name, text, type) {
@@ -1957,6 +2110,9 @@ function init() {
   if (params.get('theme') === 'light' || params.get('theme') === 'dark') {
     document.documentElement.dataset.theme = params.get('theme');
   }
+  // the one privacy sentence, from the one constant
+  const note = $('privacy-note');
+  if (note) note.textContent = PRIVACY_NOTE;
   envPage = startEnvPage({ api, onState: updateEnvNav });
   queuePage = startQueuePage({ env: envPage, lineIcons: envPage.ctx.lineIcons, onSay: announce });
   comparePage = startComparePage({ env: envPage, api, lineIcons: envPage.ctx.lineIcons, onSay: announce });

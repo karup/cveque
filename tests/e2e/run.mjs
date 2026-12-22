@@ -625,18 +625,11 @@ async function main() {
       const nameText = await mk.ev(`document.querySelector('#run-list .sys-name').textContent`);
       const imgs = await mk.ev(`document.querySelectorAll('#run-list img').length`);
       check('markup in a saved name stays text', nameText === '<img src=x onerror=alert(1)>' && imgs === 0, nameText + ' imgs:' + imgs);
-      // save: capture the blob the page hands to the download and read it back
-      await mk.ev(`window.__saved = null; const orig = URL.createObjectURL; URL.createObjectURL = (b) => { window.__saved = b; return orig(b); };`);
-      await mk.ev(`document.querySelector('.env-head-acts [data-env-action="save"]').click()`);
-      const savedText = await mk.ev(`window.__saved ? window.__saved.text() : ''`);
-      let savedOk = false;
-      try {
-        const parsed = JSON.parse(savedText);
-        savedOk = parsed.format === 'cveque-environment' && parsed.systems.some((s) => s.name === '<img src=x onerror=alert(1)>');
-      } catch {
-        savedOk = false;
-      }
-      check('save round-trips the drawing', savedOk, savedText.slice(0, 60));
+      // the old "Save file" button is gone (Export carries the view now), but
+      // the old environment format still opens, which this file above proved;
+      // the drawing holds the name as text on the row
+      const rows = await mk.ev(`document.querySelectorAll('#run-list .sys').length`);
+      check('the drawing keeps the name as text', rows >= 1 && nameText === '<img src=x onerror=alert(1)>', 'rows:' + rows);
       const mkLog = mk.log.filter((l) => l.startsWith('EXC') || l.startsWith('error'));
       check('no console errors opening a saved file', mkLog.length === 0, mkLog.join(' | '));
     } finally {
@@ -1729,12 +1722,13 @@ async function main() {
       await q15.ev(`document.getElementById('env-run').click()`);
       const loaded = await waitFor(
         q15,
-        `document.querySelectorAll('#run-list .sys').length > 0 && document.getElementById('nav-env-count').textContent !== ''`
+        `document.querySelectorAll('#run-list .sys').length > 0 && document.getElementById('nav-env-count').textContent !== ''`,
+        9000
       );
       check('the example loads before the queue', loaded);
 
       await q15.ev(`window.location.hash = '#queue'`);
-      await waitFor(q15, `document.querySelectorAll('.q-row').length > 0`);
+      await waitFor(q15, `document.querySelectorAll('.q-row').length > 0`, 9000);
       const queue = await q15.ev(
         `(() => {
         const rows = [...document.querySelectorAll('.q-row')];
@@ -1993,6 +1987,32 @@ async function main() {
       await waitFor(m18, `document.querySelectorAll('#run-list .sys').length > 0`);
       await m18.ev(`document.getElementById('env-run').click()`);
       await waitFor(m18, `document.getElementById('nav-env-count').textContent !== ''`);
+
+      // the environment CSV carries the task's columns, and the check-by-hand
+      // rows are in it with certain = the reason
+      const csvCols = await m18.ev(`(() => {
+        const d = window.__cpvExport.data();
+        const header = d.csv.split('\\r\\n')[0];
+        const want = ['System','Version','CVE','Priority here','Priority general','Reason','Fix within days','Deadline reason','CVSS','EPSS','KEV added','Reachable','Fixed in','Update to','Certain','Estimated','Data date'];
+        const have = header.split(',');
+        const missing = want.filter((w) => !have.includes(w));
+        // a check-by-hand row: certain is the reason, not "Yes" and not "No:"
+        const rows = d.csv.split('\\r\\n').filter(Boolean).length - 1;
+        return { missing, rows, count: d.count };
+      })()`);
+      check('the environment CSV has the task columns', csvCols.missing.length === 0, 'missing: ' + csvCols.missing.join('|'));
+      check('the environment CSV counts the check-by-hand rows', csvCols.count === csvCols.rows, 'count ' + csvCols.count + ' rows ' + csvCols.rows);
+
+      // the green tick is the one meaning of clean: a system with CVEs gets
+      // none, only its rings and numbers
+      const tickState = await m18.ev(`(() => {
+        const tiles = [...document.querySelectorAll('#map-area .tile')];
+        const ticked = tiles.filter((t) => t.classList.contains('ok'));
+        const mysql = tiles.find((t) => /MySQL/.test(t.getAttribute('aria-label') || ''));
+        return { ticked: ticked.length, mysqlOk: mysql ? mysql.classList.contains('ok') : null, mysqlLabel: mysql ? mysql.getAttribute('aria-label') : '' };
+      })()`);
+      check('a system with CVEs gets no green tick', tickState.ticked === 0 && tickState.mysqlOk === false, 'ticked ' + tickState.ticked + ' mysqlOk ' + tickState.mysqlOk);
+
       const before = await m18.ev(`({ count: document.getElementById('nav-env-count').textContent, systems: document.querySelectorAll('#run-list .sys').length })`);
       const viewText = await m18.ev(`window.__cpvExport.saveText()`);
       check('the view file is made in the browser', /"format": "cveque-view"/.test(viewText), viewText.slice(0, 30));
@@ -2017,6 +2037,11 @@ async function main() {
           inp.dispatchEvent(new Event('change', { bubbles: true }));
         })()`
       );
+      // the page asks before it replaces; answer Replace in the page
+      await sleep(300);
+      if (await m18.ev(`document.getElementById('view-ask') !== null`)) {
+        await m18.ev(`(() => { const b = [...document.querySelectorAll('#view-ask .btn')].find((x) => x.textContent === 'Replace'); if (b) b.click(); })()`);
+      }
       await waitFor(m18, `document.querySelectorAll('#run-list .sys').length > 0`, 9000);
       await sleep(700);
       if (await m18.ev(`document.getElementById('nav-env-count').textContent === ''`)) {

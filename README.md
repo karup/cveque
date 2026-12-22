@@ -231,14 +231,15 @@ the NVD.
 
 ## Privacy
 
-Only the CVE IDs you submit are sent, to the API you point the page at; the
-API answers from a local snapshot and does not store your list. In the
-environment view, only the product names and versions you type are sent, in
-the lookup request; the drawing itself stays in `localStorage`
-(`cveque-environment`). The page keeps nothing else on your machine except your
-three threshold values, in `localStorage`. There are no cookies, no analytics
-and no third-party requests; the only external links are the NVD links in the
-row details and the credit link in the footer, which you click yourself.
+Your files are read in this browser. CVE IDs, product names and versions are
+sent to the server of this page to look them up; nothing is stored. The footer
+says this in one sentence, from one constant (`site/privacy.js`), because it
+changes when the lookup moves into the browser. The drawing itself stays in
+`localStorage` (`cveque-environment`). The page keeps nothing else on your
+machine except your three threshold values, in `localStorage`. There are no
+cookies, no analytics and no third-party requests; the only external links are
+the NVD links in the row details and the credit link in the footer, which you
+click yourself.
 
 ## Licence and credit
 

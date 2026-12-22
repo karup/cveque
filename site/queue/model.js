@@ -110,11 +110,27 @@ export function queueRows(st) {
           byNear: !!(by && by.near),
         };
       });
-      // near leads when it repairs every P1+ and P1 that update repairs
+      // Which update leads, by the rule:
+      // - without repaired_by data the page knows no fix, so the named update
+      //   leads and nothing counts as repaired;
+      // - with it, near leads only when it repairs at least one attacked CVE
+      //   (P1+ or P1) and covers every attacked one that update repairs.
       const attacked = (c) => c.tier === 'p1plus' || c.tier === 'p1';
-      const nearCoversAll = !!near && cves.filter(attacked).every((c) => !c.byUpdate || c.byNear);
-      const lead = nearCoversAll ? near : update;
-      for (const c of cves) c.repaired = nearCoversAll ? c.byNear : c.byUpdate;
+      const hasRepairedData = !!(st.repairedBy && st.repairedBy.size);
+      let lead = update;
+      let nearCoversAll = false;
+      if (hasRepairedData) {
+        const attackedRows = cves.filter(attacked);
+        const nearRepairsAny = attackedRows.some((c) => c.byNear);
+        nearCoversAll =
+          !!near &&
+          nearRepairsAny &&
+          attackedRows.every((c) => !c.byUpdate || c.byNear);
+        if (nearCoversAll) lead = near;
+      }
+      for (const c of cves) {
+        c.repaired = hasRepairedData ? (nearCoversAll ? c.byNear : c.byUpdate) : false;
+      }
       return {
         system: id,
         name: system ? system.name : id,
@@ -127,6 +143,7 @@ export function queueRows(st) {
         near,
         lead,
         alt: nearCoversAll ? update : near,
+        hasRepairedData,
         triage: rows.some((r) => r.triage),
         counts,
         total: rows.length,
@@ -161,8 +178,15 @@ export function queueTotals(rows, tier) {
 }
 
 // The smallest number of systems, from the top, that removes every attacked
-// CVE a named update repairs; at least 1.
+// CVE a named update repairs; at least 1. Without repaired_by data there is no
+// promise, so the budget is every system with an attacked CVE: the list says
+// "Patch these N systems first." and no more.
 export function startBudget(rows, tier) {
+  const hasData = rows.some((r) => r.hasRepairedData);
+  if (!hasData) {
+    const withAttacked = rows.filter((r) => r.counts[tier] > 0);
+    return Math.max(1, withAttacked.length || rows.length);
+  }
   let repaired = 0;
   const target = queueTotals(rows, tier).repaired;
   for (let i = 0; i < rows.length; i++) {
@@ -184,6 +208,9 @@ export function queueHeadline(rows, budget) {
   const tier = attackedTier(rows);
   const next = NEXT_TIER[tier];
   const totals = queueTotals(rows, tier);
+  // whether the library gave repaired_by for any CVE: without it the page
+  // promises nothing and says only "Patch these N systems first."
+  const hasData = rows.some((r) => r.hasRepairedData);
   const chosen = rows.slice(0, budget);
   let gone = 0;
   let nextRepaired = 0;
@@ -208,11 +235,19 @@ export function queueHeadline(rows, budget) {
     removable: totals.repaired,
     noFix: totals.noFix,
     noFixSystems,
-    line1: 'Patch ' + budget + (budget === 1 ? ' system' : ' systems'),
+    line1: hasData
+      ? 'Patch ' + budget + (budget === 1 ? ' system' : ' systems')
+      : 'Patch these ' + budget + (budget === 1 ? ' system' : ' systems') + ' first.',
     line2: '',
     subline: '',
     leftLine: '',
   };
+  if (!hasData) {
+    // no repaired_by: no promise, no "missing fix" sentence, just the order
+    out.line2 = '';
+    out.subline = 'Move the line to the number you have time for.';
+    return out;
+  }
   if (totals.repaired === 0) {
     out.line2 = 'no named update repairs the attacked CVEs yet.';
   } else if (totals.noFix === 0 && gone >= totals.attacked) {
@@ -270,6 +305,18 @@ export function queueCsvRows(rows) {
 export function updateText(update) {
   if (!update || !update.version) return '';
   return update.later_than ? 'Update to later than ' + update.version : 'Update to ' + update.version;
+}
+
+// "all M" when the version repairs every CVE it is counted against, else
+// "repairs N of M", with ", K to check by hand" when the data could not say
+// for K more. Empty when the library gave no counts, so a row then says
+// "Update to X" and nothing else. The number is always the repairs; "all"
+// only when the repairs equal the total.
+export function repairsText(v) {
+  if (!v || typeof v.repairs !== 'number' || typeof v.of !== 'number') return '';
+  let s = v.repairs === v.of ? 'all ' + v.of : 'repairs ' + v.repairs + ' of ' + v.of;
+  if (typeof v.maybe === 'number' && v.maybe > 0) s += ', ' + v.maybe + ' to check by hand';
+  return s;
 }
 
 // One cell, quoted as RFC 4180 asks and safe in a spreadsheet: a text cell

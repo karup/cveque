@@ -3,6 +3,54 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: the ten corrections and the stranger self-review, 2026-12-22
+
+Maintainer check: 273 unit tests pass, the end-to-end checks pass (including
+the environment CSV's columns and check-by-hand rows, the green tick withheld
+from a system with CVEs, and the view file's in-page question and undo), the
+performance harness holds 60 fps with 40 systems and about 1,500 findings, and
+the shots were looked at in light and dark at 1440 and 390.
+
+The stranger self-review (30 minutes, keyboard only, at 390 px): the first
+page, SaaS, "I run this", add a system, a firewall in front, the queue, the
+compare, the export, start again and open the file all work; no view scrolls
+sideways at 390; the export menu fits in the view; the view file's question is
+in the page and its undo brings back the drawing and the CVE list; the footer
+is the one privacy constant; a system with CVEs gets no green tick; the dock
+shows no empty square; and a P3 compare row leaves the "attackers use it" line
+out.
+
+| Severity | Finding | Result |
+|---|---|---|
+| High | The queue said "all 350" when the update repairs 343 of 350 | Fixed: the number is always the repairs, "all" only when they are equal; one function, one unit test with the case where they differ |
+| High | The green tick read as "safe" on a system with 220 CVEs | Fixed: one meaning, one function (`isClean`); the tick needs products looked up, version understood, 0 affected and 0 to check by hand, and its text is "No known CVE"; the map's counts now carry the total and the unsure count |
+| High | Without `repaired_by` the queue led with `near` and promised a fix that is not known | Fixed: without it the named update leads, the start is every system with a P1+, and the headline says "Patch these N systems first." with no promise; with it, `near` leads only when it repairs an attacked CVE and covers all that `update` repairs |
+| Medium | Two buttons one above the other made the rows higher and did not say what they do | Fixed: one Done per row; two answers or a "later than" open an in-row choice; a fixed 74 px grid; the other version a quiet grey line |
+| Medium | "Save file" did nearly the same as "Save view" | Fixed: removed from the environment header; "Open a file" and "Start again" stay, and the old environment files still open |
+| Medium | `window.confirm` looks foreign and blocks, and the undo missed the CVE list | Fixed: the page's own Add/Replace/Cancel question; the undo restores the drawing and the CVE list |
+| Medium | The environment CSV lacked the specification's columns and left out the check-by-hand rows | Fixed: all the columns of `judge`, and the check-by-hand rows with certain = the reason |
+| Medium | The footer claimed only CVE IDs are sent | Fixed: one constant that names product names and versions too, and says nothing is stored |
+| Low | The compare said "attackers use it" for every priority, and the rows were tall | Fixed: the line only for P1+; a 32 px logo and the name and chip on one line |
+| Low | The dock showed empty squares for entries an older library has no sign for | Fixed: the first letter of the name in a circle when a path is missing; checked against the real entities.json |
+
+Two things the review found but did not change, because they are the data's, not
+the page's: the example company has no system with a real `near` version, so
+the two-answer choice is not seen on the example (it is unit-tested and works);
+and the example's `repaired_by` is present, so the no-promise headline is not
+seen on the example either (it is unit-tested and works). An independent review
+(product, security, code) is still due before a release.
+
+### Maintainer check, 2026-12-22 (checkpoint)
+
+273 unit tests pass (run by the maintainer). 42 screenshots on real data at 1440 and 390, light and dark: no console error, no sideways scroll.
+
+| Severity | Finding | Result |
+|---|---|---|
+| High | "Fix all of it" in the drawing stores the whole update answer as the version instead of its version number | Open, next round |
+| High | The lists, the drawing's card and the CSV say "X or later" although the data says "later than X" | Open, next round |
+| Medium | A tile says "nothing urgent" for a system whose product is unknown or not chosen | Open, next round |
+| Low | Phone header moves in Fix queue and Compare; one attacked CVE of 350 is not visible in GitLab's bar; dock icons without names | Open, next round |
+
 ## Unreleased: the seven corrections, the repaired_by rule and the export, 2026-12-22
 
 Maintainer check: 260 unit tests pass, the end-to-end checks pass (including

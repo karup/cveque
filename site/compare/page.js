@@ -245,14 +245,20 @@ export function startComparePage({ env, api, lineIcons, onSay }) {
       li.dataset.index = String(i);
       li.append(iconNode(systemKind(p.system), systemName(p.system), lineIcons));
       const mid = el('div', 'cmp-row-mid');
-      mid.append(el('span', 'cmp-row-name', systemName(p.system)));
+      // the name and the priority chip on one line, as on the first page
+      const nameLine = el('div', 'cmp-row-nameline');
+      nameLine.append(el('span', 'cmp-row-name', systemName(p.system)));
       const chip = el('span', 'cmp-chip');
       chip.append(glyph(PRIORITY_SIGN[p.priority] ? PRIORITY_SIGN[p.priority][0] : 'p4'));
       chip.append(el('b', null, p.priority || 'unscored'));
-      mid.append(chip);
-      // the second text line, as on the first page: what attackers can do
-      const what = el('span', 'cmp-row-what', p.can || p.reason || '');
-      mid.append(what);
+      nameLine.append(chip);
+      mid.append(nameLine);
+      // the second text line, as on the first page: what attackers can do, and
+      // only for P1+; for the rest the line is left out
+      if (p.priority === 'P1+') {
+        const what = el('span', 'cmp-row-what', p.can || p.reason || '');
+        if (what.textContent) mid.append(what);
+      }
       li.append(mid);
       const right = el('div', 'cmp-row-right');
       right.append(el('span', 'cmp-row-cve', p.cve));

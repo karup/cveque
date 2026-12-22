@@ -7,6 +7,7 @@ import {
   queueTotals,
   queueHeadline,
   updateText,
+  repairsText,
   queueCsv,
   queueText,
   deadlineText,
@@ -172,7 +173,7 @@ test('update leads when near does not repair every attacked CVE', () => {
   assert.equal(rows[0].alt.version, '8.0.0');
 });
 
-test('without repaired_by nothing counts as repaired, and the row says no number', () => {
+test('without repaired_by nothing counts as repaired, the row says no number, and the headline promises nothing', () => {
   const st = {
     findings: [finding('t1', 'CVE-1', { priority: 'P1+' })],
     drawing: { systems: [{ id: 't1', kind: 'web', name: 'Tomcat', version: '9.0.1' }], seq: 1 },
@@ -182,8 +183,66 @@ test('without repaired_by nothing counts as repaired, and the row says no number
   };
   const rows = queueRows(st);
   assert.equal(rows[0].cves[0].repaired, false, 'no repaired_by: nothing is repaired');
+  assert.equal(rows[0].hasRepairedData, false);
+  assert.equal(rows[0].lead.version, '9.0.20', 'without repaired_by the named update leads');
   const head = queueHeadline(rows, 1);
-  assert.equal(head.line2, 'no named update repairs the attacked CVEs yet.');
+  assert.equal(head.line1, 'Patch these 1 system first.', 'the headline makes no promise');
+  assert.equal(head.line2, '', 'no sentence about missing fixes');
+  assert.equal(head.subline, 'Move the line to the number you have time for.');
+});
+
+test('the start budget without repaired_by is every system with an attacked CVE', () => {
+  const st = {
+    findings: [
+      finding('t1', 'CVE-1', { priority: 'P1+' }),
+      finding('t2', 'CVE-2', { priority: 'P1+' }),
+      finding('t3', 'CVE-3', { priority: 'P3', days: null }),
+    ],
+    drawing: {
+      systems: [
+        { id: 't1', kind: 'web', name: 'Tomcat', version: '9.0.1' },
+        { id: 't2', kind: 'server', name: 'Jenkins', version: '2.40' },
+        { id: 't3', kind: 'db', name: 'MySQL', version: '8.0' },
+      ],
+      seq: 3,
+    },
+    systemInfo: new Map([
+      ['t1', { update: { version: '9.0.20', repairs: 1, of: 1 } }],
+      ['t2', { update: { version: '2.426', repairs: 1, of: 1 } }],
+      ['t3', { update: null }],
+    ]),
+    byCve: new Map(),
+    repairedBy: new Map(),
+  };
+  const rows = queueRows(st);
+  assert.equal(startBudget(rows, 'p1plus'), 2, 'the two systems with a P1+ come first');
+});
+
+test('the number is the repairs, and "all" only when the repairs equal the total', () => {
+  // repairs of 343 of 350 must never say "all 350"
+  const rows = queueRows(store([
+    {
+      system: { id: 't1', kind: 'web', name: 'GitLab', version: '19.4.9' },
+      result: null,
+      findings: [finding('t1', 'CVE-1', { fixed: '19.4.12' })],
+      update: { version: '19.4.12', repairs: 343, of: 350 },
+      near: { version: '19.5.0', repairs: 350, of: 350 },
+    },
+  ]));
+  const rep = repairsText(rows[0].update);
+  assert.equal(rep, 'repairs 343 of 350', 'a partial repair is named, never "all"');
+  assert.equal(repairsText({ repairs: 350, of: 350 }), 'all 350', '"all" only when equal');
+  assert.equal(repairsText({ repairs: 30, of: 30, maybe: 0 }), 'all 30');
+  assert.equal(repairsText({ repairs: 29, of: 30 }), 'repairs 29 of 30', 'PHP: 29 of 30, not all');
+  assert.equal(repairsText({ repairs: 1, of: 5 }), 'repairs 1 of 5');
+  assert.equal(repairsText(null), '', 'no counts, no text');
+});
+
+test('maybe adds ", K to check by hand"', () => {
+  assert.equal(
+    repairsText({ repairs: 1, of: 37, maybe: 35 }),
+    'repairs 1 of 37, 35 to check by hand'
+  );
 });
 
 test('the version form reaches the row, so the page can show it and hold the tick', () => {

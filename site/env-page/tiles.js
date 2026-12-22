@@ -6,6 +6,7 @@
 // the keyboard; the canvas stays hidden from assistive technology.
 
 import { el, iconNode } from './dom.js';
+import { isClean, CLEAN_TEXT } from './clean.js';
 
 export function createTiles(ctx) {
   let layer = null;
@@ -18,8 +19,13 @@ export function createTiles(ctx) {
   // The name a screen reader gets: the system, what is left to fix by
   // priority, and whether the internet reaches it.
   function tileName(state, system, counts, reach) {
+    const info = state.systemInfo && state.systemInfo.get(system.id);
     const urgent = counts.p1plus + counts.p1;
-    const fix = urgent ? urgent + ' to fix first' : 'nothing urgent';
+    let fix;
+    if (isClean(info, counts)) fix = CLEAN_TEXT;
+    else if (urgent) fix = urgent + ' to fix first';
+    else if (counts.total || counts.unsure) fix = counts.total + counts.unsure + ' to look at';
+    else fix = 'nothing urgent';
     const reachText = reach ? reach.text : '';
     return system.name + ', ' + fix + (reachText ? ', ' + reachText : '');
   }
@@ -54,10 +60,12 @@ export function createTiles(ctx) {
       btn.setAttribute('aria-label', tileName(state, system, counts, reach));
       if (opts.selected === id) btn.classList.add('sel');
       if (opts.dimmed && opts.dimmed.has(id)) btn.classList.add('dim');
-      // the check says "we looked, no P1+ or P1": only when we looked, the
-      // system's CVEs are known (state ok), and nothing urgent is left
+      // the tick is the one meaning of clean (site/env-page/clean.js): the
+      // products looked up, the version understood, nothing affected and
+      // nothing to check by hand. Everything else gets no tick, only its
+      // rings and numbers.
       const info = state.systemInfo && state.systemInfo.get(id);
-      if (info && info.state === 'ok' && !counts.p1plus && !counts.p1) btn.classList.add('ok');
+      if (isClean(info, counts)) btn.classList.add('ok');
       const total = counts.p1plus + counts.p1 + counts.p2 + counts.p3 + counts.p4 + counts.unscored;
       if (!total) btn.classList.add('bare'); // no ring, the name sits closer
       btn.append(iconNode(system.kind, system.name, ctx.lineIcons));
