@@ -7,7 +7,7 @@
 //
 // The comparison follows the "A Result from the files" table of format-2.md:
 // cve, priority, reason, status, cvss (score, version, severity), epss
-// (score, and the percentile at the four decimals the file holds), kev,
+// (score, and the percentile to the four decimals the file holds (a tie goes to the even side)), kev,
 // vendor, product are compared with the library; cvss.vector, cvss.source
 // and published are null in a list, so they are checked null, not against
 // the library, which carries them.
@@ -78,14 +78,14 @@ function compareResult(ours, library, label, bad) {
       if (ours.cvss.source !== null) push('cvss.source should be null in a list');
     }
   }
-  // epss: score exact, percentile at the four decimals the file holds
+  // epss: score exact, percentile to the four decimals the file holds (a tie goes to the even side)
   if (library.epss == null) {
     if (ours.epss !== null) push('epss should be null');
   } else {
     if (ours.epss == null) push('epss should not be null');
     else {
       if (ours.epss.score !== library.epss.score) push('epss.score ' + ours.epss.score + ' != ' + library.epss.score);
-      if (library.epss.percentile != null && Math.round(ours.epss.percentile * 10000) !== Math.round(library.epss.percentile * 10000)) {
+      if (library.epss.percentile != null && Math.abs(ours.epss.percentile - library.epss.percentile) > 0.0000501) {
         push('epss.percentile ' + ours.epss.percentile + ' != ' + library.epss.percentile);
       }
     }

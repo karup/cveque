@@ -1,0 +1,563 @@
+// The local lookup (site/local/lookup.js): the 300 update cases of cases.json
+// through updateNearFromRows, and the whole answer of POST /lookup over a
+// hand-made export: affected, maybe with why, not_affected, unknown_products,
+// the version form, update, near, repaired_by, the rejected CVEs left out, the
+// bucket cache, the request shape and the limits. Every product file here is
+// built in memory; no test touches the network.
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import crypto from 'node:crypto';
+
+import { createDataFiles } from '../site/local/files.js';
+import { createLookup } from '../site/local/lookup.js';
+import { parseScores } from '../site/local/scores.js';
+import { LocalError, ERROR_CODES } from '../site/local/errors.js';
+import { memoryServer, buildScores, buildIndex, sha256Hex, NO_EPSS, NO_PERCENTILE } from './fixtures/local/bins.mjs';
+
+const fixture = JSON.parse(
+  readFileSync(new URL('./fixtures/local/cases-versions-updates.json', import.meta.url), 'utf8')
+);
+
+const enc = new TextEncoder();
+const BASE = 'https://lookup.test/';
+
+// The bucket a product id lands in: the first two hex of the sha1 of its text.
+function bucketOf(productId) {
+  return crypto.createHash('sha1').update(Buffer.from(productId, 'utf8')).digest('hex').slice(0, 2);
+}
+
+// A hand-made export: products is a Map of product id to rows. It writes
+// products.txt, one p/ bucket file per bucket and an index.json that checks,
+// and returns the reader, the in-memory server (with its request log) and the
+// index.
+async function makeExport(products, { indexExtra = {} } = {}) {
+  let productsTxt = '';
+  for (const [pid, rows] of products) productsTxt += pid + '\t' + rows.length + '\n';
+  const productsBytes = enc.encode(productsTxt);
+  const productsName = 'products.0000000000000000.txt';
+
+  const byBucket = new Map();
+  for (const [pid, rows] of products) {
+    const b = bucketOf(pid);
+    if (!byBucket.has(b)) byBucket.set(b, {});
+    byBucket.get(b)[pid] = rows;
+  }
+
+  const contents = new Map([[productsName, productsBytes]]);
+  const fileIndex = {};
+  fileIndex[productsName] = { bytes: productsBytes.length, sha256: await sha256Hex(productsBytes) };
+  let bi = 0;
+  for (const [b, prods] of byBucket) {
+    const name = 'p/' + b + '.' + String(bi++).padStart(16, '0') + '.json';
+    const bytes = enc.encode(JSON.stringify(prods));
+    contents.set(name, bytes);
+    fileIndex[name] = { bytes: bytes.length, sha256: await sha256Hex(bytes) };
+  }
+  contents.set('index.json', buildIndex(fileIndex, indexExtra));
+  const server = memoryServer(contents);
+  const files = createDataFiles({ fetch: server.fetch, baseUrl: BASE });
+  const index = await files.loadIndex();
+  return { server, files, index, contents, fileIndex };
+}
+
+// A row of the shape the product files hold.
+function row(cve, fields = {}) {
+  return {
+    cve,
+    version: fields.version ?? '',
+    version_update: fields.version_update ?? '',
+    start: fields.start ?? '',
+    start_incl: fields.start_incl ?? false,
+    end: fields.end ?? '',
+    end_incl: fields.end_incl ?? false,
+    platform: fields.platform ?? false,
+  };
+}
+
+const fmtU = (u) =>
+  u === null ? 'null' : u.version + '/' + (u.later_than ? 'T' : 'F') + '/' + u.repairs + '/' + u.maybe + '/' + u.of;
+
+test('every update case of cases.json agrees through updateNearFromRows', () => {
+  const { updateNearFromRows } = createLookup({ files: { getText: async () => '' } });
+  const cases = fixture.updates.cases;
+  assert.equal(cases.length, 300);
+  for (const cs of cases) {
+    const got = updateNearFromRows(cs.version, cs.rows);
+    const label = JSON.stringify({ version: cs.version, rows: cs.rows.length });
+    assert.deepEqual(got.update, cs.update, 'update of ' + label + ' got ' + fmtU(got.update) + ' want ' + fmtU(cs.update));
+    assert.deepEqual(got.near, cs.near, 'near of ' + label + ' got ' + fmtU(got.near) + ' want ' + fmtU(cs.near));
+  }
+});
+
+test('the answer of one system, field by field', async () => {
+  const products = new Map([
+    [
+      'test:web',
+      [
+        row('CVE-2024-0001', { start: '1.0.0', start_incl: true, end: '2.0.0', end_incl: false }),
+        row('CVE-2024-0002', { version: '1.5' }),
+        row('CVE-2024-0003', { version: '-' }),
+        row('CVE-2024-0004', { platform: true }),
+        row('CVE-2024-0005', { start: '1.0.0', start_incl: true, end: '3.0.0', end_incl: false, version_update: '2.0' }),
+        row('CVE-2024-0006', { start: '3.0.0', start_incl: true, end: '4.0.0', end_incl: false }),
+        row('CVE-2024-0007', { start: '1.0.0', start_incl: true, end: '2.0.0', end_incl: false }),
+      ],
+    ],
+  ]);
+  const { files } = await makeExport(products);
+  const lookup = createLookup({ files, rejectedIds: new Set(['CVE-2024-0007']) });
+  const answer = await lookup.lookup([{ ref: 's1', products: ['test:web'], version: '1.5' }]);
+
+  assert.deepEqual(Object.keys(answer), ['meta', 'systems', 'results']);
+  assert.deepEqual(answer.results, []); // no table, no results
+  const s = answer.systems[0];
+  assert.equal(s.ref, 's1');
+  assert.deepEqual(Object.keys(s), [
+    'ref',
+    'unknown_products',
+    'not_affected',
+    'version_form',
+    'version_example',
+    'version_where',
+    'version_used',
+    'update',
+    'near',
+    'affected',
+    'maybe',
+  ]);
+
+  // The rejected CVE-2024-0007 is left out entirely: not counted as not_affected.
+  assert.equal(s.not_affected, 1); // only CVE-2024-0006
+  assert.deepEqual(s.unknown_products, []);
+  assert.equal(s.version_form, 'ok');
+  assert.equal(s.version_used, null);
+
+  // affected: CVE-2024-0001 (fixed_in 2.0.0) and CVE-2024-0002 (no bound).
+  const aff = new Map(s.affected.map((a) => [a.cve, a]));
+  assert.deepEqual([...aff.keys()].sort(), ['CVE-2024-0001', 'CVE-2024-0002']);
+  assert.equal(aff.get('CVE-2024-0001').fixed_in, '2.0.0');
+  assert.equal(aff.get('CVE-2024-0001').last_affected, null);
+  assert.equal(aff.get('CVE-2024-0002').fixed_in, null);
+  assert.equal(aff.get('CVE-2024-0002').last_affected, null);
+
+  // maybe: CVE-2024-0003 (version), CVE-2024-0004 (platform), CVE-2024-0005 (update).
+  const may = new Map(s.maybe.map((m) => [m.cve, m]));
+  assert.deepEqual([...may.keys()].sort(), ['CVE-2024-0003', 'CVE-2024-0004', 'CVE-2024-0005']);
+  assert.equal(may.get('CVE-2024-0003').why, 'version');
+  assert.equal(may.get('CVE-2024-0004').why, 'platform');
+  assert.equal(may.get('CVE-2024-0005').why, 'update');
+
+  // update: the only candidate above 1.5 is the end 2.0.0 of CVE-2024-0001,
+  // which repairs it and the exact 1.5 of CVE-2024-0002 alike.
+  assert.equal(fmtU(s.update), '2.0.0/F/2/0/2');
+  // near: 2.0.0 is not in the 1.5 line, so no candidate, so null.
+  assert.equal(s.near, null);
+  // repaired_by: both affected CVEs are repaired by the update; the near is null.
+  assert.deepEqual(aff.get('CVE-2024-0001').repaired_by, { update: true, near: false });
+  assert.deepEqual(aff.get('CVE-2024-0002').repaired_by, { update: true, near: false });
+
+  // meta: the defaults of the index, without_products null.
+  assert.equal(answer.meta.cvss_threshold, 6.0);
+  assert.equal(answer.meta.epss_threshold, 0.2);
+  assert.equal(answer.meta.cvss_version, 3);
+  assert.equal(answer.meta.without_products, null);
+  assert.equal(typeof answer.meta.built_at, 'string');
+});
+
+test('an unknown product is named back and the lookup goes on', async () => {
+  const products = new Map([['test:web', [row('CVE-2024-0001', { version: '1.5' })]]]);
+  const { files } = await makeExport(products);
+  const lookup = createLookup({ files });
+  const answer = await lookup.lookup([
+    { ref: 's1', products: ['test:web', 'test:nope', 'test:nope', 'test:also-nope'], version: '1.5' },
+  ]);
+  const s = answer.systems[0];
+  // asked order, deduped
+  assert.deepEqual(s.unknown_products, ['test:nope', 'test:also-nope']);
+  // the known product still answers
+  assert.deepEqual(s.affected.map((a) => a.cve), ['CVE-2024-0001']);
+});
+
+test('the update and the near with an inclusive end and repaired_by from the near', async () => {
+  const products = new Map([
+    [
+      'test:near',
+      [
+        row('CVE-2024-0020', { start: '8.0.0', start_incl: true, end: '8.0.5', end_incl: false }),
+        row('CVE-2024-0021', { start: '8.0.0', start_incl: true, end: '8.5.0', end_incl: true }),
+      ],
+    ],
+  ]);
+  const { files } = await makeExport(products);
+  const lookup = createLookup({ files });
+  const answer = await lookup.lookup([{ ref: 's1', products: ['test:near'], version: '8.0.0' }]);
+  const s = answer.systems[0];
+  // update: 8.5.0/T repairs both; near: the 8.0 line holds 8.0.5/F, which
+  // repairs CVE-2024-0020 and leaves CVE-2024-0021 still affected (no maybe).
+  assert.equal(fmtU(s.update), '8.5.0/T/2/0/2');
+  assert.equal(fmtU(s.near), '8.0.5/F/1/0/2');
+  const aff = new Map(s.affected.map((a) => [a.cve, a]));
+  assert.deepEqual(aff.get('CVE-2024-0020').repaired_by, { update: true, near: true });
+  assert.deepEqual(aff.get('CVE-2024-0021').repaired_by, { update: true, near: false });
+  // fixed_in and last_affected: exactly one of the two is set.
+  assert.equal(aff.get('CVE-2024-0020').fixed_in, '8.0.5');
+  assert.equal(aff.get('CVE-2024-0020').last_affected, null);
+  assert.equal(aff.get('CVE-2024-0021').fixed_in, null);
+  assert.equal(aff.get('CVE-2024-0021').last_affected, '8.5.0');
+});
+
+test('the version form completes a version and turns a wrong one into maybes', async () => {
+  const environment = {
+    products: [
+      {
+        cpe: ['test:win'],
+        versions: {
+          starts: ['10.0.20348.'],
+          add: ['10.0.'],
+          example: '10.0.20348.1000',
+          where: 'the OS build number',
+        },
+      },
+    ],
+  };
+  const products = new Map([
+    [
+      'test:win',
+      [
+        row('CVE-2024-0010', { start: '10.0.0', start_incl: true, end: '10.0.20348.1', end_incl: false }),
+        row('CVE-2024-0011', { start: '10.0.0', start_incl: true, end: '10.0.20349.0', end_incl: false }),
+      ],
+    ],
+  ]);
+  const { files } = await makeExport(products);
+  const lookup = createLookup({ files, environment });
+
+  // A version the form completes: 20348.1000 becomes 10.0.20348.1000.
+  const ok = await lookup.lookup([{ ref: 's1', products: ['test:win'], version: '20348.1000' }]);
+  const a = ok.systems[0];
+  assert.equal(a.version_form, 'ok');
+  assert.equal(a.version_used, '10.0.20348.1000');
+  assert.equal(a.version_example, null);
+  assert.deepEqual(a.affected.map((x) => x.cve), ['CVE-2024-0011']);
+
+  // A version the form does not fit: every CVE of the product is a maybe.
+  const bad = await lookup.lookup([{ ref: 's2', products: ['test:win'], version: '2022' }]);
+  const b = bad.systems[0];
+  assert.equal(b.version_form, 'unknown');
+  assert.equal(b.version_used, null);
+  assert.equal(b.version_example, '10.0.20348.1000');
+  assert.equal(b.version_where, 'the OS build number');
+  assert.deepEqual(b.affected, []);
+  assert.deepEqual(b.maybe.map((m) => m.cve).sort(), ['CVE-2024-0010', 'CVE-2024-0011']);
+  assert.equal(b.maybe[0].why, 'version');
+  assert.equal(b.update, null);
+  assert.equal(b.near, null);
+});
+
+test('a null version makes every CVE a maybe and no update', async () => {
+  const products = new Map([
+    [
+      'test:web',
+      [
+        row('CVE-2024-0001', { start: '1.0.0', start_incl: true, end: '2.0.0', end_incl: false }),
+        row('CVE-2024-0002', { version: '1.5' }),
+      ],
+    ],
+  ]);
+  const { files } = await makeExport(products);
+  const lookup = createLookup({ files });
+  const answer = await lookup.lookup([{ ref: 's1', products: ['test:web'], version: null }]);
+  const s = answer.systems[0];
+  assert.deepEqual(s.affected, []);
+  assert.deepEqual(s.maybe.map((m) => m.cve).sort(), ['CVE-2024-0001', 'CVE-2024-0002']);
+  assert.equal(s.not_affected, 0);
+  assert.equal(s.update, null);
+  assert.equal(s.near, null);
+});
+
+test('the results and the lists stand highest priority first', async () => {
+  const table = parseScores(
+    buildScores([
+      { year: 2024, number: 30, priority: 0, cvss10: 90, cvssVersion: 31, epss100000: 500, percentile10000: 5000, flags: 1 },
+      { year: 2024, number: 31, priority: 4, cvss10: 30, cvssVersion: 30, epss100000: 15000, percentile10000: 9000, flags: 0 },
+      { year: 2024, number: 32, priority: 2, cvss10: 70, cvssVersion: 31, epss100000: 9000, percentile10000: 9000, flags: 0 },
+      { year: 2024, number: 33, priority: 2, cvss10: 70, cvssVersion: 31, epss100000: 9000, percentile10000: 9000, flags: 0 },
+      { year: 2024, number: 34, priority: 255, cvss10: 70, cvssVersion: 31, epss100000: NO_EPSS, percentile10000: NO_PERCENTILE, flags: 0 },
+    ])
+  );
+  const products = new Map([
+    [
+      'test:rank',
+      [
+        row('CVE-2024-0030', { version: '1.0' }),
+        row('CVE-2024-0031', { version: '1.0' }),
+        row('CVE-2024-0032', { version: '1.0' }),
+        row('CVE-2024-0033', { version: '1.0' }),
+        row('CVE-2024-0034', { version: '1.0' }),
+      ],
+    ],
+  ]);
+  const { files } = await makeExport(products);
+  const lookup = createLookup({ files, table });
+  const answer = await lookup.lookup([{ ref: 's1', products: ['test:rank'], version: '1.0' }]);
+  // rank: code ascending, then EPSS present before absent, then EPSS descending, then id ascending
+  const wantOrder = ['CVE-2024-0030', 'CVE-2024-0032', 'CVE-2024-0033', 'CVE-2024-0031', 'CVE-2024-0034'];
+  assert.deepEqual(answer.systems[0].affected.map((a) => a.cve), wantOrder);
+  assert.deepEqual(answer.results.map((r) => r.cve), wantOrder);
+  assert.equal(answer.results.length, 5);
+
+  // other thresholds, another order: severe from 2.0, likely from 10%
+  const other = await lookup.lookup([{ ref: 's1', products: ['test:rank'], version: '1.0' }], {
+    thresholds: { cvss_threshold: 2.0, epss_threshold: 0.1 },
+  });
+  const otherOrder = ['CVE-2024-0030', 'CVE-2024-0031', 'CVE-2024-0032', 'CVE-2024-0033', 'CVE-2024-0034'];
+  assert.deepEqual(other.systems[0].affected.map((a) => a.cve), otherOrder);
+  assert.deepEqual(other.results.map((r) => r.priority), ['P1+', 'P1', 'P2', 'P2', 'Unscored']);
+});
+
+test('a rejected CVE is left out by the table flag as well as by a set', async () => {
+  const table = parseScores(
+    buildScores([
+      { year: 2024, number: 7, priority: 1, cvss10: 80, cvssVersion: 31, epss100000: 50000, percentile10000: 5000, flags: 64 },
+    ])
+  );
+  const products = new Map([['test:web', [row('CVE-2024-0007', { start: '1.0.0', start_incl: true, end: '2.0.0', end_incl: false })]]]);
+  const { files } = await makeExport(products);
+  const lookup = createLookup({ files, table });
+  const answer = await lookup.lookup([{ ref: 's1', products: ['test:web'], version: '1.5' }]);
+  const s = answer.systems[0];
+  assert.deepEqual(s.affected, []);
+  assert.deepEqual(s.maybe, []);
+  assert.equal(s.not_affected, 0); // the rejected one is not counted at all
+});
+
+test('a product file is read once and kept, and dropped when the cap passes', async () => {
+  // Two products in two different buckets (test:a in 3d, test:b in 5a), each
+  // file bigger than a cap of ten bytes.
+  assert.notEqual(bucketOf('test:a'), bucketOf('test:b'));
+  const products = new Map([
+    ['test:a', [row('CVE-2024-0001', { version: '1.0' })]],
+    ['test:b', [row('CVE-2024-0002', { version: '1.0' })]],
+  ]);
+  const { files, server } = await makeExport(products);
+  const bucketA = 'p/' + bucketOf('test:a') + '.';
+  const bucketB = 'p/' + bucketOf('test:b') + '.';
+  const getBucket = (prefix) => server.seen.filter((r) => r.url.includes('/' + prefix)).length;
+
+  // A cap below one file: the least recently used file is dropped, so the
+  // first product is read again after the second pushed it out.
+  const lookup = createLookup({ files, maxCacheBytes: 10 });
+  await lookup.lookup([{ ref: 's1', products: ['test:a'], version: '1.0' }]);
+  await lookup.lookup([{ ref: 's2', products: ['test:b'], version: '1.0' }]);
+  await lookup.lookup([{ ref: 's3', products: ['test:a'], version: '1.0' }]);
+  assert.ok(getBucket(bucketA) >= 2, 'the dropped file is read again, saw ' + getBucket(bucketA));
+  assert.equal(getBucket(bucketB), 1, 'the kept file is read once');
+
+  // With a generous cap the same product is read once across two lookups.
+  const products2 = new Map([['test:a', [row('CVE-2024-0001', { version: '1.0' })]]]);
+  const exp2 = await makeExport(products2);
+  const lookup2 = createLookup({ files: exp2.files });
+  await lookup2.lookup([{ ref: 's1', products: ['test:a'], version: '1.0' }]);
+  await lookup2.lookup([{ ref: 's2', products: ['test:a'], version: '1.0' }]);
+  const bucketName = Object.keys(exp2.fileIndex).find((n) => n.startsWith('p/' + bucketOf('test:a') + '.'));
+  const reads = exp2.server.seen.filter((r) => r.url.endsWith('/' + bucketName)).length;
+  assert.equal(reads, 1, 'the kept product file is read once');
+});
+
+test('every request is a GET of a name from index.json', async () => {
+  const products = new Map([
+    ['test:a', [row('CVE-2024-0001', { version: '1.0' })]],
+    ['test:b', [row('CVE-2024-0002', { version: '1.0' })]],
+  ]);
+  const { files, server, index } = await makeExport(products);
+  const lookup = createLookup({ files });
+  await lookup.lookup([
+    { ref: 's1', products: ['test:a', 'test:b', 'test:a'], version: '1.0' },
+    { ref: 's2', products: ['test:b'], version: '1.1' },
+  ]);
+  // Every request is a GET of index.json or of a name the index holds; the
+  // names are hashes, so no address holds a product, a version or a count.
+  for (const req of server.seen) {
+    assert.equal(req.method, 'GET', 'a request that is not a GET: ' + req.url);
+    const name = decodeURIComponent(new URL(req.url).pathname).replace(/^\/+/, '');
+    const allowed = name === 'index.json' || Object.prototype.hasOwnProperty.call(index.files, name);
+    assert.ok(allowed, 'a request outside the index: ' + name);
+  }
+  // The two products were asked for, so both bucket files were read.
+  assert.ok(server.seen.some((r) => r.url.includes('/p/' + bucketOf('test:a') + '.')));
+  assert.ok(server.seen.some((r) => r.url.includes('/p/' + bucketOf('test:b') + '.')));
+});
+
+test('the limits and the error codes', async () => {
+  const products = new Map([
+    ['test:web', [row('CVE-2024-0001', { version: '1.0' }), row('CVE-2024-0002', { version: '1.0' })]],
+  ]);
+  const { files } = await makeExport(products);
+
+  const codeOf = async (fn) => {
+    try {
+      await fn();
+      return null;
+    } catch (err) {
+      assert.ok(err instanceof LocalError, 'not a LocalError: ' + err);
+      return err.code;
+    }
+  };
+
+  // no reader
+  assert.equal(await codeOf(() => createLookup({})), ERROR_CODES.VALIDATION);
+  // a wrong bound
+  assert.equal(await codeOf(() => createLookup({ files, maxSystems: 0 })), ERROR_CODES.VALIDATION);
+
+  const lookup = createLookup({ files });
+  // systems must be a list
+  assert.equal(await codeOf(() => lookup.lookup('nope')), ERROR_CODES.VALIDATION);
+  // more systems than the bound
+  const many = [];
+  for (let i = 0; i < 3; i++) many.push({ ref: 'r' + i, products: ['test:web'], version: '1.0' });
+  const small = createLookup({ files, maxSystems: 2 });
+  assert.equal(await codeOf(() => small.lookup(many)), ERROR_CODES.VALIDATION);
+  // more products than the bound
+  const wide = createLookup({ files, maxProducts: 1 });
+  assert.equal(
+    await codeOf(() => wide.lookup([{ ref: 'r', products: ['test:web', 'test:web'], version: '1.0' }])),
+    ERROR_CODES.VALIDATION
+  );
+  // a system without its reference
+  assert.equal(
+    await codeOf(() => lookup.lookup([{ products: ['test:web'], version: '1.0' }])),
+    ERROR_CODES.VALIDATION
+  );
+  // a system that names no products
+  assert.equal(
+    await codeOf(() => lookup.lookup([{ ref: 'r', version: '1.0' }])),
+    ERROR_CODES.VALIDATION
+  );
+  // a product that is not text
+  assert.equal(
+    await codeOf(() => lookup.lookup([{ ref: 'r', products: [5], version: '1.0' }])),
+    ERROR_CODES.VALIDATION
+  );
+  // more named CVEs than the bound
+  const fewNames = createLookup({ files, maxNamedCves: 1 });
+  assert.equal(
+    await codeOf(() => fewNames.lookup([{ ref: 'r', products: ['test:web'], version: '1.0' }])),
+    ERROR_CODES.TOO_MANY_CVES
+  );
+  // more judged rows than the bound
+  const fewRows = createLookup({ files, maxJudgedRows: 1 });
+  assert.equal(
+    await codeOf(() => fewRows.lookup([{ ref: 'r', products: ['test:web'], version: '1.0' }])),
+    ERROR_CODES.TOO_MANY_CVES
+  );
+  // wrong thresholds
+  assert.equal(
+    await codeOf(() => lookup.lookup([{ ref: 'r', products: ['test:web'], version: '1.0' }], { thresholds: { cvss_threshold: 'x', epss_threshold: 0.2 } })),
+    ERROR_CODES.VALIDATION
+  );
+  // an aborted signal
+  const controller = new AbortController();
+  controller.abort();
+  try {
+    await lookup.lookup([{ ref: 'r', products: ['test:web'], version: '1.0' }], { signal: controller.signal });
+    assert.fail('an aborted signal should throw');
+  } catch (err) {
+    assert.equal(err.name, 'AbortError');
+  }
+});
+
+test('a cut or odd product file gives an error, never a wrong or empty list', async () => {
+  const productsName = 'products.0000000000000000.txt';
+
+  // A product the list names but the index holds no file for: not found.
+  {
+    const productsBytes = enc.encode('test:web\t1\n');
+    const contents = new Map([[productsName, productsBytes]]);
+    const fileIndex = {};
+    fileIndex[productsName] = { bytes: productsBytes.length, sha256: await sha256Hex(productsBytes) };
+    // no p/ file at all
+    contents.set('index.json', buildIndex(fileIndex));
+    const server = memoryServer(contents);
+    const files = createDataFiles({ fetch: server.fetch, baseUrl: BASE });
+    const lookup = createLookup({ files });
+    await assert.rejects(
+      () => lookup.lookup([{ ref: 'r', products: ['test:web'], version: '1.0' }]),
+      (err) => err instanceof LocalError && err.code === ERROR_CODES.NOT_FOUND
+    );
+  }
+  // A bucket file that is valid JSON but the wrong shape.
+  {
+    const wrongBytes = enc.encode(JSON.stringify(['not', 'an', 'object']));
+    const productsBytes = enc.encode('test:web\t1\n');
+    const contents = new Map([[productsName, productsBytes]]);
+    const fileIndex = {};
+    fileIndex[productsName] = { bytes: productsBytes.length, sha256: await sha256Hex(productsBytes) };
+    const pName = 'p/' + bucketOf('test:web') + '.0000000000000000.json';
+    contents.set(pName, wrongBytes);
+    fileIndex[pName] = { bytes: wrongBytes.length, sha256: await sha256Hex(wrongBytes) };
+    contents.set('index.json', buildIndex(fileIndex));
+    const server = memoryServer(contents);
+    const files = createDataFiles({ fetch: server.fetch, baseUrl: BASE });
+    const lookup = createLookup({ files });
+    await assert.rejects(
+      () => lookup.lookup([{ ref: 'r', products: ['test:web'], version: '1.0' }]),
+      (err) => err instanceof LocalError && err.code === ERROR_CODES.VALIDATION
+    );
+  }
+  // A bucket file that holds neither the product it should.
+  {
+    const otherBytes = enc.encode(JSON.stringify({ 'test:other': [row('CVE-2024-0001', { version: '1.0' })] }));
+    const productsBytes = enc.encode('test:web\t1\n');
+    const contents = new Map([[productsName, productsBytes]]);
+    const fileIndex = {};
+    fileIndex[productsName] = { bytes: productsBytes.length, sha256: await sha256Hex(productsBytes) };
+    const pName = 'p/' + bucketOf('test:web') + '.0000000000000000.json';
+    contents.set(pName, otherBytes);
+    fileIndex[pName] = { bytes: otherBytes.length, sha256: await sha256Hex(otherBytes) };
+    contents.set('index.json', buildIndex(fileIndex));
+    const server = memoryServer(contents);
+    const files = createDataFiles({ fetch: server.fetch, baseUrl: BASE });
+    const lookup = createLookup({ files });
+    await assert.rejects(
+      () => lookup.lookup([{ ref: 'r', products: ['test:web'], version: '1.0' }]),
+      (err) => err instanceof LocalError && err.code === ERROR_CODES.VALIDATION
+    );
+  }
+  // A row without a CVE id.
+  {
+    const badRow = { version: '1.0', version_update: '', start: '', start_incl: false, end: '', end_incl: false, platform: false };
+    const badBytes = enc.encode(JSON.stringify({ 'test:web': [badRow] }));
+    const productsBytes = enc.encode('test:web\t1\n');
+    const contents = new Map([[productsName, productsBytes]]);
+    const fileIndex = {};
+    fileIndex[productsName] = { bytes: productsBytes.length, sha256: await sha256Hex(productsBytes) };
+    const pName = 'p/' + bucketOf('test:web') + '.0000000000000000.json';
+    contents.set(pName, badBytes);
+    fileIndex[pName] = { bytes: badBytes.length, sha256: await sha256Hex(badBytes) };
+    contents.set('index.json', buildIndex(fileIndex));
+    const server = memoryServer(contents);
+    const files = createDataFiles({ fetch: server.fetch, baseUrl: BASE });
+    const lookup = createLookup({ files });
+    await assert.rejects(
+      () => lookup.lookup([{ ref: 'r', products: ['test:web'], version: '1.0' }]),
+      (err) => err instanceof LocalError && err.code === ERROR_CODES.VALIDATION
+    );
+  }
+  // A cut file: the bytes do not match the size and checksum the index names.
+  // memoryServer copies its Map, so the cut goes through its put, not the Map.
+  {
+    const products = new Map([['test:web', [row('CVE-2024-0001', { version: '1.0' })]]]);
+    const { server, contents, fileIndex } = await makeExport(products);
+    const pName = Object.keys(fileIndex).find((n) => n.startsWith('p/'));
+    const whole = contents.get(pName);
+    server.put(pName, whole.slice(0, Math.floor(whole.length / 2))); // cut in half
+    const files = createDataFiles({ fetch: server.fetch, baseUrl: BASE });
+    const lookup = createLookup({ files });
+    await assert.rejects(
+      () => lookup.lookup([{ ref: 'r', products: ['test:web'], version: '1.0' }]),
+      (err) => err instanceof LocalError && err.code === ERROR_CODES.VALIDATION
+    );
+  }
+});

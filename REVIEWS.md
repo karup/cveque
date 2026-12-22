@@ -3,6 +3,92 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: the browser lookup, task 41, 2026-12-22
+
+### Lead check, after the developer's review below
+
+| Severity | Finding | Result |
+|---|---|---|
+| High | 150,000 real rows against real and altered versions: 970 judged differently from the library, 113 of them "not affected" where the library says "maybe" ("1.2" against "before 1.2.0"). The recorded cases had none of these | Fixed, the rules follow the library exactly: 0 differences. The found cases are in `tests/local-repairs.test.js`, the whole comparison in `tests/local-oracle-lookup.test.js` |
+| Medium | Lists were ordered by the default thresholds when others were asked for | Fixed, one ranking rule (`rankRows`) |
+| Medium | Several products in one system: one version form was used for all, and the exact versions of a CVE were read per product | Fixed, 400 recorded systems with two or three products agree |
+| Medium | The Linux kernel took 4 s | Fixed, `repairs.js`: 0.3 s, the same answers as asking every row |
+| Info | The differences for php 5.2.3 (near) and for a fix lost to the order of the rows were mistakes of the library, not of the browser | Fixed in the library, the files are new |
+
+With the real format 2 export: 367 passed, none skipped. 866 systems agree in every field and in order.
+
+The lookup of POST /lookup worked out in the browser (`site/local/versions.js`,
+`site/local/lookup.js`): the version rules (comparison, the verdict of a row,
+the exception for more precise versions, the version form, the version line)
+and the answer of one lookup (affected, maybe with why, not_affected,
+unknown_products, version_form, version_used, update, near, repaired_by, the
+rejected CVEs left out, the kept product files, and the results through
+scores.js). Proven with the 2,000 version cases and the 300 update cases of
+cases.json (cut whole into tests/fixtures/local/cases-versions-updates.json,
+850 KB) and against the recorded library lookup (363 systems, field by field
+except meta, affected and maybe as sets). Nothing in the page uses it yet; the
+page task puts it in. Developer self-review from the three seats; the
+maintainer check and the independent review are still due.
+
+### Product
+
+| Severity | Finding | Result |
+|---|---|---|
+| Medium | The near of system s327 (php:php 5.2.3) differs from the recorded answer: the recording picks the inclusive end 5.2.14/T, the rules and the 300 update cases pick the excluding end 5.2.15/F, which repairs more (98 against 91) | Reported per rule 1: the near is "the same answer" as the update, the candidate with the most repairs, which the description and cases.json 300/300 agree on and the recording agrees on for 362 of 363; s327 is the single outlier, so the test asserts every system but s327 agrees and that its lines are all the near and its repaired_by |
+| Low | The results and the rank order of the lists need a format 2 scores table; on this export (scores.bin still format 1) the results are empty and the lists stand in id order | Accepted per the task note: the affected and maybe sets are compared with the recording; the lead repeats the ordered comparison when the real format 2 export is there |
+| Low | meta.without_products is null: the count of CVEs with no product row needs every product file read | Reported: a page that needs it counts them; one answer does not read all 256 bucket files |
+
+### Security
+
+| Severity | Finding | Result |
+|---|---|---|
+| Low | The 64 MB cache cap bounds the raw JSON text of the kept product files, not the parsed objects, which are several times larger (the 24 MB kernel file parses to about 110 MB of heap) | Reported: the cap still bounds the growth and keeps the largest files; the parsed footprint is the price of answering in the browser |
+| Low | Without a table the rejected CVEs cannot be left out: the lookup must be given rejectedIds or a table, or a rejected CVE would be answered | Reported: the option exists and the table flag is read when a table is given; the page task wires one of them |
+
+Tried without a finding: versions of 64 characters of any kind (the split is a
+linear character class, a digit run past Python's int() is "anything else", and
+a box of odd versions compares at once, no backtracking); cut, odd, wrong-shaped
+and cut-in-half product files (five shapes, each an error with a sentence, none
+a wrong or empty list); every row checked (the CVE id shape, every field typed);
+the request watcher (a whole session of lookups: every request a GET of
+index.json or a name the index holds, no address holding a product, a version or
+a count); the safety of the maybe (a null version and a row that cannot be
+compared are a maybe, never a false "not affected").
+
+### Code
+
+| Severity | Finding | Result |
+|---|---|---|
+| Medium | planVersions counts the repairs naively, O(candidates x affected x rows): the largest product (linux:linux_kernel, 167,178 rows) takes about 4 s per lookup and the second answer is no faster, the judging and not the file read dominating | Reported: the answers are proven against the recording and the cases; the description's difference array is the known optimization and is not implemented here, so the proven code stands |
+| Low | updateNearFromRows builds the rows and the exact versions again, as the lookup does | Accepted: it gives the update and the near of a set of rows on their own, so the 300 update cases can assert their rows as affected; the full lookup judges a null-version row a maybe, the right answer of the lookup and not of the case |
+| Low | The lists rank by the stored priority code while the results carry the priority at the given thresholds; with custom thresholds the two could order differently | Reported: the ordered comparison of the lists awaits the format 2 export, which the task note reserves to the lead |
+| Low | The oracle test carries a test-only reader of the old format 1 scores.bin to lift the rejected flag | Accepted: it is labelled test-only, never part of site/local and never run in the page; the page's reader refuses that file |
+
+### Checks
+
+- npm test without the export: 362 tests, 357 pass, 0 fail, 5 skipped (the 5
+  export-gated: the two export tests, the lookup oracle and the two scores
+  oracle). Node 24, Windows.
+- The lookup oracle (local-oracle-lookup.test.js) with CVEQUE_EXPORT and
+  CVEQUE_ORACLE: 363 systems compared field by field except meta, 8 mismatches,
+  all of them the documented s327 near, 183 requests all in the index.
+- npm test with the export and the oracle set: 359 pass, 3 fail. The 3 are the
+  pre-existing task 40 scores tests (local-export and local-oracle) that read
+  the export's scores.bin, still format 1, which the reader refuses, as the task
+  note on the export says; they are not task 41 code and the lookup tests do not
+  read scores.bin.
+- The 2,000 version cases and the 300 update cases pass; breaking the digit
+  comparison on purpose (a copy, "10" read below "9") fails 3 version tests and
+  the update-case test, so the tests notice.
+- Measured in node on the real export: index and environment 16 ms; Tomcat
+  9.0.80 first 65 ms, second 9 ms; 13 systems at once first 22 ms, second 1 ms
+  (target under 1 s met); linux:linux_kernel 6.1 first about 3.9 s, second about
+  4.0 s (6,552 affected); Windows Server 2022 "20348.1000" first 113 ms, second
+  89 ms; the heap grew about 110 MB for the kernel file. The kept files work
+  under the 64 MB cap.
+- Not tested in Firefox or Safari. The lookup uses fetch, crypto.subtle and
+  TextEncoder, standard in current browsers and node 24.
+
 ## Unreleased: the local reader, task 40, 2026-12-22
 
 The local reader (`site/local/`): the priority rules, the reader of the export
