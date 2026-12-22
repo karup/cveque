@@ -1,0 +1,572 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  extractCves,
+  createCveScanner,
+  sortResults,
+  filterResults,
+  toCsv,
+  chunk,
+  createScoreGate,
+  fmtInt,
+  findMalformed,
+  malformedCandidates,
+  detectEncoding,
+  mostUrgentWithin,
+  vendorCell,
+  listWithMore,
+  firstDirection,
+  finishSentence,
+  malformedInChunk,
+  epssPosition,
+  epssFromPosition,
+  DEFAULT_OVERLAP,
+  PRIORITY_ORDER,
+  MAX_ID_LENGTH,
+} from '../site/logic.js';
+
+test('extractCves finds IDs in typed lists, CSV and XML alike', () => {
+  const text = `
+    cve-2021-44228, CVE-2024-3094
+    <q:cve>CVE-2023-4863</q:cve>
+    CVE-2021-44228 again
+  `;
+  assert.deepEqual(extractCves(text), [
+    'CVE-2021-44228',
+    'CVE-2024-3094',
+    'CVE-2023-4863',
+  ]);
+});
+
+test('extractCves uppercases and keeps first-seen order', () => {
+  assert.deepEqual(extractCves('CVE-2020-1111 cve-2020-2222 CVE-2020-1111'), [
+    'CVE-2020-1111',
+    'CVE-2020-2222',
+  ]);
+});
+
+test('extractCves accepts 4 to 19 digits, rejects more', () => {
+  assert.deepEqual(extractCves('CVE-2020-1234'), ['CVE-2020-1234']);
+  const max = 'CVE-2020-' + '1'.repeat(19);
+  assert.deepEqual(extractCves(max), [max]);
+  assert.deepEqual(extractCves('CVE-2020-' + '1'.repeat(20)), []);
+  assert.deepEqual(extractCves('CVE-2020-123'), []);
+  assert.deepEqual(extractCves('not-a-cve CVE-12345'), []);
+});
+
+test('extractCves handles empty and non-string input', () => {
+  assert.deepEqual(extractCves(''), []);
+  assert.deepEqual(extractCves(null), []);
+  assert.deepEqual(extractCves(undefined), []);
+});
+
+test('scanner: an ID on a slice boundary is neither lost nor cut short', () => {
+  const full =
+    'header text CVE-2021-44228 more CVE-2020-1472 tail ' +
+    'CVE-2019-0708 end CVE-2024-3094';
+  const expected = extractCves(full);
+  assert.ok(expected.length >= 4);
+  // Split at every possible offset, including inside every ID.
+  for (let cut = 1; cut < full.length; cut++) {
+    for (const overlap of [MAX_ID_LENGTH, 64]) {
+      const scan = createCveScanner(overlap);
+      scan.push(full.slice(0, cut));
+      scan.push(full.slice(cut), { final: true });
+      assert.deepEqual(
+        scan.result(),
+        expected,
+        `cut at ${cut} with overlap ${overlap}`
+      );
+    }
+  }
+});
+
+test('scanner: many slices, IDs split across several boundaries', () => {
+  const ids = [
+    'CVE-2021-44228',
+    'CVE-2024-3094',
+    'CVE-2023-38545',
+    'CVE-2014-0160',
+    'CVE-2022-0001',
+  ];
+  const full = ids.join('\nvendor=CVE text,product=x\n') + ids.join(',');
+  const expected = extractCves(full);
+  const size = 17;
+  const chunks = [];
+  for (let i = 0; i < full.length; i += size) {
+    chunks.push(full.slice(i, i + size));
+  }
+  const scan = createCveScanner();
+  chunks.forEach((c, i) =>
+    scan.push(c, { final: i === chunks.length - 1 })
+  );
+  assert.deepEqual(scan.result(), expected);
+});
+
+test('scanner: a truncated match is not emitted before the next slice', () => {
+  const scan = createCveScanner();
+  scan.push('text CVE-2021-123'); // would be a valid short match if kept
+  assert.deepEqual(scan.result(), []);
+  scan.push('456 rest', { final: true });
+  assert.deepEqual(scan.result(), ['CVE-2021-123456']);
+});
+
+test('scanner: rejects an overlap shorter than an ID', () => {
+  assert.throws(() => createCveScanner(MAX_ID_LENGTH - 1), RangeError);
+});
+
+const rows = [
+  {
+    cve: 'CVE-2022-0001',
+    priority: 'P2',
+    cvss: { score: 6.5 },
+    epss: { score: 0.00508 },
+    kev: null,
+    vendor: 'Intel',
+    product: 'Atom',
+    status: 'ok',
+    reason: 'r2',
+  },
+  {
+    cve: 'CVE-2021-44228',
+    priority: 'P1+',
+    cvss: { score: 10 },
+    epss: { score: 0.99999 },
+    kev: { due: '2021-12-24' },
+    vendor: 'Apache',
+    product: 'Log4j2',
+    status: 'ok',
+    reason: 'r1',
+  },
+  {
+    cve: 'CVE-2025-99999',
+    priority: 'Unscored',
+    cvss: null,
+    epss: null,
+    kev: null,
+    vendor: null,
+    product: null,
+    status: 'not found',
+    reason: '',
+  },
+  {
+    cve: 'CVE-2024-3094',
+    priority: 'P1',
+    cvss: { score: 10 },
+    epss: { score: 0.909 },
+    kev: { due: '2024-05-11' },
+    vendor: 'Tukaani',
+    product: 'xz',
+    status: 'ok',
+    reason: 'r3',
+  },
+  {
+    cve: 'CVE-2019-0708',
+    priority: 'P4',
+    cvss: { score: 9.8 },
+    epss: null,
+    kev: null,
+    vendor: 'Microsoft',
+    product: 'Windows 7',
+    status: 'ok',
+    reason: 'r4',
+  },
+];
+
+test('sortResults default order is P1+, P1, P2, P3, P4, Unscored, then EPSS desc', () => {
+  const sorted = sortResults(rows, null);
+  assert.deepEqual(
+    sorted.map((r) => r.priority),
+    ['P1+', 'P1', 'P2', 'P4', 'Unscored']
+  );
+  // EPSS descending inside the default order: both P1 candidates keep order.
+  const tie = [
+    { cve: 'A', priority: 'P1', epss: { score: 0.1 } },
+    { cve: 'B', priority: 'P1', epss: { score: 0.9 } },
+    { cve: 'C', priority: 'P1', epss: null },
+  ];
+  assert.deepEqual(
+    sortResults(tie).map((r) => r.cve),
+    ['B', 'A', 'C']
+  );
+});
+
+test('sortResults by column asc and desc', () => {
+  assert.deepEqual(
+    sortResults(rows, 'cve', 'asc').map((r) => r.cve),
+    ['CVE-2019-0708', 'CVE-2021-44228', 'CVE-2022-0001', 'CVE-2024-3094', 'CVE-2025-99999']
+  );
+  assert.deepEqual(
+    sortResults(rows, 'cve', 'desc').map((r) => r.cve),
+    ['CVE-2025-99999', 'CVE-2024-3094', 'CVE-2022-0001', 'CVE-2021-44228', 'CVE-2019-0708']
+  );
+  assert.deepEqual(
+    sortResults(rows, 'cvss', 'desc').map((r) => r.cve),
+    ['CVE-2021-44228', 'CVE-2024-3094', 'CVE-2019-0708', 'CVE-2022-0001', 'CVE-2025-99999']
+  );
+  assert.deepEqual(
+    // ties and missing values break by the default chain: rank, then EPSS
+    // desc, then CVSS desc, then newest id
+    sortResults(rows, 'epss', 'asc').map((r) => r.cve),
+    ['CVE-2022-0001', 'CVE-2024-3094', 'CVE-2021-44228', 'CVE-2019-0708', 'CVE-2025-99999']
+  );
+});
+
+test('sortResults missing values always last, whatever the direction', () => {
+  for (const direction of ['asc', 'desc']) {
+    // EPSS: the two nulls break by the chain (rank 4 before rank 5)
+    const byEpss = sortResults(rows, 'epss', direction).map((r) => r.cve);
+    assert.equal(byEpss.at(-1), 'CVE-2025-99999');
+    assert.equal(byEpss.at(-2), 'CVE-2019-0708');
+    const byCvss = sortResults(rows, 'cvss', direction).map((r) => r.cve);
+    assert.equal(byCvss.at(-1), 'CVE-2025-99999');
+    // KEV due date: dated rows first, undated break by the chain
+    const byDue = sortResults(rows, 'due', direction).map((r) => r.cve);
+    const dated =
+      direction === 'asc'
+        ? ['CVE-2021-44228', 'CVE-2024-3094']
+        : ['CVE-2024-3094', 'CVE-2021-44228'];
+    assert.deepEqual(byDue.slice(0, 2), dated);
+    assert.deepEqual(byDue.slice(2), ['CVE-2022-0001', 'CVE-2019-0708', 'CVE-2025-99999']);
+    const byVendor = sortResults(rows, 'vendor', direction).map((r) => r.cve);
+    assert.equal(byVendor.at(-1), 'CVE-2025-99999');
+  }
+});
+
+test('sortResults by priority uses the group order', () => {
+  assert.deepEqual(
+    sortResults(rows, 'priority', 'asc').map((r) => r.priority),
+    ['P1+', 'P1', 'P2', 'P4', 'Unscored']
+  );
+  // desc reverses the ladder; Unscored is a rank, not a missing value
+  assert.deepEqual(
+    sortResults(rows, 'priority', 'desc').map((r) => r.priority),
+    ['Unscored', 'P4', 'P2', 'P1', 'P1+']
+  );
+});
+
+test('sortResults CVE numbers longer than 2^53 still sort by number', () => {
+  const big = [
+    { cve: 'CVE-2020-99999999999999999' },
+    { cve: 'CVE-2020-100000000000000000' },
+    { cve: 'CVE-2020-2' },
+  ];
+  assert.deepEqual(
+    sortResults(big, 'cve', 'asc').map((r) => r.cve),
+    ['CVE-2020-2', 'CVE-2020-99999999999999999', 'CVE-2020-100000000000000000']
+  );
+});
+
+test('sortResults breaks exact ties by newest CVE id first', () => {
+  const equal = [
+    { cve: 'CVE-2020-0001', cvss: { score: 5 } },
+    { cve: 'CVE-2020-0002', cvss: { score: 5 } },
+    { cve: 'CVE-2020-0003', cvss: { score: 5 } },
+  ];
+  assert.deepEqual(
+    sortResults(equal, 'cvss', 'asc').map((r) => r.cve),
+    ['CVE-2020-0003', 'CVE-2020-0002', 'CVE-2020-0001']
+  );
+});
+
+test('ties within one priority order by EPSS desc, missing last, then CVSS desc, then newest id', () => {
+  const tied = [
+    { cve: 'CVE-2020-0004', priority: 'P2', epss: { score: 0.5 }, cvss: { score: 5 } },
+    { cve: 'CVE-2020-0001', priority: 'P2', epss: null, cvss: { score: 9 } },
+    { cve: 'CVE-2020-0002', priority: 'P2', epss: { score: 0.9 }, cvss: { score: 5 } },
+    { cve: 'CVE-2020-0003', priority: 'P2', epss: { score: 0.5 }, cvss: { score: 7 } },
+    { cve: 'CVE-2021-0009', priority: 'P2', epss: null, cvss: null },
+  ];
+  assert.deepEqual(
+    sortResults(tied, null).map((r) => r.cve),
+    // EPSS desc first; the two 0.5s by CVSS desc; the two missing-EPSS rows
+    // last, among themselves by CVSS desc
+    ['CVE-2020-0002', 'CVE-2020-0003', 'CVE-2020-0004', 'CVE-2020-0001', 'CVE-2021-0009']
+  );
+});
+
+test('rows merged from several requests sort the same whatever the merge order', () => {
+  const a = [
+    { cve: 'CVE-2020-0002', priority: 'P2', epss: { score: 0.9 }, cvss: { score: 5 } },
+    { cve: 'CVE-2020-0001', priority: 'P2', epss: { score: 0.1 }, cvss: { score: 5 } },
+  ];
+  const b = [
+    { cve: 'CVE-2020-0004', priority: 'P2', epss: { score: 0.5 }, cvss: { score: 5 } },
+    { cve: 'CVE-2020-0003', priority: 'P2', epss: null, cvss: { score: 5 } },
+  ];
+  const expected = ['CVE-2020-0002', 'CVE-2020-0004', 'CVE-2020-0001', 'CVE-2020-0003'];
+  assert.deepEqual(sortResults([...a, ...b], null).map((r) => r.cve), expected);
+  assert.deepEqual(sortResults([...b, ...a], null).map((r) => r.cve), expected);
+  assert.deepEqual(sortResults([...b, ...a].reverse(), null).map((r) => r.cve), expected);
+});
+
+test('reversing the priority header reverses only the priority', () => {
+  const tied = [
+    { cve: 'CVE-2020-0002', priority: 'P2', epss: { score: 0.9 } },
+    { cve: 'CVE-2020-0004', priority: 'P2', epss: { score: 0.5 } },
+    { cve: 'CVE-2020-0001', priority: 'P1', epss: { score: 0.1 } },
+  ];
+  assert.deepEqual(
+    sortResults(tied, 'priority', 'desc').map((r) => r.cve),
+    // P2 group first (reversed ladder), and inside it EPSS still desc
+    ['CVE-2020-0002', 'CVE-2020-0004', 'CVE-2020-0001']
+  );
+});
+
+test('another column breaks its ties by the default order', () => {
+  const tied = [
+    { cve: 'CVE-2020-0001', priority: 'P2', cvss: { score: 5 }, epss: { score: 0.1 } },
+    { cve: 'CVE-2020-0002', priority: 'P1', cvss: { score: 5 }, epss: { score: 0.9 } },
+  ];
+  assert.deepEqual(
+    sortResults(tied, 'cvss', 'asc').map((r) => r.cve),
+    ['CVE-2020-0002', 'CVE-2020-0001']
+  );
+});
+
+test('fmtInt adds thousands separators', () => {
+  assert.equal(fmtInt(999), '999');
+  assert.equal(fmtInt(1000), '1,000');
+  assert.equal(fmtInt(25001), '25,001');
+});
+
+test('findMalformed reports broken-looking ids and leaves ordinary words alone', () => {
+  assert.deepEqual(
+    findMalformed(
+      'CVE-2021-44228 cve-21-1234 CVE 2021 44228 CVE-2021-44228123456789012345 ' +
+        'see the CVE list and the save-the-CVE note, CVE-2021-44228 again'
+    ),
+    ['CVE-21-1234', 'CVE 2021 44228', 'CVE-2021-44228123456789012345']
+  );
+  assert.deepEqual(findMalformed('no identifiers here'), []);
+  assert.deepEqual(findMalformed(''), []);
+  assert.deepEqual(findMalformed(null), []);
+});
+
+test('malformed candidates survive a chunk boundary with the carry trick', () => {
+  const full = 'ok CVE-2021-44228 then CVE-21-1234 and CVE 2021 44228 done';
+  const expected = findMalformed(full);
+  for (let cut = 1; cut < full.length; cut++) {
+    const carrySize = 64;
+    let carry = '';
+    const seen = new Set();
+    const got = [];
+    const chunks = [full.slice(0, cut), full.slice(cut)];
+    chunks.forEach((chunkText, index) => {
+      const combined = carry + chunkText;
+      const final = index === chunks.length - 1;
+      for (const candidate of malformedCandidates(combined, { final })) {
+        if (!seen.has(candidate)) {
+          seen.add(candidate);
+          got.push(candidate);
+        }
+      }
+      carry = combined.slice(-carrySize);
+    });
+    assert.deepEqual(got, expected, 'cut at ' + cut);
+  }
+});
+
+test('malformedInChunk carries across a slice boundary', () => {
+  const first = 'x'.repeat(70) + ' CVE 2014 01';
+  const a = malformedInChunk('', first, { final: false });
+  assert.equal(a.carry, first.slice(-DEFAULT_OVERLAP));
+  const b = malformedInChunk(a.carry, '60 done', { final: true });
+  assert.ok(b.candidates.includes('CVE 2014 0160'), b.candidates.join(','));
+  // a whole chunk finds the same malformed ids as one pass over the text
+  const whole = 'ok CVE-2021-44228 CVE-21-1234';
+  const c = malformedInChunk('', whole, { final: true });
+  assert.deepEqual(c.candidates, findMalformed(whole));
+  assert.ok(c.carry.length <= DEFAULT_OVERLAP);
+});
+
+test('the EPSS axis is a cube-root scale with a way back', () => {
+  assert.equal(epssPosition(1), 0);
+  assert.equal(epssPosition(0), 1);
+  assert.ok(Math.abs(epssPosition(0.001) - 0.9) < 1e-9);
+  assert.ok(Math.abs(epssPosition(0.2) - (1 - Math.cbrt(0.2))) < 1e-12);
+  assert.ok(epssPosition(0.001) > epssPosition(0.2) && epssPosition(0.2) > epssPosition(0.5));
+  assert.ok(Math.abs(epssFromPosition(epssPosition(0.001)) - 0.001) < 1e-12);
+  assert.ok(Math.abs(epssFromPosition(epssPosition(0.2)) - 0.2) < 1e-12);
+  assert.equal(epssFromPosition(0), 1);
+  assert.equal(epssFromPosition(1), 0);
+});
+
+test('finishSentence strips trailing full stops', () => {
+  assert.equal(finishSentence('unknown CVE.'), 'unknown CVE');
+  assert.equal(finishSentence('bad value.  '), 'bad value');
+  assert.equal(finishSentence('no stop'), 'no stop');
+  assert.equal(finishSentence(''), '');
+});
+
+test('firstDirection picks the useful first click', () => {
+  assert.equal(firstDirection('cvss'), 'desc');
+  assert.equal(firstDirection('epss'), 'desc');
+  assert.equal(firstDirection('due'), 'asc');
+  assert.equal(firstDirection('priority'), 'asc');
+  assert.equal(firstDirection('cve'), 'asc');
+});
+
+test('listWithMore shows the first ten and keeps the exact count', () => {
+  const items = Array.from({ length: 3000 }, (_, i) => 'CVE-2021-' + i);
+  const out = listWithMore(items);
+  assert.equal(out.shown.length, 10);
+  assert.equal(out.more, 2990);
+  assert.equal(listWithMore(['a', 'b']).more, 0);
+  assert.equal(listWithMore([]).more, 0);
+});
+
+test('vendorCell styles vendor and product from their own fields', () => {
+  assert.deepEqual(vendorCell({ vendor: 'palo alto networks', product: 'pan-os', status: 'ok' }), [
+    { text: 'palo alto networks', sub: false },
+    { text: 'pan-os', sub: true },
+  ]);
+  assert.deepEqual(vendorCell({ vendor: null, product: 'xz', status: 'ok' }), [{ text: 'xz', sub: true }]);
+  assert.deepEqual(vendorCell({ vendor: 'windows_7', product: null, status: 'ok' }), [
+    { text: 'windows 7', sub: false },
+  ]);
+});
+
+test('vendorCell says why there is no vendor', () => {
+  assert.deepEqual(vendorCell({ vendor: null, product: null, status: 'ok' }), [
+    { text: 'Vendor not listed', sub: true },
+  ]);
+  assert.deepEqual(vendorCell({ vendor: null, product: null, status: 'awaiting analysis' }), [
+    { text: 'Awaiting analysis', sub: true },
+  ]);
+  assert.deepEqual(vendorCell({ vendor: null, product: null, status: 'rejected' }), [
+    { text: 'Rejected', sub: true },
+  ]);
+  assert.deepEqual(vendorCell({ vendor: null, product: null, status: 'not found' }), [
+    { text: 'Not found in NVD', sub: true },
+  ]);
+});
+
+test('detectEncoding finds byte order marks', () => {
+  assert.deepEqual(detectEncoding([0xef, 0xbb, 0xbf, 0x41]), { encoding: 'utf-8', offset: 3 });
+  assert.deepEqual(detectEncoding([0xff, 0xfe, 0x41, 0x00]), { encoding: 'utf-16le', offset: 2 });
+  assert.deepEqual(detectEncoding([0xfe, 0xff, 0x00, 0x41]), { encoding: 'utf-16be', offset: 2 });
+  assert.deepEqual(detectEncoding([0x41, 0x42]), { encoding: 'utf-8', offset: 0 });
+  assert.deepEqual(detectEncoding([]), { encoding: 'utf-8', offset: 0 });
+  assert.deepEqual(detectEncoding([0xff]), { encoding: 'utf-8', offset: 0 });
+});
+
+test('mostUrgentWithin picks the most urgent point in a crowded spot', () => {
+  const calm = { cve: 'CVE-2020-0001', priority: 'P4', epss: { score: 0.01 }, cvss: { score: 2 } };
+  const exploited = { cve: 'CVE-2021-44228', priority: 'P1+', epss: { score: 0.99 }, cvss: { score: 10 } };
+  const severe = { cve: 'CVE-2020-0002', priority: 'P1', epss: { score: 0.9 }, cvss: { score: 9 } };
+  const points = [
+    { row: calm, dist: 3 },
+    { row: exploited, dist: 12 },
+    { row: severe, dist: 5 },
+  ];
+  assert.equal(mostUrgentWithin(points, 16), exploited);
+  assert.equal(mostUrgentWithin(points, 4), calm);
+  assert.equal(mostUrgentWithin(points, 0), null);
+  assert.equal(mostUrgentWithin([], 16), null);
+});
+
+test('filterResults by priorities and text', () => {
+  assert.deepEqual(
+    filterResults(rows, { priorities: ['P1+', 'P1'] }).map((r) => r.priority),
+    ['P1+', 'P1']
+  );
+  assert.equal(filterResults(rows, { priorities: [] }).length, rows.length);
+  assert.equal(filterResults(rows, {}).length, rows.length);
+  assert.deepEqual(
+    filterResults(rows, { text: 'apache' }).map((r) => r.cve),
+    ['CVE-2021-44228']
+  );
+  assert.deepEqual(
+    filterResults(rows, { text: 'cve-2022' }).map((r) => r.cve),
+    ['CVE-2022-0001']
+  );
+  assert.deepEqual(
+    filterResults(rows, { text: 'atom' }).map((r) => r.cve),
+    ['CVE-2022-0001']
+  );
+  assert.deepEqual(
+    filterResults(rows, { text: 'no_such' }),
+    []
+  );
+});
+
+test('filterResults treats underscore as space on both sides', () => {
+  const data = [{ cve: 'CVE-2020-0001', vendor: 'log', product: 'log_4j' }];
+  assert.equal(filterResults(data, { text: 'log 4j' }).length, 1);
+  assert.equal(filterResults(data, { text: 'log_4j' }).length, 1);
+});
+
+test('toCsv writes RFC 4180 with a header row', () => {
+  const csv = toCsv([
+    {
+      cve: 'CVE-2021-44228',
+      priority: 'P1+',
+      vendor: 'Apache',
+      product: 'Log4j2',
+      cvss: { score: 10, severity: 'CRITICAL', version: '3.1' },
+      epss: { score: 0.99999, percentile: 1 },
+      kev: { added: '2021-12-10', due: '2021-12-24', ransomware: true },
+      status: 'ok',
+      reason: 'Known attacks, fix first',
+    },
+  ]);
+  const lines = csv.split('\r\n');
+  assert.equal(lines.at(-1), '');
+  assert.equal(lines.length, 3); // header + row + trailing empty
+  assert.equal(lines[0], 'Priority,CVE,Vendor,Product,CVSS score,CVSS severity,CVSS version,EPSS,EPSS percentile,KEV added,KEV due,Ransomware use,Status,Reason');
+  assert.ok(lines[1].startsWith('P1+,CVE-2021-44228,Apache,Log4j2,10,CRITICAL,3.1,0.99999,1,2021-12-10,2021-12-24,yes,ok,'));
+});
+
+test('toCsv quotes fields with commas, quotes or newlines', () => {
+  const csv = toCsv([
+    { cve: 'CVE-2020-0001', reason: 'a, b "quoted"\nsecond line' },
+  ]);
+  assert.ok(csv.includes('"a, b ""quoted""\nsecond line"'));
+});
+
+test('toCsv guards formula injection in text cells only', () => {
+  const csv = toCsv([
+    {
+      cve: 'CVE-2020-0001',
+      vendor: '=cmd|calc',
+      product: '+1+1',
+      reason: '-2 -3',
+      status: '@SUM(A1)',
+    },
+    { cve: 'CVE-2020-0002', cvss: { score: -1 } },
+  ]);
+  const lines = csv.split('\r\n');
+  assert.ok(lines[1].includes("'=cmd|calc"));
+  assert.ok(lines[1].includes("'+1+1"));
+  assert.ok(lines[1].includes("'-2 -3"));
+  assert.ok(lines[1].includes("'@SUM(A1)"));
+  // numbers are not guarded
+  assert.ok(lines[2].includes(',-1,'));
+  assert.ok(!lines[2].includes("'-1"));
+});
+
+test('chunk splits above the limit and keeps order', () => {
+  const ids = Array.from({ length: 10 }, (_, i) => 'CVE-2020-' + i);
+  assert.deepEqual(chunk(ids, 4), [ids.slice(0, 4), ids.slice(4, 8), ids.slice(8)]);
+  assert.deepEqual(chunk(ids, 10), [ids]);
+  assert.deepEqual(chunk([], 5), []);
+  assert.throws(() => chunk(ids, 0), RangeError);
+});
+
+test('score gate ignores a late old answer', () => {
+  const gate = createScoreGate();
+  const first = gate.begin();
+  const second = gate.begin();
+  assert.equal(gate.isCurrent(first), false);
+  assert.equal(gate.isCurrent(second), true);
+  // an answer that arrives after a newer request never applies
+  const applied = [];
+  if (gate.isCurrent(first)) applied.push('first');
+  if (gate.isCurrent(second)) applied.push('second');
+  assert.deepEqual(applied, ['second']);
+});
+
+test('PRIORITY_ORDER is the documented ladder', () => {
+  assert.deepEqual(PRIORITY_ORDER, ['P1+', 'P1', 'P2', 'P3', 'P4', 'Unscored']);
+});

@@ -1,0 +1,227 @@
+{
+ "CVE-2021-44228": {
+  "cvss": {
+   "score": 10,
+   "version": "3.1",
+   "severity": "CRITICAL",
+   "vector": "AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H",
+   "source": "NVD"
+  },
+  "epss": {
+   "score": 0.99999,
+   "percentile": 1
+  },
+  "kev": {
+   "added": "2021-12-10",
+   "due": "2021-12-24",
+   "ransomware": true,
+   "name": "Apache Log4j2 Remote Code Execution Vulnerability"
+  },
+  "vendor": "Apache",
+  "product": "Log4j2",
+  "description": "JNDI features used in configuration, log messages, and parameters in Apache Log4j2 2.0-beta9 through 2.15.0 do not protect against attacker controlled LDAP and other JNDI related endpoints, which can lead to remote code execution.",
+  "published": "2021-12-10",
+  "modified": "2023-11-06"
+ },
+ "CVE-2019-0708": {
+  "cvss": {
+   "score": 9.8,
+   "version": "3.0",
+   "severity": "CRITICAL",
+   "vector": "AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+   "source": "NVD"
+  },
+  "epss": {
+   "score": 0.99999,
+   "percentile": 1
+  },
+  "kev": {
+   "added": "2022-04-06",
+   "due": "2022-05-03",
+   "ransomware": true,
+   "name": "Microsoft Windows Remote Desktop Services Remote Code Execution Vulnerability"
+  },
+  "vendor": "Microsoft",
+  "product": "Windows_7",
+  "description": "A remote code execution vulnerability exists in the way that Windows Remote Desktop Services handles objects in memory when an attacker attempts to send specially crafted messages, aka 'Windows Remote Desktop Services Remote Code Execution Vulnerability'.",
+  "published": "2019-05-15",
+  "modified": "2023-08-08"
+ },
+ "CVE-2014-0160": {
+  "cvss": {
+   "score": 7.5,
+   "version": "2.0",
+   "severity": "HIGH",
+   "vector": "AV:N/AC:L/AU:N/C:P/I:P/A:P",
+   "source": "NVD"
+  },
+  "epss": {
+   "score": 0.99999,
+   "percentile": 1
+  },
+  "kev": {
+   "added": "2022-04-04",
+   "due": "2022-05-25",
+   "ransomware": false,
+   "name": "OpenSSL Heartbeat Extension Buffer Overflow Vulnerability"
+  },
+  "vendor": "OpenSSL",
+  "product": "OpenSSL",
+  "description": "The implementation of the TLS/DTLS heartbeat extension in OpenSSL 1.0.1 through 1.0.1f does not properly restrict handling of heartbeat requests, which allows remote attackers to read process memory and execute arbitrary code via a long plaintext payload.",
+  "published": "2014-04-07",
+  "modified": "2023-11-07"
+ },
+ "CVE-2023-4863": {
+  "cvss": {
+   "score": 8.8,
+   "version": "3.1",
+   "severity": "HIGH",
+   "vector": "AV:N/AC:L/PR:N/UI:R/S:U/C:H/I:H/A:H",
+   "source": "NVD"
+  },
+  "epss": {
+   "score": 0.99979,
+   "percentile": 1
+  },
+  "kev": {
+   "added": "2023-09-21",
+   "due": "2023-10-12",
+   "ransomware": true,
+   "name": "Apple WebP Heap Buffer Overflow"
+  },
+  "vendor": "Google",
+  "product": "Chrome",
+  "description": "Heap buffer overflow in WebP in Google Chrome prior to 116.0.5845.187 and in libwebp allows a remote attacker to potentially exploit heap corruption via a crafted HTML page.",
+  "published": "2023-09-13",
+  "modified": "2024-02-14"
+ },
+ "CVE-2020-1472": {
+  "cvss": {
+   "score": 10,
+   "version": "3.1",
+   "severity": "CRITICAL",
+   "vector": "AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+   "source": "NVD"
+  },
+  "epss": {
+   "score": 0.99389,
+   "percentile": 1
+  },
+  "kev": {
+   "added": "2020-09-14",
+   "due": "2020-09-21",
+   "ransomware": false,
+   "name": "Microsoft Windows Server ZeroLogon Elevation of Privilege Vulnerability"
+  },
+  "vendor": "Microsoft",
+  "product": "Windows Server 1903",
+  "description": "ZeroLogon is a vulnerability in the Netlogon Remote Protocol that, when successfully exploited, could allow an attacker to elevate privileges and compromise systems that are affected by the vulnerability.",
+  "published": "2020-08-14",
+  "modified": "2023-08-08"
+ },
+ "CVE-2024-3094": {
+  "cvss": {
+   "score": 10,
+   "version": "3.1",
+   "severity": "CRITICAL",
+   "vector": "AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+   "source": "NVD"
+  },
+  "epss": {
+   "score": 0.909,
+   "percentile": 0.99
+  },
+  "kev": null,
+  "vendor": "tukaani",
+  "product": "xz",
+  "description": "Malicious code was discovered upstream in xz-utils, a general-purpose data compression library. The attack targets the interaction between xz-utils and sshd where a specifically crafted version of liblzma can lead to arbitrary code execution and full system compromise.",
+  "published": "2024-03-29",
+  "modified": "2024-04-12"
+ },
+ "CVE-2023-38545": {
+  "cvss": {
+   "score": 9.8,
+   "version": "3.1",
+   "severity": "CRITICAL",
+   "vector": "AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+   "source": "NVD"
+  },
+  "epss": {
+   "score": 0.78317,
+   "percentile": 0.98
+  },
+  "kev": null,
+  "vendor": "haxx",
+  "product": "libcurl",
+  "description": "Heap buffer overflow in the cookie handling of curl and libcurl when a very long cookie is set for a domain, leading to out-of-bounds writes and potential arbitrary code execution.",
+  "published": "2023-10-11",
+  "modified": "2024-05-14"
+ },
+ "CVE-2022-0001": {
+  "cvss": {
+   "score": 6.5,
+   "version": "3.1",
+   "severity": "MEDIUM",
+   "vector": "AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:N/A:N",
+   "source": "NVD"
+  },
+  "epss": {
+   "score": 0.00508,
+   "percentile": 0.78
+  },
+  "kev": null,
+  "vendor": "intel",
+  "product": "atom_p5921b",
+  "description": "Incomplete cleanup step in the firmware for some Intel products may allow an unauthenticated user to potentially enable information disclosure via adjacent access.",
+  "published": "2022-01-20",
+  "modified": "2023-11-07"
+ },
+ "CVE-1999-0001": {
+  "cvss": {
+   "score": 5,
+   "version": "2.0",
+   "severity": "MEDIUM",
+   "vector": "AV:N/AC:L/AU:N/C:P/I:N/A:N",
+   "source": "NVD"
+  },
+  "epss": {
+   "score": 0.04753,
+   "percentile": 0.9
+  },
+  "kev": null,
+  "vendor": "bsdi",
+  "product": "bsd/os",
+  "description": "Problems package in BSD/OS 3.1 and earlier allows local users to gain privileges or read sensitive information.",
+  "published": "1999-01-01",
+  "modified": "2023-08-08"
+ },
+ "CVE-2024-34000": {
+  "cvss": {
+   "score": 9.8,
+   "version": "3.1",
+   "severity": "CRITICAL",
+   "vector": "AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H",
+   "source": "nvd@nist.gov"
+  },
+  "epss": {
+   "score": 0.5,
+   "percentile": 0.95
+  },
+  "kev": null,
+  "vendor": "palo alto networks",
+  "product": "pan-os",
+  "description": "A crafted request can cause an out-of-bounds read in a network firewall product, leading to information disclosure.",
+  "published": "2024-06-11",
+  "modified": "2024-07-02"
+ },
+ "CVE-2025-99999": {
+  "cvss": null,
+  "epss": null,
+  "kev": null,
+  "vendor": null,
+  "product": null,
+  "description": null,
+  "published": null,
+  "modified": null
+ }
+}

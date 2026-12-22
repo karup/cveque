@@ -1,0 +1,199 @@
+// A small Chrome DevTools Protocol driver for the end-to-end checks and the
+// screenshots. No npm packages: raw CDP over WebSocket, plus network request
+// tracking so tests can assert that no request went out.
+import { spawn } from 'node:child_process';
+import { writeFileSync, mkdtempSync, existsSync, rmSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+export function findChrome() {
+  const candidates = [
+    process.env.CHROME_PATH,
+    'C:/Program Files/Google/Chrome/Application/chrome.exe',
+    'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
+    process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'Google/Chrome/Application/chrome.exe') : null,
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    '/usr/bin/google-chrome',
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser',
+  ].filter(Boolean);
+  for (const candidate of candidates) {
+    if (existsSync(candidate)) return candidate;
+  }
+  return null;
+}
+
+const VK = {
+  ArrowLeft: 37,
+  ArrowUp: 38,
+  ArrowRight: 39,
+  ArrowDown: 40,
+  PageUp: 33,
+  PageDown: 34,
+  Home: 36,
+  End: 35,
+  Backspace: 8,
+  Enter: 13,
+  Tab: 9,
+  Escape: 27,
+};
+
+export async function open(url, { w = 1360, h = 1000, dark = false } = {}) {
+  const chrome = findChrome();
+  if (!chrome) throw new Error('no Chrome found');
+  // Chrome sometimes misses a random debug port; try a fresh one rather than
+  // failing the whole run
+  let proc = null;
+  let profile = null;
+  let ws = null;
+  let target = null;
+  for (let attempt = 0; attempt < 4 && !target; attempt++) {
+    const port = 9300 + Math.floor(Math.random() * 500);
+    profile = mkdtempSync(path.join(os.tmpdir(), 'cdp-'));
+    proc = spawn(chrome, [
+      '--headless=new',
+      '--disable-gpu',
+      '--remote-debugging-port=' + port,
+      '--user-data-dir=' + profile,
+      'about:blank',
+    ], { stdio: 'ignore' });
+    for (let i = 0; i < 50 && !target; i++) {
+      await sleep(150);
+      try {
+        target = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((x) => x.type === 'page');
+      } catch {
+        // not up yet
+      }
+    }
+    if (!target) {
+      try {
+        proc.kill();
+      } catch {
+        // already gone
+      }
+      try {
+        rmSync(profile, { recursive: true, force: true, maxRetries: 8, retryDelay: 250 });
+      } catch {
+        // Chrome may still hold a handle for a moment
+      }
+      proc = null;
+      profile = null;
+    }
+  }
+  if (!target) throw new Error('Chrome did not open a debugging port');
+  const cleanup = () => {
+    if (ws) {
+      try {
+        ws.close();
+      } catch {
+        // already closed
+      }
+      ws = null;
+    }
+    if (proc) proc.kill();
+    if (profile) {
+      try {
+        rmSync(profile, { recursive: true, force: true, maxRetries: 8, retryDelay: 250 });
+      } catch {
+        // Chrome may still hold a handle for a moment; nothing else to do
+      }
+    }
+  };
+  try {
+  ws = new WebSocket(target.webSocketDebuggerUrl);
+  await new Promise((resolve) => (ws.onopen = resolve));
+  let id = 0;
+  const wait = new Map();
+  const log = [];
+  const requests = [];
+  ws.onmessage = (event) => {
+    const message = JSON.parse(event.data);
+    if (message.id) {
+      wait.get(message.id)?.(message);
+      wait.delete(message.id);
+    } else if (message.method === 'Runtime.exceptionThrown') {
+      log.push('EXC ' + (message.params.exceptionDetails.exception?.description || message.params.exceptionDetails.text));
+    } else if (message.method === 'Log.entryAdded') {
+      log.push(message.params.entry.level + ' ' + message.params.entry.text + ' ' + (message.params.entry.url || ''));
+    } else if (message.method === 'Network.requestWillBeSent') {
+      requests.push({ method: message.params.request.method, url: message.params.request.url });
+    }
+  };
+  const send = (method, params = {}) =>
+    new Promise((resolve) => {
+      wait.set(++id, resolve);
+      ws.send(JSON.stringify({ id, method, params }));
+    });
+  for (const domain of ['Page', 'Runtime', 'Log', 'DOM', 'Network']) await send(domain + '.enable');
+  await send('Emulation.setDeviceMetricsOverride', {
+    width: w,
+    height: h,
+    deviceScaleFactor: 1,
+    mobile: w < 600,
+  });
+  await send('Emulation.setEmulatedMedia', {
+    features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }],
+  });
+  await send('Page.navigate', { url });
+  await sleep(1200);
+
+  const ev = async (expression) => {
+    const res = await send('Runtime.evaluate', {
+      expression,
+      awaitPromise: true,
+      returnByValue: true,
+    });
+    if (res.result.exceptionDetails) return 'ERR ' + res.result.exceptionDetails.exception?.description;
+    return res.result.result.value;
+  };
+
+  return {
+    send,
+    ev,
+    log,
+    requests,
+    scoreRequests: () => requests.filter((r) => r.url.includes('/api/v1/score')).length,
+    shot: async (file, full) => {
+      // .webp files come out smaller, which keeps docs/screens/ lean
+      const webp = file.endsWith('.webp');
+      const res = await send('Page.captureScreenshot', {
+        format: webp ? 'webp' : 'png',
+        quality: webp ? 85 : undefined,
+        captureBeyondViewport: !!full,
+      });
+      writeFileSync(file, Buffer.from(res.result.data, 'base64'));
+    },
+    mouse: (type, x, y) =>
+      send('Input.dispatchMouseEvent', {
+        type,
+        x,
+        y,
+        button: 'left',
+        buttons: type === 'mouseReleased' ? 0 : 1,
+        clickCount: 1,
+      }),
+    key: async (k) => {
+      const text = k.length === 1 ? k : undefined;
+      await send('Input.dispatchKeyEvent', {
+        type: 'keyDown',
+        key: k,
+        code: k.length === 1 ? 'Digit' + k : k,
+        windowsVirtualKeyCode: VK[k] ?? k.toUpperCase().charCodeAt(0),
+        text,
+      });
+      await send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code: k.length === 1 ? 'Digit' + k : k, windowsVirtualKeyCode: VK[k] ?? k.toUpperCase().charCodeAt(0) });
+    },
+    file: async (selector, filePath) => {
+      const doc = await send('DOM.getDocument');
+      const node = await send('DOM.querySelector', { nodeId: doc.result.root.nodeId, selector });
+      return send('DOM.setFileInputFiles', { nodeId: node.result.nodeId, files: [filePath] });
+    },
+    close: () => cleanup(),
+  };
+  } catch (err) {
+    cleanup();
+    throw err;
+  }
+}
+
+export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));

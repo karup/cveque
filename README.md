@@ -1,0 +1,139 @@
+# cve_prioritizer_view
+
+The front end for the CVE prioritizer: one page that takes a list of CVE IDs
+and shows them ranked on a severity/likelihood map and a sortable table.
+
+Plain ES modules, no framework, no bundler, no npm packages.
+
+## Screens
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screens/results-dark-1360.webp">
+  <img src="docs/screens/results-light-1360.webp" alt="The results screen: a headline with the number of exploited CVEs, a summary panel, a severity/likelihood map with quadrant labels, and a sortable table of CVEs" width="900">
+</picture>
+
+More screenshots live in `docs/screens/`: the start screen, a 620-CVE list and
+the 390 px phone layout, each in both themes.
+
+## Quick start
+
+Works from a fresh clone on Windows, macOS and Linux. You need Node 22 or
+newer; there is nothing to install, the repo has no dependencies.
+
+### Look at it alone
+
+    npm run dev
+
+Open <http://127.0.0.1:5173>. The dev server serves `site/` and answers
+`/api/*` from `mock/` with contract-shaped data, so no backend is needed.
+Press "Try a sample" to rank nine CVEs.
+
+### With real data
+
+The API server is a separate project. Follow its quick start:
+<https://github.com/karup/cve_prioritizer_serve>. With both repositories
+checked out next to each other, this one command serves this folder:
+
+    python -m cve_prioritizer_serve --site ../cve_prioritizer_view/site
+
+For development against a running API, the dev server can proxy instead of
+mock: `node dev.mjs --api=http://127.0.0.1:8765`.
+
+## How ranking works
+
+The API assigns every CVE a priority; the page only shows it, with the
+API's reason for each row.
+
+| Priority   | Meaning                                                        |
+|------------|----------------------------------------------------------------|
+| P1+        | Listed in the CISA KEV catalog: attackers are known to use it. |
+| P1         | Severe and likely: CVSS and EPSS both at or above your limits. |
+| P2         | Severe but unlikely: EPSS below your limit.                    |
+| P3         | Likely but less severe: CVSS below your limit.                 |
+| P4         | Below both of your limits.                                     |
+| Unscored   | Not enough data to rank: check by hand.                        |
+
+The limits are yours: CVSS from 6.0 and EPSS from 20% by default, changed on
+the page by typing, by dragging the map's lines, or with the arrow keys.
+
+## Options
+
+Dev server (`node dev.mjs`):
+
+| Flag            | Effect                                                      |
+|-----------------|-------------------------------------------------------------|
+| `--mock`        | answer `/api/*` from `mock/`, no backend needed             |
+| `--mock=slow`   | mock with a delay, to see the loading state                 |
+| `--mock=error`  | mock where every `/api` call fails                          |
+| `--mock=no_data`| mock where the API says it has no data yet                  |
+| `--port=N`      | listen on port N (default 5173)                             |
+| `--api=URL`     | proxy `/api/*` to URL instead of mocking                    |
+
+URL parameters: `?theme=light|dark` pins the colour scheme, `?sample` loads
+the nine sample CVEs and ranks them straight away.
+
+Tests: `CHROME_PATH` points the e2e run at a Chrome install; `E2E_ALLOW_SKIP=1`
+lets `npm run e2e` pass without Chrome (CI does not set it, so a missing
+Chrome fails there).
+
+## Browsers
+
+The end-to-end checks run in Chrome, and that is where the page is tested.
+The layout's oldest requirement is CSS container queries, which means Chrome
+and Edge 105+, Firefox 110+ and Safari 16+ (late 2022 and early 2023
+releases). Older browsers still get the page and the table; the stacked
+card layout for narrow screens and a few modern input states need the
+versions above. Typed-limit error styling and the sort buttons carry
+fallbacks, so they work without the newest features.
+
+## Development notes
+
+    site/index.html    the page skeleton; data only ever lands as text nodes
+    site/styles.css    design tokens and layout, light and dark
+    site/logic.js      pure functions: extract, sort, filter, CSV, chunking, gate
+    site/api.js        the only file that calls fetch
+    site/app.js        all DOM code: screens, map, table, states, exports
+    site/fonts/        Hanken Grotesk, with its OFL license text
+    dev.mjs            dev server: static site/, proxy or mock /api/*, strict CSP
+    mock/*.json        contract-shaped answers for the mock server
+    tests/             unit tests (node --test) and the e2e run (Chrome, CDP)
+    docs/              API contract, the screenshots, and docs/mocks/ with
+                       the original design the page was built against
+
+The API shape is documented in `docs/api-contract.md`. The mock server is
+the one place that holds a copy of the priority ladder, so re-scoring with
+new thresholds is visible; the page itself never computes a priority.
+
+Tests:
+
+    node --test tests/    unit tests, no browser needed
+    npm run e2e           end-to-end checks in a real Chrome
+    npm run shots         rewrites the screenshots in docs/screens/
+
+The dev server sends a strict Content-Security-Policy; the page has no
+inline scripts, styles or handlers.
+
+## Data sources
+
+- CVSS scores and severity: the NVD.
+- EPSS scores: FIRST.
+- KEV listings and due dates: CISA.
+
+This product uses data from the NVD API but is not endorsed or certified by
+the NVD.
+
+## Privacy
+
+Only the CVE IDs you submit are sent, to the API you point the page at; the
+API answers from a local snapshot and does not store your list. The page
+keeps nothing on your machine except your three threshold values, in
+`localStorage`. There are no cookies, no analytics and no third-party
+requests; the only external links are the NVD links in the row details and
+the credit link in the footer, which you click yourself.
+
+## Licence and credit
+
+BSD 3-Clause, see `LICENSE`. The ranking approach comes from
+<https://github.com/TURROKS/CVE_Prioritizer>. The page font is Hanken
+Grotesk, licensed under the SIL Open Font License; the license text is in
+`site/fonts/OFL.txt`.

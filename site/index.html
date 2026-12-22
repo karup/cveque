@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<meta name="color-scheme" content="light dark">
+<title>CVE Prioritizer</title>
+<meta name="description" content="Paste or drop a list of CVE IDs and see which ones to fix first: ranked by severity and by how likely attackers are to use them, with CISA KEV data.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="styles.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<a class="skip-link visually-hidden" href="#main">Skip to main content</a>
+<header class="wrap bar">
+  <span class="brand"><svg viewBox="0 0 22 22" aria-hidden="true"><rect x="1" y="1" width="9" height="9" rx="2" fill="var(--p3)"/><rect x="12" y="1" width="9" height="9" rx="2" fill="var(--p1x)"/><rect x="1" y="12" width="9" height="9" rx="2" fill="var(--p4)"/><rect x="12" y="12" width="9" height="9" rx="2" fill="var(--p2)"/></svg>CVE Prioritizer</span>
+  <span class="meta-date" id="data-from"></span>
+</header>
+
+<main class="wrap" id="main" tabindex="-1">
+  <div class="banner" id="banner" hidden>
+    <p id="banner-text"></p>
+    <button class="btn" id="banner-retry" hidden>Retry</button>
+  </div>
+
+  <section id="start-screen" aria-labelledby="start-title">
+    <div class="head">
+      <div>
+        <h1 id="start-title">Which of these CVEs should you fix first?</h1>
+        <p>Paste a list or drop a scanner report. No account, no API key.</p>
+      </div>
+    </div>
+    <div class="start">
+      <section class="panel drop" id="drop-zone">
+        <label for="cve-text">CVE IDs or a report</label>
+        <textarea id="cve-text" placeholder="CVE-2021-44228&#10;CVE-2024-3094&#10;&#10;or drop a .nessus, OpenVAS, CSV or text file here"></textarea>
+        <p class="file-note" id="file-note" role="status"></p>
+        <div class="progress" id="file-progress" hidden>
+          <progress id="file-progress-bar" max="100" value="0" aria-label="Reading report"></progress>
+          <span id="file-progress-text"></span>
+        </div>
+        <div class="acts">
+          <button class="btn main" id="rank-btn">Rank CVEs</button>
+          <button class="btn" id="open-file-btn">Open file</button>
+          <button class="link" id="sample-btn">Try a sample</button>
+          <input type="file" id="file-input" hidden>
+        </div>
+        <p>Reports are read in your browser. Only the CVE IDs found in them are sent.</p>
+      </section>
+      <section class="panel map">
+        <div class="map-top"><h2>How it ranks</h2></div>
+        <div class="plot-wrap" id="start-plot"></div>
+        <p class="pr expl"><svg class="g" viewBox="0 0 22 22" aria-hidden="true"><path d="M11 1 21 11 11 21 1 11Z" fill="var(--p1x)"/></svg><span><b>P1+</b> means attackers already use it (CISA KEV). It goes first, wherever it sits.</span></p>
+        <details class="terms">
+          <summary>What do CVSS, EPSS and KEV mean?</summary>
+          <dl>
+            <div><dt>CVSS</dt><dd>How bad an attack would be, from 0 to 10. NVD publishes the score. 9 and up is critical.</dd></div>
+            <div><dt>EPSS</dt><dd>The chance that attackers use it in the next 30 days, from 0 to 100%. FIRST updates it daily.</dd></div>
+            <div><dt>KEV</dt><dd>CISA's list of flaws that attackers are known to use. The due date is CISA's deadline for US federal agencies, a good target for everyone else.</dd></div>
+            <div><dt>Your limits</dt><dd>A CVE at or above both limits is P1. We start at CVSS 6.0 and EPSS 20%, the defaults of CVE_Prioritizer. Change them to fit your policy.</dd></div>
+          </dl>
+        </details>
+      </section>
+    </div>
+  </section>
+
+  <section id="results-screen" hidden aria-labelledby="headline">
+    <div class="head">
+      <div>
+        <h1 id="headline"></h1>
+        <p id="subline"></p>
+        <p class="invalid-line" id="invalid-line" hidden></p>
+      </div>
+      <div class="acts">
+        <button class="btn" id="edit-list-btn">Edit list</button>
+        <button class="btn" id="results-open-file-btn">Open file</button>
+      </div>
+    </div>
+
+    <div class="work">
+      <section class="panel map">
+        <div class="map-top">
+          <h2>Severity and likelihood</h2>
+          <div class="ctl">
+            <label for="cvss-thr">CVSS from
+              <input class="num" id="cvss-thr" type="number" min="0" max="10" step="0.1" inputmode="decimal" required data-error="cvss-thr-error">
+              <span class="error-msg" id="cvss-thr-error">Enter a number between 0 and 10.</span>
+            </label>
+            <label for="epss-thr">EPSS from
+              <input class="num" id="epss-thr" type="number" min="0" max="100" step="0.1" inputmode="decimal" required data-error="epss-thr-error">
+              <span class="unit" aria-hidden="true">%</span>
+              <span class="error-msg" id="epss-thr-error">Enter a number between 0 and 100.</span>
+            </label>
+            <span class="seg" role="radiogroup" aria-label="CVSS version">
+              <label><input type="radio" name="cvss-version" value="3" checked><span>v3</span></label>
+              <label><input type="radio" name="cvss-version" value="4"><span>v4</span></label>
+            </span>
+          </div>
+        </div>
+        <div class="plot-wrap" id="results-plot"></div>
+        <p class="pr unscored-note" id="unscored-note"></p>
+        <details class="terms">
+          <summary>What do CVSS, EPSS and KEV mean?</summary>
+          <dl>
+            <div><dt>CVSS</dt><dd>How bad an attack would be, from 0 to 10. NVD publishes the score. 9 and up is critical.</dd></div>
+            <div><dt>EPSS</dt><dd>The chance that attackers use it in the next 30 days, from 0 to 100%. FIRST updates it daily.</dd></div>
+            <div><dt>KEV</dt><dd>CISA's list of flaws that attackers are known to use. The due date is CISA's deadline for US federal agencies, a good target for everyone else.</dd></div>
+            <div><dt>Your limits</dt><dd>A CVE at or above both limits is P1. We start at CVSS 6.0 and EPSS 20%, the defaults of CVE_Prioritizer. Change them to fit your policy.</dd></div>
+          </dl>
+        </details>
+      </section>
+
+      <section class="panel groups" id="groups" aria-label="Priority groups"></section>
+    </div>
+
+    <section class="panel list">
+      <div class="tools">
+        <h2 id="list-title">All CVEs</h2>
+        <input id="filter" type="search" placeholder="Filter by CVE, vendor or product" aria-label="Filter by CVE, vendor or product">
+        <button class="btn" id="copy-csv-btn">Copy CSV</button>
+        <button class="btn" id="download-csv-btn">Download CSV</button>
+        <button class="btn" id="download-json-btn">Download JSON</button>
+      </div>
+      <div class="tw" role="region" aria-labelledby="table-cap">
+        <table>
+          <caption class="visually-hidden" id="table-cap"></caption>
+          <thead><tr id="table-head"></tr></thead>
+          <tbody id="table-body"></tbody>
+        </table>
+      </div>
+      <div class="note">
+        <span id="showing"></span>
+        <span class="pager" id="pager" hidden>
+          <button class="btn" id="prev-page" aria-label="Previous page">Previous</button>
+          <button class="btn" id="next-page" aria-label="Next page">Next</button>
+        </span>
+      </div>
+    </section>
+  </section>
+
+  <div class="visually-hidden" id="status" role="status" aria-live="polite"></div>
+</main>
+
+<footer class="wrap">
+  <span>Only CVE IDs are sent to the server, and nothing is stored. Scoring rules from <a href="https://github.com/TURROKS/CVE_Prioritizer">CVE_Prioritizer</a>.</span>
+  <span id="notice"></span>
+</footer>
+</body>
+</html>

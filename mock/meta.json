@@ -1,0 +1,12 @@
+{
+  "built_at": "2026-12-21T08:15:10Z",
+  "epss_date": "2026-12-21",
+  "kev_version": "2026.12.18",
+  "cve_count": 330000,
+  "stale": false,
+  "refreshing": false,
+  "last_refresh_error": null,
+  "limits": { "max_cves": 10000 },
+  "defaults": { "cvss_threshold": 6.0, "epss_threshold": 0.2, "cvss_version": 3 },
+  "notice": "This product uses data from the NVD API but is not endorsed or certified by the NVD."
+}

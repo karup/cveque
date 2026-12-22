@@ -1,0 +1,103 @@
+// Writes the screenshots in docs/screens/ with headless Chrome over CDP:
+// start and results at 1360 in both themes, a 620-row list at 1360 in both
+// themes, the 390 px iframe composite, and the big list at 390 in both themes.
+// Run with `npm run shots` against dev.mjs --mock.
+import { spawn } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { open, sleep, findChrome } from './cdp.mjs';
+
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const SHOTS = path.join(REPO, 'docs', 'screens');
+
+async function startServer(port) {
+  const child = spawn(process.execPath, [path.join(REPO, 'dev.mjs'), '--mock', '--port=' + port], {
+    stdio: 'ignore',
+  });
+  for (let i = 0; i < 60; i++) {
+    try {
+      await fetch('http://127.0.0.1:' + port + '/api/v1/health');
+      return child;
+    } catch {
+      await sleep(120);
+    }
+  }
+  child.kill();
+  throw new Error('dev server did not start');
+}
+
+async function main() {
+  const chrome = findChrome();
+  if (!chrome) {
+    console.log('SKIP: no Chrome found (set CHROME_PATH to take the screenshots)');
+    process.exit(0);
+  }
+  const port = 8900 + Math.floor(Math.random() * 90);
+  const server = await startServer(port);
+  const base = 'http://127.0.0.1:' + port;
+  const denseIds = Object.keys(JSON.parse(readFileSync(path.join(REPO, 'mock', 'dense.json'), 'utf8')));
+
+  try {
+    for (const theme of ['light', 'dark']) {
+      const page = await open(base + '/?theme=' + theme);
+      await sleep(800);
+      await page.shot(path.join(SHOTS, 'start-' + theme + '-1360.webp'));
+      await page.ev(`document.querySelector('#sample-btn').click()`);
+      for (let i = 0; i < 50; i++) {
+        await sleep(150);
+        if (await page.ev(`document.querySelectorAll('#table-body tr.row').length > 0`)) break;
+      }
+      await sleep(400);
+      await page.shot(path.join(SHOTS, 'results-' + theme + '-1360.webp'), true);
+
+      // the terms open, and an open row: light only, next to the results shot
+      if (theme === 'light') {
+        await page.ev(`document.querySelectorAll('details.terms')[1].querySelector('summary').click()`);
+        await sleep(250);
+        await page.shot(path.join(SHOTS, 'terms-open-1360.webp'), true);
+        await page.ev(`document.querySelectorAll('details.terms')[1].querySelector('summary').click()`);
+        await sleep(150);
+        await page.ev(`document.querySelector('#table-body .x').click()`);
+        await sleep(700);
+        await page.shot(path.join(SHOTS, 'open-row-1360.webp'), true);
+        await page.ev(`document.querySelector('#table-body .x').click()`);
+        await sleep(150);
+      }
+
+      // the big list: 620 ranked CVEs
+      await page.ev(`(()=>{const i=document.querySelector('#cve-text');i.value=${JSON.stringify(denseIds)};i.dispatchEvent(new Event('input',{bubbles:true}))})()`);
+      await page.ev(`document.querySelector('#rank-btn').click()`);
+      for (let i = 0; i < 80; i++) {
+        await sleep(150);
+        if (await page.ev(`document.querySelector('#list-title').textContent.includes('620')`)) break;
+      }
+      await sleep(600);
+      await page.shot(path.join(SHOTS, 'big-' + theme + '-1360.webp'), true);
+      page.close();
+
+      const phone = await open(base + '/?theme=' + theme, { w: 390, h: 2000 });
+      await phone.ev(`(()=>{const i=document.querySelector('#cve-text');i.value=${JSON.stringify(denseIds)};i.dispatchEvent(new Event('input',{bubbles:true}))})()`);
+      await phone.ev(`document.querySelector('#rank-btn').click()`);
+      for (let i = 0; i < 80; i++) {
+        await sleep(150);
+        if (await phone.ev(`document.querySelector('#list-title').textContent.includes('620')`)) break;
+      }
+      await sleep(600);
+      await phone.shot(path.join(SHOTS, 'big-phone-' + theme + '.webp'), true);
+      phone.close();
+    }
+
+    // the 390 px composite of the start and results screens
+    const frame = await open(base + '/shots/phone.html', { w: 1720, h: 2500 });
+    await sleep(2500);
+    await frame.shot(path.join(SHOTS, 'phone.webp'));
+    frame.close();
+  } finally {
+    server.kill();
+  }
+  console.log('screenshots written to docs/screens/');
+  process.exit(0);
+}
+
+main();

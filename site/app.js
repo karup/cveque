@@ -1,0 +1,1555 @@
+// DOM code for the CVE prioritizer page. Data reaches the screen through
+// textContent, createElement or canvas only: no markup strings, no inline
+// handlers, no style attributes in the source.
+// Priority and reason always come from the API; nothing here invents one.
+
+import { createApi } from './api.js';
+import {
+  extractCves,
+  createCveScanner,
+  sortResults,
+  filterResults,
+  toCsv,
+  chunk,
+  createScoreGate,
+  findMalformed,
+  detectEncoding,
+  mostUrgentWithin,
+  vendorCell,
+  sentenceCase,
+  listWithMore,
+  firstDirection,
+  finishSentence,
+  malformedInChunk,
+  epssPosition,
+  fmtInt,
+  PRIORITY_ORDER,
+} from './logic.js';
+
+const api = createApi();
+const $ = (id) => document.getElementById(id);
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+const SAMPLE = [
+  'CVE-2021-44228',
+  'CVE-2024-3094',
+  'CVE-2023-4863',
+  'CVE-2020-1472',
+  'CVE-2019-0708',
+  'CVE-2023-38545',
+  'CVE-2014-0160',
+  'CVE-2022-0001',
+  'CVE-1999-0001',
+];
+const GROUP_TEXT = {
+  'P1+': ['Exploited now', 'Known attacks. Fix these first.'],
+  P1: ['Severe and likely', 'Next in line.'],
+  P2: ['Severe, not likely', 'Plan a normal patch cycle.'],
+  P3: ['Likely, less severe', 'Watch, and patch when you can.'],
+  P4: ['Can wait', 'Below both of your limits.'],
+  Unscored: ['No score yet', 'Not enough data to rank. Check by hand.'],
+};
+const PAGE_SIZE = 100;
+const MAX_FILE_BYTES = 200 * 1024 * 1024;
+const SLICE_BYTES = 8 * 1024 * 1024;
+const SETTINGS_KEY = 'cpv-thresholds';
+
+const state = {
+  meta: null,
+  rows: [],
+  invalid: [],
+  summary: null,
+  thresholds: { cvss_threshold: 6.0, epss_threshold: 0.2, cvss_version: 3 },
+  groups: new Set(),
+  text: '',
+  sort: { column: 'priority', direction: 'asc' },
+  page: 0,
+  expanded: new Set(),
+  detailCache: new Map(),
+  rescoring: false,
+  sourceLabel: null,
+  malformed: [],
+  fileNote: '',
+  thresholdSnapshot: null,
+  retry: null,
+};
+
+// --- small helpers ---------------------------------------------------
+
+function announce(message) {
+  $('status').textContent = '';
+  // one tick later so the same text replacing itself is announced again
+  window.setTimeout(() => {
+    $('status').textContent = message;
+  }, 30);
+}
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function svgEl(tag, attrs) {
+  const node = document.createElementNS(SVG_NS, tag);
+  for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
+  return node;
+}
+
+function fmtDate(iso) {
+  if (!iso) return '';
+  const date = new Date(iso.length === 10 ? iso + 'T00:00:00Z' : iso);
+  if (Number.isNaN(date.getTime())) return String(iso);
+  return new Intl.DateTimeFormat('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(date);
+}
+
+// EPSS as people read it: two decimals below 0.1%, one above, ">99.9%" at the top.
+function fmtEpss(score) {
+  if (score == null) return '–';
+  if (score >= 0.9995) return '>99.9%';
+  if (score >= 0.1) return (score * 100).toFixed(1) + '%';
+  return (score * 100).toFixed(2) + '%';
+}
+
+// The vendor column is built from vendorCell in logic.js.
+
+function glyph(priority) {
+  const svg = svgEl('svg', { class: 'g', viewBox: '0 0 22 22', 'aria-hidden': 'true' });
+  if (priority === 'P1+') {
+    svg.append(svgEl('path', { d: 'M11 1 21 11 11 21 1 11Z', fill: 'var(--p1x)' }));
+  } else if (priority === 'Unscored') {
+    svg.append(
+      svgEl('circle', {
+        cx: 11,
+        cy: 11,
+        r: 7,
+        fill: 'none',
+        stroke: 'var(--p4)',
+        'stroke-width': 2.5,
+        'stroke-dasharray': '4 3',
+      })
+    );
+  } else {
+    const color = { P1: 'var(--p1)', P2: 'var(--p2)', P3: 'var(--p3)', P4: 'var(--p4)' }[priority] ?? 'var(--p4)';
+    svg.append(svgEl('circle', { cx: 11, cy: 11, r: 8, fill: color }));
+  }
+  return svg;
+}
+
+function chevron() {
+  const svg = svgEl('svg', {
+    viewBox: '0 0 16 16',
+    fill: 'none',
+    stroke: 'currentColor',
+    'stroke-width': 2,
+    'aria-hidden': 'true',
+  });
+  svg.append(svgEl('path', { d: 'm3 6 5 5 5-5' }));
+  return svg;
+}
+
+function readSettings() {
+  try {
+    const raw = window.localStorage.getItem(SETTINGS_KEY);
+    if (!raw) return;
+    const saved = JSON.parse(raw);
+    if (typeof saved.cvss_threshold === 'number' && saved.cvss_threshold >= 0 && saved.cvss_threshold <= 10) {
+      state.thresholds.cvss_threshold = saved.cvss_threshold;
+    }
+    if (typeof saved.epss_threshold === 'number' && saved.epss_threshold >= 0 && saved.epss_threshold <= 1) {
+      state.thresholds.epss_threshold = saved.epss_threshold;
+    }
+    if ([3, 4].includes(saved.cvss_version)) state.thresholds.cvss_version = saved.cvss_version;
+  } catch {
+    // private mode or corrupt value: defaults stand
+  }
+}
+
+function writeSettings() {
+  try {
+    window.localStorage.setItem(SETTINGS_KEY, JSON.stringify(state.thresholds));
+  } catch {
+    // never fatal
+  }
+}
+
+// --- banners and states ----------------------------------------------
+
+function showBanner(text, options = {}) {
+  const banner = $('banner');
+  $('banner-text').textContent = text;
+  const retry = $('banner-retry');
+  retry.hidden = !options.retry;
+  state.retry = options.retry ?? null;
+  // errors and stale data are the moments worth interrupting for
+  if (options.alert) $('banner-text').setAttribute('role', 'alert');
+  else $('banner-text').removeAttribute('role');
+  banner.hidden = false;
+}
+
+function hideBanner() {
+  $('banner').hidden = true;
+  $('banner-retry').hidden = true;
+  state.retry = null;
+}
+
+let noDataTimer = null;
+
+async function boot() {
+  hideBanner();
+  clearTimeout(noDataTimer);
+  let health;
+  try {
+    health = await api.getHealth();
+  } catch (err) {
+    showBanner(
+      err && err.code === 'no_data'
+        ? 'No snapshot loaded yet.'
+        : 'Could not reach the server' + (err && err.message ? ': ' + err.message : '.'),
+      { retry: boot, alert: true }
+    );
+    return;
+  }
+  if (health && health.status !== 'ok') {
+    if (health.refreshing) {
+      showBanner('The first data download is running. Checking again in a few seconds.');
+      noDataTimer = window.setTimeout(boot, 5000);
+    } else {
+      showBanner('No data yet.', { retry: boot, alert: true });
+    }
+    return;
+  }
+  let meta;
+  try {
+    meta = await api.getMeta();
+  } catch (err) {
+    showBanner(
+      'Could not reach the server' + (err && err.message ? ': ' + finishSentence(err.message) + '.' : '.'),
+      { retry: boot, alert: true }
+    );
+    return;
+  }
+  state.meta = meta;
+  $('notice').textContent = meta.notice ?? '';
+  $('data-from').textContent = meta.built_at ? 'Data from ' + fmtDate(meta.built_at) : '';
+  if (meta.stale) {
+    showBanner('The data is from ' + fmtDate(meta.built_at) + ' and is older than 48 hours.', { alert: true });
+  }
+  syncThresholdControls();
+  return meta;
+}
+
+// --- start screen -----------------------------------------------------
+
+// First ten entries, then "and N more"; the count stays exact.
+function listText(items) {
+  const { shown, more } = listWithMore(items);
+  return shown.join(', ') + (more > 0 ? ' and ' + fmtInt(more) + ' more' : '');
+}
+
+function renderNote() {
+  const parts = [];
+  if (state.fileNote) parts.push(state.fileNote);
+  if (state.malformed.length > 0) {
+    parts.push(fmtInt(state.malformed.length) + ' not recognised: ' + listText(state.malformed) + '.');
+  }
+  $('file-note').textContent = parts.join(' ');
+}
+
+function readFile(file) {
+  if (file.size > MAX_FILE_BYTES) {
+    state.fileNote = 'That file is over 200 MB. Split it or pick a smaller report.';
+    state.malformed = [];
+    renderNote();
+    announce(state.fileNote);
+    return;
+  }
+  const progress = $('file-progress');
+  const bar = $('file-progress-bar');
+  const text = $('file-progress-text');
+  progress.hidden = false;
+  bar.value = 0;
+  text.textContent = 'Reading ' + file.name + '…';
+  const scanner = createCveScanner();
+  let decoder = null;
+  let readPos = 0;
+  let skip = 0;
+  let carry = '';
+  const malformedFound = [];
+  const malformedSeen = new Set();
+
+  const step = () => {
+    const slice = file.slice(readPos, Math.min(readPos + SLICE_BYTES, file.size));
+    slice
+      .arrayBuffer()
+      .then((buffer) => {
+        const bytes = new Uint8Array(buffer);
+        if (decoder === null) {
+          // PowerShell saves text as UTF-16 often enough to check for a mark
+          const detected = detectEncoding(bytes);
+          decoder = new TextDecoder(detected.encoding);
+          skip = detected.offset;
+        }
+        const final = readPos + SLICE_BYTES >= file.size;
+        const chunkText = decoder.decode(bytes.subarray(skip), { stream: !final });
+        scanner.push(chunkText, { final });
+        // malformed candidates get the same carry treatment as the ids
+        const chunk = malformedInChunk(carry, chunkText, { final });
+        for (const candidate of chunk.candidates) {
+          if (!malformedSeen.has(candidate)) {
+            malformedSeen.add(candidate);
+            malformedFound.push(candidate);
+          }
+        }
+        carry = chunk.carry;
+        skip = 0;
+        readPos += SLICE_BYTES;
+        bar.value = Math.min(100, Math.round((readPos / file.size) * 100));
+        text.textContent = 'Reading ' + file.name + '… ' + bar.value + '%';
+        if (readPos < file.size) window.requestAnimationFrame(step);
+        else finish();
+      })
+      .catch((err) => {
+        // permission denied, file changed under us: say so, never leave a bar
+        progress.hidden = true;
+        state.fileNote =
+          'Could not read ' + file.name + ': ' + (err && err.message ? err.message : 'the file went away.');
+        state.malformed = [];
+        renderNote();
+        announce(state.fileNote);
+      });
+  };
+
+  const finish = () => {
+    scanner.push('', { final: true });
+    const ids = scanner.result();
+    progress.hidden = true;
+    state.malformed = malformedFound;
+    if (ids.length === 0) {
+      state.fileNote = 'No CVE IDs found in ' + file.name + '.';
+      renderNote();
+      announce(state.fileNote);
+      return;
+    }
+    state.sourceLabel = file.name;
+    state.fileNote =
+      'Found ' +
+      fmtInt(ids.length) +
+      (ids.length === 1 ? ' CVE in ' : ' CVEs in ') +
+      file.name +
+      '.';
+    $('cve-text').value = ids.join('\n');
+    announce(state.fileNote);
+    // a drop or an open ranks straight away, from either screen; the
+    // malformed list came from the file text, not from the extracted ids
+    rankCurrent({ keepMalformed: true });
+  };
+
+  window.requestAnimationFrame(step);
+}
+
+function wireStartScreen() {
+  $('rank-btn').addEventListener('click', () => rankCurrent());
+  $('cve-text').addEventListener('input', () => {
+    // hand edits are not the file's finding any more
+    state.fileNote = '';
+    state.malformed = [];
+    state.sourceLabel = null;
+    renderNote();
+  });
+  $('sample-btn').addEventListener('click', () => {
+    $('cve-text').value = SAMPLE.join('\n');
+    state.sourceLabel = null;
+    state.fileNote = '';
+    renderNote();
+    rankCurrent();
+  });
+  $('open-file-btn').addEventListener('click', () => $('file-input').click());
+  $('results-open-file-btn').addEventListener('click', () => $('file-input').click());
+  $('file-input').addEventListener('change', (event) => {
+    const file = event.target.files && event.target.files[0];
+    if (file) readFile(file);
+    event.target.value = '';
+  });
+  $('edit-list-btn').addEventListener('click', () => {
+    $('results-screen').hidden = true;
+    $('start-screen').hidden = false;
+    $('cve-text').focus();
+  });
+
+  // drop anywhere on the page
+  for (const type of ['dragenter', 'dragover']) {
+    document.addEventListener(type, (event) => {
+      event.preventDefault();
+      document.body.classList.add('dragging');
+    });
+  }
+  for (const type of ['dragleave', 'dragend']) {
+    document.addEventListener(type, () => document.body.classList.remove('dragging'));
+  }
+  document.addEventListener('drop', (event) => {
+    event.preventDefault();
+    document.body.classList.remove('dragging');
+    const file = event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files[0];
+    if (file) readFile(file);
+  });
+}
+
+function rankCurrent(options = {}) {
+  const text = $('cve-text').value;
+  const ids = extractCves(text);
+  if (!options.keepMalformed) state.malformed = findMalformed(text);
+  if (ids.length === 0) {
+    if (state.malformed.length === 0) state.fileNote = 'No CVE IDs found in the text.';
+    renderNote();
+    announce($('file-note').textContent);
+    $('cve-text').focus();
+    return;
+  }
+  renderNote();
+  runScore({ first: true });
+}
+
+// --- scoring ----------------------------------------------------------
+
+const gate = createScoreGate();
+let scoreController = null;
+let rescoreTimer = null;
+
+function currentThresholds() {
+  return {
+    cvss_threshold: state.thresholds.cvss_threshold,
+    epss_threshold: state.thresholds.epss_threshold,
+    cvss_version: state.thresholds.cvss_version,
+  };
+}
+
+function runScore(options = {}) {
+  const ids = extractCves($('cve-text').value);
+  if (ids.length === 0) return;
+  const seq = gate.begin();
+  if (scoreController) scoreController.abort();
+  scoreController = new AbortController();
+  const max = (state.meta && state.meta.limits && state.meta.limits.max_cves) || 10000;
+  if (options.first) {
+    $('start-screen').hidden = true;
+    $('results-screen').hidden = false;
+  }
+  state.rescoring = true;
+  markDimmed();
+  if (options.first) showBanner('Ranking ' + fmtInt(ids.length) + ' CVEs…');
+
+  api
+    .score(ids, currentThresholds(), { maxPerRequest: max, signal: scoreController.signal })
+    .then((answer) => {
+      if (!gate.isCurrent(seq)) return; // a late old answer never replaces a newer one
+      state.rows = answer.results;
+      state.invalid = answer.invalid;
+      state.summary = answer.summary;
+      state.page = 0;
+      state.expanded = new Set();
+      state.rescoring = false;
+      markDimmed();
+      hideBanner();
+      renderAll();
+      announce(headlineText());
+    })
+    .catch((err) => {
+      if (!gate.isCurrent(seq)) return;
+      if (err && err.name === 'AbortError') return;
+      state.rescoring = false;
+      markDimmed();
+      showBanner(
+        'Could not rank the list' + (err && err.message ? ': ' + finishSentence(err.message) + '.' : '.'),
+        { retry: () => runScore({ first: true }), alert: true }
+      );
+    });
+}
+
+function scheduleRescore() {
+  window.clearTimeout(rescoreTimer);
+  rescoreTimer = window.setTimeout(() => runScore({}), 300);
+}
+
+function markDimmed() {
+  const on = state.rescoring;
+  $('results-screen').querySelector('.list').classList.toggle('dimmed', on);
+  $('results-screen').querySelector('.work').classList.toggle('dimmed', on);
+}
+
+// --- headline ---------------------------------------------------------
+
+function headlineText() {
+  const s = state.summary;
+  if (!s) return '';
+  const exploited = s['P1+'];
+  const submitted = fmtInt(s.submitted);
+  let line;
+  if (exploited === 0) line = 'None of the ' + submitted + ' CVEs are being exploited yet';
+  else if (exploited === 1) line = '1 of the ' + submitted + ' CVEs is being exploited';
+  else line = fmtInt(exploited) + ' of ' + submitted + ' CVEs are already being exploited';
+  return line;
+}
+
+function renderHeadline() {
+  const s = state.summary;
+  $('headline').textContent = headlineText();
+  const ranked = s ? fmtInt(s.submitted - s.Unscored) : '';
+  let sub = fmtInt(s ? s.submitted : 0) + ' submitted, ' + ranked + ' ranked, ' + fmtInt(s ? s.Unscored : 0) + ' without a score.';
+  if (state.sourceLabel) sub = 'From ' + state.sourceLabel + '. ' + sub;
+  $('subline').textContent = sub;
+  const invalidLine = $('invalid-line');
+  const parts = [];
+  if (state.invalid.length > 0) parts.push('Not ranked: ' + listText(state.invalid) + '.');
+  if (state.malformed.length > 0) {
+    parts.push(fmtInt(state.malformed.length) + ' not recognised: ' + listText(state.malformed) + '.');
+  }
+  if (parts.length > 0) {
+    invalidLine.hidden = false;
+    invalidLine.textContent = parts.join(' ');
+  } else {
+    invalidLine.hidden = true;
+    invalidLine.textContent = '';
+  }
+}
+
+// --- thresholds -------------------------------------------------------
+
+function syncThresholdControls() {
+  $('cvss-thr').value = state.thresholds.cvss_threshold.toFixed(1);
+  $('epss-thr').value = fmtPercent(state.thresholds.epss_threshold * 100);
+  for (const radio of document.querySelectorAll('input[name=cvss-version]')) {
+    radio.checked = Number(radio.value) === state.thresholds.cvss_version;
+  }
+  drawPlots();
+}
+
+// Percent without a trailing ".0": 20, 20.5
+function fmtPercent(value) {
+  const rounded = Math.round(value * 10) / 10;
+  return rounded % 1 === 0 ? rounded.toFixed(0) : rounded.toFixed(1);
+}
+
+function setThreshold(patch, rescore) {
+  Object.assign(state.thresholds, patch);
+  writeSettings();
+  // a commit (request scheduled) is a new reference point for bad values
+  if (rescore) state.thresholdSnapshot = { ...state.thresholds };
+  drawPlots();
+  if (rescore) scheduleRescore();
+}
+
+// Keeps aria-invalid and aria-describedby in step with the visual invalid
+// state, and announces a field error through the one polite region.
+// :user-invalid only matches after blur or a submit attempt, so a value the
+// user is typing is tracked here too: the guide's fallback mechanism, used as
+// the extension so an error shows as soon as a typed value is bad.
+function wireValidation() {
+  const fields = [$('cvss-thr'), $('epss-thr')];
+  const flagged = new WeakSet();
+  const announced = new WeakSet();
+  const dirty = new WeakSet();
+  let timer = null;
+  let announcedField = null;
+
+  const invalidShown = (input) =>
+    input.matches(':user-invalid') || (dirty.has(input) && input.matches(':invalid'));
+
+  const linkError = (input, shown) => {
+    const errorId = input.dataset.error;
+    if (!errorId) return;
+    const ids = (input.getAttribute('aria-describedby') || '')
+      .split(/\s+/)
+      .filter((id) => id && id !== errorId);
+    if (shown) ids.push(errorId);
+    if (ids.length) input.setAttribute('aria-describedby', ids.join(' '));
+    else input.removeAttribute('aria-describedby');
+  };
+  const sync = (input, shouldAnnounce) => {
+    const invalid = invalidShown(input);
+    if (invalid) {
+      input.classList.add('user-invalid-fallback');
+      if (shouldAnnounce && !announced.has(input)) {
+        announced.add(input);
+        announcedField = input;
+        window.clearTimeout(timer);
+        const error = document.getElementById(input.dataset.error);
+        const label = input.labels && input.labels[0] ? input.labels[0].textContent.trim() + ': ' : '';
+        timer = window.setTimeout(() => {
+          $('status').textContent = label + (error ? error.textContent : 'the value is out of range.');
+        }, 500);
+      }
+      input.setAttribute('aria-invalid', 'true');
+      linkError(input, true);
+      flagged.add(input);
+    } else if (flagged.has(input) || input.getAttribute('aria-invalid') !== 'true') {
+      input.classList.remove('user-invalid-fallback');
+      input.setAttribute('aria-invalid', 'false');
+      linkError(input, false);
+      flagged.delete(input);
+      announced.delete(input);
+      if (announcedField === input) {
+        window.clearTimeout(timer);
+        $('status').textContent = '';
+      }
+    }
+  };
+  for (const input of fields) {
+    sync(input, false);
+    input.addEventListener('focus', () => {
+      state.thresholdSnapshot = { ...state.thresholds };
+    });
+    input.addEventListener('blur', () => sync(input, true), true);
+    input.addEventListener('input', () => {
+      dirty.add(input);
+      if (input.hasAttribute('aria-invalid')) sync(input, false);
+      // the map moves at once; the request goes out when the value commits
+      applyThresholdInput(input, false);
+    });
+    input.addEventListener('change', () => {
+      dirty.add(input);
+      sync(input, true);
+      applyThresholdInput(input, true);
+    }, true);
+    input.addEventListener('invalid', (event) => {
+      announced.add(event.target);
+      sync(event.target, false);
+    }, true);
+  }
+}
+
+function applyThresholdInput(input, rescore) {
+  if (!input.checkValidity()) {
+    // an invalid value must not reach the API, and must not stick: go back
+    // to the limits the field had when it was focused
+    window.clearTimeout(rescoreTimer);
+    if (state.thresholdSnapshot) {
+      Object.assign(state.thresholds, state.thresholdSnapshot);
+      writeSettings();
+      drawPlots();
+    }
+    return;
+  }
+  const value = Number(input.value);
+  if (input.id === 'cvss-thr') setThreshold({ cvss_threshold: value }, rescore);
+  else setThreshold({ epss_threshold: value / 100 }, rescore);
+}
+
+function wireVersionRadios() {
+  for (const radio of document.querySelectorAll('input[name=cvss-version]')) {
+    radio.addEventListener('change', () => {
+      if (radio.checked) setThreshold({ cvss_version: Number(radio.value) }, true);
+    });
+  }
+}
+
+// --- map --------------------------------------------------------------
+
+// Virtual drawing space, as in the approved mock.
+const PLOT = { W: 760, H: 470, L: 46, R: 20, TP: 34, B: 44 };
+const PLOT_NARROW = { W: 360, H: 380 };
+
+const plots = [];
+
+function plotGeom(plot) {
+  const narrow = plot.wrap.clientWidth < 600;
+  const geo = narrow ? { ...PLOT_NARROW, L: PLOT.L, R: PLOT.R, TP: PLOT.TP, B: PLOT.B } : PLOT;
+  return geo;
+}
+
+function buildPlot(wrap, interactive) {
+  const canvas = document.createElement('canvas');
+  canvas.setAttribute('role', 'img');
+  canvas.setAttribute(
+    'aria-label',
+    'Map of severity (CVSS, left to right) against likelihood of attack in 30 days (EPSS, bottom to top). The table below lists every CVE with the same numbers.'
+  );
+  const overlay = svgEl('svg', { class: 'plot-overlay', 'aria-hidden': 'true' });
+  const wrapNode = el('div', 'plot-wrap');
+  wrap.replaceChildren(wrapNode);
+  wrapNode.append(canvas, overlay);
+  const knobs = {};
+  for (const axis of ['x', 'y']) {
+    const knob = interactive ? el('button', 'knob') : el('span', 'knob knob-static');
+    if (interactive) {
+      knob.type = 'button';
+      knob.setAttribute('role', 'slider');
+      knob.setAttribute('aria-label', axis === 'x' ? 'CVSS limit' : 'EPSS limit');
+      knob.addEventListener('pointerdown', (event) => startDrag(event, axis));
+      knob.addEventListener('keydown', (event) => knobKey(event, axis));
+    } else {
+      knob.setAttribute('aria-hidden', 'true');
+    }
+    knob.dataset.axis = axis;
+    knobs[axis] = knob;
+    wrapNode.append(knob);
+  }
+  let tip = null;
+  if (interactive) {
+    tip = el('div', 'tip');
+    tip.hidden = true;
+    wrapNode.append(tip);
+    canvas.addEventListener('pointermove', (event) => hoverPlot(event));
+    canvas.addEventListener('pointerleave', () => {
+      tip.hidden = true;
+    });
+    canvas.addEventListener('click', (event) => clickPlot(event));
+  }
+  const plot = { wrap: wrapNode, canvas, overlay, knobs, tip, interactive, points: [] };
+  plots.push(plot);
+  return plot;
+}
+
+function knobKey(event, axis) {
+  const isX = axis === 'x';
+  const min = 0;
+  const max = isX ? 10 : 100;
+  const step = event.shiftKey ? (isX ? 1 : 10) : isX ? 0.1 : 1;
+  const page = isX ? 1 : 10;
+  let value = isX ? state.thresholds.cvss_threshold : state.thresholds.epss_threshold * 100;
+  let next = null;
+  switch (event.key) {
+    case 'ArrowRight':
+    case 'ArrowUp':
+      next = value + step;
+      break;
+    case 'ArrowLeft':
+    case 'ArrowDown':
+      next = value - step;
+      break;
+    case 'PageUp':
+      next = value + page;
+      break;
+    case 'PageDown':
+      next = value - page;
+      break;
+    case 'Home':
+      next = min;
+      break;
+    case 'End':
+      next = max;
+      break;
+    default:
+      return;
+  }
+  event.preventDefault();
+  next = Math.min(max, Math.max(min, next));
+  applyKnobValue(axis, next, true);
+}
+
+function applyKnobValue(axis, value, rescore) {
+  if (axis === 'x') {
+    state.thresholds.cvss_threshold = Math.round(value * 10) / 10;
+    $('cvss-thr').value = state.thresholds.cvss_threshold.toFixed(1);
+  } else {
+    state.thresholds.epss_threshold = Math.round(value) / 100;
+    $('epss-thr').value = fmtPercent(Math.round(value));
+  }
+  writeSettings();
+  drawPlots();
+  if (rescore) scheduleRescore();
+}
+
+function startDrag(event, axis) {
+  event.preventDefault();
+  const plot = plots.find((p) => p.knobs[axis]);
+  const knob = plot.knobs[axis];
+  knob.setPointerCapture(event.pointerId);
+  const move = (moveEvent) => {
+    const rect = plot.wrap.getBoundingClientRect();
+    const geo = plotGeom(plot);
+    const value =
+      axis === 'x'
+        ? ((moveEvent.clientX - rect.left) / rect.width) * geo.W
+        : ((moveEvent.clientY - rect.top) / rect.height) * geo.H;
+    if (axis === 'x') {
+      const v = ((value - geo.L) / (geo.W - geo.L - geo.R)) * 10;
+      applyKnobValue('x', Math.min(10, Math.max(0, v)), false);
+    } else {
+      const t = 1 - (value - geo.TP) / (geo.H - geo.TP - geo.B);
+      const e = Math.pow(Math.min(1, Math.max(0, t)), 3) * 100;
+      applyKnobValue('y', Math.min(100, Math.max(0, e)), false);
+    }
+  };
+  const up = () => {
+    knob.removeEventListener('pointermove', move);
+    knob.removeEventListener('pointerup', up);
+    knob.removeEventListener('pointercancel', up);
+    state.thresholdSnapshot = { ...state.thresholds };
+    scheduleRescore();
+  };
+  knob.addEventListener('pointermove', move);
+  knob.addEventListener('pointerup', up);
+  knob.addEventListener('pointercancel', up);
+}
+
+function cssToVirtual(plot, geo, event) {
+  const rect = plot.wrap.getBoundingClientRect();
+  return {
+    x: ((event.clientX - rect.left) / rect.width) * geo.W,
+    y: ((event.clientY - rect.top) / rect.height) * geo.H,
+    cssX: event.clientX - rect.left,
+    cssY: event.clientY - rect.top,
+    rect,
+  };
+}
+
+function nearestPoint(plot, geo, pos) {
+  const candidates = plot.points.map((point) => ({
+    row: point.row,
+    dist: Math.hypot((point.vx / geo.W) * pos.rect.width - pos.cssX, (point.vy / geo.H) * pos.rect.height - pos.cssY),
+  }));
+  // in a crowded spot the most urgent CVE wins, not the closest one
+  return mostUrgentWithin(candidates, 16);
+}
+
+function hoverPlot(event) {
+  const plot = event.currentTarget.__plot;
+  if (!plot || !plot.tip) return;
+  const geo = plotGeom(plot);
+  const pos = cssToVirtual(plot, geo, event);
+  const row = nearestPoint(plot, geo, pos);
+  if (!row) {
+    plot.tip.hidden = true;
+    return;
+  }
+  const point = plot.points.find((p) => p.row === row);
+  plot.tip.replaceChildren(
+    el('b', null, row.cve),
+    el('span', null, ' ' + row.priority + ', CVSS ' + (row.cvss ? row.cvss.score.toFixed(1) : '–') + ', EPSS ' + fmtEpss(row.epss ? row.epss.score : null)),
+  );
+  plot.tip.hidden = false;
+  plot.tip.style.setProperty('left', (point.vx / geo.W) * 100 + '%');
+  plot.tip.style.setProperty('top', (point.vy / geo.H) * 100 + '%');
+}
+
+function clickPlot(event) {
+  const plot = event.currentTarget.__plot;
+  if (!plot) return;
+  const geo = plotGeom(plot);
+  const pos = cssToVirtual(plot, geo, event);
+  const row = nearestPoint(plot, geo, pos);
+  if (!row) return;
+  $('filter').value = row.cve;
+  state.text = row.cve;
+  state.page = 0;
+  renderTable();
+  drawPlots();
+  announce('Table filtered to ' + row.cve + '.');
+}
+
+function activeFilterSets() {
+  return { groups: state.groups, text: state.text.toLowerCase().replaceAll('_', ' ').trim() };
+}
+
+function pointFaded(row, filters) {
+  if (filters.groups.size > 0 && !filters.groups.has(row.priority)) return true;
+  if (filters.text) {
+    const hay = [row.cve, row.vendor ?? '', row.product ?? '']
+      .join(' ')
+      .toLowerCase()
+      .replaceAll('_', ' ');
+    if (!hay.includes(filters.text)) return true;
+  }
+  return false;
+}
+
+function drawPlots() {
+  // at most one redraw per animation frame, however many things change at once
+  if (drawQueued) return;
+  drawQueued = true;
+  window.requestAnimationFrame(() => {
+    drawQueued = false;
+    for (const plot of plots) drawPlot(plot);
+  });
+}
+let drawQueued = false;
+
+function drawPlot(plot) {
+  const geo = plotGeom(plot);
+  const cssWidth = Math.max(280, plot.wrap.clientWidth || geo.W);
+  const cssHeight = (cssWidth * geo.H) / geo.W;
+  const dpr = window.devicePixelRatio || 1;
+  plot.canvas.style.setProperty('height', cssHeight + 'px');
+  plot.canvas.width = Math.round(cssWidth * dpr);
+  plot.canvas.height = Math.round(cssHeight * dpr);
+  const ctx = plot.canvas.getContext('2d');
+  const scale = (dpr * cssWidth) / geo.W;
+  ctx.setTransform(scale, 0, 0, scale, 0, 0);
+  ctx.clearRect(0, 0, geo.W, geo.H);
+
+  const X = (v) => geo.L + ((geo.W - geo.L - geo.R) * v) / 10;
+  const Y = (e) => geo.TP + (geo.H - geo.TP - geo.B) * epssPosition(e);
+  const styles = getComputedStyle(document.documentElement);
+  const color = (name) => styles.getPropertyValue(name).trim();
+  // once per draw, not once per point
+  const colors = {
+    p1x: color('--p1x'),
+    p1: color('--p1'),
+    p2: color('--p2'),
+    p3: color('--p3'),
+    p4: color('--p4'),
+    panel: color('--panel'),
+    ink: color('--ink'),
+    line: color('--line'),
+  };
+  const pointColor = { 'P1+': 'p1x', P1: 'p1', P2: 'p2', P3: 'p3', P4: 'p4' };
+
+  // quadrant washes, as in the mock
+  const x6 = X(state.thresholds.cvss_threshold);
+  const y20 = Y(state.thresholds.epss_threshold);
+  const right = geo.W - geo.R;
+  const bottom = geo.H - geo.B;
+  const wash = (fill, qx, qy, qw, qh) => {
+    ctx.save();
+    ctx.globalAlpha = 0.07;
+    ctx.fillStyle = fill;
+    ctx.fillRect(qx, qy, qw, qh);
+    ctx.restore();
+  };
+  wash(colors.p1, x6, geo.TP, right - x6, y20 - geo.TP);
+  wash(colors.p2, x6, y20, right - x6, bottom - y20);
+  wash(colors.p3, geo.L, geo.TP, x6 - geo.L, y20 - geo.TP);
+
+  // grid
+  ctx.strokeStyle = colors.line;
+  ctx.lineWidth = 1;
+  for (const e of [0, 0.001, 0.01, 0.05, 0.5, 1]) {
+    const y = Y(e);
+    ctx.beginPath();
+    ctx.moveTo(geo.L, y);
+    ctx.lineTo(right, y);
+    ctx.stroke();
+  }
+
+  // threshold lines
+  ctx.strokeStyle = colors.ink;
+  ctx.lineWidth = 1.5;
+  ctx.setLineDash([6, 4]);
+  ctx.beginPath();
+  ctx.moveTo(x6, geo.TP);
+  ctx.lineTo(x6, bottom);
+  ctx.moveTo(geo.L, y20);
+  ctx.lineTo(right, y20);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // points: unscored are not on the map; P1+ diamonds are drawn last
+  const rows = plot.interactive ? state.rows : [];
+  const filters = plot.interactive ? activeFilterSets() : { groups: new Set(), text: '' };
+  const scored = rows.filter((row) => row.cvss && row.epss && row.cvss.score != null && row.epss.score != null);
+  const small = scored.length > 400;
+  const radius = small ? 4 : 7;
+  const ordered = scored
+    .slice()
+    .sort((a, b) => (a.priority === 'P1+' ? 1 : 0) - (b.priority === 'P1+' ? 1 : 0));
+  plot.points = [];
+  for (const row of ordered) {
+    const vx = X(row.cvss.score);
+    const vy = Y(row.epss.score);
+    const faded = pointFaded(row, filters);
+    ctx.save();
+    ctx.globalAlpha = faded ? 0.15 : small ? 0.75 : 1;
+    ctx.fillStyle = colors[pointColor[row.priority] ?? 'p4'];
+    ctx.strokeStyle = colors.panel;
+    ctx.lineWidth = small ? 1 : 2;
+    ctx.beginPath();
+    if (row.priority === 'P1+') {
+      const s = radius + 2;
+      ctx.moveTo(vx, vy - s);
+      ctx.lineTo(vx + s, vy);
+      ctx.lineTo(vx, vy + s);
+      ctx.lineTo(vx - s, vy);
+      ctx.closePath();
+    } else {
+      ctx.arc(vx, vy, radius, 0, Math.PI * 2);
+    }
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+    plot.points.push({ row, vx, vy });
+  }
+
+  drawOverlay(plot, geo, X, Y, x6, y20);
+  placeKnobs(plot, geo, x6, y20);
+}
+
+function drawOverlay(plot, geo, X, Y, x6, y20) {
+  const overlay = plot.overlay;
+  overlay.setAttribute('viewBox', '0 0 ' + geo.W + ' ' + geo.H);
+  const children = [];
+  const narrow = plot.wrap.clientWidth < 600;
+
+  const tick = (text, x, y, anchor) => {
+    const node = svgEl('text', { x, y, 'text-anchor': anchor });
+    node.textContent = text;
+    children.push(node);
+  };
+  for (const e of [0, 0.001, 0.01, 0.05, 0.5, 1]) {
+    tick((+(e * 100).toFixed(2)) + '%', geo.L - 6, Y(e) + 4, 'end');
+  }
+  for (const v of [0, 2, 4, 8, 10]) {
+    tick(String(v), X(v), geo.H - geo.B + 18, 'middle');
+  }
+  tick('How severe (CVSS)', (geo.L + geo.W - geo.R) / 2, geo.H - 6, 'middle');
+  tick('How likely in the next 30 days (EPSS)', 4, 14, 'start');
+
+  const bottom = geo.H - geo.B;
+  const quadrant = (name, sub, x, y, anchor) => {
+    const q = svgEl('text', { class: 'q', x, y, 'text-anchor': anchor });
+    q.textContent = name;
+    children.push(q);
+    if (!narrow) {
+      const s = svgEl('text', { x, y: y + 18, 'text-anchor': anchor });
+      s.textContent = sub;
+      children.push(s);
+    }
+  };
+  quadrant('P3', 'Likely, less severe', geo.L + 10, geo.TP + 22, 'start');
+  quadrant('P4', 'Can wait', geo.L + 10, y20 + 34, 'start');
+  quadrant('P2', 'Severe, not likely', x6 + 10, y20 + 24, 'start');
+  quadrant('P1', 'Severe and likely', x6 + 10, geo.TP + 22, 'start');
+  overlay.replaceChildren(...children);
+}
+
+function placeKnobs(plot, geo, x6, y20) {
+  const bottom = geo.H - geo.B;
+  const cvssKnob = plot.knobs.x;
+  cvssKnob.style.setProperty('left', (x6 / geo.W) * 100 + '%');
+  cvssKnob.style.setProperty('top', (bottom / geo.H) * 100 + '%');
+  cvssKnob.textContent = state.thresholds.cvss_threshold.toFixed(1);
+  cvssKnob.setAttribute('aria-valuemin', '0');
+  cvssKnob.setAttribute('aria-valuemax', '10');
+  cvssKnob.setAttribute('aria-valuenow', String(state.thresholds.cvss_threshold));
+  cvssKnob.setAttribute('aria-valuetext', state.thresholds.cvss_threshold.toFixed(1));
+
+  const epssKnob = plot.knobs.y;
+  epssKnob.style.setProperty('left', ((geo.L - 4) / geo.W) * 100 + '%');
+  epssKnob.style.setProperty('top', (y20 / geo.H) * 100 + '%');
+  const percent = fmtPercent(state.thresholds.epss_threshold * 100);
+  epssKnob.textContent = percent + '%';
+  epssKnob.setAttribute('aria-valuemin', '0');
+  epssKnob.setAttribute('aria-valuemax', '100');
+  epssKnob.setAttribute('aria-valuenow', percent);
+  epssKnob.setAttribute('aria-valuetext', percent + '%');
+}
+
+// --- groups -----------------------------------------------------------
+
+function buildGroups() {
+  const host = $('groups');
+  host.replaceChildren();
+  for (const key of PRIORITY_ORDER) {
+    const [title, blurb] = GROUP_TEXT[key];
+    const button = el('button');
+    button.type = 'button';
+    button.setAttribute('aria-pressed', 'false');
+    button.dataset.group = key;
+    button.append(glyph(key));
+    const b = el('b');
+    b.append(document.createTextNode(key === 'Unscored' ? 'Unscored' : key));
+    if (key !== 'Unscored') {
+      b.append(el('i'));
+      b.append(document.createTextNode(title));
+    }
+    button.append(b);
+    button.append(el('small', null, blurb));
+    button.append(el('span', 'n', '0'));
+    button.addEventListener('click', () => {
+      if (state.groups.has(key)) state.groups.delete(key);
+      else state.groups.add(key);
+      button.setAttribute('aria-pressed', state.groups.has(key) ? 'true' : 'false');
+      // renderTable clamps the page into range
+      renderTable();
+      drawPlots();
+      announce(
+        state.groups.has(key)
+          ? key + ' group filter on.'
+          : key + ' group filter off.'
+      );
+    });
+    host.append(button);
+  }
+}
+
+function renderGroups() {
+  const counts = state.summary ?? {};
+  for (const button of $('groups').children) {
+    const key = button.dataset.group;
+    const n = counts[key] ?? 0;
+    button.querySelector('.n').textContent = fmtInt(n);
+    button.classList.toggle('zero', n === 0);
+    button.setAttribute('aria-pressed', state.groups.has(key) ? 'true' : 'false');
+  }
+}
+
+// --- table ------------------------------------------------------------
+
+const COLUMNS = [
+  { key: 'priority', label: 'Priority' },
+  { key: 'cve', label: 'CVE' },
+  { key: 'vendor', label: 'Vendor and product' },
+  { key: 'cvss', label: 'CVSS', right: true },
+  { key: 'epss', label: 'EPSS', right: true },
+  { key: 'due', label: 'CISA due date' },
+  { key: null, label: '' },
+];
+
+function buildHead() {
+  const row = $('table-head');
+  row.replaceChildren();
+  for (const column of COLUMNS) {
+    const th = el('th');
+    th.scope = 'col';
+    if (column.right) th.className = 'r';
+    if (column.key) {
+      const button = el('button', null, column.label);
+      button.type = 'button';
+      button.setAttribute('aria-description', 'Sortable');
+      // the invoker command needs the real attributes, not expando properties
+      button.setAttribute('commandfor', 'results-table');
+      button.setAttribute('command', '--sort');
+      const arrow = el('span', 'arrow');
+      arrow.setAttribute('aria-hidden', 'true');
+      button.append(arrow);
+      button.dataset.column = column.key;
+      th.append(button);
+      th.dataset.column = column.key;
+    }
+    row.append(th);
+  }
+  const table = $('results-table');
+  const sort = (button) => {
+    const th = button.closest('th');
+    const column = th.dataset.column;
+    if (state.sort.column === column) {
+      state.sort.direction = state.sort.direction === 'asc' ? 'desc' : 'asc';
+    } else {
+      state.sort = { column, direction: firstDirection(column) };
+    }
+    for (const cell of row.children) cell.removeAttribute('aria-sort');
+    th.setAttribute('aria-sort', state.sort.direction === 'asc' ? 'ascending' : 'descending');
+    state.page = 0;
+    renderTable();
+    announce(
+      'Sorted by ' +
+        columnLabel(column) +
+        ', ' +
+        (state.sort.direction === 'asc' ? 'ascending' : 'descending') +
+        ', ' +
+        filteredSorted().length +
+        ' rows.'
+    );
+  };
+  table.addEventListener('command', (event) => {
+    if (event.command === '--sort') sort(event.source);
+  });
+  if (!('commandForElement' in HTMLButtonElement.prototype)) {
+    for (const button of row.querySelectorAll('button[data-column]')) {
+      button.addEventListener('click', () => sort(button));
+    }
+  }
+  for (const cell of row.children) {
+    if (cell.dataset.column === state.sort.column) {
+      cell.setAttribute('aria-sort', 'ascending');
+    }
+  }
+}
+
+function columnLabel(key) {
+  return (COLUMNS.find((c) => c.key === key) || {}).label || key;
+}
+
+function filteredSorted() {
+  const filtered = filterResults(state.rows, {
+    priorities: [...state.groups],
+    text: state.text,
+  });
+  return sortResults(filtered, state.sort.column, state.sort.direction);
+}
+
+function renderTable() {
+  const sorted = filteredSorted();
+  const pages = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE));
+  state.page = Math.min(state.page, pages - 1);
+  const slice = sorted.slice(state.page * PAGE_SIZE, (state.page + 1) * PAGE_SIZE);
+
+  $('list-title').textContent = 'All ' + fmtInt(sorted.length) + ' CVE' + (sorted.length === 1 ? '' : 's');
+  $('table-cap').textContent =
+    'All ' + fmtInt(sorted.length) + ' CVEs, sorted by ' + columnLabel(state.sort.column);
+
+  const body = $('table-body');
+  body.replaceChildren();
+  if (sorted.length === 0 && state.rows.length > 0) {
+    const tr = el('tr');
+    const td = el('td');
+    td.colSpan = 7;
+    td.append(document.createTextNode('No CVEs match the filters. '));
+    const clear = el('button', 'btn', 'Clear filters');
+    clear.type = 'button';
+    clear.addEventListener('click', clearFilters);
+    td.append(clear);
+    tr.append(td);
+    body.append(tr);
+  }
+  for (const row of slice) {
+    body.append(buildRow(row));
+    if (state.expanded.has(row.cve)) body.append(buildDetailShell(row));
+  }
+
+  const from = sorted.length === 0 ? 0 : state.page * PAGE_SIZE + 1;
+  const to = Math.min(sorted.length, (state.page + 1) * PAGE_SIZE);
+  $('showing').textContent =
+    'Showing ' + fmtInt(from) + ' to ' + fmtInt(to) + ' of ' + fmtInt(sorted.length);
+  $('pager').hidden = pages <= 1;
+  $('prev-page').disabled = state.page === 0;
+  $('next-page').disabled = state.page >= pages - 1;
+}
+
+function buildRow(row) {
+  const tr = el('tr', 'row');
+
+  const priority = el('td', 'c-pr');
+  const wrap = el('span', 'pr');
+  wrap.append(glyph(row.priority));
+  wrap.append(document.createTextNode(row.priority));
+  priority.append(wrap);
+  tr.append(priority);
+
+  const id = el('th', 'c-id', row.cve);
+  id.scope = 'row';
+  tr.append(id);
+
+  const vendor = el('td', 'c-v');
+  for (const part of vendorCell(row)) {
+    vendor.append(el('span', part.sub ? 'sub' : '', part.text));
+    if (!part.sub) vendor.append(document.createTextNode(' '));
+  }
+  tr.append(vendor);
+
+  const cvss = el('td', 'r', row.cvss ? row.cvss.score.toFixed(1) : '–');
+  cvss.dataset.l = 'CVSS';
+  tr.append(cvss);
+  const epss = el('td', 'r', fmtEpss(row.epss ? row.epss.score : null));
+  epss.dataset.l = 'EPSS';
+  tr.append(epss);
+  const due = el('td', 'c-k', row.kev && row.kev.due ? fmtDate(row.kev.due) : '');
+  due.dataset.l = 'Due';
+  tr.append(due);
+
+  const cell = el('td', 'c-x');
+  const button = el('button', 'x');
+  button.type = 'button';
+  button.setAttribute('aria-label', 'Details for ' + row.cve);
+  const detailId = 'detail-' + row.cve;
+  if (state.expanded.has(row.cve)) button.setAttribute('aria-controls', detailId);
+  button.setAttribute('aria-expanded', state.expanded.has(row.cve) ? 'true' : 'false');
+  button.append(chevron());
+  button.addEventListener('click', () => toggleDetail(row, button, detailId));
+  cell.append(button);
+  tr.append(cell);
+  return tr;
+}
+
+function toggleDetail(row, button, detailId) {
+  const open = state.expanded.has(row.cve);
+  if (open) {
+    state.expanded.delete(row.cve);
+    button.setAttribute('aria-expanded', 'false');
+    button.removeAttribute('aria-controls');
+    const shell = $('table-body').querySelector('#' + cssEscape(detailId));
+    if (shell) shell.remove();
+    return;
+  }
+  state.expanded.add(row.cve);
+  button.setAttribute('aria-expanded', 'true');
+  button.setAttribute('aria-controls', detailId);
+  const shell = buildDetailShell(row, detailId);
+  button.closest('tr').after(shell);
+}
+
+function cssEscape(value) {
+  return window.CSS.escape(value);
+}
+
+function buildDetailShell(row, detailId) {
+  const tr = el('tr', 'detail');
+  tr.id = detailId ?? 'detail-' + row.cve;
+  const td = el('td');
+  td.colSpan = 7;
+  const box = el('div', 'box');
+  const reason = el('p', null, row.reason || '');
+  box.append(reason);
+  const dl = el('dl');
+  addPair(dl, 'CVSS', detailCvss(row));
+  addPair(dl, 'EPSS', detailEpss(row));
+  if (row.kev) {
+    addPair(dl, 'KEV entry', row.kev.name ?? '');
+    addPair(dl, 'Added to KEV', fmtDate(row.kev.added) + ', due ' + fmtDate(row.kev.due));
+    addPair(dl, 'Ransomware use', row.kev.ransomware ? 'Known' : 'None known');
+  }
+  if (row.cvss && row.cvss.vector) addPair(dl, 'Vector', row.cvss.vector);
+  if (row.status !== 'ok') addPair(dl, 'Status', sentenceCase(row.status));
+  box.append(dl);
+  const extra = el('div', 'detail-extra');
+  const extraNote = el('p');
+  const extraList = el('dl');
+  extra.append(extraNote, extraList);
+  box.append(extra);
+  const link = el('a', 'link nvd-link', 'Open in NVD');
+  link.href = 'https://nvd.nist.gov/vuln/detail/' + encodeURIComponent(row.cve);
+  box.append(link);
+  td.append(box);
+  tr.append(td);
+  // nothing more to fetch for a CVE the snapshot does not hold
+  if (row.status !== 'not found') loadDetail(row, extraNote, extraList);
+  return tr;
+}
+
+function detailCvss(row) {
+  if (!row.cvss) return 'No CVSS score.';
+  return (
+    row.cvss.score.toFixed(1) +
+    ' ' +
+    sentenceCase(row.cvss.severity) +
+    ', version ' +
+    (row.cvss.version ?? '?') +
+    ', scored by ' +
+    fmtSource(row.cvss.source)
+  );
+}
+
+function fmtSource(source) {
+  if (!source) return 'the snapshot';
+  if (/nvd@nist\.gov/i.test(source)) return 'NVD';
+  return source;
+}
+
+function detailEpss(row) {
+  if (!row.epss) return 'No EPSS score.';
+  // two plain sentences: "More than 99.9% chance of attack in the next 30
+  // days. Higher than 99.9% of all CVEs." The ">" becomes "More than" once,
+  // at the front, so neither number carries a symbol
+  const score = fmtEpss(row.epss.score);
+  const pct = fmtEpss(row.epss.percentile ?? row.epss.score);
+  const lead = score.startsWith('>') ? 'More than ' : '';
+  return (
+    lead +
+    score.replace('>', '') +
+    ' chance of attack in the next 30 days. Higher than ' +
+    pct.replace('>', '') +
+    ' of all CVEs.'
+  );
+}
+
+function addPair(dl, term, value) {
+  const holder = el('div');
+  holder.append(el('dt', null, term));
+  holder.append(el('dd', null, value));
+  dl.append(holder);
+}
+
+function loadDetail(row, note, list) {
+  const cacheKey = row.cve + '|' + state.thresholds.cvss_threshold + '|' + state.thresholds.epss_threshold + '|' + state.thresholds.cvss_version;
+  if (state.detailCache.has(cacheKey)) {
+    fillDetail(list, state.detailCache.get(cacheKey));
+    return;
+  }
+  note.textContent = 'Loading details…';
+  api
+    .getDetail(row.cve, currentThresholds())
+    .then((detail) => {
+      state.detailCache.set(cacheKey, detail);
+      fillDetail(list, detail);
+      note.textContent = '';
+    })
+    .catch((err) => {
+      note.textContent =
+        'Details could not be loaded' + (err && err.message ? ': ' + finishSentence(err.message) + '.' : '.');
+    });
+}
+
+function fillDetail(list, detail) {
+  list.replaceChildren();
+  // Published and Modified share one row above the description, which takes
+  // the full width of the box with the text capped near 75 characters
+  const dates = el('div', 'dates');
+  if (detail.published) addPair(dates, 'Published', fmtDate(detail.published));
+  if (detail.modified) addPair(dates, 'Modified', fmtDate(detail.modified));
+  if (dates.childElementCount) list.append(dates);
+  if (detail.description) {
+    const desc = el('div', 'desc');
+    addPair(desc, 'Description', detail.description);
+    list.append(desc);
+  }
+}
+
+// Paging: show the new page, bring its start into view, announce it once, and
+// hand focus to the other button when the pressed one becomes disabled.
+function goPage(delta, pressedId) {
+  state.page += delta;
+  renderTable();
+  const pages = Math.max(1, Math.ceil(filteredSorted().length / PAGE_SIZE));
+  announce('Page ' + (state.page + 1) + ' of ' + pages);
+  const behavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+  const wrapper = document.querySelector('.tw');
+  if (wrapper) wrapper.scrollIntoView({ block: 'start', behavior });
+  const prev = $('prev-page');
+  const next = $('next-page');
+  if (pressedId === 'prev-page' && prev.disabled) next.focus();
+  else if (pressedId === 'next-page' && next.disabled) prev.focus();
+}
+
+let filterAnnouncedAt = 0;
+let filterTimer = null;
+
+// While the user types, say the result at most once every 500 ms.
+function announceFilterSoon() {
+  const wait = Math.max(0, 500 - (Date.now() - filterAnnouncedAt));
+  window.clearTimeout(filterTimer);
+  filterTimer = window.setTimeout(() => {
+    filterAnnouncedAt = Date.now();
+    const n = filteredSorted().length;
+    announce(
+      n === 0
+        ? 'No CVEs match the filter.'
+        : n === 1
+          ? '1 CVE matches the filter.'
+          : fmtInt(n) + ' CVEs match the filter.'
+    );
+  }, wait);
+}
+
+function clearFilters() {
+  state.groups = new Set();
+  state.text = '';
+  $('filter').value = '';
+  state.page = 0;
+  for (const button of $('groups').children) button.setAttribute('aria-pressed', 'false');
+  renderTable();
+  drawPlots();
+  announce('Filters cleared.');
+}
+
+// --- exports ----------------------------------------------------------
+
+function exportRows() {
+  return filteredSorted();
+}
+
+function wireExports() {
+  $('copy-csv-btn').addEventListener('click', async () => {
+    const csv = toCsv(exportRows());
+    try {
+      await navigator.clipboard.writeText(csv);
+      announce('CSV copied to the clipboard.');
+    } catch {
+      announce('The clipboard is not available in this browser.');
+    }
+  });
+  $('download-csv-btn').addEventListener('click', () => {
+    download('cve-prioritizer.csv', toCsv(exportRows()), 'text/csv');
+    announce('CSV download started.');
+  });
+  $('download-json-btn').addEventListener('click', () => {
+    download('cve-prioritizer.json', JSON.stringify(exportRows(), null, 2), 'application/json');
+    announce('JSON download started.');
+  });
+  $('prev-page').addEventListener('click', () => goPage(-1, 'prev-page'));
+  $('next-page').addEventListener('click', () => goPage(1, 'next-page'));
+}
+
+function download(name, text, type) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const link = el('a');
+  link.href = url;
+  link.download = name;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+// --- wiring -----------------------------------------------------------
+
+function renderAll() {
+  renderHeadline();
+  renderGroups();
+  renderTable();
+  drawPlots();
+  const unscored = state.summary ? state.summary.Unscored : 0;
+  $('unscored-note').textContent =
+    unscored > 0
+      ? unscored === 1
+        ? '1 CVE has no score and is not on the map.'
+        : fmtInt(unscored) + ' CVEs have no score and are not on the map.'
+      : '';
+}
+
+function init() {
+  const params = new URLSearchParams(window.location.search);
+  if (params.get('theme') === 'light' || params.get('theme') === 'dark') {
+    document.documentElement.dataset.theme = params.get('theme');
+  }
+  readSettings();
+
+  buildGroups();
+  buildHead();
+  buildPlot($('start-plot'), false);
+  const resultsPlot = buildPlot($('results-plot'), true);
+  resultsPlot.canvas.__plot = resultsPlot;
+  for (const plot of plots) plot.canvas.__plot = plot;
+
+  wireStartScreen();
+  wireValidation();
+  wireVersionRadios();
+  wireExports();
+
+  $('filter').addEventListener('input', (event) => {
+    state.text = event.target.value;
+    // the page clamps in renderTable; no reset here
+    renderTable();
+    drawPlots();
+    announceFilterSoon();
+  });
+  $('banner-retry').addEventListener('click', () => {
+    const action = state.retry;
+    hideBanner();
+    if (action) action();
+  });
+
+  const observer = new ResizeObserver(() => drawPlots());
+  for (const plot of plots) observer.observe(plot.wrap);
+  // the canvas holds its own copy of the colours: repaint when the system
+  // theme flips
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => drawPlots());
+
+  // perf probe, only with ?perf=1: times one synchronous redraw of every plot
+  if (new URLSearchParams(window.location.search).has('perf')) {
+    window.__cvpState = state;
+    window.__cvpRedraw = () => {
+      const began = performance.now();
+      for (const plot of plots) drawPlot(plot);
+      return performance.now() - began;
+    };
+  }
+
+  syncThresholdControls();
+  boot().then((meta) => {
+    if (meta && params.get('sample') !== null) {
+      $('cve-text').value = SAMPLE.join('\n');
+      rankCurrent();
+    }
+  });
+}
+
+// the table needs an id for the invoker commands
+$('table-body').closest('table').id = 'results-table';
+
+init();
