@@ -867,11 +867,18 @@ body.no-motion .queue-panel{transition:none}
 .cmp-chip b{color:var(--ink);font-weight:650}
 .cmp-row-what{color:var(--ink-2);font-size:12.5px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cmp-row-right{display:flex;flex-direction:column;align-items:flex-end;gap:2px}
-.cmp-row-cve{font-family:ui-monospace,monospace;font-size:12px}
+.cmp-row-cve{font-family:ui-monospace,monospace;font-size:12.5px;font-weight:650;color:var(--ink)}
 .cmp-row-pc{font-weight:650;color:var(--ink)}
+.cmp-row-cve{white-space:nowrap}
+.cmp-all{display:none}
 .compare-detail{margin-top:14px;background:var(--panel);border-radius:16px;padding:14px 18px;display:flex;flex-direction:column;gap:6px}
 .compare-detail p{margin:0;color:var(--ink-2);font-size:14px}
 .cmp-detail-head{font-weight:680;font-size:16px}
+/* the key: each priority with its sign and colour, the same signs as the
+   chips of the rows and the signs of the picture */
+.cmp-key{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:12px;font-size:13px;color:var(--ink-2)}
+.cmp-key-item{display:inline-flex;align-items:center;gap:6px}
+.cmp-key-item svg{width:12px;height:12px;flex:none}
 @media(max-width:860px){
   .q-row{grid-template-columns:44px minmax(0,1fr);grid-template-areas:"open text" "open upd" "open bar" "open right"}
   .q-open{grid-area:open;align-self:start}
@@ -882,6 +889,14 @@ body.no-motion .queue-panel{transition:none}
   .q-opened,.q-askver,.q-choose{grid-column:2/-1}
   .compare-cols{grid-template-columns:minmax(0,1fr)}
   .compare-box{height:340px}
+  /* on a phone the list comes first and the page scrolls it: no window of its own */
+  .compare-side{order:-1}
+  .compare-list{max-height:none;overflow:visible}
+  /* the first rows, then the picture: hundreds of rows would bury it */
+  .compare-list.short .cmp-row:nth-child(n+9){display:none}
+  .cmp-all:not([hidden]){display:block;margin:8px auto 0}
+  .cmp-row-nameline{flex-wrap:wrap;gap:2px 8px}
+  .cmp-row-what{white-space:normal}
 }
 
 /* the environment view only shows in the environment view, even when the map

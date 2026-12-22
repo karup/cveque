@@ -635,7 +635,7 @@ export function startLatestPage({ api, env, search, onRunThis, onChoose, onGoLis
         button.setAttribute('aria-pressed', String(!!place && place.line === li && place.cell === ci));
         button.setAttribute(
           'aria-label',
-          cell.name + ', ' + items.length + ' to fix first, ' + seen + ' seen in attacks'
+          cell.name + ', ' + items.length + ' to fix first, ' + seen + ' attacked'
         );
         const ph = document.createElement('span');
         ph.className = 'lt-ph';
@@ -667,7 +667,7 @@ export function startLatestPage({ api, env, search, onRunThis, onChoose, onGoLis
     const lg = document.createElement('span');
     lg.className = 'lg';
     for (const entry of [
-      ['P1+', 'seen in attacks', true],
+      ['P1+', 'attacked', true],
       ['P1', 'severe and likely', false],
     ]) {
       const s = document.createElement('span');
@@ -698,7 +698,7 @@ export function startLatestPage({ api, env, search, onRunThis, onChoose, onGoLis
     const q = document.createElement('p');
     q.className = 'q';
     q.textContent =
-      'Your environment already holds a drawing. Add the systems of this layout to it, or replace it with them? Replacing can be undone.';
+      'Your environment already holds your systems. Add the systems of this layout to them, or replace yours? Replacing can be undone.';
     const add = document.createElement('button');
     add.type = 'button';
     add.className = 'btn';

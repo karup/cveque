@@ -8,8 +8,9 @@ import { checkLine, effectTail } from '../site/env-page/sentences.js';
 test('the first line names what is there to check while nothing is judged', () => {
   assert.equal(checkLine({ cves: 0, unsure: 274 }, true), '274 CVEs to check, version missing.');
   assert.equal(checkLine({ cves: 0, unsure: 274 }, false), '274 CVEs to check.');
-  assert.equal(checkLine({ cves: 865, unsure: 26 }, true), '865 CVEs in what you run.');
-  assert.equal(checkLine({ cves: 0, unsure: 0 }, true), '0 CVEs in what you run.');
+  assert.equal(checkLine({ cves: 865, unsure: 26 }, true), '865 CVEs in your systems.');
+  assert.equal(checkLine({ cves: 865, unsure: 26 }, false), '865 CVEs in your systems.');
+  assert.equal(checkLine({ cves: 0, unsure: 0 }, true), '0 CVEs in your systems.');
 });
 
 test('the tail of the line says what the action did', () => {

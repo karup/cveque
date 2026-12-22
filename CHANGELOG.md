@@ -48,6 +48,18 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Changed
 
+- The compare of task 47 and one word for one thing: the axes are the seven
+  built-in ones only, each once in each field, with tick labels and a key of
+  the signs, and no axis of pure unknowns; the headline is a true sentence
+  over the rows ("14 CVEs are due within 3 days.", "865 CVEs by priority and
+  date published.") and never "0 stand out" above rows; the list leads with
+  the CVE in bold, then "in the system", then what attackers can do, and the
+  chance as "43% likely"; on a phone the list comes first and the page scrolls
+  it; and the page says one thing one way: "attacked" for P1+, whole per cent
+  with "over 99%" and "under 1%", "not rated yet", "check by hand", "your
+  systems", "Common systems" and "More products" with the product names as
+  people write them, "Add a system" in the dock and the lists, and "was due"
+  for a date that has passed.
 - The page flow of task 46: the first added system opens its card with the
   focus in its Version field, the field's example fits the product, and the
   line under the headline says which CVEs await the version; the card takes

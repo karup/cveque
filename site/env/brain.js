@@ -620,9 +620,9 @@ function reasonsOf(finding, facts, exp, held, own, base, priority) {
     });
   }
   if (finding.kev) {
-    out.push({ code: 'attacked_kev', text: 'Attackers are using it (CISA)' });
+    out.push({ code: 'attacked_kev', text: 'Attackers use it (CISA)' });
   } else if (finding.sighted === true) {
-    out.push({ code: 'attacked_sighted', text: 'Seen in attacks' });
+    out.push({ code: 'attacked_sighted', text: 'Attackers use it' });
   } else {
     out.push({ code: 'attacked_none', text: 'No known attacks' });
   }

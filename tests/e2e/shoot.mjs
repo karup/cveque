@@ -195,9 +195,9 @@ async function main() {
     await phoneMap.shot(path.join(SHOTS, 'map-start-light-390.webp'), true);
     phoneMap.close();
 
-    // the fix queue and the compare: light and dark at 1440 and 390
+    // the fix queue and the compare: light and dark at 1440, 768 and 390
     for (const theme of ['light', 'dark']) {
-      for (const [width, height] of [[1440, 1000], [390, 1400]]) {
+      for (const [width, height] of [[1440, 1000], [768, 1000], [390, 1400]]) {
         const pg = await open(base + '/?theme=' + theme + '#environment', { w: width, h: height });
         await sleep(900);
         await pg.ev(`document.getElementById('empty-example').click()`);
@@ -223,13 +223,15 @@ async function main() {
           await sleep(150);
           if (await pg.ev(`document.querySelectorAll('#cmp-list li').length > 0`)) break;
         }
-        // the plugin axes arrive from the sources; wait for them
+        // the built-in axes are there as soon as the findings are
         for (let i = 0; i < 40; i++) {
           await sleep(150);
-          if (await pg.ev(`[...document.getElementById('cmp-x').options].some((o) => o.value.indexOf('kev.') === 0)`)) break;
+          if (await pg.ev(`document.getElementById('cmp-x').options.length > 0`)) break;
         }
         await sleep(400);
-        await pg.shot(path.join(SHOTS, 'compare-' + tag + '.webp'), true);
+        // on a phone the list runs with the page, so the whole page is taller
+        // than Chrome can capture: the view shot shows the list first
+        await pg.shot(path.join(SHOTS, 'compare-' + tag + '.webp'), width !== 390);
         pg.close();
       }
     }

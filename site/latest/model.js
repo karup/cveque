@@ -61,7 +61,7 @@ const LIB_TEXT = {
 // The legend: the name goes with the priority, and the shape tells red from
 // orange (a diamond for P1+, circles for the rest).
 export const LEGEND = [
-  { key: 'P1+', name: 'P1+ seen in attacks', shape: 'diamond', var: '--p1x' },
+  { key: 'P1+', name: 'P1+ attacked', shape: 'diamond', var: '--p1x' },
   { key: 'P1', name: 'P1 severe and likely', shape: 'circle', var: '--p1' },
   { key: 'P2', name: 'P2 severe, not likely', shape: 'circle', var: '--p2' },
   { key: 'P3', name: 'P3 likely, less severe', shape: 'circle', var: '--p3' },
@@ -106,7 +106,7 @@ export function headlineFew(firstTotal) {
 export function ledeText(since, year) {
   if (!since) return 'Attacked ones first, then the most likely.';
   return (
-    'New, or newly seen in attacks, since ' + fmtDayYear(since, year) + '. ' +
+    'New, or newly attacked, since ' + fmtDayYear(since, year) + '. ' +
     'Attacked ones first, then the most likely.'
   );
 }
@@ -132,16 +132,16 @@ function yearOf(cve) {
   return m ? Number(m[1]) : null;
 }
 
-// A chance in per cent, the way the list page says it: 99 at the top, whole
-// numbers from 10, one decimal below.
+// A chance in per cent, the way the list page says it: whole per cent, "over
+// 99%" above 99 and "under 1%" below 1, where a whole number would promise
+// too much or too little. The exact number lives in the details and the CSV.
 export function pct(value) {
   if (value == null || value === '') return '·';
   const e = Number(value);
   if (!Number.isFinite(e)) return '·';
-  if (e > 0.995) return 'over 99%';
-  if (e > 0.99) return '99%';
-  if (e * 100 >= 10) return Math.round(e * 100) + '%';
-  return (e * 100).toFixed(1) + '%';
+  if (e > 0.99) return 'over 99%';
+  if (e < 0.01) return 'under 1%';
+  return Math.round(e * 100) + '%';
 }
 
 // The date of a KEV listing, as a person would read it.
@@ -171,10 +171,19 @@ function packagesText(t) {
 
 function whyText(t) {
   const seen = t.kev_added
-    ? 'CISA saw attacks and listed it on ' + fmtDay(t.kev_added) + '.'
-    : 'No attacks confirmed yet, but it is both severe and likely.';
-  const severity = t.cvss == null ? 'not rated' : t.cvss + ' of 10';
-  return seen + ' ' + pct(t.epss) + ' chance of attacks in the next 30 days, severity ' + severity + '.';
+    ? 'CISA listed it as attacked on ' + fmtDay(t.kev_added) + '.'
+    : 'No known attacks yet, but it is both severe and likely.';
+  const severity = t.cvss == null ? 'not rated yet' : t.cvss + ' of 10';
+  // the chance opens its own sentence, so a word like "over" stands capital
+  const chance = capFirst(pct(t.epss)) + ' chance of attacks in the next 30 days, severity ' + severity + '.';
+  return seen + ' ' + chance;
+}
+
+// The first letter of a sentence capitalised, so a chance like "over 99%"
+// reads as a sentence when it opens one.
+function capFirst(text) {
+  const s = String(text ?? '');
+  return s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
 }
 
 // The server cuts a long description at 330 characters, in the middle of a

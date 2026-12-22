@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { patchedText, goneCount, countLabel } from '../site/queue/model.js';
+import { patchedText, goneCount, countLabel, specialReason } from '../site/queue/model.js';
 
 // Task 46, points 3 and 6: the patched line of the queue and the words the
 // screen reader gets for its counts, as pure strings.
@@ -40,5 +40,13 @@ test('the counts of the queue speak in words, never in tier keys', () => {
   assert.equal(countLabel(22, 'p2'), '22 severe');
   assert.equal(countLabel(1, 'p3'), '1 likely');
   assert.equal(countLabel(31, 'p4'), '31 can wait');
-  assert.equal(countLabel(4, 'unscored'), '4 not rated');
+  assert.equal(countLabel(4, 'unscored'), '4 not rated yet');
+});
+
+test('the reason of a row is one word for one thing', () => {
+  assert.equal(specialReason({ attacked: true }), 'attackers use it');
+  assert.equal(specialReason({ reasons: [{ code: 'automation_yes' }] }), 'can be automated');
+  assert.equal(specialReason({ reasons: [{ code: 'impact_total' }] }), 'gives full control');
+  assert.equal(specialReason({ held: true }), 'a guard holds it');
+  assert.equal(specialReason({}), 'no known attacks');
 });

@@ -31,6 +31,17 @@ const COUNTERS = [
   { key: 'hand', label: 'check by hand', glyph: 'none' },
 ];
 
+// Words a plain capital letter gets wrong, as their makers write them.
+const NAME_WORDS = new Map(
+  (
+    'API ASP BIOS CMS CRM DB2 DNS ERP F5 FTP GNU HP HTTP HTTPS IBM IDE iOS IP iPadOS IPsec jQuery JSON JWT LDAP ' +
+    'macOS MariaDB MongoDB MySQL .NET NAS nginx NTP OpenSSH OpenSSL OS PAN-OS PDF PHP phpMyAdmin PostgreSQL QNAP ' +
+    'SAML SAP SDK SMTP SQL SQLite SSH SSL TLS UEFI UI URL USB VMware VPN WordPress XML YAML'
+  )
+    .split(' ')
+    .map((w) => [w.toLowerCase(), w])
+);
+
 export function startEnvPage({ api, onState, saveView } = {}) {
   const $ = (id) => document.getElementById(id);
   const say = makeAnnouncer($('env-status')).say;
@@ -93,13 +104,24 @@ export function startEnvPage({ api, onState, saveView } = {}) {
 
   // --- the shared pieces the views call ----------------------------------
 
-  // The search behind every "add a system" field, in three groups: our own
-  // knowledge first, then the NVD products with their number of CVEs, then
-  // "Add '…' without a product". An option found by an alias or a tag says
-  // so, and a product the library cannot look up says "not looked up". The
-  // last group, and the group heads, are for the environment's add fields
-  // (opts.addFree); the first page's product search gets the plain list, so a
-  // word that finds nothing still says so.
+  // The name as people write it: the slugs of the data ("tomcat_native",
+  // "apache") with their underscores as spaces and each word capitalised, so
+  // a suggestion reads "Tomcat Native (Apache)" and never like a file name.
+  function prettyName(text) {
+    return String(text ?? '')
+      .split(/[\s_]+/)
+      .filter(Boolean)
+      .map((w) => NAME_WORDS.get(w.toLowerCase()) || w.charAt(0).toUpperCase() + w.slice(1))
+      .join(' ');
+  }
+
+  // The search behind every "add a system" field, in three groups: "Common
+  // systems" (our own knowledge) first, then "More products" (the rest, with
+  // their number of CVEs), then "Add '…' without a product". An option found
+  // by an alias or a tag says so, and a product the library cannot look up
+  // says "not looked up". The last group, and the group heads, are for the
+  // environment's add fields (opts.addFree); the first page's product search
+  // gets the plain list, so a word that finds nothing still says so.
   async function searchProducts(text, opts = {}) {
     const knowledge = store.state.knowledge;
     const out = [];
@@ -125,7 +147,7 @@ export function startEnvPage({ api, onState, saveView } = {}) {
           value: entry.id,
           label: entry.name,
           detail,
-          groupLabel: firstOurs ? 'Ours' : '',
+          groupLabel: firstOurs ? 'Common systems' : '',
           data: { kind: entry.id, name: entry.name, products: null },
         });
         firstOurs = false;
@@ -142,11 +164,11 @@ export function startEnvPage({ api, onState, saveView } = {}) {
           const n = typeof p.cves === 'number' ? fmtInt(p.cves) : null;
           out.push({
             value: p.id,
-            label: p.product,
-            detail: [p.vendor, n ? n + (n === '1' ? ' CVE' : ' CVEs') : null]
-              .filter(Boolean)
-              .join(', '),
-            groupLabel: firstNvd ? 'From NVD' : '',
+            // the name as people write it, the vendor in brackets, and the
+            // number of CVEs at the right: "Tomcat Native (Apache)  8 CVEs"
+            label: prettyName(p.product) + (p.vendor ? ' (' + prettyName(p.vendor) + ')' : ''),
+            detail: n ? n + (n === '1' ? ' CVE' : ' CVEs') : null,
+            groupLabel: firstNvd ? 'More products' : '',
             data: { kind: 'box', name: p.product, products: [p.id] },
           });
           firstNvd = false;
@@ -330,7 +352,7 @@ export function startEnvPage({ api, onState, saveView } = {}) {
             : st.error.message;
       canRetry = true;
     } else if (st.broken) {
-      msg = 'Your saved drawing could not be read, so it was kept aside and the page starts empty.';
+      msg = 'Your saved systems could not be read, so they were kept aside and the page starts empty.';
       canDismiss = true;
     }
     retry.hidden = !canRetry;
@@ -410,10 +432,10 @@ export function startEnvPage({ api, onState, saveView } = {}) {
       return;
     }
     const parts = [];
-    if (p2) parts.push(fmtInt(p2) + ' severe ones have no sign of attacks');
+    if (p2) parts.push(fmtInt(p2) + ' severe ones have no known attacks');
     if (p3) parts.push(fmtInt(p3) + ' likely ones are less severe');
     if (p4) parts.push(fmtInt(p4) + ' are below your limits');
-    if (unscored) parts.push(fmtInt(unscored) + ' are unscored');
+    if (unscored) parts.push(fmtInt(unscored) + ' are not rated yet');
     title.textContent = 'Nothing urgent. ' + parts.join(', ') + '.';
   }
 

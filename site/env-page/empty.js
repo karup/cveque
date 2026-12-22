@@ -26,8 +26,8 @@ export function createEmpty(ctx) {
   $('empty-open').addEventListener('click', () => ctx.openFile());
 
   function render(_st) {
-    // the panel is static; only the placeholder follows the window width
-    $('empty-q').placeholder = ctx.isPhone() ? 'Add a system' : 'Add a system, e.g. nginx or Tomcat';
+    // the panel is static; the field says the same words as the dock's field
+    $('empty-q').placeholder = 'Add a system';
   }
 
   return { render, combo };

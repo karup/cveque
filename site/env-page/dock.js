@@ -43,8 +43,8 @@ export function createDock(ctx) {
     right.tabIndex = -1;
     input = el('input', 'dock-q');
     input.type = 'text';
-    input.placeholder = 'Find';
-    input.setAttribute('aria-label', 'Search the things to add');
+    input.placeholder = 'Add a system';
+    input.setAttribute('aria-label', 'Add a system');
     input.dataset.focusKey = 'dock-q';
     items = el('div', 'dock-items');
     items.setAttribute('role', 'toolbar');

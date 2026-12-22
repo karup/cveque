@@ -78,7 +78,7 @@ async function main() {
     await page.ev(`document.querySelector('#sample-btn').click()`);
     check('sample ranks', await waitFor(page, `!document.querySelector('#results-screen').hidden && document.querySelectorAll('#table-body tr.row').length > 0`));
     let s = await page.ev(state);
-    check('headline', s.headline === '5 of 9 CVEs are already being exploited', s.headline);
+    check('headline', s.headline === 'Attackers use 5 of the 9 CVEs', s.headline);
     check('subline', s.subline.startsWith('9 submitted, 9 ranked, 0 without a score.'), s.subline);
     check(
       'default order ties by EPSS desc',
@@ -217,7 +217,7 @@ async function main() {
     check('bad value shows the error text', errShown !== 'none', errShown);
     check('bad value sets aria-invalid', ariaInvalid === 'true', String(ariaInvalid));
     check('bad value sends no request', page.scoreRequests() === requestsBefore, String(page.scoreRequests() - requestsBefore));
-    check('bad value keeps the last good ranking', headlineHeld.includes('of 9 CVEs'), headlineHeld);
+    check('bad value keeps the last good ranking', headlineHeld.includes('of the 9 CVEs'), headlineHeld);
     await page.ev(`document.querySelector('#cvss-thr').select()`);
     await page.key('Backspace');
     await sleep(900);
@@ -503,7 +503,7 @@ async function main() {
       check(
         'empty page has the sentence, field, buttons and privacy line',
         emptyState.sub.length > 0 && emptyState.example && emptyState.openBtn && emptyState.field &&
-          emptyState.priv.includes('stays in this browser'),
+          emptyState.priv.includes('Your systems stay in this browser'),
         JSON.stringify(emptyState)
       );
       check('empty page has no sideways scroll', emptyState.scrollX <= 0, String(emptyState.scrollX));
@@ -1163,7 +1163,7 @@ async function main() {
       const lpKey = await lp.ev(`document.getElementById('latest-key').textContent`);
       check(
         'the legend names the priorities and the unscored',
-        lpKey.includes('P1+ seen in attacks') &&
+        lpKey.includes('P1+ attacked') &&
           lpKey.includes('P2 severe, not likely') &&
           lpKey.includes('P4 can wait') &&
           lpKey.includes('not rated yet'),
@@ -1859,21 +1859,113 @@ async function main() {
 
       await q15.ev(`window.location.hash = '#compare'`);
       await waitFor(q15, `document.querySelectorAll('#cmp-list .cmp-row').length > 0`);
-      await waitFor(q15, `[...document.getElementById('cmp-x').options].some((o) => o.value.indexOf('kev.') === 0)`);
+      await waitFor(q15, `document.getElementById('cmp-x').options.length > 0`);
       const cmp = await q15.ev(
         `(() => {
-        const axes = [...document.getElementById('cmp-x').options].map((o) => o.value);
+        const xs = [...document.getElementById('cmp-x').options].map((o) => o.value);
+        const ys = [...document.getElementById('cmp-y').options].map((o) => o.value);
         return {
-          axes: axes.join('|'),
+          axes: xs.join('|'),
+          sameY: ys.join('|') === xs.join('|'),
+          unique: new Set(xs).size === xs.length,
+          plugin: xs.some((v) => v.indexOf('kev.') === 0 || v.indexOf('nvd.') === 0),
           items: document.querySelectorAll('#cmp-list .cmp-row').length,
-          head: document.getElementById('cmp-h1').textContent,
         };
       })()`
       );
       check(
-        'the compare answers how many stand out and holds the plugin axis',
-        cmp.items > 0 && /stand out/.test(cmp.head) && /kev\.ransomware/.test(cmp.axes),
-        JSON.stringify({ head: cmp.head.slice(0, 40), items: cmp.items })
+        'the compare offers the built-in axes only, each once in each field',
+        cmp.items > 0 &&
+          cmp.axes === 'epss|cvss|priority|deadline|published|kev|value' &&
+          cmp.sameY &&
+          cmp.unique &&
+          !cmp.plugin,
+        JSON.stringify({ axes: cmp.axes, sameY: cmp.sameY, unique: cmp.unique, items: cmp.items })
+      );
+      // the headline is a true sentence over the rows: with the default pair
+      // and no filter it is the sentence of today
+      const head = await q15.ev(`document.getElementById('cmp-h1').textContent`);
+      check(
+        'the compare headline is the sentence of the default pair',
+        /^\d+ stand out: attacked or severe and likely\.$/.test(head),
+        head
+      );
+      // the headline follows the axes the moment one is chosen
+      const setAxis = (id, v) => q15.ev(`(() => { const s = document.getElementById('${id}'); s.value = '${v}'; s.dispatchEvent(new Event('change')); return document.getElementById('cmp-h1').textContent; })()`);
+      const other = await setAxis('cmp-x', 'deadline');
+      check('the compare headline follows the axes', /^\d+ CVEs by deadline and CVSS score\.$/.test(other), other);
+      await setAxis('cmp-x', 'epss');
+      // the key: each priority with its sign and colour, and the dot line
+      const key = await q15.ev(
+        `(() => {
+        const box = document.getElementById('cmp-key');
+        if (!box) return { none: true, signs: 0, text: '', lede: '' };
+        return {
+          signs: box.querySelectorAll('svg').length,
+          text: box.textContent,
+          lede: document.getElementById('cmp-lede').textContent,
+        };
+      })()`
+      );
+      check(
+        'the compare holds a key with a sign per priority and the dot line',
+        key.signs >= 6 && key.lede === 'Each dot is one CVE in one of your systems.',
+        JSON.stringify({ signs: key.signs, lede: key.lede })
+      );
+      // the search fields of the dock and of the lists say the same words
+      const fields = await q15.ev(
+        `[document.querySelector('.dock-q').placeholder, document.getElementById('empty-q').placeholder, document.getElementById('add-q').placeholder]`
+      );
+      check(
+        'the dock and the lists say Add a system',
+        fields.length === 3 && fields.every((p) => p === 'Add a system'),
+        JSON.stringify(fields)
+      );
+      // the row: the CVE first in bold, then the system, then what attackers
+      // can do, and the chance with the word likely beside it
+      const row = await q15.ev(
+        `(() => {
+        const r = document.querySelector('#cmp-list .cmp-row');
+        const mid = r.querySelector('.cmp-row-mid');
+        const what = r.querySelector('.cmp-row-what');
+        const right = r.querySelector('.cmp-row-right');
+        return {
+          bold: mid && mid.querySelector('b') ? mid.querySelector('b').textContent : '',
+          name: r.querySelector('.cmp-row-name') ? r.querySelector('.cmp-row-name').textContent : '',
+          what: what ? what.textContent : '',
+          right: right ? right.textContent : '',
+        };
+      })()`
+      );
+      check(
+        'the compare row puts the CVE first in bold, then the system, then the chance with the word likely',
+        row.bold.startsWith('CVE-') && /^in /.test(row.name) && row.what.length > 0 && /likely$/.test(row.right),
+        JSON.stringify(row)
+      );
+      // the tip of a point goes when the pointer leaves the point and the canvas
+      const tip = await q15.ev(
+        `(() => {
+        const c = document.getElementById('cmp-c');
+        const r = c.getBoundingClientRect();
+        const at = (x, y) => {
+          c.dispatchEvent(new PointerEvent('pointermove', { clientX: x, clientY: y, bubbles: true }));
+          return !document.getElementById('cmp-tip').hidden;
+        };
+        let shown = false;
+        for (let x = r.left + r.width * 0.3; x < r.right - 20 && !shown; x += 13) {
+          for (let y = r.top + 40; y < r.bottom - 40; y += 13) {
+            if (at(x, y)) { shown = true; break; }
+          }
+        }
+        const afterLeavePoint = shown && at(r.left + 20, r.top + 16);
+        c.dispatchEvent(new PointerEvent('pointerleave', { bubbles: true }));
+        return { shown, afterLeavePoint, afterCanvas: !document.getElementById('cmp-tip').hidden };
+      })()`
+      );
+      check(
+        'the tip goes when the pointer leaves the point and the canvas',
+        tip.shown && !tip.afterLeavePoint && !tip.afterCanvas,
+        JSON.stringify(tip)
       );
       // the keyboard walks and the Enter shows the detail
       await q15.ev(
@@ -1898,6 +1990,37 @@ async function main() {
       check('the priority filter narrows the compare', after <= before && after >= 0, before + ' -> ' + after);
     } finally {
       q15.close();
+    }
+
+    // 15-2: on a phone the list comes first and does not scroll inside the
+    // page: the rows stand above the picture and the page scrolls them
+    const ph4 = await open(base + '/?theme=light', { w: 390, h: 844 });
+    try {
+      await waitFor(ph4, `document.body.dataset.ready === '1'`);
+      await ph4.ev(`window.location.hash = '#environment'`);
+      await waitFor(ph4, `!document.getElementById('env-empty').hidden`);
+      await ph4.ev(`document.getElementById('empty-example').click()`);
+      await waitFor(ph4, `document.querySelectorAll('#run-list .sys').length > 0`);
+      await ph4.ev(`window.location.hash = '#compare'`);
+      await waitFor(ph4, `document.querySelectorAll('.cmp-row').length > 0`);
+      await sleep(300);
+      const geo = await ph4.ev(
+        `(() => {
+        const list = document.getElementById('cmp-list');
+        const box = document.getElementById('cmp-box');
+        const lr = list.getBoundingClientRect();
+        const br = box.getBoundingClientRect();
+        const cs = getComputedStyle(list);
+        return { shown: [...list.children].filter((n) => n.offsetHeight).length, all: document.getElementById('cmp-all').textContent, listFirst: lr.top < br.top, overflow: cs.overflowY, maxH: cs.maxHeight, scroll: list.scrollHeight > list.clientHeight + 2 };
+      })()`
+      );
+      check(
+        'on a phone the first rows and then the picture come, nothing scrolls inside the page',
+        geo.shown === 8 && /^Show all \d/.test(geo.all) && geo.listFirst && geo.overflow === 'visible' && geo.maxH === 'none' && !geo.scroll,
+        JSON.stringify(geo)
+      );
+    } finally {
+      ph4.close();
     }
 
     // both views without a drawing, and the header at 390
@@ -1964,10 +2087,11 @@ async function main() {
       m16.close();
     }
 
-    // 17. PART 2: the add box groups our own, then "From NVD" with the count
-    //     of CVEs, then "Add … without a product"; it says why an entry was
-    //     found when it is not the name; a product without a CPE is "not
-    //     looked up"; and the reader can put their own tags on a system
+    // 17. PART 2: the add box groups the "Common systems", then the "More
+    //     products" with the count of CVEs, then "Add … without a product"; it
+    //     says why an entry was found when it is not the name; a product
+    //     without a CPE is "not looked up"; and the reader can put their own
+    //     tags on a system
     const m17 = await open(base + '/?theme=light#environment', { w: 1440, h: 1000 });
     try {
       await waitFor(m17, `document.body.dataset.ready === '1'`);
@@ -1999,15 +2123,24 @@ async function main() {
       // "oracle" is our entity (Oracle E-Business Suite) and an NVD product
       const oracle = await typeAdd('oracle', 'Oracle E-Business Suite');
       check(
-        'the add box groups ours first, then From NVD',
-        oracle.heads[0] === 'Ours' && oracle.heads.includes('From NVD'),
+        'the add box groups the common systems first, then the more products',
+        oracle.heads[0] === 'Common systems' && oracle.heads.includes('More products'),
         JSON.stringify(oracle.heads)
       );
       const nvd = oracle.opts.find((o) => /CVEs?$/.test(o.detail));
       check(
-        'From NVD carries the number of CVEs',
-        !!nvd && /, \d+ CVEs?$/.test(nvd.detail),
-        nvd ? nvd.detail : 'no NVD option'
+        'More products carries the number of CVEs at the right',
+        !!nvd && /^\d+ CVEs?$/.test(nvd.detail),
+        nvd ? nvd.label + ' / ' + nvd.detail : 'no NVD option'
+      );
+      // an NVD slug is not shown raw: the name as people write it, the vendor
+      // in brackets, the count at the right
+      const http = await typeAdd('http', 'HTTP Server');
+      const nvdHttp = http.opts.find((o) => /HTTP Server/.test(o.label));
+      check(
+        'the add box writes an NVD name as people write it',
+        !!nvdHttp && nvdHttp.label === 'HTTP Server (Apache)' && nvdHttp.detail === '3 CVEs',
+        nvdHttp ? nvdHttp.label + ' / ' + nvdHttp.detail : 'none'
       );
       check(
         'the box offers to add the word without a product',
@@ -2532,7 +2665,7 @@ async function main() {
       const labels = await q46.ev(`[...document.querySelectorAll('.q-row .q-count')].map((n) => n.getAttribute('aria-label'))`);
       check(
         'the queue counts say words, never tier keys',
-        labels.length > 0 && labels.every((l) => / (attacked|severe and likely|severe|likely|can wait|not rated)$/.test(l)),
+        labels.length > 0 && labels.every((l) => / (attacked|severe and likely|severe|likely|can wait|not rated yet)$/.test(l)),
         labels.join('|')
       );
     } finally {

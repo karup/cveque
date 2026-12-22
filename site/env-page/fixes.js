@@ -64,7 +64,8 @@ function detailId(systemId, cve) {
   return 'cvedet-' + systemId + '-' + cve;
 }
 
-// The reason that is special to this flaw, in a few words.
+// The reason that is special to this flaw, in a few words, in the same words
+// as the queue and the compare.
 function specialReason(row) {
   const has = (code) => (row.reasons || []).some((r) => r.code === code);
   if (row.attacked) return 'attackers use it';
@@ -300,8 +301,11 @@ export function createFixes(ctx) {
       const kev = result.kev;
       const bits = [];
       if (kev.added) bits.push('added ' + fmtDate(kev.added));
-      if (kev.due) bits.push('due ' + fmtDate(kev.due));
-      let text = 'In CISA’s known-attacks list';
+      // a date that has passed is named as a memory: "was due 24 Dec 2021"
+      const dueDate = kev.due ? new Date(kev.due) : null;
+      const passed = !!dueDate && !Number.isNaN(dueDate.getTime()) && dueDate < new Date();
+      if (kev.due) bits.push((passed ? 'was due ' : 'due ') + fmtDate(kev.due));
+      let text = 'CISA lists it as attacked';
       if (bits.length) text += ' (' + bits.join(', ') + ')';
       if (kev.ransomware) text += ', ransomware';
       box.append(el('p', 'fix-kev', text + '.'));

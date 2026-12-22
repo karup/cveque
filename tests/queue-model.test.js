@@ -288,7 +288,7 @@ test('the CSV keeps its header, its rows and the formula guard', () => {
 test('the deadline and the old CISA date read as words', () => {
   assert.equal(deadlineText(3), 'fix within 3 days');
   assert.equal(deadlineText(null), 'at the next upgrade');
-  assert.equal(kevDueNote({ kev: { due: '2021-12-24' } }, new Date('2026-12-22')), "CISA's date was 24 Dec 2021");
+  assert.equal(kevDueNote({ kev: { due: '2021-12-24' } }, new Date('2026-12-22')), "CISA's deadline was 24 Dec 2021");
   assert.equal(kevDueNote({ kev: { due: '2030-01-01' } }, new Date('2026-12-22')), '');
   assert.equal(kevDueNote(null, new Date()), '');
 });

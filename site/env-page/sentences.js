@@ -6,7 +6,7 @@
 import { fmtInt } from './dom.js';
 
 /**
- * The first line of the effect line. "N CVEs in what you run." while anything
+ * The first line of the effect line. "N CVEs in your systems." while anything
  * is judged; while everything is "check by hand" the zero would read as
  * nothing there, so the line says the number to check and, when a version is
  * missing, says so: "274 CVEs to check, version missing."
@@ -16,7 +16,7 @@ export function checkLine(sum, missingVersion) {
   if (!s.cves && s.unsure) {
     return fmtInt(s.unsure) + ' CVEs to check' + (missingVersion ? ', version missing' : '') + '.';
   }
-  return fmtInt(s.cves) + ' CVEs in what you run.';
+  return fmtInt(s.cves) + ' CVEs in your systems.';
 }
 
 /**

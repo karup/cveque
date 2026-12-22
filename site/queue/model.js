@@ -23,7 +23,9 @@ export function deadlineText(days) {
   return days + ' days';
 }
 
-// The reason that is special to this flaw, in a few words.
+// The reason that is special to this flaw, in a few words. One word for one
+// thing: the P1+ word is "attacked". The rest say "no known attacks", because
+// nobody can say that a flaw is not attacked.
 export function specialReason(row) {
   const has = (code) => (row.reasons || []).some((r) => r.code === code);
   if (row.attacked) return 'attackers use it';
@@ -34,7 +36,7 @@ export function specialReason(row) {
 }
 
 // CISA's own due date, when the entry is older than the deadline the page
-// counts: the date has already passed, so it is named as a memory.
+// counts: the date has already passed, so it is named as a memory, "was due".
 export function kevDueNote(result, today) {
   const due = result && result.kev && result.kev.due;
   if (!due) return '';
@@ -42,7 +44,7 @@ export function kevDueNote(result, today) {
   const now = new Date(today);
   if (Number.isNaN(d.getTime()) || Number.isNaN(now.getTime())) return '';
   if (d >= now) return '';
-  return "CISA's date was " + fmtDay(due);
+  return "CISA's deadline was " + fmtDay(due);
 }
 
 function fmtDay(iso) {
@@ -53,7 +55,7 @@ function fmtDay(iso) {
 }
 
 const PRIORITY_KEYS = ['p1plus', 'p1', 'p2', 'p3', 'p4', 'unscored'];
-const PRIORITY_LABEL = { p1plus: 'P1+', p1: 'P1', p2: 'P2', p3: 'P3', p4: 'P4', unscored: 'not rated' };
+const PRIORITY_LABEL = { p1plus: 'P1+', p1: 'P1', p2: 'P2', p3: 'P3', p4: 'P4', unscored: 'not rated yet' };
 
 // The patched line of the queue, one sentence: the version set and the count
 // of the CVEs gone with it. Task 46, point 3.
@@ -89,7 +91,7 @@ const TIER_WORDS = {
   p2: 'severe',
   p3: 'likely',
   p4: 'can wait',
-  unscored: 'not rated',
+  unscored: 'not rated yet',
 };
 
 export function countLabel(n, tier) {

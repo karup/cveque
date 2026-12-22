@@ -83,8 +83,7 @@
       <p class="queue-lede" id="queue-subline"></p>
       <div id="queue-empty" hidden>
         <p id="queue-needs">
-          The queue needs a drawing: it lists the systems you run and the update
-          that repairs their flaws.
+          Add your systems to see what to patch first.
         </p>
         <p id="queue-offline" hidden></p>
         <button class="btn main" id="queue-offline-retry" type="button" hidden>Try again</button>
@@ -112,8 +111,7 @@
       <p class="compare-lede" id="cmp-lede"></p>
       <div id="compare-empty" hidden>
         <p id="compare-needs">
-          The compare needs a drawing: it places one point per finding of the
-          systems you run.
+          Add your systems to see how they compare.
         </p>
         <p id="compare-offline" hidden></p>
         <button class="btn main" id="compare-offline-retry" type="button" hidden>Try again</button>
@@ -132,8 +130,10 @@
           </div>
           <div class="compare-side">
             <ul class="compare-list" id="cmp-list" tabindex="0" aria-label="The points of the picture, arrow keys to walk"></ul>
+            <button class="btn cmp-all" id="cmp-all" type="button" hidden></button>
           </div>
         </div>
+        <div class="cmp-key" id="cmp-key" aria-label="The sign of each priority"></div>
         <div class="compare-detail" id="cmp-detail" hidden></div>
       </div>
     </div>
@@ -154,7 +154,7 @@
         <p class="env-empty-sub">Add your systems and see which CVEs matter there, and how soon.</p>
         <div class="combo env-empty-combo">
           <label class="visually-hidden" for="empty-q">Add a system</label>
-          <input id="empty-q" type="text" role="combobox" aria-expanded="false" aria-controls="empty-listbox" aria-autocomplete="list" autocomplete="off" placeholder="Add a system, e.g. nginx or Tomcat" />
+          <input id="empty-q" type="text" role="combobox" aria-expanded="false" aria-controls="empty-listbox" aria-autocomplete="list" autocomplete="off" placeholder="Add a system" />
           <ul class="listbox" id="empty-listbox" role="listbox" hidden></ul>
         </div>
         <p class="env-empty-acts">
@@ -162,7 +162,7 @@
           <button class="btn" id="empty-open" type="button">Open a file</button>
         </p>
         <p class="env-note" id="env-empty-note" hidden></p>
-        <p class="env-priv">Your drawing stays in this browser. Only product names and versions are sent.</p>
+        <p class="env-priv">Your systems stay in this browser. Only product names and versions are sent.</p>
       </div>
     </div>
 
@@ -244,7 +244,7 @@
 
     <dialog id="env-start-again" class="env-dialog" aria-labelledby="env-again-title">
       <h2 id="env-again-title">Start again?</h2>
-      <p>This clears your drawing. You can undo it afterwards.</p>
+      <p>This clears your systems. You can undo it afterwards.</p>
       <p class="env-dialog-acts">
         <button class="btn main" id="env-again-yes" type="button">Start again</button>
         <button class="btn" id="env-again-no" type="button">Keep it</button>
@@ -285,7 +285,7 @@
           <dl>
             <div><dt>CVSS</dt><dd>How bad an attack would be, from 0 to 10. NVD publishes the score. 9 and up is critical.</dd></div>
             <div><dt>EPSS</dt><dd>The chance that attackers use it in the next 30 days, from 0 to 100%. FIRST updates it daily.</dd></div>
-            <div><dt>KEV</dt><dd>CISA's list of flaws that attackers are known to use. The due date is CISA's deadline for US federal agencies, a good target for everyone else.</dd></div>
+            <div><dt>KEV</dt><dd>CISA's list of flaws that attackers already use. The due date is CISA's deadline for US federal agencies, a good target for everyone else.</dd></div>
             <div><dt>Your limits</dt><dd>A CVE at or above both limits is P1. We start at CVSS 6.0 and EPSS 20%, the defaults of the project this is built on (the credit is below). Change them to fit your policy.</dd></div>
           </dl>
         </details>
@@ -333,7 +333,7 @@
           <dl>
             <div><dt>CVSS</dt><dd>How bad an attack would be, from 0 to 10. NVD publishes the score. 9 and up is critical.</dd></div>
             <div><dt>EPSS</dt><dd>The chance that attackers use it in the next 30 days, from 0 to 100%. FIRST updates it daily.</dd></div>
-            <div><dt>KEV</dt><dd>CISA's list of flaws that attackers are known to use. The due date is CISA's deadline for US federal agencies, a good target for everyone else.</dd></div>
+            <div><dt>KEV</dt><dd>CISA's list of flaws that attackers already use. The due date is CISA's deadline for US federal agencies, a good target for everyone else.</dd></div>
             <div><dt>Your limits</dt><dd>A CVE at or above both limits is P1. We start at CVSS 6.0 and EPSS 20%, the defaults of the project this is built on (the credit is below). Change them to fit your policy.</dd></div>
           </dl>
         </details>

@@ -6,18 +6,20 @@
 // The order of the priorities, for the ordinal axes.
 export const PRIORITY_ORDER = ['P1+', 'P1', 'P2', 'P3', 'P4'];
 
-// The built-in axes: what every lookup answer carries, plus the plugin
-// metrics the answer's `extra` holds. `get` takes one result and the store's
-// facts about its system.
+// The built-in axes, the only ones the page offers, each once: what every
+// lookup answer carries (the likelihood, the score, the priority, the
+// deadline, the date published and the day CISA listed it) and the count of
+// the CVEs the system holds. The plugin metrics are not axes here. `get`
+// takes one result and the store's facts about its system.
 export function builtInAxes() {
   return [
     { id: 'epss', label: 'Attack likelihood', type: 'number', scale: 'cube' },
     { id: 'cvss', label: 'CVSS score', type: 'number', scale: 'linear' },
     { id: 'priority', label: 'Priority', type: 'category' },
     { id: 'deadline', label: 'Deadline', type: 'category' },
-    { id: 'value', label: 'Value of the system', type: 'number', scale: 'linear' },
-    { id: 'dependents', label: 'Dependents', type: 'number', scale: 'linear' },
     { id: 'published', label: 'Date published', type: 'date' },
+    { id: 'kev', label: "Added to CISA's list", type: 'date' },
+    { id: 'value', label: 'CVEs in the system', type: 'number', scale: 'linear' },
   ];
 }
 
@@ -28,6 +30,92 @@ export const DEADLINE_STEPS = [
   { id: '60', label: '60 days' },
   { id: 'next', label: 'Next upgrade' },
 ];
+
+// The words of the deadline steps, in the order of the steps.
+export const DEADLINE_WORDS = ['3 days', '14 days', '60 days', 'next upgrade'];
+
+/**
+ * The axes the picture may offer: only those with at least one known value
+ * among the findings, so an axis of pure unknowns is never a choice. With no
+ * findings yet every axis stays, or the picker would be empty before the first
+ * answer arrives.
+ */
+export function offeredAxes(findings, axes) {
+  const list = findings || [];
+  if (!list.length) return axes;
+  return axes.filter((axis) => list.some((f) => axisValue(axis, f.result, f.extra) !== null));
+}
+
+/**
+ * The tick labels of one axis between its min and max: the steps the task
+ * names, told where they fall inside the span. The scores in 0 to 10 by twos,
+ * the likelihood in 1%, 10% and 50%, the priorities P1+ to P4, the deadline in
+ * its four steps, the dates in years when the span is wide and in months when
+ * it is narrow, and the counts in whole steps of 1, 2 or 5.
+ */
+export function tickTexts(axis, min, max) {
+  return tickMarks(axis, min, max).map((m) => m.text);
+}
+
+// The same ticks with their places on the axis, so the page can put the words
+// where the value falls.
+export function tickMarks(axis, min, max) {
+  if (!axis || !Number.isFinite(min) || !Number.isFinite(max) || max < min) return [];
+  const inside = (v) => v >= min - 1e-9 && v <= max + 1e-9;
+  const out = [];
+  if (axis.id === 'cvss') {
+    for (const v of [0, 2, 4, 6, 8, 10]) if (inside(v)) out.push({ v, text: String(v) });
+    return out;
+  }
+  if (axis.id === 'epss') {
+    for (const v of [0.01, 0.1, 0.5]) if (inside(v)) out.push({ v, text: Math.round(v * 100) + '%' });
+    return out;
+  }
+  if (axis.id === 'priority') {
+    for (let v = 0; v < PRIORITY_ORDER.length; v++) if (inside(v)) out.push({ v, text: PRIORITY_ORDER[v] });
+    return out;
+  }
+  if (axis.id === 'deadline') {
+    for (let v = 0; v < DEADLINE_WORDS.length; v++) if (inside(v)) out.push({ v, text: DEADLINE_WORDS[v] });
+    return out;
+  }
+  if (axis.type === 'date') {
+    const span = max - min;
+    const day = 86400000;
+    if (span > 540 * day) {
+      const first = new Date(min);
+      for (let y = first.getUTCFullYear() + 1; ; y++) {
+        const t = Date.UTC(y, 0, 1);
+        if (t > max) break;
+        if (t >= min) out.push({ v: t, text: String(y) });
+      }
+      return out;
+    }
+    const first = new Date(min);
+    for (let m = first.getUTCMonth() + 1; ; m++) {
+      const t = Date.UTC(first.getUTCFullYear(), m, 1);
+      if (t > max) break;
+      if (t >= min) {
+        out.push({
+          v: t,
+          text: new Intl.DateTimeFormat('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(t)),
+        });
+      }
+    }
+    return out;
+  }
+  if (axis.id === 'value') {
+    const span = max - min;
+    let step = 1;
+    for (const candidate of [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000]) {
+      step = candidate;
+      if (span / candidate <= 5) break;
+    }
+    for (let v = Math.ceil(min / step) * step; v <= max + 1e-9; v += step) out.push({ v, text: String(v) });
+    return out;
+  }
+  return out;
+}
 
 // The value of one finding on one axis, null when the record does not know.
 export function axisValue(axis, result, extra) {
@@ -47,8 +135,10 @@ export function axisValue(axis, result, extra) {
       return 3; // at the next upgrade
     }    case 'value':
       return extra && typeof extra.systemValue === 'number' ? extra.systemValue : null;
-    case 'dependents':
-      return extra && typeof extra.dependents === 'number' ? extra.dependents : null;
+    case 'kev': {
+      const added = result && result.kev && result.kev.added;
+      return added ? Date.parse(added) : null;
+    }
     case 'published': {
       const iso = result && result.published;
       return iso ? Date.parse(iso) : null;
@@ -79,6 +169,8 @@ export function axisScale(axis, min, max) {
       return hi === lo ? 0.5 : (Math.cbrt(value) - lo) / (hi - lo);
     }
     if (span === 0) return 0.5;
+    // P1+ is the most urgent, so it stands at the far end, as the high scores do
+    if (axis && axis.id === 'priority') return (max - value) / span;
     return (value - min) / span;
   };
 }
@@ -133,4 +225,57 @@ export function deadlineFilter(days, id) {
   if (!id || id === 'all') return true;
   if (id === 'next') return days === null || days === undefined;
   return days === Number(id);
+}
+
+// The short words of the axes, for the headline: the label in lower case
+// without the first letter, so the sentence reads as prose.
+const SHORT_WORDS = {
+  epss: 'attack likelihood',
+  cvss: 'CVSS score',
+  priority: 'priority',
+  deadline: 'deadline',
+  published: 'date published',
+  kev: "CISA's list",
+  value: 'CVEs in the system',
+};
+
+function shortOf(axis) {
+  if (!axis) return 'the points';
+  return SHORT_WORDS[axis.id] || String(axis.label || axis.id).toLowerCase();
+}
+
+function stepOf(days) {
+  if (days === 3) return 0;
+  if (days === 14) return 1;
+  if (days === 60) return 2;
+  return 3;
+}
+
+const DUE_WORDS = ['within 3 days', 'within 14 days', 'within 60 days', 'at the next upgrade'];
+
+/**
+ * The headline of the compare: a true sentence over the rows of the list.
+ * With the default pair and no filter it is the sentence of today, but only
+ * while something stands out, so "0 stand out" is never said above rows. With
+ * other axes it names them; with a filter it names the filter; with the
+ * deadline axis and every finding at one step it says the deadline, as in
+ * "14 CVEs are due within 3 days."
+ */
+export function headlineText(findings, xAxis, yAxis, filter) {
+  const rows = findings || [];
+  const n = rows.length;
+  const chosen = filter && filter !== 'all' ? filter : null;
+  if (!n) return chosen ? 'No ' + chosen + ' CVEs to compare.' : 'No CVEs to compare.';
+  const subject = n === 1 ? (chosen ? '1 ' + chosen + ' CVE' : '1 CVE') : n + (chosen ? ' ' + chosen + ' CVEs' : ' CVEs');
+  const stand = rows.filter((f) => f.priority === 'P1+' || f.priority === 'P1').length;
+  const isDefault = !!xAxis && xAxis.id === 'epss' && !!yAxis && yAxis.id === 'cvss';
+  if (isDefault && !chosen && stand > 0) return stand + ' stand out: attacked or severe and likely.';
+  const onDeadline = (!!xAxis && xAxis.id === 'deadline') || (!!yAxis && yAxis.id === 'deadline');
+  if (onDeadline) {
+    const step = stepOf(rows[0].days);
+    if (rows.every((f) => stepOf(f.days) === step)) {
+      return subject + (n === 1 ? ' is due ' : ' are due ') + DUE_WORDS[step] + '.';
+    }
+  }
+  return subject + ' by ' + shortOf(xAxis) + ' and ' + shortOf(yAxis) + '.';
 }

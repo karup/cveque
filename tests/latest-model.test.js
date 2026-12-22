@@ -100,7 +100,7 @@ test('the dependencies view shows every library, and the list follows it', () =>
 test('the line under the headline names the period and the order', () => {
   assert.equal(
     ledeText('2026-12-15'),
-    'New, or newly seen in attacks, since 15 Dec. Attacked ones first, then the most likely.'
+    'New, or newly attacked, since 15 Dec. Attacked ones first, then the most likely.'
   );
   assert.equal(ledeText(null), 'Attacked ones first, then the most likely.');
   // an old CVE that CISA listed inside the period says so; a new one does not
@@ -113,7 +113,7 @@ test('the line under the headline names the period and the order', () => {
   assert.equal(noKev.oldText, '');
   assert.equal(rowModel(row()).oldText, '', 'without a period nothing is old');
   // a day outside the data's year carries the year with it
-  assert.equal(ledeText('2025-12-22', 2026), 'New, or newly seen in attacks, since 22 Dec 2025. Attacked ones first, then the most likely.');
+  assert.equal(ledeText('2025-12-22', 2026), 'New, or newly attacked, since 22 Dec 2025. Attacked ones first, then the most likely.');
   const oldYear = rowModel({ cve: 'CVE-2022-0342', kev_added: '2025-12-20' }, '2025-12-22', 2026);
   assert.equal(oldYear.oldText, 'attacked since 20 Dec 2025');
 });
@@ -156,13 +156,15 @@ test('the headline speaks the numbers of the data', () => {
   assert.equal(headlineFew(null), 'Nothing urgent in this period.');
 });
 
-test('a chance is told in per cent, the way the list page tells it', () => {
+test('a chance is told in whole per cent, with over 99 and under 1 at the ends', () => {
   assert.equal(pct(0.997), 'over 99%');
-  assert.equal(pct(0.995), '99%');
+  assert.equal(pct(0.995), 'over 99%', 'above 99 the whole number would promise too much');
   assert.equal(pct(0.99), '99%');
   assert.equal(pct(0.34), '34%');
-  assert.equal(pct(0.099), '9.9%');
-  assert.equal(pct(0), '0.0%');
+  assert.equal(pct(0.099), '10%', 'whole per cent, never a decimal');
+  assert.equal(pct(0.01), '1%');
+  assert.equal(pct(0.005), 'under 1%');
+  assert.equal(pct(0), 'under 1%');
   assert.equal(pct(null), '·');
   assert.equal(fmtDay('2026-12-16'), '16 Dec');
   assert.equal(fmtDay('not a date'), 'not a date');
@@ -175,17 +177,18 @@ test('a row in words: the can null shows nothing in its place', () => {
   assert.equal(m.isLib, true);
   assert.equal(m.kindText, 'web framework');
   assert.equal(m.wayText, WAY_TEXT.direct);
-  assert.equal(m.whyText.includes('CISA saw attacks and listed it on 16 Dec.'), true);
+  assert.equal(m.whyText.includes('CISA listed it as attacked on 16 Dec.'), true);
+  assert.equal(m.whyText.includes('Over 99% chance of attacks in the next 30 days'), true, 'the chance opens its sentence with a capital');
   assert.equal(m.whyText.includes('severity 9.1 of 10'), true);
   // `can` null: nothing stands in its place, and no invented sentence
   const quiet = rowModel(row({ can: null }));
   assert.equal(quiet.doText, '');
   // no KEV listing: the other first sentence
   const notSeen = rowModel(row({ kev_added: null }));
-  assert.equal(notSeen.whyText.startsWith('No attacks confirmed yet, but it is both severe and likely.'), true);
-  // no CVSS: "not rated", never a zero
+  assert.equal(notSeen.whyText.startsWith('No known attacks yet, but it is both severe and likely.'), true);
+  // no CVSS: "not rated yet", never a zero
   const unscored = rowModel(row({ cvss: null }));
-  assert.equal(unscored.whyText.includes('severity not rated.'), true);
+  assert.equal(unscored.whyText.includes('severity not rated yet.'), true);
 });
 
 test('a row without a kind or a way says so, and a library counts its packages', () => {
@@ -214,7 +217,7 @@ test('the legend names every priority and counts the unscored', () => {
   assert.deepEqual(
     entries.map((e) => [e.key, e.name, e.count]),
     [
-      ['P1+', 'P1+ seen in attacks', 37],
+      ['P1+', 'P1+ attacked', 37],
       ['P2', 'P2 severe, not likely', 2664],
       ['P4', 'P4 can wait', 1331],
       ['unscored', 'not rated yet', 786],

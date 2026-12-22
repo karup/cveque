@@ -9,7 +9,7 @@ import { startEnvPage } from './env-page/page.js';
 import { startLatestPage } from './latest/page.js';
 import { startQueuePage } from './queue/page.js';
 import { startComparePage } from './compare/page.js';
-import { parseHash } from './latest/model.js';
+import { parseHash, pct } from './latest/model.js';
 import { INTERNET, addSystem } from './env/graph.js';
 import { readStored, writeStored } from './keys.js';
 import { PRIVACY_NOTE } from './privacy.js';
@@ -60,12 +60,12 @@ const SAMPLE = [
   'CVE-1999-0001',
 ];
 const GROUP_TEXT = {
-  'P1+': ['Exploited now', 'Known attacks. Fix these first.'],
+  'P1+': ['Attacked now', 'Attackers use it. Fix these first.'],
   P1: ['Severe and likely', 'Next in line.'],
   P2: ['Severe, not likely', 'Plan a normal patch cycle.'],
   P3: ['Likely, less severe', 'Watch, and patch when you can.'],
   P4: ['Can wait', 'Below both of your limits.'],
-  Unscored: ['No score yet', 'Not enough data to rank. Check by hand.'],
+  Unscored: ['Not rated yet', 'Not enough data to rank.'],
 };
 const PAGE_SIZE = 100;
 const MAX_FILE_BYTES = 200 * 1024 * 1024;
@@ -113,6 +113,14 @@ function svgEl(tag, attrs) {
   const node = document.createElementNS(SVG_NS, tag);
   for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
   return node;
+}
+
+// The word before a KEV due date: a date that has passed is named as a
+// memory, "was due", as in the queue and the fix list.
+function dueWord(iso) {
+  const d = new Date(iso);
+  if (!iso || Number.isNaN(d.getTime())) return 'due ';
+  return d < new Date() ? 'was due ' : 'due ';
 }
 
 function fmtDate(iso) {
@@ -531,12 +539,12 @@ function markDimmed() {
 function headlineText() {
   const s = state.summary;
   if (!s) return '';
-  const exploited = s['P1+'];
+  const attacked = s['P1+'];
   const submitted = fmtInt(s.submitted);
   let line;
-  if (exploited === 0) line = 'None of the ' + submitted + ' CVEs are being exploited yet';
-  else if (exploited === 1) line = '1 of the ' + submitted + ' CVEs is being exploited';
-  else line = fmtInt(exploited) + ' of ' + submitted + ' CVEs are already being exploited';
+  if (attacked === 0) line = 'No known attacks on any of the ' + submitted + ' CVEs';
+  else if (attacked === 1) line = 'Attackers use 1 of the ' + submitted + ' CVEs';
+  else line = 'Attackers use ' + fmtInt(attacked) + ' of the ' + submitted + ' CVEs';
   return line;
 }
 
@@ -865,7 +873,7 @@ function hoverPlot(event) {
   const point = plot.points.find((p) => p.row === row);
   plot.tip.replaceChildren(
     el('b', null, row.cve),
-    el('span', null, ' ' + row.priority + ', CVSS ' + (row.cvss ? row.cvss.score.toFixed(1) : '–') + ', EPSS ' + fmtEpss(row.epss ? row.epss.score : null)),
+    el('span', null, ' ' + row.priority + ', CVSS ' + (row.cvss ? row.cvss.score.toFixed(1) : '–') + ', EPSS ' + (row.epss ? pct(row.epss.score) : '–')),
   );
   plot.tip.hidden = false;
   plot.tip.style.setProperty('left', (point.vx / geo.W) * 100 + '%');
@@ -1279,7 +1287,9 @@ function buildRow(row) {
   const cvss = el('td', 'r', row.cvss ? row.cvss.score.toFixed(1) : '–');
   cvss.dataset.l = 'CVSS';
   tr.append(cvss);
-  const epss = el('td', 'r', fmtEpss(row.epss ? row.epss.score : null));
+  // the likelihood in whole per cent, as everywhere on the page; the exact
+  // number lives in the opened detail and in the CSV
+  const epss = el('td', 'r', row.epss ? pct(row.epss.score) : '–');
   epss.dataset.l = 'EPSS';
   tr.append(epss);
   const due = el('td', 'c-k', row.kev && row.kev.due ? fmtDate(row.kev.due) : '');
@@ -1334,7 +1344,7 @@ function buildDetailShell(row, detailId) {
   addPair(dl, 'EPSS', detailEpss(row));
   if (row.kev) {
     addPair(dl, 'KEV entry', row.kev.name ?? '');
-    addPair(dl, 'Added to KEV', fmtDate(row.kev.added) + ', due ' + fmtDate(row.kev.due));
+    addPair(dl, 'Added to KEV', fmtDate(row.kev.added) + ', ' + dueWord(row.kev.due) + fmtDate(row.kev.due));
     addPair(dl, 'Ransomware use', row.kev.ransomware ? 'Known' : 'None known');
   }
   if (row.cvss && row.cvss.vector) addPair(dl, 'Vector', row.cvss.vector);
@@ -1832,7 +1842,7 @@ function showViewAsk() {
   bar.id = 'view-ask';
   bar.setAttribute('role', 'alertdialog');
   bar.setAttribute('aria-labelledby', 'view-ask-q');
-  const q = el('p', 'view-ask-q', 'This view holds your systems, versions and CVE list. Replace what you have with it? Replacing can be undone.');
+  const q = el('p', 'view-ask-q', 'This view holds your systems, versions and CVE list. Replace your systems and list with it? Replacing can be undone.');
   q.id = 'view-ask-q';
   const rep = el('button', 'btn', 'Replace');
   rep.type = 'button';
@@ -1953,8 +1963,8 @@ function renderAll() {
   $('unscored-note').textContent =
     unscored > 0
       ? unscored === 1
-        ? '1 CVE has no score and is not on the map.'
-        : fmtInt(unscored) + ' CVEs have no score and are not on the map.'
+        ? '1 CVE is not rated yet and is not on the map.'
+        : fmtInt(unscored) + ' CVEs are not rated yet and are not on the map.'
       : '';
 }
 
@@ -2180,7 +2190,7 @@ function init() {
   if (note) note.textContent = PRIVACY_NOTE;
   envPage = startEnvPage({ api, onState: updateEnvNav, saveView });
   queuePage = startQueuePage({ env: envPage, lineIcons: envPage.ctx.lineIcons, onSay: announce });
-  comparePage = startComparePage({ env: envPage, api, lineIcons: envPage.ctx.lineIcons, onSay: announce });
+  comparePage = startComparePage({ env: envPage, lineIcons: envPage.ctx.lineIcons, onSay: announce });
   latestPage = startLatestPage({
     api,
     env: envPage,

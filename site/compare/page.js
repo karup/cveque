@@ -2,16 +2,16 @@
 // values in a strip of their own, the sign of the priority on every point, and
 // the details of a point on the click or the Enter. The list below shows the
 // points as the rows of the first page. The axes come from
-// site/compare/model.js; the plugin metrics come from GET /sources.
+// site/compare/model.js.
 
-import { el, iconNode, glyph } from '../env-page/dom.js';
-import { builtInAxes, comparePoints, PRIORITY_ORDER } from './model.js';
+import { el, iconNode, glyph, fmtDate, fmtInt } from '../env-page/dom.js';
+import { builtInAxes, comparePoints, offeredAxes, tickMarks, axisScale, headlineText, DEADLINE_WORDS, PRIORITY_ORDER } from './model.js';
 import { specialReason, OFFLINE_LINE } from '../queue/model.js';
-import { pct } from '../latest/model.js';
+import { pct, LEGEND } from '../latest/model.js';
 import { canSentence } from '../env/does.js';
-import { INTERNET } from '../env/graph.js';
 
 const PRIORITY_SIGN = { 'P1+': ['p1x', true], P1: ['p1', false], P2: ['p2', false], P3: ['p3', false], P4: ['p4', false] };
+const SHORT_ROWS = 8; // the same number as in styles.css
 const FILTERS = ['all', 'P1+', 'P1', 'P2', 'P3', 'P4'];
 
 // The first letter of a sentence capitalised, so the row's second line reads
@@ -22,27 +22,26 @@ function capFirst(text) {
   return s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
 }
 
-export function startComparePage({ env, api, lineIcons, onSay }) {
+export function startComparePage({ env, lineIcons, onSay }) {
   const $ = (id) => document.getElementById(id);
   let axes = builtInAxes();
   let xId = 'epss';
   let yId = 'cvss';
   let filter = 'all';
   let active = -1;
+  let showAll = false; // the phone's list in full
   let findings = [];
   let points = null;
   let detailKey = null;
   let hit = []; // the drawn points, for the pointer and the keyboard
-  let metricsByCve = new Map();
-  let metricsWanted = null;
 
   function valueText(axis, v) {
-    if (v === null || v === undefined) return 'unknown';
-    if (axis.id === 'epss') return Math.round(v * 100) + '%';
+    if (v === null || v === undefined) return axis.id === 'kev' ? 'not listed' : 'unknown';
+    if (axis.id === 'epss') return pct(v);
     if (axis.id === 'cvss') return String(v);
     if (axis.id === 'priority') return PRIORITY_ORDER[v] || String(v);
-    if (axis.id === 'deadline') return ['3 days', '14 days', '60 days', 'next upgrade'][v] || String(v);
-    if (axis.id === 'published') return new Date(v).toISOString().slice(0, 10);
+    if (axis.id === 'deadline') return DEADLINE_WORDS[v] || String(v);
+    if (axis.id === 'published' || axis.id === 'kev') return fmtDate(new Date(v).toISOString());
     return String(v);
   }
 
@@ -53,52 +52,22 @@ export function startComparePage({ env, api, lineIcons, onSay }) {
     return { left: '', right: axis.label + ' →', top: '' };
   }
 
-  async function loadSources() {
-    let plugin = [];
-    try {
-      const src = await api.getSources();
-      for (const s of (src && src.sources) || []) {
-        for (const m of s.metrics || []) plugin.push(Object.assign({}, m, { values: m.values || [] }));
-      }
-    } catch {
-      plugin = [];
-    }
-    axes = builtInAxes().concat(plugin);
-    for (const [id, sel] of [['x', $('cmp-x')], ['y', $('cmp-y')]]) {
-      const keep = id === 'x' ? xId : yId;
+  // The two pickers: only the built-in axes, and only the ones the findings
+  // give a value for, so an axis of pure unknowns is never a choice. Each
+  // field lists every offered axis once.
+  function fillAxes() {
+    const list = offeredAxes(findings, axes);
+    if (!list.some((a) => a.id === xId)) xId = (list.find((a) => a.id !== yId) || list[0] || { id: xId }).id;
+    if (!list.some((a) => a.id === yId)) yId = (list.find((a) => a.id !== xId) || list[0] || { id: yId }).id;
+    for (const [which, sel] of [['x', $('cmp-x')], ['y', $('cmp-y')]]) {
+      const keep = which === 'x' ? xId : yId;
       sel.replaceChildren();
-      for (const a of axes) {
+      for (const a of list) {
         const opt = el('option', null, a.label);
         opt.value = a.id;
         sel.append(opt);
       }
-      if (axes.some((a) => a.id === keep)) sel.value = keep;
-    }
-  }
-
-  async function loadMetrics() {
-    const known = new Set(builtInAxes().map((a) => a.id));
-    const ids = axes.filter((a) => !known.has(a.id)).map((a) => a.id).slice(0, 20);
-    const key = ids.join(',');
-    if (key === metricsWanted) return;
-    metricsWanted = key;
-    if (!ids.length) {
-      metricsByCve = new Map();
-      return;
-    }
-    const st = env.store.state;
-    const systems = (st.drawing.systems || [])
-      .filter((s) => s.kind !== INTERNET && s.products && s.products.length)
-      .map((s) => ({ ref: s.id, products: s.products, version: s.version }));
-    if (!systems.length) return;
-    try {
-      const answer = await api.lookup(systems, { metrics: ids });
-      const next = new Map();
-      for (const r of answer.results || []) next.set(r.cve, r.extra || null);
-      metricsByCve = next;
-      if (points) draw();
-    } catch {
-      // the plugin axes stay unknown
+      if (list.some((a) => a.id === keep)) sel.value = keep;
     }
   }
 
@@ -117,42 +86,44 @@ export function startComparePage({ env, api, lineIcons, onSay }) {
   function collect(st) {
     const counts = new Map();
     for (const row of st.findings) counts.set(row.system, (counts.get(row.system) || 0) + 1);
-    const users = new Map();
-    for (const s of st.drawing.systems) {
-      for (const u of s.uses || []) users.set(u, (users.get(u) || 0) + 1);
-    }
     findings = st.findings
       .filter((r) => filter === 'all' || r.priority === filter)
-      .map((r) => ({
-        key: r.system + ' ' + r.cve,
-        cve: r.cve,
-        system: r.system,
-        priority: r.priority,
-        days: r.days,
-        triage: !!r.triage,
-        reason: specialReason(r),
-        can: canSentence((st.byCve.get(r.cve) || {}).facts, st.does),
-        result: {
-          epss: (st.byCve.get(r.cve) || {}).epss || null,
-          cvss: (st.byCve.get(r.cve) || {}).cvss || null,
-          published: (st.byCve.get(r.cve) || {}).published || null,
+      .map((r) => {
+        const known = st.byCve.get(r.cve) || {};
+        return {
+          key: r.system + ' ' + r.cve,
+          cve: r.cve,
+          system: r.system,
           priority: r.priority,
           days: r.days,
-        },
-        extra: {
-          systemValue: counts.get(r.system) || 0,
-          dependents: users.get(r.system) || 0,
-          metric: metricsByCve.get(r.cve) || (st.byCve.get(r.cve) || {}).extra || null,
-        },
-      }));
+          triage: !!r.triage,
+          reason: specialReason(r),
+          can: canSentence((st.byCve.get(r.cve) || {}).facts, st.does),
+          result: {
+            epss: known.epss || null,
+            cvss: known.cvss || null,
+            published: known.published || null,
+            kev: known.kev || null,
+            priority: r.priority,
+            days: r.days,
+          },
+          extra: {
+            systemValue: counts.get(r.system) || 0,
+          },
+        };
+      });
+  }
+
+  // The place of every finding on the two chosen axes.
+  function place() {
     points = comparePoints(findings, xId, yId, axes);
   }
 
-  // The headline is the answer: how many stand out (P1+ and P1 in the view).
+  // The headline is the answer: a true sentence over the rows of the list,
+  // naming the axes and the filter when they are not the default pair.
   function renderHeadline() {
-    const stand = findings.filter((f) => f.priority === 'P1+' || f.priority === 'P1').length;
-    $('cmp-h1').textContent = stand + ' stand out: attacked or severe and likely.';
-    $('cmp-lede').textContent = 'Each sign is one CVE in what you run.';
+    $('cmp-h1').textContent = headlineText(findings, points && points.xAxis, points && points.yAxis, filter);
+    $('cmp-lede').textContent = 'Each dot is one CVE in one of your systems.';
   }
 
   function draw() {
@@ -167,17 +138,29 @@ export function startComparePage({ env, api, lineIcons, onSay }) {
     ctx.clearRect(0, 0, r.width, r.height);
     hit = [];
     if (!points) return;
-    const padL = 46;
-    const padB = 34;
+    // below the axis line: the tick words, then the words of the ends
+    const padB = 46;
     const padT = 12;
     // room at the right edge, so the "Attacks likely →" end label and the axis
     // never touch the card
     const padR = 14;
-    const stripW = points.unknownX ? 64 : 0;
-    const plotW = r.width - padL - stripW - padR;
-    const plotH = r.height - padT - padB;
+    // a finding without a value on either axis stands in the strip at the right,
+    // never at a place that would read as a value
+    const unknown = points.points.filter((p) => p.px === null || p.py === null).length;
+    const stripW = unknown ? 80 : 0;
     const css = getComputedStyle(document.documentElement);
     const ink2 = css.getPropertyValue('--ink-2').trim() || '#565a62';
+    // the y tick words stand left of the axis; the padding grows to the widest
+    // of them and keeps the rotated axis name at the far left
+    ctx.font = '11px system-ui, sans-serif';
+    const ym = tickMarks(points.yAxis, points.spanY[0], points.spanY[1]);
+    let padL = 46;
+    for (const m of ym) padL = Math.max(padL, 31 + ctx.measureText(m.text).width);
+    const xm = tickMarks(points.xAxis, points.spanX[0], points.spanX[1]);
+    const plotW = r.width - padL - stripW - padR;
+    const plotH = r.height - padT - padB;
+    const sx = axisScale(points.xAxis, points.spanX[0], points.spanX[1]);
+    const sy = axisScale(points.yAxis, points.spanY[0], points.spanY[1]);
     ctx.strokeStyle = ink2;
     ctx.globalAlpha = 0.5;
     ctx.beginPath();
@@ -204,17 +187,42 @@ export function startComparePage({ env, api, lineIcons, onSay }) {
       ctx.textAlign = 'left';
       ctx.fillText(ye.top, padL + 4, padT + 10);
     }
-    if (points.unknownX) {
-      ctx.textAlign = 'left';
-      ctx.fillText(points.unknownX + ' unknown', padL + plotW + 8, padT + 10);
+    if (unknown) {
+      ctx.textAlign = 'right';
+      const kevAxis = points.xAxis.id === 'kev' || points.yAxis.id === 'kev';
+      ctx.fillText(unknown + (kevAxis ? ' not listed' : ' unknown'), r.width - 6, r.height - padB + 16);
+    }
+    // the tick words of both axes, outside the plot so no dot stands on them. A
+    // word that would touch the one before it is left out, and none is cut by
+    // the edge.
+    const M = 18;
+    ctx.font = '11px system-ui, sans-serif';
+    ctx.fillStyle = ink2;
+    ctx.textAlign = 'center';
+    let last = -Infinity;
+    const placed = xm
+      .map((m) => ({ text: m.text, t: sx(m.v), half: ctx.measureText(m.text).width / 2 }))
+      .filter((m) => m.t !== null)
+      .sort((a, b) => a.t - b.t);
+    for (const m of placed) {
+      const x = Math.min(padL + M + m.t * (plotW - 2 * M), padL + plotW + padR - 6 - m.half);
+      if (x - m.half < last + 8) continue;
+      last = x + m.half;
+      ctx.fillText(m.text, x, r.height - padB + 16);
+    }
+    ctx.textAlign = 'right';
+    for (const m of ym) {
+      const t = sy(m.v);
+      if (t === null) continue;
+      ctx.fillText(m.text, padL - 6, padT + M + (1 - t) * (plotH - 2 * M) + 4);
     }
     let stripIx = 0;
-    for (const p of points.points) {
-      const M = 18;
-      const x = p.px === null ? padL + plotW + 22 + (stripIx % 3) * 12 : padL + M + p.px * (plotW - 2 * M) + p.spread.dx * 5;
-      const y = p.py === null ? padT + 26 + (stripIx % 4) * 12 : padT + M + (1 - p.py) * (plotH - 2 * M) + p.spread.dy * 5;
-      if (p.px === null || p.py === null) stripIx += 1;
-      const sign = PRIORITY_SIGN[p.priority] || ['p4', false];
+    for (const [index, p] of points.points.entries()) {
+      const lost = p.px === null || p.py === null;
+      const x = lost ? padL + plotW + 26 + (stripIx % 4) * 12 : padL + M + p.px * (plotW - 2 * M) + p.spread.dx * 5;
+      const y = p.py === null ? padT + M + ((stripIx >> 2) % 30) * 12 : padT + M + (1 - p.py) * (plotH - 2 * M) + p.spread.dy * 5;
+      if (lost) stripIx += 1;
+      const sign = PRIORITY_SIGN[p.priority] || ['ink-2', false];
       const color = css.getPropertyValue(sign[0] === 'p1x' ? '--p1x' : '--' + sign[0]).trim() || '#b4123a';
       ctx.fillStyle = color;
       ctx.beginPath();
@@ -227,8 +235,16 @@ export function startComparePage({ env, api, lineIcons, onSay }) {
         ctx.arc(x, y, 4.5, 0, Math.PI * 2);
       }
       ctx.closePath();
-      ctx.fill();
-      if (points.points.indexOf(p) === active) {
+      if (PRIORITY_SIGN[p.priority]) {
+        ctx.fill();
+      } else {
+        // not rated yet: the same dashed ring as in the key
+        ctx.strokeStyle = color;
+        ctx.setLineDash([2, 2]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      if (index === active) {
         ctx.strokeStyle = css.getPropertyValue('--ink').trim() || '#16171a';
         ctx.lineWidth = 2;
         ctx.beginPath();
@@ -242,12 +258,19 @@ export function startComparePage({ env, api, lineIcons, onSay }) {
     renderDetail();
   }
 
-  // The rows of the list, as the rows of the first page: logo, name, priority
-  // chip, CVE, what attackers can do, and the chance. At most 50 with Show more.
+  // The rows of the list: the CVE first in bold, then the system it was found
+  // in, then what attackers can do; the value of the x axis at the right, the
+  // chance with the word likely when the axis is the likelihood.
   function renderList() {
+    // only a phone shortens the list (styles.css): there it has no scroll of its
+    // own and would push the picture out of sight
+    const all = $('cmp-all');
+    const long = points.points.length > SHORT_ROWS;
+    $('cmp-list').classList.toggle('short', long && !showAll);
+    all.hidden = !long || showAll;
+    all.textContent = 'Show all ' + fmtInt(points.points.length);
     const list = $('cmp-list');
     list.replaceChildren();
-    const css = getComputedStyle(document.documentElement);
     // every point is in the list; it scrolls on its own, so there is no
     // "Show more" button beside a scroll bar
     const slice = points.points;
@@ -257,27 +280,29 @@ export function startComparePage({ env, api, lineIcons, onSay }) {
       li.dataset.index = String(i);
       li.append(iconNode(systemKind(p.system), systemName(p.system), lineIcons));
       const mid = el('div', 'cmp-row-mid');
-      // the name and the priority chip on one line, as on the first page
+      // the CVE and the system and the priority chip on one line, as on the
+      // first page: the sign of the priority with its colour
       const nameLine = el('div', 'cmp-row-nameline');
-      nameLine.append(el('span', 'cmp-row-name', systemName(p.system)));
+      nameLine.append(el('b', 'cmp-row-cve', p.cve));
+      nameLine.append(el('span', 'cmp-row-name', 'in ' + systemName(p.system)));
       const chip = el('span', 'cmp-chip');
-      chip.append(glyph(PRIORITY_SIGN[p.priority] ? PRIORITY_SIGN[p.priority][0] : 'p4'));
-      chip.append(el('b', null, p.priority || 'unscored'));
+      chip.append(glyph(PRIORITY_SIGN[p.priority] ? PRIORITY_SIGN[p.priority][0] : 'none'));
+      chip.append(el('b', null, p.priority || 'not rated yet'));
       nameLine.append(chip);
       mid.append(nameLine);
-      // the second text line, as on the first page: what attackers can do, and
-      // only for P1+; for the rest the line is left out. The first letter is
-      // capitalised, so it reads as a sentence next to "Attackers can …"
-      if (p.priority === 'P1+') {
-        const what = el('span', 'cmp-row-what', capFirst(p.can || p.reason || ''));
-        if (what.textContent) mid.append(what);
-      }
+      // the second text line: what attackers can do, and when the record has
+      // no words for the flaw, the reason special to it ("attackers use it").
+      // For every priority. The first letter is capitalised, so it reads as a
+      // sentence
+      const what = el('span', 'cmp-row-what', capFirst(p.can || p.reason || ''));
+      if (what.textContent) mid.append(what);
       li.append(mid);
       const right = el('div', 'cmp-row-right');
-      right.append(el('span', 'cmp-row-cve', p.cve));
       // the chance through the one shared function, so a CVE never says 100%
-      // here and 99% on the first page
-      right.append(el('span', 'cmp-row-pc', points.xAxis.id === 'epss' ? pct(p.x) : valueText(points.xAxis, p.x)));
+      // here and 99% on the first page, with the word likely beside it
+      right.append(
+        el('span', 'cmp-row-pc', points.xAxis.id === 'epss' ? pct(p.x) + ' likely' : valueText(points.xAxis, p.x))
+      );
       li.append(right);
       li.addEventListener('mouseenter', () => {
         active = points.points.indexOf(p);
@@ -289,7 +314,25 @@ export function startComparePage({ env, api, lineIcons, onSay }) {
       });
       list.append(li);
     });
-    void css;
+  }
+
+  // The key: each priority with its sign and colour, the same signs as the
+  // chips of the rows and the signs of the picture, and the unknown of the end.
+  const KEY_ITEMS = LEGEND.map((entry) => ({
+    glyph: entry.key === 'P1+' ? 'p1x' : entry.key.toLowerCase(),
+    name: entry.name,
+  })).concat([{ glyph: 'none', name: 'not rated yet' }]);
+
+  function renderKey() {
+    const box = $('cmp-key');
+    if (!box) return;
+    box.replaceChildren();
+    for (const item of KEY_ITEMS) {
+      const span = el('span', 'cmp-key-item');
+      span.append(glyph(item.glyph));
+      span.append(el('span', null, item.name));
+      box.append(span);
+    }
   }
 
   function renderDetail() {
@@ -346,20 +389,32 @@ export function startComparePage({ env, api, lineIcons, onSay }) {
     empty.hidden = true;
     body.hidden = false;
     collect(st);
+    fillAxes();
+    place();
     renderHeadline();
+    renderKey();
     draw();
-    loadMetrics();
   }
 
+  $('cmp-all').addEventListener('click', () => {
+    showAll = true;
+    renderList();
+    // the button is gone: the focus goes on to the list it opened
+    $('cmp-list').focus({ preventScroll: true });
+  });
   $('cmp-x').addEventListener('change', () => {
     xId = $('cmp-x').value;
-    // the points come from collect: the picture follows the new axis
-    collect(env.store.state);
+    // the other field lets this axis go, and the picture follows the new axis
+    fillAxes();
+    place();
+    renderHeadline();
     draw();
   });
   $('cmp-y').addEventListener('change', () => {
     yId = $('cmp-y').value;
-    collect(env.store.state);
+    fillAxes();
+    place();
+    renderHeadline();
     draw();
   });
   // the priority filter of the environment, with the counts
@@ -436,6 +491,5 @@ export function startComparePage({ env, api, lineIcons, onSay }) {
     env.store.start();
   });
 
-  loadSources();
   return { render, exportRows: () => findings };
 }

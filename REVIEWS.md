@@ -3,6 +3,76 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: the compare that explains itself and one word for one thing, task 47, 2026-12-22
+
+The six points of the design review on the compare and on the page's words: the
+axes are the built-in ones only, each once, with tick labels and no axis of
+pure unknowns; the headline is a true sentence over the rows, naming the axes
+and the filter, and never "0 stand out" above a list with rows; the key gives
+every priority its sign and colour and the dot line says "Each dot is one CVE
+in one of your systems."; the list leads with the CVE in bold, then the
+system, then what attackers can do, and the chance with the word likely; on a
+phone the list comes first and the page scrolls it; and one word for one thing
+everywhere: "attacked" for P1+, whole per cent with "over 99%" and
+"under 1%", "not rated yet", "check by hand", "your systems" for the person's
+things, "Common systems" and "More products" with the product names as people
+write them, "Add a system" in the dock and the lists, and "was due" for a date
+that has passed. Every point was measured first by a check that failed: four
+new unit tests in tests/compare-model.test.js (the axes, the offered axes, the
+ticks, the headline), the updated word tests in four files, and six new browser
+checks in section 15 of the end-to-end run; all of them failed on the code
+before the fix. The tooltip sub-check of point 4 was measured too and passed on
+the code before any fix, so nothing was changed for it. Developer self-review
+from the three seats (below), then the maintainer check with real data; the
+independent review is still due.
+
+### Product
+
+| Severity | Finding | Result |
+|---|---|---|
+| Medium | The compare offered plugin axes and the "Value of the system" / "Dependents" pair, and offered an axis whose values were all unknown | Fixed: the seven built-in axes only, each once in each field (`offeredAxes` drops the axes of pure unknowns), and tick labels on both axes: 0 to 10 by twos, 1%, 10%, 50%, P1+ to P4, the four deadline steps, years or months (`tickMarks` in `compare/model.js`) |
+| Medium | The headline said "N stand out" whatever the axes and the filter, and said "0 stand out" above a list with rows | Fixed: `headlineText` in `compare/model.js`: the default-pair sentence while something stands out, else a true sentence naming the axes and the filter, and the deadline sentence "14 CVEs are due within 3 days." when the deadline axis holds one step |
+| Medium | Nothing explained the signs of the picture, and the lede said "Each sign is one CVE in what you run" | Fixed: a key under the picture with every priority, its sign and its colour, and "not rated yet"; the lede is "Each dot is one CVE in one of your systems." |
+| Medium | The list led with the system name and put the CVE at the right as plain monospace, and the chance read "43%" with no word | Fixed: the CVE first in bold, then "in the system", then what attackers can do, and the chance as "43% likely" through the one shared `pct` |
+| Medium | On a phone the picture came first and the list scrolled inside its own window | Fixed: at 860 px and below the list comes first and the page scrolls it (`styles.css`), measured at 390 |
+| Low | The page used many words for one thing: "exploited", "being exploited", "seen in attacks", "Known attacks", "not rated", "unscored", "no known attacks", "your drawing" for the person's systems, "tomcat_native apache" for a product, "Ours" and "From NVD" for the groups, "Find" for the dock field, "CISA's date was" for a passed date | Fixed across `site/` (not `site/local/`): "attacked" as the adjective and "Attackers use it" as the sentence, whole per cent with "over 99%" and "under 1%" (the exact number only in the details and the CSV), "not rated yet", "check by hand" kept, "your systems", the product names as people write them with the vendor in brackets and the count at the right, "Common systems" and "More products", "Add a system" in the dock and the lists, "was due 24 Dec 2021", and "Over 99% chance ..." capital when it opens a sentence |
+
+### Security
+
+| Severity | Finding | Result |
+|---|---|---|
+| Medium | The compare sent a second lookup of the systems' products and versions to fetch the plugin metrics of its extra axes | Fixed: the plugin axes are gone with the whole `loadSources` and `loadMetrics` path, so the compare sends no request of its own; the findings come from the store alone |
+| Low | The new key, rows and tick words could have carried data as markup | Checked: every new node is built with `el` and `textContent`, the ticks are canvas text, and `site/compare/page.js` holds no `innerHTML` |
+| Low | The key and the rows could have left a screen reader without the signs | Checked: the key repeats the signs in words, the rows keep the chip glyph and the aria labels of the list, and the canvas stays `aria-hidden` |
+
+### Code
+
+| Severity | Finding | Result |
+|---|---|---|
+| Medium | `comparePoints` rebuilt the findings and the points in one call, so a change of axis re-collected the findings | Fixed: `collect` builds the findings and `place` places them; the pickers refill from `offeredAxes` and keep the chosen axes |
+| Low | The y tick words of a wide axis (the deadline steps) would have cut into the rotated axis name | Fixed: the left padding grows to the widest tick word and keeps the axis name at the far left (`draw` in `compare/page.js`) |
+| Low | "each once" of the axes could have meant one axis per field | Departure, named: read as "every offered built-in axis once in each field", the reading the list of seven supports; the diagonal view of one axis against itself stays possible and is not a point of this task |
+| Low | `pct` moved 0.99 to 0.995 from "99%" to "over 99%" and dropped the decimals below 10 | Accepted, as the point asks: whole per cent with the two ends; the exact number stays in the details and the CSV, and the CSV column names and the saved file fields are untouched |
+
+### Maintainer check with real data
+
+| Severity | Finding | Result |
+|---|---|---|
+| High | "Attackers do not use any of these CVEs yet" and "not attacked yet" promised more than anyone knows | Fixed: "No known attacks" wherever the answer is no |
+| High | A CVE without a score stood near the top of the picture, where 10 stands | Fixed: a finding without a value on either axis stands in the strip at the right, never at a value |
+| Medium | The headline did not follow a new axis; only the unit test of the sentence did | Fixed, with a browser check |
+| Medium | On a phone all 866 rows came before the picture, and the names were cut to "in Lo..." | Fixed: 8 rows, "Show all 866", then the picture; the names wrap |
+| Medium | P1+ stood at the bottom of "Up: Priority" | Fixed: the most urgent at the far end, as the high scores |
+| Low | The tick words lay under the dots, "next upgrade" was cut by the edge, years ran into each other on a phone | Fixed: below the axis line, and a word that would touch another is left out |
+| Low | Not rated CVEs were drawn as grey P4 dots, dates as 2024-01-25, "unknown" for a CVE that CISA does not list, "CISA's deadline was due", "Http", "Mysql" | Fixed |
+
+### Checks
+
+- `npm test`: 382 tests, 374 pass, 0 fail, 8 skipped (the skips are the pre-existing local-data ones).
+- `npm run e2e`: all checks pass, including the five new compare checks and the phone one; the run before the fixes failed exactly the new ones and two word checks the sweep had missed.
+- `npm run shots`: written to `docs/screens/`; the compare was looked at in light and dark at 1440, 768 and 390, and the first page and the environment at 1440 and 390 in both themes.
+- The phone compare page is now taller than Chrome can capture whole (the list runs with the page, as point 4 asks), so its 390 shot is a view shot; the end-to-end check measures the order and the scroll instead.
+
 ## Unreleased: the page flow, task 46, 2026-12-22
 
 The seven findings of the design review on the page flow: the first system
