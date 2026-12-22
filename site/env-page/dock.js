@@ -58,20 +58,31 @@ export function createDock(ctx) {
     const needle = input.value.trim().toLowerCase();
     // typing shows the names next to the icons
     tray.classList.toggle('typing', !!needle);
-    const kinds = [];
+    const entities = [];
+    const products = [];
     for (const id of knowledge.kinds()) {
       const entry = knowledge.get(id);
       if (!entry || entry.role === 'internet' || id === 'internet') continue;
       if (needle && !String(entry.name).toLowerCase().includes(needle)) continue;
-      kinds.push(entry);
+      // a product is one that carries a CPE; the entities come first
+      if (entry.cpe && entry.cpe.length) products.push(entry);
+      else entities.push(entry);
     }
-    kinds.sort(sort || ((a, b) => a.name.localeCompare(b.name)));
+    const byName = (a, b) => a.name.localeCompare(b.name);
+    entities.sort(byName);
+    products.sort(byName);
+    const kinds = sort ? [...entities, ...products].sort(sort) : [...entities, ...products];
+    const iconFor = (entry) => {
+      if (entry.icon) return entry.icon;
+      const role = entry.role ? knowledge.get(entry.role) : null;
+      return role ? role.icon : null;
+    };
     const buttons = kinds.map((entry) => {
       const chip = el('button', 'dock-chip');
       chip.type = 'button';
       chip.dataset.kind = entry.id;
       chip.dataset.focusKey = 'dock-' + entry.id;
-      chip.append(iconNode(entry.id, entry.name, ctx.lineIcons));
+      chip.append(iconNode(entry.id, entry.name, ctx.lineIcons, iconFor(entry)));
       chip.title = entry.name;
       chip.setAttribute('aria-label', 'Add ' + entry.name);
       chip.append(el('span', 'dock-name', entry.name));

@@ -157,7 +157,8 @@ test('the headline speaks the numbers of the data', () => {
 });
 
 test('a chance is told in per cent, the way the list page tells it', () => {
-  assert.equal(pct(0.997), '99%');
+  assert.equal(pct(0.997), 'over 99%');
+  assert.equal(pct(0.995), '99%');
   assert.equal(pct(0.99), '99%');
   assert.equal(pct(0.34), '34%');
   assert.equal(pct(0.099), '9.9%');
@@ -170,7 +171,7 @@ test('a chance is told in per cent, the way the list page tells it', () => {
 test('a row in words: the can null shows nothing in its place', () => {
   const m = rowModel(row());
   assert.equal(m.doText, 'Attackers can do things they have no right to');
-  assert.equal(m.pctText, '99%');
+  assert.equal(m.pctText, 'over 99%');
   assert.equal(m.isLib, true);
   assert.equal(m.kindText, 'web framework');
   assert.equal(m.wayText, WAY_TEXT.direct);

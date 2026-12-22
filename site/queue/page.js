@@ -141,8 +141,8 @@ export function startQueuePage({ env, lineIcons, onSay }) {
       no.append(link);
       upd.append(no);
     }
-    text.append(upd);
     section.append(text);
+    section.append(upd);
     section.append(barNode(row, css));
 
     const right = el('div', 'q-right');
@@ -219,9 +219,22 @@ export function startQueuePage({ env, lineIcons, onSay }) {
     const head = queueHeadline(rows, budget);
     $('queue-line1').textContent = head.line1;
     $('queue-line2').textContent = head.line2;
-    $('queue-subline').textContent = head.subline;
-    $('queue-nofix-line').textContent = head.noFixLine;
-    $('queue-nofix-line').hidden = !head.noFixLine;
+    const sub = $('queue-subline');
+    sub.replaceChildren(document.createTextNode(head.subline));
+    // the systems whose attacked CVEs have no fix yet, as links that open the row
+    if (head.noFixSystems.length) {
+      head.noFixSystems.forEach((s, i) => {
+        if (i) sub.append(document.createTextNode(', '));
+        const a = el('button', 'q-nofix-link', s.name);
+        a.type = 'button';
+        a.addEventListener('click', () => {
+          opened = s.system;
+          render(env.store.state);
+        });
+        sub.append(a);
+      });
+      sub.append(document.createTextNode('.'));
+    }
 
     const chosen = rows.slice(0, budget);
     const rest = rows.slice(budget);

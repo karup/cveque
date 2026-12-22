@@ -229,6 +229,7 @@ export function createStore({
       // Before the environment is loaded there is nothing to judge with.
       state.systemInfo = info;
       state.fixedIn = new Map();
+      state.lastAffected = new Map();
       state.findings = [];
       state.unsure = [];
       state.rawFindings = [];
@@ -238,6 +239,7 @@ export function createStore({
     const sure = [];
     const maybe = [];
     const fixedIn = new Map();
+    const lastAffected = new Map();
     let notAffected = 0;
     for (const system of state.drawing.systems) {
       if (system.kind === INTERNET) continue;
@@ -270,12 +272,14 @@ export function createStore({
         const result = state.byCve.get(row.cve);
         fixedIn.set(system.id + '\u0000' + row.cve, row.fixed_in);
         sure.push(findingOf(system.id, row.cve, result));
+        lastAffected.set(system.id + ' ' + row.cve, row.last_affected ?? null);
       }
       for (const m of entry.maybe || []) {
         maybe.push({ finding: unknownFinding(system.id, m.cve, null), why: m.why });
       }
     }
     state.fixedIn = fixedIn;
+    state.lastAffected = lastAffected;
     state.findings = inOrder(judge(state.drawing, sure, state.knowledge));
     const judgedMaybe = judge(
       state.drawing,

@@ -7,6 +7,7 @@
 import { el, iconNode, glyph } from '../env-page/dom.js';
 import { builtInAxes, comparePoints, PRIORITY_ORDER } from './model.js';
 import { specialReason } from '../queue/model.js';
+import { pct } from '../latest/model.js';
 import { INTERNET } from '../env/graph.js';
 
 const PRIORITY_SIGN = { 'P1+': ['p1x', true], P1: ['p1', false], P2: ['p2', false], P3: ['p3', false], P4: ['p4', false] };
@@ -122,6 +123,7 @@ export function startComparePage({ env, api, lineIcons, onSay }) {
         days: r.days,
         triage: !!r.triage,
         reason: specialReason(r),
+        can: (st.byCve.get(r.cve) || {}).can || null,
         result: {
           epss: (st.byCve.get(r.cve) || {}).epss || null,
           cvss: (st.byCve.get(r.cve) || {}).cvss || null,
@@ -247,12 +249,15 @@ export function startComparePage({ env, api, lineIcons, onSay }) {
       chip.append(glyph(PRIORITY_SIGN[p.priority] ? PRIORITY_SIGN[p.priority][0] : 'p4'));
       chip.append(el('b', null, p.priority || 'unscored'));
       mid.append(chip);
-      const what = el('span', 'cmp-row-what', p.reason || '');
+      // the second text line, as on the first page: what attackers can do
+      const what = el('span', 'cmp-row-what', p.can ? 'Attackers can ' + p.can : p.reason || '');
       mid.append(what);
       li.append(mid);
       const right = el('div', 'cmp-row-right');
       right.append(el('span', 'cmp-row-cve', p.cve));
-      right.append(el('span', 'cmp-row-pc', valueText(points.xAxis, p.x)));
+      // the chance through the one shared function, so a CVE never says 100%
+      // here and 99% on the first page
+      right.append(el('span', 'cmp-row-pc', points.xAxis.id === 'epss' ? pct(p.x) : valueText(points.xAxis, p.x)));
       li.append(right);
       li.addEventListener('mouseenter', () => {
         active = points.points.indexOf(p);

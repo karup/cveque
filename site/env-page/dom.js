@@ -201,7 +201,7 @@ export function rowIconNode(name, kind, sources = {}) {
 
 // The icon of one system: the product's filled logo when we have one, else a
 // line icon (its own or its role's), else a plain box, never letters.
-export function iconNode(kind, name, roleIcons) {
+export function iconNode(kind, name, roleIcons, iconPath) {
   const box = el('span', 'icon');
   box.setAttribute('aria-hidden', 'true');
   const kindOf = iconKindFor(kind, roleIcons);
@@ -216,6 +216,9 @@ export function iconNode(kind, name, roleIcons) {
   const line = roleIcons && roleIcons.get(kind);
   if (line) {
     svg.append(svgEl('path', { fill: 'none', stroke: 'currentColor', 'stroke-width': 1.6, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', d: line }));
+  } else if (iconPath) {
+    // the entity's own path from the library, so no entry is an empty square
+    svg.append(svgEl('path', { fill: 'none', stroke: 'currentColor', 'stroke-width': 1.6, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', d: iconPath }));
   } else {
     svg.append(svgEl('rect', { x: 4, y: 4, width: 16, height: 16, rx: 4, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.6 }));
   }

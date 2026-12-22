@@ -234,6 +234,24 @@ async function main() {
       }
     }
 
+    // the search box with waf, router and splnk, light and dark at 1440 and 390
+    for (const theme of ['light', 'dark']) {
+      for (const [width, height] of [[1440, 900], [390, 900]]) {
+        for (const word of ['waf', 'router', 'splnk']) {
+          const pg = await open(base + '/?theme=' + theme, { w: width, h: height });
+          await sleep(800);
+          await pg.ev(`(() => { const i = document.getElementById('latest-q'); i.value = ${JSON.stringify(word)}; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+          for (let i = 0; i < 40; i++) {
+            await sleep(120);
+            if (await pg.ev(`!document.getElementById('latest-listbox').hidden`)) break;
+          }
+          await sleep(300);
+          await pg.shot(path.join(SHOTS, 'search-' + word + '-' + theme + '-' + width + '.webp'));
+          pg.close();
+        }
+      }
+    }
+
     // the 390 px composite of the start and results screens
     const frame = await open(base + '/shots/phone.html', { w: 1720, h: 2500 });
     await sleep(2500);

@@ -60,9 +60,9 @@ An independent review (product, security, code) is still due before a release.
 
 | Severity | Finding | Result |
 |---|---|---|
-| Medium | The queue says "all 12 attacked CVEs are gone" while 2 more have no fix | Open, next change |
-| Low | The rows of the queue are so tall that the line is not on the first screen | Open, next change |
-| Low | The list beside the compare does not say what attackers can do; 100% there, 99% on the first page | Open, next change |
+| Medium | The queue says "all 12 attacked CVEs are gone" while 2 more have no fix | Fixed: "all" only when every attacked CVE is repaired, else "12 of 14"; the systems with no fix join the second line as links that open the row |
+| Low | The rows of the queue are so tall that the line is not on the first screen | Fixed: name and update stand beside each other from 1000 px and a row is about 74 px, so the line is on the first screen for the example company |
+| Low | The list beside the compare does not say what attackers can do; 100% there, 99% on the first page | Fixed: the second text line is "Attackers can …" and the chance goes through the one shared function, so over 99.5% reads "over 99%" everywhere |
 
 ## 0.1.0, 2026-12-21
 

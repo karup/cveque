@@ -87,8 +87,33 @@ test('the headline is the answer for the position of the line', () => {
   const head = queueHeadline(rows, 1);
   assert.equal(head.line1, 'Patch 1 system');
   assert.equal(head.line2, 'and all 1 attacked CVEs are gone.');
-  assert.equal(head.noFixLine, '');
+  assert.deepEqual(head.noFixSystems, []);
   assert.ok(head.subline.includes('P1 are left'));
+  assert.ok(!head.subline.includes('no fix'));
+});
+
+test('the second line counts the attacked CVEs that have no fix', () => {
+  const st = store([
+    {
+      system: { id: 't1', kind: 'web', name: 'Tomcat', version: '9.0.1' },
+      result: null,
+      findings: [finding('t1', 'CVE-1', { fixed: '9.0.20' }), finding('t1', 'CVE-2', { fixed: null, priority: 'P1' })],
+      update: { version: '9.0.20', repairs: 1, of: 2 },
+    },
+    {
+      system: { id: 't2', kind: 'server', name: 'Jenkins', version: '2.40' },
+      result: null,
+      findings: [finding('t2', 'CVE-3', { fixed: null })],
+      update: null,
+    },
+  ]);
+  const rows = queueRows(st);
+  const head = queueHeadline(rows, 1);
+  assert.equal(head.attacked, 2, 'two attacked (P1+) CVEs');
+  assert.equal(head.line2, 'and 1 of 2 attacked CVEs are gone.');
+  assert.equal(head.noFix, 1);
+  assert.deepEqual(head.noFixSystems.map((s) => s.name), ['Jenkins']);
+  assert.ok(head.subline.includes('1 attacked CVEs have no fix yet'));
 });
 
 test('the update text says later than when the library only knows a floor', () => {

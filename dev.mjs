@@ -145,6 +145,15 @@ function loadMock(root) {
   }
   const layoutsPath = path.join(dir, 'layouts.json');
   const sourcesPath = path.join(dir, 'sources.json');
+  // the real entities and products (tags, aliases, order, icon paths) when the
+  // file is there, over the smaller built-in set
+  const entitiesPath = path.join(dir, 'entities.json');
+  const environment = read('environment.json');
+  if (fs.existsSync(entitiesPath)) {
+    const real = read('entities.json');
+    environment.entities = real.entities;
+    environment.products = real.products;
+  }
   // the real request and answer of the example company, so the environment,
   // the queue and the compare are looked at with real data
   const examplePath = path.join(dir, 'lookup-example.json');
@@ -153,7 +162,7 @@ function loadMock(root) {
     meta: read('meta.json'),
     cves,
     products: read('products.json'),
-    environment: read('environment.json'),
+    environment,
     layouts: fs.existsSync(layoutsPath) ? read('layouts.json') : null,
     sources: fs.existsSync(sourcesPath) ? read('sources.json') : null,
     overviews,

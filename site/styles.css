@@ -691,10 +691,14 @@ body.no-motion .tile,body.no-motion .tile-sugg{animation:none}
    the attacked colour */
 #queue-view h1 .q-answer{color:var(--p1x)}
 .queue-nofix{color:var(--ink-2);margin:0 0 14px;font-size:14.5px}
+/* the systems whose attacked CVEs have no fix, as links that open the row */
+.q-nofix-link{border:0;background:none;padding:0;color:var(--ink);font:inherit;font-weight:650;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 /* the chosen rows lie in one panel; the rest below it without a panel */
 .queue-panel{background:var(--panel);border-radius:18px;padding:6px 18px;box-shadow:0 1px 2px rgb(28 35 51 / .12),0 8px 22px rgb(28 35 51 / .18)}
 #queue-lower{padding:0 18px}
-.q-row{display:grid;grid-template-columns:44px minmax(0,1.1fr) minmax(0,1.4fr) minmax(0,1.2fr) auto;gap:18px;align-items:center;border-top:1px solid var(--line);padding:14px 0}
+/* name and update stand beside each other from 1000 px; a row is about 74 px
+   so the line is visible without scrolling for the example company */
+.q-row{display:grid;grid-template-columns:44px minmax(0,1fr) minmax(0,1fr) minmax(0,1.2fr) auto;gap:18px;align-items:center;border-top:1px solid var(--line);padding:9px 0;min-height:74px}
 .q-row:first-child{border-top:0}
 #queue-lower .q-row:first-child{border-top:0}
 .q-open{border:0;background:none;padding:0;cursor:pointer;display:inline-flex;border-radius:12px}
@@ -748,7 +752,7 @@ body.no-motion .queue-panel{transition:none}
 .cmp-tip-head svg{width:16px;height:16px}
 .compare-side{display:flex;flex-direction:column;gap:8px}
 .compare-list{margin:0;padding:8px;background:var(--panel);border-radius:12px;list-style:none;max-height:520px;overflow:auto;font-size:13.5px;color:var(--ink-2)}
-.cmp-row{display:grid;grid-template-columns:30px minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 10px;border-top:1px solid var(--line);border-radius:8px;cursor:pointer}
+.cmp-row{display:grid;grid-template-columns:30px minmax(0,1fr) auto;gap:8px;align-items:center;padding:8px 10px;border-top:1px solid var(--line);border-radius:8px;cursor:pointer}
 .cmp-row:first-child{border-top:0}
 .cmp-row:hover,.cmp-row:focus{background:var(--line)}
 .cmp-row svg{width:22px;height:22px}
@@ -766,9 +770,10 @@ body.no-motion .queue-panel{transition:none}
 .compare-detail p{margin:0;color:var(--ink-2);font-size:14px}
 .cmp-detail-head{font-weight:680;font-size:16px}
 @media(max-width:860px){
-  .q-row{grid-template-columns:44px minmax(0,1fr);grid-template-areas:"open text" "open bar" "open right"}
+  .q-row{grid-template-columns:44px minmax(0,1fr);grid-template-areas:"open text" "open upd" "open bar" "open right"}
   .q-open{grid-area:open;align-self:start}
   .q-text{grid-area:text}
+  .q-update{grid-area:upd}
   .q-barbox{grid-area:bar}
   .q-right{grid-area:right;align-items:flex-start}
   .q-opened,.q-askver{grid-column:2/-1}

@@ -9,6 +9,14 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- The library search (`site/env/search.js`): equal, then the beginning of the
+  whole text, then the beginning of a word, then one typing error; the name,
+  the aliases, the tags and the id; the entities before the products unless a
+  product's own name equals the query; then the order and the name. Every case
+  of `mock/search_cases.json` is a test.
+- The real entities and products (`mock/entities.json`, 51 entities, 155
+  products) with their tags, aliases, order and icon paths, used by the
+  environment, the dock and the search.
 - The page: paste, drop or type a list of CVE IDs, ranked on a
   severity/likelihood map and a sortable table.
 - Priorities P1+ to P4 and Unscored, with the API's reason for each row.
@@ -48,6 +56,14 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   listed an old CVE inside the period, when it was attacked, in one line.
 - The header at 390 carries one icon, and the links keep their own row and
   scroll sideways, the current one scrolled into view.
+- The queue headline counts the attacked CVEs and says "G of Total" unless
+  every one is repaired; the systems whose attacked CVEs have no fix join the
+  second line as links that open the row.
+- The dock lists the entities before the products, each by name, and every
+  entry shows the icon path of its entity or of its role, never an empty
+  square.
+- The chance is told by one function everywhere, so a CVE never says 100% in
+  one view and 99% in another; over 99.5% reads "over 99%".
 
 ### Fixed
 

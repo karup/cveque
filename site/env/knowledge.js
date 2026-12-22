@@ -1,6 +1,7 @@
 // What the page knows about entities, from the environment answer of
 // GET /api/v1/environment. No DOM, no fetch, no rules: this file only
 // looks knowledge up. The priority rules live in brain.js.
+import { search } from './search.js';
 //
 // Unknown kinds never throw: get() gives null and role() gives the kind
 // back, so a drawing with an unknown kind still judges.
@@ -77,19 +78,10 @@ export function makeKnowledge(environment) {
     return [...kinds.keys()];
   }
 
-  // Find by name, id, alias or role, the way the tray search does.
+  // Find by name, id, alias or tag, the way the library search does, so the
+  // cases in mock/search_cases.json are the test of it.
   function find(text) {
-    const q = String(text ?? '').trim().toLowerCase();
-    if (!q) return [];
-    const out = [];
-    for (const entry of kinds.values()) {
-      const words = [entry.id, entry.name, ...(entry.aliases || [])];
-      if (entry.role) words.push(entry.role);
-      if (words.some((word) => String(word).toLowerCase().includes(q))) {
-        out.push(entry);
-      }
-    }
-    return out;
+    return search([...kinds.values()], text);
   }
 
   // The deadline for one combination of the four answers: exposed (can
@@ -155,6 +147,9 @@ function makeRole(entity) {
     ...traitFlags(entity.traits),
     product: false,
     images: null,
+    icon: entity.icon || null,
+    tags: entity.tags || [],
+    order: entity.order ?? 0,
   };
 }
 
@@ -174,7 +169,7 @@ function makeProduct(product, kinds) {
     group: parent ? parent.group : undefined,
     // A product takes the value and the stops of the role it belongs to.
     impact: parent ? parent.impact : UNKNOWN_IMPACT,
-    aliases: [],
+    aliases: product.aliases || [],
     products: [],
     goesWith: product.goes_with || (parent ? parent.goesWith : []),
     does: parent ? parent.does : '',
@@ -185,6 +180,9 @@ function makeProduct(product, kinds) {
     // An empty list stays empty: this product never runs as a container.
     images: product.image === undefined ? [product.id] : product.image,
     cpe: product.cpe || [],
+    icon: product.icon || null,
+    tags: product.tags || [],
+    order: product.order ?? 0,
   };
   return out;
 }

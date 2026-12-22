@@ -6,6 +6,33 @@
 // sorts inside a priority. The rows come from the store's findings and its
 // system info, so the queue and the environment tell the same story.
 
+// Compare two versions, part by part, numbers as numbers and the rest as
+// text, the way the dev server does, so a CVE is repaired by the update that
+// reaches it.
+export function compareVersions(a, b) {
+  const pa = String(a ?? '').split('.');
+  const pb = String(b ?? '').split('.');
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const x = pa[i] ?? '';
+    const y = pb[i] ?? '';
+    const nx = Number(x);
+    const ny = Number(y);
+    if (Number.isFinite(nx) && Number.isFinite(ny) && nx !== ny) return nx < ny ? -1 : 1;
+    if (x !== y) return x < y ? -1 : 1;
+  }
+  return 0;
+}
+
+// A CVE counts as repaired when it names a fix or a last affected version and
+// the update reaches it: the fix at or below the update, or the last affected
+// version strictly below the update.
+export function updateCovers(update, cve) {
+  if (!update || !update.version) return false;
+  if (cve.fixed) return compareVersions(cve.fixed, update.version) <= 0;
+  if (cve.lastAffected) return compareVersions(update.version, cve.lastAffected) > 0;
+  return false;
+}
+
 // The key of one CVE on one system, as the store's fixedIn map holds them.
 export function cveKey(systemId, cve) {
   return systemId + '\u0000' + cve;
@@ -110,6 +137,11 @@ export function queueRows(st) {
           triage: !!r.triage,
           reason: specialReason(r),
           fixed: st.fixedIn ? st.fixedIn.get(cveKey(id, r.cve)) || null : null,
+          lastAffected: st.lastAffected ? st.lastAffected.get(id + ' ' + r.cve) || null : null,
+          repaired: updateCovers(info.update, {
+            fixed: st.fixedIn ? st.fixedIn.get(cveKey(id, r.cve)) || null : null,
+            lastAffected: st.lastAffected ? st.lastAffected.get(id + ' ' + r.cve) || null : null,
+          }),
         })),
       };
     })
@@ -134,7 +166,7 @@ export function queueTotals(rows, tier) {
     for (const c of r.cves) {
       if (c.tier !== tier) continue;
       attacked += 1;
-      if (c.fixed) repaired += 1;
+      if (c.repaired) repaired += 1;
     }
   }
   return { attacked, repaired, noFix: attacked - repaired };
@@ -148,7 +180,7 @@ export function startBudget(rows, tier) {
   for (let i = 0; i < rows.length; i++) {
     const r = rows[i];
     if (r.update) {
-      for (const c of r.cves) if (c.tier === tier && c.fixed) repaired += 1;
+      for (const c of r.cves) if (c.tier === tier && c.repaired) repaired += 1;
     }
     if (repaired >= target && target > 0) return i + 1;
   }
@@ -167,10 +199,15 @@ export function queueHeadline(rows, budget) {
   const chosen = rows.slice(0, budget);
   let gone = 0;
   let nextRepaired = 0;
+  const noFixSystems = [];
+  for (const r of rows) {
+    const hasNoFix = r.cves.some((c) => c.tier === tier && !c.repaired);
+    if (hasNoFix) noFixSystems.push({ system: r.system, name: r.name });
+  }
   for (const r of chosen) {
     if (!r.update) continue;
     for (const c of r.cves) {
-      if (!c.fixed) continue;
+      if (!c.repaired) continue;
       if (c.tier === tier) gone += 1;
       if (next && c.tier === next) nextRepaired += 1;
     }
@@ -179,20 +216,21 @@ export function queueHeadline(rows, budget) {
     tier,
     budget,
     gone,
+    attacked: totals.attacked,
     removable: totals.repaired,
     noFix: totals.noFix,
+    noFixSystems,
     line1: 'Patch ' + budget + (budget === 1 ? ' system' : ' systems'),
     line2: '',
     subline: '',
-    noFixLine: '',
     leftLine: '',
   };
   if (totals.repaired === 0) {
     out.line2 = 'no named update repairs the attacked CVEs yet.';
-  } else if (gone >= totals.repaired) {
-    out.line2 = 'and all ' + totals.repaired + ' attacked CVEs are gone.';
+  } else if (totals.noFix === 0 && gone >= totals.attacked) {
+    out.line2 = 'and all ' + totals.attacked + ' attacked CVEs are gone.';
   } else {
-    out.line2 = 'and ' + gone + ' of ' + totals.repaired + ' attacked CVEs are gone.';
+    out.line2 = 'and ' + gone + ' of ' + totals.attacked + ' attacked CVEs are gone.';
   }
   out.subline = 'Move the line to the number you have time for.';
   if (next) {
@@ -201,7 +239,7 @@ export function queueHeadline(rows, budget) {
     if (left > 0) out.subline += ' ' + left + ' ' + PRIORITY_LABEL[next] + ' are left after these.';
   }
   if (totals.noFix > 0) {
-    out.noFixLine = totals.noFix + ' attacked CVEs have no fix yet.';
+    out.subline += ' ' + totals.noFix + ' attacked CVEs have no fix yet';
   }
   return out;
 }

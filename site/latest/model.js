@@ -138,6 +138,7 @@ export function pct(value) {
   if (value == null || value === '') return '·';
   const e = Number(value);
   if (!Number.isFinite(e)) return '·';
+  if (e > 0.995) return 'over 99%';
   if (e > 0.99) return '99%';
   if (e * 100 >= 10) return Math.round(e * 100) + '%';
   return (e * 100).toFixed(1) + '%';
