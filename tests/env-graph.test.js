@@ -1,0 +1,343 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  addSystem,
+  changeKind,
+  connect,
+  dependents,
+  depths,
+  disconnect,
+  entry,
+  emptyDrawing,
+  hostOf,
+  hops,
+  inside,
+  putInFront,
+  reaches,
+  removeSystem,
+  rename,
+  setVersion,
+  settle,
+  usersOf,
+} from '../site/env/graph.js';
+import { makeKnowledge } from '../site/env/knowledge.js';
+import {
+  buildSample,
+  deepFreeze,
+  loadEnvironment,
+} from './fixtures/sample-environment.js';
+
+const knowledge = makeKnowledge(loadEnvironment());
+
+// addSystem gives a new drawing; this returns the drawing and the new id.
+function add(drawing, kind) {
+  const next = addSystem(drawing, kind);
+  return { drawing: next, id: next.systems[next.systems.length - 1].id };
+}
+
+// A small drawing to work on: internet uses lb, lb uses postgres.
+function small() {
+  const net = add(emptyDrawing(), 'internet');
+  const lb = add(net.drawing, 'lb');
+  const pg = add(lb.drawing, 'postgres');
+  let drawing = connect(pg.drawing, net.id, lb.id).drawing;
+  drawing = connect(drawing, lb.id, pg.id).drawing;
+  return { drawing, ids: { net: net.id, lb: lb.id, pg: pg.id } };
+}
+
+test('addSystem gives the next id and a clean system', () => {
+  const { drawing, id } = add(emptyDrawing(), 'nginx');
+  const system = drawing.systems[0];
+  assert.equal(id, 't1');
+  assert.equal(system.id, 't1');
+  assert.equal(system.kind, 'nginx');
+  assert.equal(system.name, 'nginx'); // the name defaults to the kind
+  assert.equal(system.version, null);
+  assert.deepEqual(system.uses, []);
+  assert.equal(drawing.seq, 1);
+});
+
+test('connect refuses itself and loops, and gives the reason', () => {
+  const { drawing, ids } = small();
+  const same = connect(drawing, ids.lb, ids.lb);
+  assert.equal(same.drawing, null);
+  assert.equal(same.reason, 'A system cannot use itself');
+  // internet already leads to lb, so lb -> internet would make a loop.
+  const loop = connect(drawing, ids.lb, ids.net);
+  assert.equal(loop.drawing, null);
+  assert.equal(loop.reason, 'That would make a loop');
+  const unknown = connect(drawing, ids.lb, 't99');
+  assert.equal(unknown.drawing, null);
+  assert.equal(unknown.reason, 'No such system');
+  const ok = connect(drawing, ids.net, ids.pg);
+  assert.ok(ok.drawing);
+  assert.equal(ok.reason, null);
+});
+
+test('disconnect removes one connection and nothing else', () => {
+  const { drawing, ids } = small();
+  const next = disconnect(drawing, ids.net, ids.lb);
+  assert.deepEqual(next.systems[0].uses, []);
+  assert.deepEqual(next.systems[1].uses, [ids.pg]);
+  assert.equal(drawing.systems[0].uses.length, 1); // the input is untouched
+});
+
+test('changeKind, rename and setVersion give a new drawing', () => {
+  const { drawing, ids } = small();
+  const kinded = changeKind(drawing, ids.lb, 'nginx');
+  assert.equal(kinded.systems[1].kind, 'nginx');
+  assert.equal(kinded.systems[1].name, 'lb'); // the name stays
+  const named = rename(kinded, ids.lb, 'My proxy');
+  assert.equal(named.systems[1].name, 'My proxy');
+  const versed = setVersion(named, ids.lb, '3-alpine');
+  assert.equal(versed.systems[1].version, '3-alpine');
+  assert.equal(drawing.systems[1].kind, 'lb');
+});
+
+test('reaches follows the connections', () => {
+  const { drawing, ids } = small();
+  assert.equal(reaches(drawing, ids.net, ids.pg), true);
+  assert.equal(reaches(drawing, ids.lb, ids.pg), true);
+  assert.equal(reaches(drawing, ids.pg, ids.net), false);
+  assert.equal(reaches(drawing, ids.lb, ids.lb), true);
+});
+
+test('usersOf gives the systems that use this one', () => {
+  const { drawing, ids } = small();
+  assert.deepEqual(
+    usersOf(drawing, ids.lb).map((s) => s.id),
+    [ids.net]
+  );
+  assert.deepEqual(usersOf(drawing, ids.net), []);
+});
+
+test('hostOf walks a part up to the system it runs in', () => {
+  const { drawing } = buildSample();
+  const ids = Object.fromEntries(drawing.systems.map((s) => [s.name, s.id]));
+  assert.equal(hostOf(drawing, ids.php, knowledge), ids.wordpress);
+  assert.equal(hostOf(drawing, ids.log4j, knowledge), ids.tomcat);
+  assert.equal(hostOf(drawing, ids.linux, knowledge), ids.jenkins); // part on part on part
+  assert.equal(hostOf(drawing, ids.wordpress, knowledge), ids.wordpress); // no part
+  assert.equal(hostOf(drawing, 'nope', knowledge), null);
+  // A part that only the internet uses has no host of its own.
+  const net = add(emptyDrawing(), 'internet');
+  const php = add(net.drawing, 'php');
+  const lone = connect(php.drawing, net.id, php.id).drawing;
+  assert.equal(hostOf(lone, php.id, knowledge), php.id);
+});
+
+test('dependents counts what depends on a system, neither guards nor traffic passers', () => {
+  const { drawing, ids } = buildSample();
+  assert.deepEqual(
+    dependents(drawing, ids.postgres, knowledge).sort(),
+    [ids.confluence, ids.gitlab, ids.tomcat].sort()
+  );
+  // nginx is only used by the load balancer, which hands traffic on.
+  assert.deepEqual(dependents(drawing, ids.nginx, knowledge), []);
+  // A guard that uses a system is never counted, and neither is a passer.
+  const jenkins = add(emptyDrawing(), 'jenkins');
+  let target = jenkins.drawing;
+  const monitor = add(target, 'monitor');
+  const lb = add(monitor.drawing, 'lb');
+  const signin = add(lb.drawing, 'signin');
+  const firewall = add(signin.drawing, 'firewall');
+  target = firewall.drawing;
+  target = connect(target, monitor.id, jenkins.id).drawing;
+  target = connect(target, lb.id, jenkins.id).drawing;
+  target = connect(target, signin.id, jenkins.id).drawing;
+  target = connect(target, firewall.id, jenkins.id).drawing;
+  assert.deepEqual(dependents(target, jenkins.id, knowledge), [monitor.id]);
+});
+
+test('depths and hops measure the drawing', () => {
+  const net = add(emptyDrawing(), 'internet');
+  const a = add(net.drawing, 'server');
+  const b = add(a.drawing, 'cache');
+  let drawing = connect(b.drawing, net.id, a.id).drawing;
+  drawing = connect(drawing, a.id, b.id).drawing;
+  const alone = add(drawing, 'laptop'); // reached by nothing
+  drawing = alone.drawing;
+  const step = hops(drawing);
+  assert.equal(step.get(net.id), 0);
+  assert.equal(step.get(a.id), 1);
+  assert.equal(step.get(b.id), 2);
+  assert.equal(step.get(alone.id), null); // the internet has no way in
+  const deep = depths(drawing);
+  // Depth counts up from what is used: the leaf sits at 1, the internet
+  // that nothing uses is at 0.
+  assert.equal(deep.get(b.id), 2);
+  assert.equal(deep.get(a.id), 1);
+  assert.equal(deep.get(net.id), 0);
+  // A system nothing reaches, that uses something but is used by nothing,
+  // sits one step below what it uses.
+  const extra = add(drawing, 'server');
+  drawing = connect(extra.drawing, extra.id, b.id).drawing;
+  const after = depths(drawing);
+  assert.equal(after.get(extra.id), Math.max(1, after.get(b.id) - 1));
+});
+
+test('entry and inside sort the systems as the prototype does', () => {
+  const { drawing, ids } = buildSample();
+  const byId = new Map(drawing.systems.map((s) => [s.id, s]));
+  assert.equal(entry(byId.get(ids.internet), knowledge), true);
+  assert.equal(entry(byId.get(ids.lb), knowledge), true); // hands traffic on
+  assert.equal(entry(byId.get(ids.nginx), knowledge), true);
+  assert.equal(entry(byId.get(ids.jenkins), knowledge), false);
+  assert.equal(inside(byId.get(ids.jenkins), knowledge), true); // made for staff
+  assert.equal(inside(byId.get(ids.gitlab), knowledge), true);
+  assert.equal(inside(byId.get(ids.nginx), knowledge), false); // answers web
+  assert.equal(inside(byId.get(ids.postgres), knowledge), true);
+  assert.equal(inside(byId.get(ids.internet), knowledge), false);
+});
+
+test('putInFront stands a guard between what used the targets and them', () => {
+  const { drawing, ids } = small();
+  const guard = add(drawing, 'waf');
+  const fronted = putInFront(guard.drawing, guard.id, [ids.lb]);
+  const byId = new Map(fronted.systems.map((s) => [s.id, s]));
+  assert.deepEqual(byId.get(ids.net).uses, [guard.id]); // internet now uses the guard
+  assert.deepEqual(byId.get(ids.lb).uses, [ids.pg]); // lb unchanged
+  assert.deepEqual(byId.get(guard.id).uses, [ids.lb]);
+  assert.deepEqual(drawing.systems[0].uses, [ids.lb]); // the input is untouched
+  // A system never stands in front of itself.
+  const self = putInFront(fronted, guard.id, [guard.id, ids.lb]);
+  assert.deepEqual(
+    new Map(self.systems.map((s) => [s.id, s])).get(guard.id).uses,
+    [ids.lb]
+  );
+  // A guard that is not in the drawing changes nothing.
+  const ghost = putInFront(fronted, 't99', [ids.lb]);
+  assert.deepEqual(
+    new Map(ghost.systems.map((s) => [s.id, s])).get(ids.net).uses,
+    [guard.id]
+  );
+});
+
+test('putInFront with a filter rewires only what the filter lets through', () => {
+  const { drawing } = buildSample();
+  const ids = Object.fromEntries(drawing.systems.map((s) => [s.name, s.id]));
+  const guard = add(drawing, 'waf');
+  const fronted = putInFront(guard.drawing, guard.id, [ids.lb, ids.postgres], {
+    filter: (s) => s.id === ids.internet,
+  });
+  const byId = new Map(fronted.systems.map((s) => [s.id, s]));
+  const internetUses = byId.get(ids.internet).uses;
+  assert.ok(internetUses.includes(guard.id)); // lb and postgres moved to the guard
+  assert.ok(!internetUses.includes(ids.lb));
+  assert.ok(!internetUses.includes(ids.postgres));
+  assert.ok(internetUses.includes(ids.confluence)); // the rest stayed
+  assert.ok(internetUses.includes(ids.jenkins));
+  assert.ok(byId.get(ids.tomcat).uses.includes(ids.postgres)); // tomcat kept postgres
+  assert.deepEqual(byId.get(guard.id).uses.sort(), [ids.lb, ids.postgres].sort());
+});
+
+test('removeSystem closes a guard up again where it stood', () => {
+  const { drawing: sample, ids: sampleIds } = buildSample();
+  const guard = add(sample, 'waf');
+  const fronted = putInFront(guard.drawing, guard.id, [sampleIds.lb]);
+  const back = removeSystem(fronted, guard.id, knowledge);
+  // Exactly the drawing from before, apart from the sequence number.
+  assert.deepEqual(back.systems, sample.systems);
+  assert.notEqual(back.seq, sample.seq);
+  // A system that is no guard is only removed.
+  const plain = removeSystem(fronted, sampleIds.nginx, knowledge);
+  assert.ok(!plain.systems.some((s) => s.id === sampleIds.nginx));
+  assert.ok(!plain.systems.some((s) => s.uses.includes(sampleIds.nginx)));
+});
+
+test('settle puts a wide guard in front of what the internet uses', () => {
+  const { drawing, ids } = buildSample();
+  const before = new Map(drawing.systems.map((s) => [s.id, s]));
+  const guard = add(drawing, 'firewall');
+  const settled = settle(guard.drawing, guard.id, knowledge);
+  const byId = new Map(settled.systems.map((s) => [s.id, s]));
+  assert.deepEqual(byId.get(ids.internet).uses, [guard.id]);
+  assert.deepEqual(
+    byId.get(guard.id).uses.sort(),
+    [ids.lb, ids.confluence, ids.jenkins, ids.postgres].sort()
+  );
+  // Nothing behind the guard changed.
+  assert.deepEqual(byId.get(ids.lb).uses, before.get(ids.lb).uses);
+  assert.deepEqual(byId.get(ids.postgres).uses, before.get(ids.postgres).uses);
+});
+
+test('settle puts a narrow guard in front of what staff use', () => {
+  const { drawing, ids } = buildSample();
+  const guard = add(drawing, 'signin');
+  const settled = settle(guard.drawing, guard.id, knowledge);
+  const byId = new Map(settled.systems.map((s) => [s.id, s]));
+  // The internet and the load balancer are entry points: their connections
+  // to the systems staff use now point at the sign-in.
+  assert.ok(!byId.get(ids.internet).uses.includes(ids.jenkins));
+  assert.ok(byId.get(ids.internet).uses.includes(guard.id));
+  assert.ok(byId.get(guard.id).uses.includes(ids.jenkins));
+  // A part is not something staff use directly, and the guard does not move it.
+  assert.ok(!byId.get(guard.id).uses.includes(ids.php));
+});
+
+test('settle gives a guard with nothing to protect a place from the internet', () => {
+  const net = add(emptyDrawing(), 'internet'); // the internet uses nothing yet
+  const guard = add(net.drawing, 'signin');
+  const settled = settle(guard.drawing, guard.id, knowledge);
+  const byId = new Map(settled.systems.map((s) => [s.id, s]));
+  assert.deepEqual(byId.get(net.id).uses, [guard.id]);
+});
+
+test('settle puts a Linux under the containers and servers that miss one', () => {
+  const docker = add(emptyDrawing(), 'docker');
+  const server = add(docker.drawing, 'server');
+  const other = add(server.drawing, 'server');
+  const old = add(other.drawing, 'linux'); // this one already runs a Linux
+  let drawing = connect(old.drawing, other.id, old.id).drawing;
+  const linux = add(drawing, 'linux');
+  drawing = linux.drawing;
+  const settled = settle(drawing, linux.id, knowledge);
+  const byId = new Map(settled.systems.map((s) => [s.id, s]));
+  assert.ok(byId.get(docker.id).uses.includes(linux.id));
+  assert.ok(byId.get(server.id).uses.includes(linux.id));
+  assert.ok(!byId.get(other.id).uses.includes(linux.id)); // it has a Linux already
+});
+
+test('settle puts a backup behind every system that holds data', () => {
+  const { drawing, ids } = buildSample();
+  const backup = add(drawing, 'backup');
+  const settled = settle(backup.drawing, backup.id, knowledge);
+  const byId = new Map(settled.systems.map((s) => [s.id, s]));
+  assert.ok(byId.get(ids.postgres).uses.includes(backup.id));
+  assert.ok(byId.get(ids.mysql).uses.includes(backup.id));
+  assert.ok(!byId.get(ids.nginx).uses.includes(backup.id)); // holds no data
+  assert.ok(!byId.get(ids.linux).uses.includes(backup.id));
+});
+
+test('settle leaves everything else where it is', () => {
+  const { drawing } = buildSample();
+  const mesh = add(drawing, 'mesh'); // no in_front, no Linux, no backup
+  const settled = settle(mesh.drawing, mesh.id, knowledge);
+  assert.deepEqual(settled.systems.map((s) => s.id), mesh.drawing.systems.map((s) => s.id));
+  assert.ok(!settled.systems.some((s) => s.uses.includes(mesh.id)));
+  // A guard without an internet has nowhere to stand.
+  const staff = add(emptyDrawing(), 'jenkins');
+  const guard = add(staff.drawing, 'signin');
+  const stayed = settle(guard.drawing, guard.id, knowledge);
+  assert.deepEqual(stayed.systems, guard.drawing.systems);
+  assert.ok(!stayed.systems.some((s) => s.uses.includes(guard.id)));
+});
+
+test('no function changes the drawing it gets', () => {
+  const { drawing } = buildSample();
+  const frozen = deepFreeze(drawing);
+  const guard = addSystem(frozen, 'waf');
+  const guardId = guard.systems[guard.systems.length - 1].id;
+  putInFront(guard, guardId, [frozen.systems[1].id]);
+  removeSystem(guard, frozen.systems[1].id, knowledge);
+  settle(guard, guardId, knowledge);
+  connect(guard, frozen.systems[0].id, guardId);
+  disconnect(guard, frozen.systems[0].id, frozen.systems[1].id);
+  depths(frozen);
+  hops(frozen);
+  dependents(frozen, frozen.systems[8].id, knowledge);
+  usersOf(frozen, frozen.systems[8].id);
+  reaches(frozen, frozen.systems[0].id, frozen.systems[8].id);
+  hostOf(frozen, frozen.systems[9].id, knowledge);
+  assert.deepEqual(frozen.systems, drawing.systems); // nothing moved
+});

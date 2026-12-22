@@ -45,3 +45,17 @@ asked only its own server for anything. The one way out is a link the user click
 - 68 unit tests and 67 browser checks pass on Windows with Node 24 and Chrome. Linux, macOS and Node 22 run in CI only and have not run yet.
 - Used with the real API and data: 9 CVEs, and 25,001 CVEs ranked in under 2 seconds on the maintainer's machine.
 - Not tested in Firefox or Safari.
+
+## Environment model (`site/env/`, no screen yet)
+
+Maintainer review of the code. Product and security reviews follow with the screen.
+
+| Severity | Finding | Result |
+|---|---|---|
+| High | Counting dependents followed every path: three times slower per layer, a file with about 60 systems would freeze the page | Fixed: each system once; 200 systems and 5,000 findings are judged in under 200 ms in five kinds of layered drawings |
+| Medium | A row missing in the deadline table gave "at the next upgrade", the least urgent answer | Fixed: an incomplete table is refused when it is read |
+| Medium | Image tags went on as versions (`1.25-alpine`), so no lookup would match | Fixed: the version part only; a release candidate stays marked, a date is no version |
+| Medium | A compose file had no limits | Fixed: the same limits as a saved environment |
+| Low | Two versions of a distribution became one system | Fixed |
+| Low | "What would help" offered things that change nothing | Fixed: left out |
+| Low | Removing a guard that stood before several systems connects its users to all of them | Accepted: a limit of the drawing, named in the code |
