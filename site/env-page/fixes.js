@@ -1,16 +1,19 @@
-// "What to fix first": the findings, grouped by system, most urgent first.
-// The head of a group says what to do ("Tomcat 9.0.80, update to 9.0.99 or
-// later, repairs 12 of 14") and the deadline of its most urgent CVE. Five CVEs
-// show at first, then "Show N more". A CVE row opens for all its reasons, the
-// triage line, the fixed version, the KEV entry and what was estimated.
+// "What to fix first": one group per system, most urgent first. The head of a
+// group carries the icon, the name and version, the update that repairs the
+// flaws, the reachability once, and the deadline at the right. A CVE is one
+// line: its sign, the id, the reason that is special to it, and the priority.
+// Three CVEs show at first, then "Show N more"; five groups at first, then
+// "Show N more systems".
 //
 // "Check by hand" is a group of its own at the end: the maybe findings, each
 // with its doubt. They are never mixed into the sure counts.
 //
-// The open rows and the filter are kept between renders, so an answer arriving
-// does not shut what the reader has open.
+// The open rows are kept between renders, so an answer arriving does not shut
+// what the reader has open.
 
-import { el, glyph, deadlineGlyph, plural, fmtDate } from './dom.js';
+import { el, glyph, iconNode, plural, fmtDate } from './dom.js';
+import { judge } from '../env/brain.js';
+import { INTERNET } from '../env/graph.js';
 
 // What each doubt of a maybe finding says, in words.
 const WHY_WORDS = {
@@ -28,6 +31,19 @@ const ESTIMATED_WORDS = {
   weakness: 'the type of weakness',
 };
 
+// The sign of one deadline, without a number (the row's id and reason carry
+// the rest of the line).
+function deadlineSign(days) {
+  const span = el('span', 'sign');
+  span.setAttribute('aria-hidden', 'true');
+  let kind = 'p4';
+  if (days === 3) kind = 'p1x';
+  else if (days === 14) kind = 'p1';
+  else if (days === 60) kind = 'p2';
+  span.append(glyph(kind));
+  return span;
+}
+
 function deadlineText(days) {
   return days === null || days === undefined ? 'at the next upgrade' : days + ' days';
 }
@@ -42,11 +58,22 @@ function detailId(systemId, cve) {
   return 'cvedet-' + systemId + '-' + cve;
 }
 
+// The reason that is special to this flaw, in a few words.
+function specialReason(row) {
+  const has = (code) => (row.reasons || []).some((r) => r.code === code);
+  if (row.attacked) return 'attackers use it';
+  if (has('automation_yes')) return 'can be automated';
+  if (has('impact_total')) return 'gives full control';
+  if (row.held) return 'a guard holds it';
+  return 'no known attacks';
+}
+
 export function createFixes(ctx) {
   const $ = (id) => document.getElementById(id);
   const list = $('fix-list');
   const openCves = new Set(); // system id + CVE
   const shownMore = new Set(); // system ids whose CVE list is fully shown
+  let showAllGroups = false; // the five-groups-at-first switch
   let pendingFocus = null; // a focus key to put the cursor on after a render
 
   function cveKey(systemId, cve) {
@@ -60,6 +87,31 @@ export function createFixes(ctx) {
   }
 
   function render(st, filter) {
+    const byId = new Map(st.drawing.systems.map((s) => [s.id, s]));
+    // the reachability, judged once for all systems, shown once per group
+    const reach = new Map();
+    const real = st.drawing.systems.filter((s) => s.kind !== INTERNET);
+    if (st.knowledge && real.length) {
+      const rows = judge(st.drawing, real.map((s) => ({ system: s.id })), st.knowledge);
+      rows.forEach((row, i) => {
+        const reason = row.reasons.find((r) => r.code.startsWith('exposure_'));
+        reach.set(real[i].id, {
+          exposed: row.exposed,
+          via: reason ? reason.via || null : null,
+        });
+      });
+    }
+    const reachLabel = (id) => {
+      const r = reach.get(id);
+      if (!r) return '';
+      if (!r.exposed) return 'not reachable from outside';
+      if (r.via) {
+        const sys = byId.get(r.via);
+        return 'through ' + (sys ? sys.name : r.via);
+      }
+      return 'reachable from the internet';
+    };
+
     const sections = [];
     const showHand = filter === 'hand';
 
@@ -75,16 +127,25 @@ export function createFixes(ctx) {
       const ra = Math.min(...bySystem.get(a).map((r) => dayRankOf(r.days)));
       const rb = Math.min(...bySystem.get(b).map((r) => dayRankOf(r.days)));
       if (ra !== rb) return ra - rb;
-      const na = st.drawing.systems.find((s) => s.id === a);
-      const nb = st.drawing.systems.find((s) => s.id === b);
-      return (na ? na.name : a).localeCompare(nb ? nb.name : b);
+      return (byId.get(a) ? byId.get(a).name : a).localeCompare(byId.get(b) ? byId.get(b).name : b);
     });
 
     if (!showHand) {
-      for (const sysId of systemIds) {
+      const shown = showAllGroups ? systemIds : systemIds.slice(0, 5);
+      for (const sysId of shown) {
         const rows = bySystem.get(sysId).filter((r) => matchesFilter(r, filter));
         if (!rows.length) continue;
-        sections.push(group(st, sysId, rows));
+        sections.push(group(st, sysId, rows, reachLabel(sysId)));
+      }
+      if (!showAllGroups && systemIds.length > 5) {
+        const more = el('button', 'fix-more', 'Show ' + (systemIds.length - 5) + ' more systems');
+        more.type = 'button';
+        more.dataset.focusKey = 'more-groups';
+        more.addEventListener('click', () => {
+          showAllGroups = true;
+          ctx.render();
+        });
+        sections.push(more);
       }
     }
 
@@ -106,37 +167,44 @@ export function createFixes(ctx) {
     }
   }
 
-  function group(st, sysId, rows) {
+  function group(st, sysId, rows, reach) {
     const system = st.drawing.systems.find((s) => s.id === sysId);
     const section = el('section', 'fix-group');
     const info = st.systemInfo.get(sysId) || {};
 
     const head = el('div', 'fix-group-head');
-    head.append(deadlineGlyph(rows[0].days));
-    let headText = system ? system.name : sysId;
-    if (system && system.version) headText += ' ' + system.version;
+    head.append(iconNode(system ? system.kind : sysId, system ? system.name : sysId, ctx.lineIcons));
+    const text = el('div', 'fix-head-text');
+    text.append(
+      el('span', 'fix-head-name', system ? system.name + (system.version ? ' ' + system.version : '') : sysId)
+    );
     if (info.update) {
-      headText +=
-        ', update to ' + info.update.version + ' or later, repairs ' +
-        info.update.repairs + ' of ' + info.update.of;
+      text.append(
+        el(
+          'span',
+          'fix-head-update',
+          'Update to ' + info.update.version + ' or later: repairs ' + info.update.repairs + ' of ' + info.update.of
+        )
+      );
     }
-    head.append(el('span', 'fix-head-text', headText));
+    if (reach) text.append(el('span', 'fix-head-reach', reach));
+    head.append(text);
     head.append(el('span', 'fix-head-deadline', deadlineText(rows[0].days)));
     section.append(head);
 
     const ul = el('ul', 'fix-cves');
     const showAll = shownMore.has(sysId);
-    const shown = showAll ? rows : rows.slice(0, 5);
+    const shown = showAll ? rows : rows.slice(0, 3);
     for (const row of shown) ul.append(cveRow(st, row, false));
     section.append(ul);
 
-    if (!showAll && rows.length > 5) {
-      const more = el('button', 'fix-more', 'Show ' + (rows.length - 5) + ' more');
+    if (!showAll && rows.length > 3) {
+      const more = el('button', 'fix-more', 'Show ' + (rows.length - 3) + ' more');
       more.type = 'button';
       more.dataset.focusKey = 'more-' + sysId;
       more.addEventListener('click', () => {
         shownMore.add(sysId);
-        pendingFocus = 'cve-' + sysId + '-' + rows[5].cve;
+        pendingFocus = 'cve-' + sysId + '-' + rows[3].cve;
         ctx.render();
       });
       section.append(more);
@@ -147,8 +215,9 @@ export function createFixes(ctx) {
   function handGroup(st, rows) {
     const section = el('section', 'fix-group fix-hand');
     const head = el('div', 'fix-group-head');
-    head.append(glyph('none'));
-    head.append(el('span', 'fix-head-text', 'Check by hand'));
+    const text = el('div', 'fix-head-text');
+    text.append(el('span', 'fix-head-name', 'Check by hand'));
+    head.append(text);
     head.append(el('span', 'fix-head-deadline', plural(rows.length, 'CVE') + ' to check'));
     section.append(head);
     const ul = el('ul', 'fix-cves');
@@ -168,14 +237,10 @@ export function createFixes(ctx) {
     btn.setAttribute('aria-expanded', String(isOpen));
     btn.setAttribute('aria-controls', detailId(row.system, row.cve));
     btn.dataset.focusKey = 'cve-' + row.system + '-' + row.cve;
-    btn.append(deadlineGlyph(row.days));
+    btn.append(deadlineSign(row.days));
     btn.append(el('span', 'fix-cve-id', row.cve));
-    btn.append(el('span', 'fix-cve-deadline', deadlineText(row.days)));
+    btn.append(el('span', 'fix-cve-reason', hand ? WHY_WORDS[row.why] || row.why || '' : specialReason(row)));
     if (result && result.priority) btn.append(el('span', 'fix-cve-pr', result.priority));
-    let preview;
-    if (hand) preview = WHY_WORDS[row.why] || row.why || '';
-    else preview = (row.reasons || []).slice(0, 2).map((r) => r.text).join('; ');
-    if (preview) btn.append(el('span', 'fix-cve-reasons', preview));
     btn.addEventListener('click', () => {
       if (openCves.has(key)) openCves.delete(key);
       else openCves.add(key);

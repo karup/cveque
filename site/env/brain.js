@@ -298,12 +298,39 @@ function exposureReason(system, way, knowledge) {
       // An open way: the system is exposed. When it passes a guard that
       // does not close it, that guard lets this traffic through; name it,
       // as the review asks. A web filter is a filter, not a let-through, so
-      // it is not named here.
+      // it is not named here. Otherwise say how the internet reaches it:
+      // directly for the first hop, else through the last system before it
+      // on this (shortest) open way, named in "via".
       const guard = openGuard(w, knowledge);
-      const text = guard
-        ? `the ${lowerFirst(guard.name)} lets this traffic through`
-        : 'the internet reaches it directly';
-      return { exposed: true, reason: { code: 'exposure_open', text } };
+      if (guard) {
+        return {
+          exposed: true,
+          reason: {
+            code: 'exposure_open',
+            text: 'the ' + lowerFirst(guard.name) + ' lets this traffic through',
+            via: null,
+          },
+        };
+      }
+      const prev = w.prev;
+      if (!prev || prev.kind === INTERNET) {
+        return {
+          exposed: true,
+          reason: {
+            code: 'exposure_open',
+            text: 'the internet reaches it directly',
+            via: null,
+          },
+        };
+      }
+      return {
+        exposed: true,
+        reason: {
+          code: 'exposure_open',
+          text: 'reachable from the internet through ' + nameOf(prev),
+          via: prev.id,
+        },
+      };
     }
     if (!firstClosed) firstClosed = { way: w, closer };
   }
@@ -311,7 +338,7 @@ function exposureReason(system, way, knowledge) {
   const text = firstClosed.closer
     ? firstClosed.closer.why || 'a guard stands in the way'
     : `attackers have to get through ${nameOf(firstClosed.way.via)} first`;
-  return { exposed: false, reason: { code: 'exposure_controlled', text } };
+  return { exposed: false, reason: { code: 'exposure_controlled', text, via: null } };
 }
 
 // The first guard on the way that closes it for this target, or null. A
@@ -495,6 +522,9 @@ function allWays(drawing, knowledge) {
         // A part answers like the system it runs in: the way remembers that
         // system as its host.
         host: nextFlags.partOfHost ? way.host || system : null,
+        // the system this way comes from, so an open way can say through
+        // whom the internet reaches its target
+        prev: system,
       };
       // A system that hands nothing on and is no part blocks the way: what
       // stands behind it has to be taken over first.

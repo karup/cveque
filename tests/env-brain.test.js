@@ -520,3 +520,30 @@ test('an impact the table does not know counts as full control', () => {
   assert.equal(row.days, 3);
   assert.deepEqual(row.estimated, ['impact']);
 });
+
+test('an open way names the system the internet reaches it through', () => {
+  // The first hop is reached directly; anything behind it is reached through
+  // the last system before it on the shortest open way, named in "via".
+  const net = add(emptyDrawing(), 'internet');
+  const hap = add(net.drawing, 'haproxy');
+  const behind = connect(hap.drawing, net.id, hap.id);
+  const tom = add(behind.drawing, 'tomcat');
+  const wired = connect(tom.drawing, hap.id, tom.id);
+  const finding = makeFinding(tom.id, {});
+
+  const [firstHop] = judge(behind.drawing, [makeFinding(hap.id, {})], knowledge);
+  const firstReason = firstHop.reasons.find((r) => r.code === 'exposure_open');
+  assert.equal(firstReason.text, 'the internet reaches it directly');
+  assert.equal(firstReason.via, null);
+
+  const [deep] = judge(wired.drawing, [finding], knowledge);
+  assert.equal(deep.exposed, true);
+  const reason = deep.reasons.find((r) => r.code === 'exposure_open');
+  assert.equal(reason.text, 'reachable from the internet through haproxy');
+  assert.equal(reason.via, hap.id);
+
+  // and the first hop of that same drawing is still "directly"
+  const [hapRow] = judge(wired.drawing, [makeFinding(hap.id, {})], knowledge);
+  const hapReason = hapRow.reasons.find((r) => r.code === 'exposure_open');
+  assert.equal(hapReason.text, 'the internet reaches it directly');
+});

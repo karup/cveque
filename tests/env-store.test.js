@@ -521,6 +521,23 @@ test('one CVE on two systems counts twice, and the different CVEs once', async (
   assert.equal(sum.cves, 2);
 });
 
+test('the store keeps the raw findings so the page can ask the brain', async () => {
+  // whatWouldHelp and influence judge the findings, so they need the facts
+  // (weakness and the rest). The judged rows drop them; the store keeps the
+  // raw ones beside them.
+  const { store, clock } = makeStore();
+  await store.start();
+  const { drawing } = withNginx(store, '1.23.0'); // affected by the CWE-89 flaw
+  store.change(() => drawing);
+  await clock.flush();
+  const raw = store.state.rawFindings.find((f) => f.cve === 'CVE-2022-0003');
+  assert.ok(raw, 'the raw finding is here');
+  assert.equal(raw.weakness, 'CWE-89');
+  const judged = store.state.findings.find((f) => f.cve === 'CVE-2022-0003');
+  assert.ok(judged, 'the judged finding is here');
+  assert.equal(judged.weakness, undefined, 'the judged row carries no weakness');
+});
+
 test('effect counts later, sooner, gone and new between two states', () => {
   const before = {
     summary: null,

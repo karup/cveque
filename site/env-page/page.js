@@ -33,7 +33,8 @@ export function startEnvPage({ api }) {
   let filter = null; // '3' | '14' | '60' | 'next' | 'hand' | null
   let noteBanner = null; // {text} after a file or the example was loaded
   let mapsBuilt = false;
-  const iconOf = new Map(); // kind -> icon path, from the environment answer
+  const iconOf = new Map(); // kind -> the entity's icon path, as delivered
+  const lineIcons = new Map(); // kind -> a line icon, a product's role as fallback
   const nvdKind = new Map(); // NVD name -> the knowledge kind that carries it
 
   const store = createStore({
@@ -49,6 +50,7 @@ export function startEnvPage({ api }) {
     render: () => render(),
     knowledge: () => store.state.knowledge,
     iconOf,
+    lineIcons,
     nvdKind,
     setDrawing,
     goToListWithCves,
@@ -172,6 +174,20 @@ export function startEnvPage({ api }) {
     for (const product of env.products || []) {
       for (const cpe of product.cpe || []) nvdKind.set(cpe, product.id);
     }
+    // a line icon per kind: the kind's own, else its role's, so a product
+    // without a logo still shows a role icon
+    if (st.knowledge) {
+      for (const kind of st.knowledge.kinds()) {
+        const own = iconOf.get(kind);
+        if (own) {
+          lineIcons.set(kind, own);
+          continue;
+        }
+        const entry = st.knowledge.get(kind);
+        const role = entry && entry.role ? iconOf.get(entry.role) : null;
+        if (role) lineIcons.set(kind, role);
+      }
+    }
     mapsBuilt = true;
   }
 
@@ -182,6 +198,7 @@ export function startEnvPage({ api }) {
     if (st.environment && !mapsBuilt) buildMaps(st);
     captureFocus();
     renderBanner(st);
+    renderNote();
     const has = st.drawing.systems.some((s) => s.kind !== INTERNET);
     $('env-empty').hidden = has;
     $('env-work').hidden = !has;
@@ -204,20 +221,17 @@ export function startEnvPage({ api }) {
     }
   }
 
-  // The banner: loading, API down, no data yet, a broken saved drawing, or a
-  // note about a file that was just loaded. One at a time, in that order.
+  // The banner is for errors only: the API down, and a broken saved drawing.
+  // Loading, notes and the like are quiet lines, not banners.
   function renderBanner(st) {
     const banner = $('env-banner');
     const text = $('env-banner-text');
     const retry = $('env-banner-retry');
     const dismiss = $('env-banner-dismiss');
-    const undo = $('env-banner-undo');
     let msg = null;
     let canRetry = false;
     let canDismiss = false;
-    if (st.loading) {
-      msg = 'Loading your environment…';
-    } else if (st.error) {
+    if (st.error) {
       msg =
         st.error.code === 'no_data'
           ? 'No data loaded yet. The first download is still running.'
@@ -226,19 +240,42 @@ export function startEnvPage({ api }) {
     } else if (st.broken) {
       msg = 'Your saved drawing could not be read, so it was kept aside and the page starts empty.';
       canDismiss = true;
-    } else if (noteBanner) {
-      msg = noteBanner.text;
-      canDismiss = true;
     }
     retry.hidden = !canRetry;
     dismiss.hidden = !canDismiss;
-    undo.hidden = !(noteBanner && noteBanner.undo && st.canUndo);
     if (!msg) {
       banner.hidden = true;
       return;
     }
     banner.hidden = false;
     text.textContent = msg;
+  }
+
+  // A quiet line for the notes of a file that was loaded, or for "started
+  // again", with an Undo when the note can be undone. It sits under the
+  // headline in whichever view is shown.
+  function renderNote() {
+    for (const id of ['env-note', 'env-empty-note']) {
+      const note = $(id);
+      if (!note) continue;
+      note.replaceChildren();
+      if (!noteBanner || !noteBanner.text) {
+        note.hidden = true;
+        continue;
+      }
+      note.hidden = false;
+      note.append(document.createTextNode(noteBanner.text));
+      if (noteBanner.undo && store.state.canUndo) {
+        const undo = el('button', 'link', 'Undo');
+        undo.type = 'button';
+        undo.dataset.focusKey = 'note-undo';
+        undo.addEventListener('click', () => {
+          noteBanner = null;
+          store.undo();
+        });
+        note.append(' ', undo);
+      }
+    }
   }
 
   // The headline, as a person would say it.
@@ -368,17 +405,19 @@ export function startEnvPage({ api }) {
     }
     render();
   });
-  $('env-banner-undo').addEventListener('click', () => {
-    noteBanner = null;
-    store.undo();
-  });
   $('env-undo').addEventListener('click', () => {
     lastChangeText = 'Undone';
     store.undo();
   });
-  $('env-open-btn').addEventListener('click', () => files.openFile());
-  $('env-save-btn').addEventListener('click', () => files.saveFile());
-  $('env-again-btn').addEventListener('click', () => files.startAgain());
+  // the file actions, both as the quiet buttons and in the phone File menu
+  for (const button of document.querySelectorAll('[data-env-action]')) {
+    const action = button.dataset.envAction;
+    button.addEventListener('click', () => {
+      if (action === 'open') files.openFile();
+      else if (action === 'save') files.saveFile();
+      else if (action === 'again') files.startAgain();
+    });
+  }
 
   // the phone label of the counters and fields follows the window
   window

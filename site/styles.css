@@ -248,38 +248,62 @@ body[data-view=list] #env-view{display:none}
 .env-empty-acts{display:flex;gap:.6rem;flex-wrap:wrap;justify-content:center;margin:0}
 .env-priv{color:var(--ink-2);font-size:.9375rem;max-width:46ch;margin:0}
 
-/* the work view */
-.env-head{padding-block:clamp(1rem,3vw,2rem) 1rem}
-.env-effect{color:var(--ink-2);margin-top:.5rem;display:flex;gap:.6rem;align-items:center;flex-wrap:wrap}
-.counters{display:flex;flex-wrap:wrap;gap:.5rem;margin-block:0 1.25rem}
+/* the environment view runs the full width of the window with 32 px at the
+   sides, as the design does; the list keeps its centred column */
+body[data-view=environment] .wrap{max-width:none;padding-inline:32px}
+
+/* the work view: the headline row, then the counters, then the two columns */
+.env-head{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:.75rem 1.5rem;padding-block:clamp(1.25rem,3vw,2.25rem) 1rem}
+.env-head-main{min-width:0;flex:1 1 24rem}
+.env-head h1{font-size:clamp(2rem,1.1rem + 3.4vw,3.5rem);line-height:1.05;font-weight:700;letter-spacing:-.02em;text-wrap:balance}
+.env-effect{color:var(--ink-2);margin-top:.6rem;display:flex;gap:.6rem;align-items:center;flex-wrap:wrap}
+.env-note{color:var(--ink-2);margin:.4rem 0 0;font-size:.9375rem}
+.env-head-acts{display:flex;gap:.25rem;flex-wrap:wrap;align-items:center}
+.quiet{border:0;background:none;color:var(--ink-2);font-weight:600;min-height:40px;padding:.4rem .8rem;border-radius:10px;cursor:pointer;white-space:nowrap}
+.quiet:hover{color:var(--ink);background:var(--sunk)}
+.env-file-btn{display:none}
+.env-file-pop{margin:0;border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:.3rem;box-shadow:0 8px 24px rgb(0 0 0 / .18)}
+.env-file-pop button{display:block;width:100%;text-align:start;border:0;background:none;padding:.6rem .8rem;min-height:44px;border-radius:8px;cursor:pointer;color:inherit;font:inherit}
+.env-file-pop button:hover{background:var(--sunk)}
+
+.counters{display:flex;flex-wrap:wrap;gap:.5rem;margin-block:0 1rem}
 .counter{display:inline-flex;align-items:center;gap:.5rem;min-height:44px;padding:.4rem .95rem;border:1px solid var(--edge);border-radius:999px;background:transparent;cursor:pointer;font-weight:600;color:inherit}
 .counter[aria-pressed=true]{background:var(--act);color:var(--act-ink);border-color:var(--act)}
 .counter .g{width:18px;height:18px;flex:none}
 .counter-n{font-variant-numeric:tabular-nums}
-.env-cols{display:grid;gap:1rem;align-items:start}
-@media(min-width:900px){.env-cols{grid-template-columns:minmax(0,1.45fr) minmax(0,1fr)}}
-.run,.fix{background:var(--panel);border-radius:var(--r);padding:1rem}
-.col-head{display:flex;flex-wrap:wrap;gap:.6rem 1rem;align-items:center;justify-content:space-between;margin-bottom:.5rem}
+
+.env-cols{display:grid;gap:2rem;align-items:start}
+@media(min-width:900px){.env-cols{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}}
+.col-head{display:flex;flex-wrap:wrap;gap:.6rem 1rem;align-items:center;justify-content:space-between;margin-bottom:.75rem}
 .add-combo{flex:1 1 16rem;max-width:24rem}
 .sys-list,.fix-cves{list-style:none;margin:0;padding:0}
 
-/* a system row */
-.sys{border-top:1px solid var(--line);padding-block:.7rem}
-.sys:first-child{border-top:0}
-.sys-row{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .75rem}
-.sys-open{display:flex;align-items:center;gap:.6rem;flex:1 1 auto;min-width:0;border:0;background:none;cursor:pointer;padding:.3rem 0;font-weight:650;color:inherit;text-align:start;min-height:44px}
-.sys-icon{width:34px;height:34px;flex:none;border-radius:30%;background:var(--sunk);display:grid;place-items:center;color:var(--ink-2);font-weight:700;font-size:.8rem;overflow:hidden}
-.sys-icon svg{width:20px;height:20px;fill:var(--ink-2)}
-.sys-name{overflow-wrap:anywhere}
-.sys-counts{color:var(--ink-2);font-size:.9rem;white-space:nowrap}
-.sys-ver{display:flex;align-items:center;gap:.45rem}
-.sys-ver-label{color:var(--ink-2);font-size:.85rem}
+/* the icon tile: a filled product logo, a role's line icon, or letters */
+.icon{width:40px;height:40px;flex:none;border-radius:12px;background:var(--panel);box-shadow:inset 0 0 0 1px var(--line);display:grid;place-items:center;overflow:hidden}
+.icon svg{width:24px;height:24px}
+.icon b{font-weight:700;color:var(--ink-2);font-size:.8rem}
+
+/* a system is one line from 700 px, in fixed columns so every row lines up;
+   the separator is a shadow so it does not change the row height */
+.sys + .sys{box-shadow:0 -1px 0 var(--line)}
+.sys-row{display:grid;grid-template-columns:minmax(0,1fr) 168px 128px 40px;grid-template-areas:"open counts ver chev";align-items:center;gap:12px;padding-block:.45rem}
+.sys-open{grid-area:open;display:flex;align-items:center;gap:12px;min-width:0;border:0;background:none;cursor:pointer;padding:0;font:inherit;color:inherit;text-align:start;min-height:44px}
+.sys-name-wrap{min-width:0;display:grid;gap:1px}
+.sys-name{font-weight:650;overflow-wrap:anywhere}
+.sys-reach{color:var(--ink-2);font-size:.85rem;overflow-wrap:anywhere}
+.sys-counts{grid-area:counts;display:flex;flex-wrap:wrap;gap:.4rem .7rem;align-items:center}
+.sign{display:inline-flex;align-items:center;gap:.3rem;font-weight:650;font-variant-numeric:tabular-nums;color:inherit}
+.sign .g{width:16px;height:16px;flex:none}
+.sys-ver{grid-area:ver;display:flex;align-items:center}
 .sys-ver input{min-height:40px;width:7.5rem;border:1px solid var(--edge);border-radius:10px;background:var(--panel);padding:.3rem .6rem;color:inherit;font-variant-numeric:tabular-nums}
-.sys-remove{width:40px;height:40px;margin:0;flex:none}
-.sys-state{color:var(--ink-2);font-size:.9rem;margin:.35rem 0 0}
+.sys-chev{grid-area:chev;display:grid;place-items:center;color:var(--ink-2)}
+.sys-chev svg{width:18px;height:18px}
+.sys:has(.sys-open[aria-expanded=true]) .sys-chev svg{rotate:180deg}
+.sys-state{color:var(--ink-2);font-size:.9rem;margin:0 0 .6rem}
+.sys-state .link{min-height:40px;padding:0;font-weight:600}
 
 /* the open system: details */
-.sys-detail{background:var(--sunk);border-radius:10px;padding:.9rem 1rem;margin-top:.6rem;display:grid;gap:.9rem}
+.sys-detail{background:var(--sunk);border-radius:10px;padding:.9rem 1rem;margin-block:.2rem .8rem;display:grid;gap:.9rem}
 .chip-group{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem}
 .chip-label{color:var(--ink-2);font-size:.9rem;margin-inline-end:.2rem}
 .chip{display:inline-flex;align-items:center;gap:.2rem;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:.15rem .3rem .15rem .7rem;font-size:.9rem}
@@ -294,34 +318,34 @@ body[data-view=list] #env-view{display:none}
 .sys-name-input{width:14rem}
 .sys-help{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
 .sys-help-label{color:var(--ink-2);font-size:.9375rem;margin-inline-end:.2rem}
-.sys-help .btn{font-size:.9rem}
+.sys-help .btn{font-size:.9rem;white-space:normal;text-align:start;max-width:100%}
 .sys-influence{color:var(--ink-2);font-size:.9375rem;margin:0}
 .sys-remove-big{justify-self:start}
 
-/* the fix groups */
+/* the fix groups: one per system, most urgent first */
 .fix-group{border-top:1px solid var(--line);padding-block:.8rem}
-.fix-group:first-child{border-top:0;padding-top:.2rem}
-.fix-group-head{display:flex;align-items:center;gap:.6rem;font-weight:650}
-.fix-group-head .g{width:20px;height:20px;flex:none}
-.fix-head-text{flex:1;min-width:0;overflow-wrap:anywhere}
-.fix-head-deadline{color:var(--ink-2);font-size:.9rem;white-space:nowrap;font-weight:400}
-.fix-cves{display:grid;gap:.35rem;margin-top:.55rem}
-.fix-cve-row{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .6rem;width:100%;text-align:start;border:0;background:none;padding:.5rem .6rem;border-radius:10px;cursor:pointer;min-height:44px;color:inherit}
+.fix-group:first-child{border-top:0}
+.fix-group-head{display:flex;align-items:center;gap:12px}
+.fix-head-text{flex:1;min-width:0;display:grid;gap:1px}
+.fix-head-name{font-weight:650;overflow-wrap:anywhere}
+.fix-head-update,.fix-head-reach{color:var(--ink-2);font-size:.9rem;overflow-wrap:anywhere}
+.fix-head-deadline{color:var(--ink-2);font-size:.9rem;white-space:nowrap}
+.fix-cves{display:grid;gap:.15rem;margin-top:.5rem}
+.fix-cve-row{display:grid;grid-template-columns:20px auto minmax(0,1fr) auto;grid-template-areas:"sign id reason pr";gap:.6rem;align-items:center;width:100%;text-align:start;border:0;background:none;padding:.45rem .3rem;border-radius:10px;cursor:pointer;min-height:44px;color:inherit}
 .fix-cve-row:hover{background:var(--sunk)}
-.fix-cve-row .g{width:18px;height:18px;flex:none}
-.fix-cve-id{font-weight:650;font-variant-numeric:tabular-nums}
-.fix-cve-deadline{color:var(--ink-2);font-size:.9rem;white-space:nowrap}
-.fix-cve-pr{font-size:.75rem;font-weight:600;border:1px solid var(--line);border-radius:6px;padding:.05rem .35rem;color:var(--ink-2)}
-.fix-cve-reasons{flex-basis:100%;color:var(--ink-2);font-size:.9rem;overflow-wrap:anywhere}
-.fix-more{border:0;background:none;color:var(--ink);font-weight:600;cursor:pointer;padding:.5rem .6rem;min-height:40px;text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--edge)}
-.fix-cve-detail{background:var(--sunk);border-radius:10px;padding:.8rem 1rem;margin-top:.3rem;display:grid;gap:.5rem}
+.fix-cve-row .sign{grid-area:sign}
+.fix-cve-id{grid-area:id;font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap}
+.fix-cve-reason{grid-area:reason;color:var(--ink-2);font-size:.9rem;overflow-wrap:anywhere}
+.fix-cve-pr{grid-area:pr;font-size:.75rem;font-weight:600;border:1px solid var(--line);border-radius:6px;padding:.05rem .35rem;color:var(--ink-2)}
+.fix-more{border:0;background:none;color:var(--ink);font-weight:600;cursor:pointer;padding:.5rem .3rem;min-height:40px;text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--edge)}
+.fix-cve-detail{background:var(--sunk);border-radius:10px;padding:.8rem 1rem;margin-block:.3rem .5rem;display:grid;gap:.5rem}
 .fix-reasons{margin:0;padding-inline-start:1.2rem;display:grid;gap:.2rem;font-size:.9375rem}
 .fix-triage{color:var(--p1x);font-weight:650;margin:0}
 .fix-why,.fix-fixed,.fix-kev,.fix-estimated{margin:0;font-size:.9375rem}
 .fix-kev{color:var(--ink)}
 .fix-cve-detail .nvd-link{color:var(--ink);font-weight:600;justify-self:start}
 .fix-empty{color:var(--ink-2);padding:.5rem .25rem}
-.fix-hand .fix-group-head{color:var(--ink)}
+.fix-hand .fix-head-name{color:var(--ink)}
 
 /* the combobox: an input with a listbox of suggestions under it */
 .combo{position:relative}
@@ -333,7 +357,7 @@ body[data-view=list] #env-view{display:none}
 .listbox .detail{color:var(--ink-2);font-size:.85rem;white-space:nowrap}
 
 /* the footer lines and the start-again dialog */
-.env-foot{color:var(--ink-2);font-size:.9375rem;display:grid;gap:.35rem;padding:1.25rem .25rem 2.5rem}
+.env-foot{color:var(--ink-2);font-size:.9375rem;display:grid;gap:.35rem;padding:1.5rem .25rem 2.5rem}
 .env-foot p{margin:0}
 .env-dialog{border:0;border-radius:var(--r);background:var(--panel);color:var(--ink);padding:1.5rem;max-width:24rem;box-shadow:0 10px 40px rgb(0 0 0 / .3)}
 .env-dialog::backdrop{background:rgb(0 0 0 / .45)}
@@ -341,13 +365,16 @@ body[data-view=list] #env-view{display:none}
 .env-dialog p{margin:0;color:var(--ink-2)}
 .env-dialog-acts{display:flex;gap:.6rem;justify-content:flex-end;margin-top:1.1rem}
 
-/* on a phone the two columns stack and the rows breathe */
-@media(max-width:700px){
+/* on a phone the two columns stack, a system is two lines, and the file
+   actions sit behind one File button */
+@media(max-width:699px){
   .bar{flex-wrap:wrap;gap:.5rem}
   .viewnav{order:3;width:100%}
   .meta-date{margin-inline-start:0}
-  .sys-ver{flex-basis:100%;justify-content:flex-start}
-  .sys-ver input{flex:1}
+  .env-head-acts{display:none}
+  .env-file-btn{display:inline-flex}
+  .sys-row{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"open chev" "counts ver";row-gap:.5rem}
+  .sys-chev{justify-self:end}
   .sys-facts>div{grid-template-columns:1fr}
   .counter{flex:1 1 auto;justify-content:center}
 }

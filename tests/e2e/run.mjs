@@ -614,7 +614,7 @@ async function main() {
       check('markup in a saved name stays text', nameText === '<img src=x onerror=alert(1)>' && imgs === 0, nameText + ' imgs:' + imgs);
       // save: capture the blob the page hands to the download and read it back
       await mk.ev(`window.__saved = null; const orig = URL.createObjectURL; URL.createObjectURL = (b) => { window.__saved = b; return orig(b); };`);
-      await mk.ev(`document.getElementById('env-save-btn').click()`);
+      await mk.ev(`document.querySelector('.env-head-acts [data-env-action="save"]').click()`);
       const savedText = await mk.ev(`window.__saved ? window.__saved.text() : ''`);
       let savedOk = false;
       try {
@@ -692,17 +692,58 @@ async function main() {
       control.close();
     }
 
-    // E7: the work view at 360 px has no sideways scroll
-    const narrow = await open(base + '/?theme=light', { w: 360, h: 900 });
+    // E7: the work view with the example and one row open has no sideways
+    // scroll and nothing cut at 360, 390, 768 and 1024
+    for (const width of [360, 390, 768, 1024]) {
+      const narrow = await open(base + '/?theme=light', { w: width, h: 900 });
+      try {
+        await waitFor(narrow, `!document.getElementById('env-empty').hidden`);
+        await narrow.ev(`document.getElementById('empty-example').click()`);
+        await waitFor(narrow, `document.querySelectorAll('#run-list .sys').length > 0`);
+        await narrow.ev(`document.querySelector('#run-list .sys-open').click()`);
+        await sleep(500);
+        const geom = await narrow.ev(`(() => ({
+          scrollX: document.documentElement.scrollWidth - window.innerWidth,
+          cut: [...document.querySelectorAll('#env-view *')].filter(
+            (n) => n.scrollWidth > n.clientWidth + 1 &&
+              !n.classList.contains('visually-hidden') &&
+              getComputedStyle(n).overflowX !== 'auto' &&
+              getComputedStyle(n).overflowX !== 'scroll'
+          ).map((n) => (n.className || n.tagName) + '[' + n.scrollWidth + '>' + n.clientWidth + ']').slice(0, 6),
+        }))()`);
+        check('the work view has no sideways scroll at ' + width, geom.scrollX <= 0, String(geom.scrollX));
+        check('nothing is cut at ' + width, geom.cut.length === 0, geom.cut.join(' | '));
+      } finally {
+        narrow.close();
+      }
+    }
+
+    // E8: at 1440 every row of the example has the same height and the same
+    // column positions (the counts, version and chevron line up)
+    const wide = await open(base + '/?theme=light', { w: 1440, h: 900 });
     try {
-      await waitFor(narrow, `!document.getElementById('env-empty').hidden`);
-      await narrow.ev(`document.getElementById('empty-example').click()`);
-      await waitFor(narrow, `document.querySelectorAll('#run-list .sys').length > 0`);
-      await sleep(500);
-      const scroll = await narrow.ev(`document.documentElement.scrollWidth - window.innerWidth`);
-      check('the work view has no sideways scroll at 360', scroll <= 0, String(scroll));
+      await waitFor(wide, `!document.getElementById('env-empty').hidden`);
+      await wide.ev(`document.getElementById('empty-example').click()`);
+      await waitFor(wide, `document.querySelectorAll('#run-list .sys').length > 0`);
+      await sleep(400);
+      const rows = await wide.ev(`[...document.querySelectorAll('#run-list .sys')].map((r) => {
+        const row = r.querySelector('.sys-row');
+        const cell = (sel) => { const b = row.querySelector(sel).getBoundingClientRect(); return [Math.round(b.left), Math.round(b.width), Math.round(b.top)]; };
+        return { h: Math.round(row.getBoundingClientRect().height), open: cell('.sys-open'), counts: cell('.sys-counts'), ver: cell('.sys-ver'), chev: cell('.sys-chev') };
+      })`);
+      const heights = rows.map((r) => r.h);
+      const sameHeight = Math.max(...heights) - Math.min(...heights) <= 1;
+      const colAligned = (key) => {
+        const lefts = new Set(rows.map((r) => r[key][0]));
+        const widths = new Set(rows.map((r) => r[key][1]));
+        return lefts.size === 1 && widths.size === 1;
+      };
+      check('every row has the same height at 1440', sameHeight, heights.join(','));
+      check('the counts column lines up across rows', colAligned('counts'));
+      check('the version column lines up across rows', colAligned('ver'));
+      check('the chevron column lines up across rows', colAligned('chev'));
     } finally {
-      narrow.close();
+      wide.close();
     }
   } finally {
     page.close();

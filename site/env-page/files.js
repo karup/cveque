@@ -21,11 +21,6 @@ function isSavedEnv(text) {
   }
 }
 
-function noteText(name, notes) {
-  if (notes && notes.length) return name + ': ' + notes.join(' ');
-  return 'Opened ' + name;
-}
-
 // Hand a file to the list page: switch to it and put the file in its input,
 // which reads it as a report.
 function forwardToList(file) {
@@ -71,7 +66,7 @@ export function createFiles(ctx) {
       try {
         const text = await file.text();
         const loaded = readCompose(text, knowledge);
-        ctx.showNote(noteText(file.name, loaded.notes));
+        if (loaded.notes.length) ctx.showNote(loaded.notes.join(' '));
         ctx.setDrawing(() => loaded.drawing, file.name + ' opened');
       } catch (err) {
         ctx.showNote((err && err.message) || 'That file could not be read');
@@ -88,7 +83,7 @@ export function createFiles(ctx) {
       if (isSavedEnv(text)) {
         try {
           const loaded = fromFile(text);
-          ctx.showNote(noteText(file.name, loaded.notes));
+          if (loaded.notes.length) ctx.showNote(loaded.notes.join(' '));
           ctx.setDrawing(() => loaded.drawing, file.name + ' opened');
         } catch (err) {
           ctx.showNote((err && err.message) || 'That file could not be read');
@@ -115,8 +110,8 @@ export function createFiles(ctx) {
       if (!res.ok) throw new Error('The example could not be loaded');
       const text = await res.text();
       const loaded = fromFile(text);
-      ctx.showNote(loaded.notes.length ? loaded.notes.join(' ') : 'Example company loaded');
-      ctx.setDrawing(() => loaded.drawing, 'example company loaded');
+      if (loaded.notes.length) ctx.showNote(loaded.notes.join(' '));
+      ctx.setDrawing(() => loaded.drawing, 'Example company loaded');
     } catch (err) {
       ctx.showNote((err && err.message) || 'The example could not be loaded');
       ctx.render();

@@ -34,13 +34,21 @@ list). The environment view is for what you run:
 - The counters above the columns filter the list; "Check by hand" holds the
   flaws the lookup is not sure about, never mixed into the sure counts.
 - Open a system to see its connections, whether the internet reaches it and
-  why, what would help (a firewall, a sign-in or a backup in front), and what
-  the system does to the deadlines of the others.
+  why (naming the system it is reached through), what would help (a firewall,
+  a sign-in or a backup in front), and what the system does to the deadlines
+  of the others.
+- Each system is one line from 700 px: its icon, the name with the
+  reachability small under it, the counts as coloured signs, the version field
+  and a chevron, in fixed columns so every row lines up. "What to fix first"
+  shows one group per system and three CVEs at a time.
 
 The drawing stays in your browser: it is saved in `localStorage` under
 `cpv-environment` and never sent. Only the product names and versions you
 type go to the API, in the lookup request. "Save file" downloads it as JSON;
 "Start again" clears it, and that can be undone.
+
+Product icons in `site/env-page/icons.js` come from Simple Icons
+(<https://simpleicons.org>), CC0; the trademarks belong to their owners.
 
 ## Quick start
 

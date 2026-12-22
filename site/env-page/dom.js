@@ -3,6 +3,8 @@
 // in markup (the few values that must vary per element go in as CSS custom
 // properties through the style object, which the strict CSP allows).
 
+import { PRODUCT_LOGOS } from './icons.js';
+
 export const SVG_NS = 'http://www.w3.org/2000/svg';
 
 export function el(tag, className, text) {
@@ -80,6 +82,42 @@ export function deadlineGlyph(days) {
   if (days === 14) return glyph('p1');
   if (days === 60) return glyph('p2');
   return glyph('p4');
+}
+
+// One count sign: the deadline's glyph and the number, so colour is never the
+// only sign and the number is always there.
+export function sign(glyphKind, n) {
+  const span = el('span', 'sign');
+  span.setAttribute('aria-hidden', 'true');
+  span.append(glyph(glyphKind));
+  span.append(el('b', null, String(n)));
+  return span;
+}
+
+// The icon of one system: the product's filled logo when we have one, else the
+// role's line icon from the environment, else two letters. roleIcons maps a
+// kind to its line path.
+export function iconNode(kind, name, roleIcons) {
+  const box = el('span', 'icon');
+  box.setAttribute('aria-hidden', 'true');
+  const logo = PRODUCT_LOGOS[kind];
+  if (logo) {
+    const svg = svgEl('svg', { viewBox: '0 0 24 24' });
+    svg.append(svgEl('path', { fill: '#' + logo[0], d: logo[1] }));
+    box.append(svg);
+    return box;
+  }
+  const line = roleIcons && roleIcons.get(kind);
+  if (line) {
+    const svg = svgEl('svg', { viewBox: '0 0 24 24' });
+    svg.append(svgEl('path', { fill: 'none', stroke: 'currentColor', 'stroke-width': 1.6, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', d: line }));
+    box.append(svg);
+    return box;
+  }
+  const words = String(name || kind).trim().split(/\s+/);
+  const letters = words.length >= 2 ? words[0][0] + words[1][0] : String(name || kind).slice(0, 2);
+  box.append(el('b', null, letters.toUpperCase()));
+  return box;
 }
 
 // --- focus that survives a re-render ------------------------------------

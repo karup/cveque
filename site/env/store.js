@@ -127,6 +127,7 @@ export function createStore({
     summary: null,
     findings: [], // the judged sure findings, in order
     unsure: [], // the judged maybe findings, sure: false and why
+    rawFindings: [], // the same findings before judging, with the facts
     systemInfo: new Map(), // system id -> what the page shows for it
     byCve: new Map(), // cve -> the score result of the lookup
     fixedIn: new Map(), // system+cve -> the version that repairs it
@@ -216,6 +217,7 @@ export function createStore({
       state.fixedIn = new Map();
       state.findings = [];
       state.unsure = [];
+      state.rawFindings = [];
       state.summary = summarize(info, [], [], 0);
       return info;
     }
@@ -267,6 +269,10 @@ export function createStore({
       state.knowledge
     );
     state.unsure = judgedMaybe.map((row, i) => ({ ...row, sure: false, why: maybe[i].why }));
+    // the findings before judging, so the page can ask whatWouldHelp and
+    // influence about the facts (weakness, automatable, impact) the judged
+    // rows no longer carry
+    state.rawFindings = sure.concat(maybe.map((m) => m.finding));
     state.systemInfo = info;
     state.summary = summarize(info, state.findings, state.unsure, notAffected);
     if (changeSnapshot) state.lastEffect = effect(changeSnapshot, snapshot());

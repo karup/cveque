@@ -1,12 +1,13 @@
-// "What you run": the systems as rows, most urgent first. Each row carries
-// the version field and the state in words; opening a row gives the
-// connections, the kind, the name, the NVD product, whether the internet
-// reaches it, what would help, the influence on the rest and Remove.
+// "What you run": the systems as one line each from 700 px, in fixed columns
+// so every row lines up. The line carries the icon, the name with its
+// reachability small under it, the counts as signs with numbers, the version
+// field and a chevron; the whole left part opens the row. On phones the row is
+// two lines. The Remove lives in the details, not in the row.
 //
 // The open rows are kept between renders, so an answer arriving does not shut
 // what the reader has open. Focus keys let the page put the focus back.
 
-import { el, svgEl, plural } from './dom.js';
+import { el, svgEl, iconNode, sign, plural } from './dom.js';
 import { createCombobox } from './combobox.js';
 import {
   INTERNET,
@@ -36,6 +37,18 @@ const STATE_WORDS = {
 function kindName(knowledge, kind) {
   const entry = knowledge && knowledge.get(kind);
   return entry && entry.name ? entry.name : kind;
+}
+
+function chevron() {
+  const svg = svgEl('svg', {
+    viewBox: '0 0 16 16',
+    fill: 'none',
+    stroke: 'currentColor',
+    'stroke-width': 2,
+    'aria-hidden': 'true',
+  });
+  svg.append(svgEl('path', { d: 'm3 6 5 5 5-5' }));
+  return svg;
 }
 
 export function createSystems(ctx) {
@@ -74,15 +87,24 @@ export function createSystems(ctx) {
     return out;
   }
 
-  function countsText(counts) {
-    const parts = [];
-    if (counts.days3) parts.push(counts.days3 + ' now');
-    if (counts.days14) parts.push(counts.days14 + ' within two weeks');
-    if (counts.days60) parts.push(counts.days60 + ' within two months');
-    if (counts.daysNull) parts.push(counts.daysNull + ' at the next upgrade');
-    let text = parts.join(', ');
-    if (counts.unsure) text += (text ? ' + ' : '') + counts.unsure + ' to check';
-    return text;
+  // The signs of one system's counts, and the words a screen reader gets.
+  function countsNode(counts) {
+    const box = el('div', 'sys-counts');
+    const words = [];
+    const add = (kind, n, word) => {
+      if (!n) return;
+      box.append(sign(kind, n));
+      words.push(n + ' ' + word);
+    };
+    add('p1x', counts.days3, 'in 3 days');
+    add('p1', counts.days14, 'within two weeks');
+    add('p2', counts.days60, 'within two months');
+    add('p4', counts.daysNull, 'at the next upgrade');
+    add('none', counts.unsure, 'to check by hand');
+    box.setAttribute('aria-label', words.length ? words.join(', ') : 'no CVEs yet');
+    // the box stays in the layout even when empty, so the column it sits in
+    // keeps its place and every row lines up
+    return box;
   }
 
   function dayRankOf(days) {
@@ -91,6 +113,7 @@ export function createSystems(ctx) {
 
   function render(st) {
     const knowledge = st.knowledge;
+    const byId = new Map(st.drawing.systems.map((s) => [s.id, s]));
     const real = st.drawing.systems.filter((s) => s.kind !== INTERNET);
     // most urgent first: the shortest deadline of the system, then the name
     const urgency = new Map();
@@ -114,12 +137,14 @@ export function createSystems(ctx) {
         const reason = row.reasons.find((r) => r.code.startsWith('exposure_'));
         reach.set(real[i].id, {
           exposed: row.exposed,
+          code: reason ? reason.code : null,
+          via: reason ? reason.via || null : null,
           text: reason ? reason.text : '',
         });
       });
     }
 
-    const items = real.map((system) => row(st, knowledge, system, reach));
+    const items = real.map((system) => row(st, knowledge, byId, system, reach));
     list.replaceChildren(...items);
     if (askFocus) {
       const target = list.querySelector('[data-focus-key="ask-' + askFocus + '"]');
@@ -128,23 +153,38 @@ export function createSystems(ctx) {
     }
   }
 
-  function row(st, knowledge, system, reach) {
+  // The short reachability under the name, and the longer one in the details.
+  function reachLabel(r, byId) {
+    if (!r) return '';
+    if (!r.exposed) return 'not reachable from outside';
+    if (r.via) {
+      const sys = byId.get(r.via);
+      return 'through ' + (sys ? sys.name : r.via);
+    }
+    return 'reachable from the internet';
+  }
+
+  function row(st, knowledge, byId, system, reach) {
     const item = el('li', 'sys');
     item.dataset.id = system.id;
     const info = st.systemInfo.get(system.id) || { state: 'waiting', products: [] };
     const counts = countsOf(st, system.id);
+    const r = reach.get(system.id);
 
     const rowLine = el('div', 'sys-row');
 
-    // the open button: icon place and name
+    // the openable left part: icon, name and reachability
     const isOpen = open.has(system.id);
     const openBtn = el('button', 'sys-open');
     openBtn.type = 'button';
     openBtn.setAttribute('aria-expanded', String(isOpen));
     openBtn.setAttribute('aria-controls', 'det-' + system.id);
     openBtn.dataset.focusKey = 'open-' + system.id;
-    openBtn.append(iconOf(knowledge, system));
-    openBtn.append(el('span', 'sys-name', system.name));
+    openBtn.append(iconNode(system.kind, system.name, ctx.lineIcons));
+    const nameWrap = el('span', 'sys-name-wrap');
+    nameWrap.append(el('span', 'sys-name', system.name));
+    nameWrap.append(el('span', 'sys-reach', reachLabel(r, byId)));
+    openBtn.append(nameWrap);
     openBtn.addEventListener('click', () => {
       if (open.has(system.id)) open.delete(system.id);
       else open.add(system.id);
@@ -152,14 +192,10 @@ export function createSystems(ctx) {
     });
     rowLine.append(openBtn);
 
-    // its own counts
-    const countsSpan = el('span', 'sys-counts');
-    if (counts.total || counts.unsure) countsSpan.textContent = countsText(counts);
-    rowLine.append(countsSpan);
+    // the counts as signs with numbers
+    rowLine.append(countsNode(counts));
 
-    // the version field, right in the row
-    const label = el('label', 'sys-ver');
-    label.append(el('span', 'sys-ver-label', 'Version'));
+    // the version field
     const ver = el('input');
     ver.type = 'text';
     ver.inputMode = 'decimal';
@@ -174,52 +210,25 @@ export function createSystems(ctx) {
         ver.blur();
       }
     });
-    label.append(ver);
-    rowLine.append(label);
+    const verLabel = el('label', 'sys-ver');
+    verLabel.append(ver);
+    rowLine.append(verLabel);
 
-    // remove
-    const rm = el('button', 'x sys-remove', '×');
-    rm.type = 'button';
-    rm.dataset.focusKey = 'rm-' + system.id;
-    rm.setAttribute('aria-label', 'Remove ' + system.name);
-    rm.addEventListener('click', () => {
-      ctx.setDrawing(
-        (drawing) => removeSystem(drawing, system.id, knowledge),
-        system.name + ' removed'
-      );
-      open.delete(system.id);
-    });
-    rowLine.append(rm);
+    // the chevron, an indicator of the open state
+    const chev = el('span', 'sys-chev');
+    chev.append(chevron());
+    rowLine.append(chev);
 
     item.append(rowLine);
 
     // the state in words, under the row
     const state = el('p', 'sys-state');
     fillState(st, knowledge, system, info, counts, state);
-    item.append(state);
+    if (state.childNodes.length) item.append(state);
 
     // the details, when open
-    if (isOpen) item.append(detail(st, knowledge, system, info, reach));
+    if (isOpen) item.append(detail(st, knowledge, system, info, reach, byId));
     return item;
-  }
-
-  function iconOf(knowledge, system) {
-    const box = el('span', 'sys-icon');
-    box.setAttribute('aria-hidden', 'true');
-    const icon = ctx.iconOf.get(system.kind);
-    if (icon) {
-      const svg = svgEl('svg', { viewBox: '0 0 24 24' });
-      svg.append(svgEl('path', { d: icon }));
-      box.append(svg);
-    } else {
-      const words = String(system.name).trim().split(/\s+/);
-      const letters =
-        words.length >= 2
-          ? words[0][0] + words[1][0]
-          : String(system.name).slice(0, 2);
-      box.append(el('b', null, letters.toUpperCase()));
-    }
-    return box;
   }
 
   function commitVersion(st, system, ver) {
@@ -248,11 +257,8 @@ export function createSystems(ctx) {
           : 'No CVEs found for this version';
         return;
       }
-      node.textContent = '';
-      node.hidden = true;
-      return;
+      return; // the signs in the row say it
     }
-    node.hidden = false;
     if (state === 'no_product' || state === 'unknown_product') {
       // the question: opens the details and puts the cursor in the field
       const ask = el('button', 'link', STATE_WORDS[state]);
@@ -281,7 +287,7 @@ export function createSystems(ctx) {
 
   // --- the details ---------------------------------------------------------
 
-  function detail(st, knowledge, system, info, reach) {
+  function detail(st, knowledge, system, info, reach, byId) {
     const box = el('div', 'sys-detail');
     box.id = 'det-' + system.id;
 
@@ -301,7 +307,9 @@ export function createSystems(ctx) {
     const reachDd = el('dd');
     const r = reach.get(system.id);
     if (r) {
-      reachDd.textContent = (r.exposed ? 'Yes — ' : 'No — ') + r.text;
+      reachDd.textContent = r.exposed
+        ? 'Yes, ' + (r.via && byId.get(r.via) ? 'through ' + byId.get(r.via).name : 'the internet reaches it directly')
+        : 'No, ' + r.text;
     } else {
       reachDd.textContent = 'Unknown until the knowledge is loaded';
     }
@@ -309,16 +317,17 @@ export function createSystems(ctx) {
     facts.append(reachRow);
     box.append(facts);
 
-    // what would help, and the influence, for an open system only
+    // what would help, and the influence, for an open system only. Both ask
+    // the brain about the raw findings (with the facts), not the judged ones.
     if (knowledge) {
-      const offers = whatWouldHelp(st.drawing, system.id, st.findings, knowledge);
+      const offers = whatWouldHelp(st.drawing, system.id, st.rawFindings, knowledge);
       if (offers.length) {
         const help = el('div', 'sys-help');
         help.append(el('span', 'sys-help-label', 'What would help'));
         for (const offer of offers) help.append(helpButton(st, knowledge, system, offer));
         box.append(help);
       }
-      const inf = influence(st.drawing, system.id, st.findings, knowledge);
+      const inf = influence(st.drawing, system.id, st.rawFindings, knowledge);
       const parts = [];
       if (inf.later) parts.push(plural(inf.later, 'CVE') + ' can wait longer');
       if (inf.sooner) parts.push(plural(inf.sooner, 'CVE') + ' are more urgent');
