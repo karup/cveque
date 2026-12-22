@@ -6,8 +6,10 @@
 import { createApi } from './api.js';
 import { startEnvPage } from './env-page/page.js';
 import { startLatestPage } from './latest/page.js';
+import { startQueuePage } from './queue/page.js';
+import { startComparePage } from './compare/page.js';
 import { parseHash } from './latest/model.js';
-import { INTERNET, addSystem, connect } from './env/graph.js';
+import { INTERNET, addSystem } from './env/graph.js';
 import { readStored, writeStored } from './keys.js';
 import {
   extractCves,
@@ -35,6 +37,8 @@ const api = createApi();
 // the two pages that hold state of their own: the drawing and the first page
 let envPage = null;
 let latestPage = null;
+let queuePage = null;
+let comparePage = null;
 const $ = (id) => document.getElementById(id);
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -1512,17 +1516,39 @@ function renderAll() {
 function applyView() {
   const route = parseHash(window.location.hash);
   document.body.dataset.view = route.view;
+  // the hidden attribute keeps the two new views out of the other views'
+  // layout until the CSS shows them
+  const queueSec = $('queue-view');
+  const compareSec = $('compare-view');
+  if (queueSec) queueSec.hidden = route.view !== 'queue';
+  if (compareSec) compareSec.hidden = route.view !== 'compare';
   const nav = document.querySelector('.viewnav');
   if (nav) {
-    const home = { latest: '#latest', environment: '#environment', list: '#list' }[route.view];
+    const home = {
+      latest: '#latest',
+      environment: '#environment',
+      queue: '#queue',
+      compare: '#compare',
+      list: '#list',
+    }[route.view];
+    let current = null;
     for (const a of nav.querySelectorAll('a')) {
-      if (a.hash === home) a.setAttribute('aria-current', 'page');
-      else a.removeAttribute('aria-current');
+      if (a.hash === home) {
+        a.setAttribute('aria-current', 'page');
+        current = a;
+      } else a.removeAttribute('aria-current');
+    }
+    // the row scrolls sideways on a phone; the current link is scrolled into
+    // view so it is never hidden
+    if (current && current.scrollIntoView) {
+      current.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }
   }
   document.title =
     route.view === 'environment' ? 'Your environment - CVEQue' : 'CVEQue';
   if (latestPage) latestPage.route(route);
+  if (route.view === 'queue' && queuePage && envPage) queuePage.render(envPage.store.state);
+  if (route.view === 'compare' && comparePage && envPage) comparePage.render(envPage.store.state);
 }
 
 // The header link of the environment shows its number of urgent CVEs, so a
@@ -1530,6 +1556,11 @@ function applyView() {
 function updateEnvNav(st) {
   const link = $('nav-env-count');
   const label = $('nav-env');
+  // the queue and the compare tell the same story as the environment: they
+  // are told again when the story changes
+  const view = document.body.dataset.view;
+  if (view === 'queue' && queuePage) queuePage.render(st);
+  if (view === 'compare' && comparePage) comparePage.render(st);
   if (!link || !label) return;
   const real = !!(st && st.drawing && st.drawing.systems.some((s) => s.kind !== INTERNET));
   const urgent = st && st.summary ? (st.summary.p1plus || 0) + (st.summary.p1 || 0) : 0;
@@ -1558,30 +1589,92 @@ function runOptionInEnv(option) {
   if (envPage && envPage.ctx) envPage.ctx.addFromOption(option);
 }
 
-// "I run something like this": one system per place that holds something,
-// without products and versions, and the environment opens.
-function runLayoutInEnv(layout, rows) {
-  if (!envPage || !envPage.ctx) return;
-  const by = layout.by === 'way' ? 'way' : 'kind';
+// "I run something like this": the starting drawing the layout brings, with
+// the internet as its fixed first system. Without a start the layout has no
+// button and this never runs.
+function startDrawingOf(layout) {
+  const start = layout.start || { systems: [], uses: [] };
+  const systems = [
+    { id: 'internet', kind: INTERNET, name: 'Internet', version: null, products: null, uses: [] },
+  ];
+  const map = new Map([['internet', 'internet']]);
+  for (const s of start.systems || []) {
+    const id = String(s.id || '');
+    if (!id || map.has(id)) continue;
+    map.set(id, id);
+    systems.push({
+      id,
+      kind: String(s.kind || 'box'),
+      name: s.name || id,
+      version: null,
+      products: null,
+      uses: [],
+    });
+  }
+  const byId = new Map(systems.map((s) => [s.id, s]));
+  for (const pair of start.uses || []) {
+    const a = map.get(String(pair[0]));
+    const b = map.get(String(pair[1]));
+    if (a && b && a !== b) byId.get(a).uses.push(b);
+  }
+  return { systems, seq: systems.length };
+}
+
+// The layout's systems in the environment: "replace" sets them as the whole
+// drawing, "add" keeps what is there and adds what is not there yet.
+function applyLayoutStart(layout, mode) {
+  if (!envPage || !envPage.ctx || !layout.start) return;
+  const start = startDrawingOf(layout);
   envPage.ctx.setDrawing((drawing) => {
+    if (mode === 'replace') return start;
     let next = drawing;
     if (!next.systems.some((s) => s.kind === INTERNET)) {
       next = addSystem(next, INTERNET, { name: 'Internet' });
     }
     const netId = next.systems.find((s) => s.kind === INTERNET).id;
-    for (const line of layout.rows || []) {
-      for (const cell of line) {
-        const holds = rows.filter((t) => (cell.accepts || []).includes(t[by]));
-        if (!holds.length) continue;
-        const added = addSystem(next, cell.accepts[0] || 'box', { name: cell.name });
-        const id = added.systems[added.systems.length - 1].id;
-        const linked = connect(added, netId, id);
-        next = linked.drawing || added;
+    const taken = new Set(next.systems.map((s) => s.id));
+    const map = new Map([['internet', netId]]);
+    for (const s of start.systems) {
+      if (s.id === 'internet' || taken.has(s.id)) continue;
+      taken.add(s.id);
+      map.set(s.id, s.id);
+      next = {
+        systems: [
+          ...next.systems,
+          { id: s.id, kind: s.kind, name: s.name, version: null, products: null, uses: [] },
+        ],
+        seq: next.seq + 1,
+      };
+    }
+    const byId = new Map(next.systems.map((s) => [s.id, s]));
+    for (const pair of start.uses || []) {
+      const a = map.get(String(pair[0]));
+      const b = map.get(String(pair[1]));
+      if (a && b && a !== b && byId.get(a) && !byId.get(a).uses.includes(b)) {
+        byId.get(a).uses.push(b);
       }
     }
     return next;
   }, layout.name + ' added');
   window.location.hash = '#environment';
+}
+
+// The button of a layout with a start: straight in when the environment is
+// empty, otherwise the page asks first.
+function runLayoutInEnv(layout) {
+  if (!envPage || !envPage.ctx || !layout.start) return;
+  const st = envPage.store.state;
+  const has = !!(st && st.drawing && st.drawing.systems.length > 0);
+  if (has) {
+    if (latestPage) latestPage.askLayout(layout);
+    return;
+  }
+  applyLayoutStart(layout, 'replace');
+}
+
+// The answer of the question above: add, replace, or leave the drawing be.
+function layoutAsk(layout, mode) {
+  if (mode === 'add' || mode === 'replace') applyLayoutStart(layout, mode);
 }
 
 // CVE IDs typed or dropped on the first page go to the list, ranked there.
@@ -1602,6 +1695,8 @@ function init() {
     document.documentElement.dataset.theme = params.get('theme');
   }
   envPage = startEnvPage({ api, onState: updateEnvNav });
+  queuePage = startQueuePage({ env: envPage, lineIcons: envPage.ctx.lineIcons, onSay: announce });
+  comparePage = startComparePage({ env: envPage, api, lineIcons: envPage.ctx.lineIcons, onSay: announce });
   latestPage = startLatestPage({
     api,
     env: envPage,
@@ -1609,6 +1704,7 @@ function init() {
     onRunThis: runThisInEnv,
     onChoose: runOptionInEnv,
     onRunLayout: runLayoutInEnv,
+    onLayoutAsk: layoutAsk,
     onGoList: goToListWithIds,
     onError: (message, retry) => showBanner(message, { retry }),
     onSuccess: () => hideBanner(),

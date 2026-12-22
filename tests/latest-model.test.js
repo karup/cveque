@@ -6,6 +6,7 @@ import {
   emptyText,
   fmtDay,
   headlineFew,
+  ledeText,
   latestHash,
   legendEntries,
   parseHash,
@@ -13,8 +14,10 @@ import {
   rowModel,
   shownRows,
   placeItems,
+  pictureRows,
   unseenCount,
   depsSplit,
+  pkgLabel,
   tabName,
   defaultPeriod,
 } from '../site/latest/model.js';
@@ -81,7 +84,7 @@ test('a place holds its accepts, and what is not shown is counted', () => {
   assert.deepEqual(placeItems(way, ways, way.rows[0][0]).map((t) => t.cve), ['x']);
 });
 
-test('the dependencies view splits the libraries, and counts what it cannot place', () => {
+test('the dependencies view shows every library, and the list follows it', () => {
   const rows = [];
   for (let i = 0; i < 13; i++) {
     rows.push({ cve: 'L' + i, kind: 'lib-frame', packages: [{ ecosystem: 'npm', name: 'p' + i }] });
@@ -90,8 +93,60 @@ test('the dependencies view splits the libraries, and counts what it cannot plac
   rows.push({ cve: 'Q', kind: 'lib-log', packages: [] });
   const split = depsSplit(rows);
   assert.equal(split.libs.length, 14);
-  assert.equal(split.shown.length, 11);
-  assert.equal(split.hidden, 3, 'the library without packages and the overflow');
+  assert.equal(split.shown.length, 14, 'the picture shows every library');
+  assert.equal(split.hidden, 0);
+});
+
+test('the line under the headline names the period and the order', () => {
+  assert.equal(
+    ledeText('2026-12-15'),
+    'New, or newly seen in attacks, since 15 Dec. Attacked ones first, then the most likely.'
+  );
+  assert.equal(ledeText(null), 'Attacked ones first, then the most likely.');
+  // an old CVE that CISA listed inside the period says so; a new one does not
+  const old = rowModel({ cve: 'CVE-2022-0342', kev_added: '2026-12-16', can: 'run code' }, '2026-12-15', 2026);
+  assert.equal(old.oldText, 'attacked since 16 Dec');
+  assert.equal(old.doText, 'Attackers can run code');
+  const fresh = rowModel({ cve: 'CVE-2026-0342', kev_added: '2026-12-16' }, '2026-12-15', 2026);
+  assert.equal(fresh.oldText, '');
+  const noKev = rowModel({ cve: 'CVE-2022-0342', kev_added: null }, '2026-12-15', 2026);
+  assert.equal(noKev.oldText, '');
+  assert.equal(rowModel(row()).oldText, '', 'without a period nothing is old');
+  // a day outside the data's year carries the year with it
+  assert.equal(ledeText('2025-12-22', 2026), 'New, or newly seen in attacks, since 22 Dec 2025. Attacked ones first, then the most likely.');
+  const oldYear = rowModel({ cve: 'CVE-2022-0342', kev_added: '2025-12-20' }, '2025-12-22', 2026);
+  assert.equal(oldYear.oldText, 'attacked since 20 Dec 2025');
+});
+
+test('the picture holds every row one place holds, in the order of the list', () => {
+  const layout = {
+    id: 'saas',
+    by: 'kind',
+    rows: [
+      [{ name: 'Edge', accepts: ['edge'] }, { name: 'Bal', accepts: ['balancer'] }],
+      [{ name: 'Web', accepts: ['web'] }],
+    ],
+  };
+  const rows = [
+    { cve: 'a', kind: 'edge' },
+    { cve: 'b', kind: 'web' },
+    { cve: 'c', kind: 'balancer' },
+    { cve: 'd', kind: 'mail' },
+  ];
+  assert.deepEqual(pictureRows(layout, rows).map((t) => t.cve), ['a', 'b', 'c']);
+  assert.deepEqual(pictureRows(null, rows), rows, 'no layout: the whole list');
+});
+
+test('a package name keeps its group when the short name is not alone', () => {
+  assert.deepEqual(pkgLabel('next', false), { text: 'next', full: 'next' });
+  assert.deepEqual(pkgLabel('org.apache.axis:axis', false), { text: 'axis', full: 'org.apache.axis:axis' });
+  assert.deepEqual(pkgLabel('org.apache.axis:axis', true), {
+    text: 'org.apache.axis:axis',
+    full: 'org.apache.axis:axis',
+  });
+  const long = pkgLabel('com.example:very-long-artifact-name', true);
+  assert.ok(long.text.includes('…'), 'cut in the middle when too long');
+  assert.equal(long.full, 'com.example:very-long-artifact-name');
 });
 
 test('the headline speaks the numbers of the data', () => {
@@ -107,7 +162,7 @@ test('a chance is told in per cent, the way the list page tells it', () => {
   assert.equal(pct(0.34), '34%');
   assert.equal(pct(0.099), '9.9%');
   assert.equal(pct(0), '0.0%');
-  assert.equal(pct(null), '—');
+  assert.equal(pct(null), '·');
   assert.equal(fmtDay('2026-12-16'), '16 Dec');
   assert.equal(fmtDay('not a date'), 'not a date');
 });

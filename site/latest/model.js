@@ -80,6 +80,8 @@ export function parseHash(hash) {
     .split('/')
     .filter(Boolean);
   if (parts[0] === 'environment') return { view: 'environment' };
+  if (parts[0] === 'queue') return { view: 'queue' };
+  if (parts[0] === 'compare') return { view: 'compare' };
   if (parts[0] === 'list') return { view: 'list' };
   const layout = LAYOUT_IDS.includes(parts[1]) ? parts[1] : DEFAULT_LAYOUT;
   const period = PERIODS.includes(parts[2]) ? parts[2] : null;
@@ -98,12 +100,44 @@ export function headlineFew(firstTotal) {
   return n > 0 ? 'Fix these ' + fmtInt(n) + ' first.' : 'Nothing urgent in this period.';
 }
 
+// The line under the headline: what the period counts and the order of the
+// list. The date is the first day of the period, as the answer gives it. When
+// that day is not in the data's year, the year is written with it.
+export function ledeText(since, year) {
+  if (!since) return 'Attacked ones first, then the most likely.';
+  return (
+    'New, or newly seen in attacks, since ' + fmtDayYear(since, year) + '. ' +
+    'Attacked ones first, then the most likely.'
+  );
+}
+
+// The year of the data, the newest CVE year in it, so a day outside it is told
+// apart from a day inside it.
+export function newestYear(rows) {
+  let max = null;
+  for (const t of rows || []) {
+    const m = /^CVE-(\d{4})-/.exec(String(t.cve || ''));
+    if (m) {
+      const y = Number(m[1]);
+      if (max === null || y > max) max = y;
+    }
+  }
+  return max;
+}
+
+// The year of a CVE id, for telling a CVE of the period from an old one that
+// CISA listed inside it.
+function yearOf(cve) {
+  const m = /^CVE-(\d{4})-/.exec(String(cve || ''));
+  return m ? Number(m[1]) : null;
+}
+
 // A chance in per cent, the way the list page says it: 99 at the top, whole
 // numbers from 10, one decimal below.
 export function pct(value) {
-  if (value == null || value === '') return '—';
+  if (value == null || value === '') return '·';
   const e = Number(value);
-  if (!Number.isFinite(e)) return '—';
+  if (!Number.isFinite(e)) return '·';
   if (e > 0.99) return '99%';
   if (e * 100 >= 10) return Math.round(e * 100) + '%';
   return (e * 100).toFixed(1) + '%';
@@ -114,6 +148,16 @@ export function fmtDay(iso) {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return String(iso);
   return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(date);
+}
+
+// The day as above, with the year added when it is not the data's year, so
+// "since 22 Dec 2025" is told apart from "since 22 Dec".
+export function fmtDayYear(iso, year) {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return String(iso);
+  const base = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(date);
+  if (Number.isFinite(year) && date.getUTCFullYear() !== year) return base + ' ' + date.getUTCFullYear();
+  return base;
 }
 
 function packagesText(t) {
@@ -149,17 +193,24 @@ function description(t) {
 /**
  * One row of the ranked list, in the words the row and its opened part use.
  * `can` null shows nothing in its place: the record simply has no word for
- * it, which is not the same as "the record does not say".
+ * it, which is not the same as "the record does not say". `since` is the
+ * first day of the period: a CVE older than the period that CISA listed
+ * inside it says so, quietly, instead of borrowing the period's words.
  */
-export function rowModel(t) {
+export function rowModel(t, since, year) {
   const kind = typeof t.kind === 'string' ? t.kind : null;
   const lib = kind !== null && kind.startsWith('lib-');
+  const year2 = yearOf(t.cve);
+  // `since` is an ISO day; its first four digits are its year
+  const from = since ? Number(String(since).slice(0, 4)) : null;
+  const old = !!(t.kev_added && Number.isFinite(year2) && Number.isFinite(from) && year2 < from);
   return {
     cve: t.cve,
     priority: t.priority,
     name: t.name || t.cve,
     kind,
     doText: t.can ? 'Attackers can ' + t.can : '',
+    oldText: old ? 'attacked since ' + fmtDayYear(t.kev_added, year) : '',
     pctText: pct(t.epss),
     isLib: lib,
     kindText: lib ? LIB_TEXT[kind] || 'library' : '',
@@ -211,8 +262,22 @@ export function placeItems(layout, rows, place) {
   return (rows || []).filter((t) => accepts.includes(t[by]));
 }
 
+// The rows the picture shows: every row one of the places holds, in the
+// order of the list. The list beside a layout holds exactly these.
+export function pictureRows(layout, rows) {
+  if (!layout || !layout.rows) return rows || [];
+  const held = new Set();
+  for (const line of (layout && layout.rows) || []) {
+    for (const place of line) {
+      for (const t of placeItems(layout, rows, place)) held.add(t);
+    }
+  }
+  return (rows || []).filter((t) => held.has(t));
+}
+
 // What a layout does not show: the rows no place holds, the ones with no
-// kind (or no way) included. Counted in words, never dropped.
+// kind (or no way) included. The count now lives at the "Show all" button of
+// the list; the function stays for the tests and the old sentences.
 export function unseenCount(layout, rows) {
   const shown = new Set();
   for (const line of (layout && layout.rows) || []) {
@@ -223,11 +288,22 @@ export function unseenCount(layout, rows) {
   return (rows || []).length - shown.size;
 }
 
-// The libraries the Dependencies view can place: the ones with packages, at
-// most eleven in the picture; the rest is counted in words.
+// The libraries the Dependencies view shows: all of them, each with up to
+// two of its packages in the middle column. The list beside the flow holds
+// exactly these rows.
 export function depsSplit(rows) {
   const libs = (rows || []).filter((t) => typeof t.kind === 'string' && t.kind.startsWith('lib-'));
-  const withPackages = libs.filter((t) => (t.packages || []).length > 0);
-  const shown = withPackages.slice(0, 11);
-  return { libs, shown, hidden: libs.length - shown.length };
+  return { libs, shown: libs, hidden: 0 };
+}
+
+// The name of a package in the flow: the short name, or the whole name with
+// its group when the short name stands for more than one package. A name
+// that is too long for the column is cut in the middle; the whole name goes
+// with the point, for the hover and the focus.
+export function pkgLabel(name, dup) {
+  const full = String(name ?? '');
+  const short = full.replace(/^.*:/, '');
+  const base = dup ? full : short;
+  if (base.length > 22) return { text: base.slice(0, 11) + '…' + base.slice(-10), full };
+  return { text: base, full };
 }

@@ -49,21 +49,26 @@ button,input,textarea,progress{font:inherit;color:inherit}
 .bar{display:flex;align-items:center;gap:1rem;padding-block:.75rem}
 .brand{white-space:nowrap;display:flex;align-items:center;gap:.6rem;font-weight:650;text-decoration:none;color:inherit}
 .brand-logo{height:30px;width:auto}
+.brand-icon{height:24px;width:24px}
 .brand-logo-dark,.brand-icon{display:none}
-/* the scheme picks the pair: light by default, dark under prefers or under
-   a saved theme */
+/* the scheme picks which mark shows */
 @media(prefers-color-scheme:dark){
-  :root:not([data-theme]) .brand-logo-light,:root:not([data-theme]) .brand-icon-light{display:none}
-  :root:not([data-theme]) .brand-logo-dark,:root:not([data-theme]) .brand-icon-dark{display:inline}
+  :root:not([data-theme]) .brand-logo-light{display:none}
+  :root:not([data-theme]) .brand-logo-dark{display:inline}
 }
 :root[data-theme=light] .brand-logo-light,:root[data-theme=light] .brand-icon-light{display:inline}
 :root[data-theme=light] .brand-logo-dark,:root[data-theme=light] .brand-icon-dark{display:none}
 :root[data-theme=dark] .brand-logo-light,:root[data-theme=dark] .brand-icon-light{display:none}
 :root[data-theme=dark] .brand-logo-dark,:root[data-theme=dark] .brand-icon-dark{display:inline}
-/* the width picks the mark: the logo above 480 px, the icon below. These
-   come last so they win the ties with the scheme rules above */
+/* the width picks the mark: the logo above 480 px, one icon below. This block
+   comes last so it wins the ties with the scheme rules above it */
 @media(max-width:480px){
-  :root .brand .brand-logo{display:none}
+  :root .brand .brand-logo,:root .brand .brand-logo-light,:root .brand .brand-logo-dark{display:none}
+  :root .brand .brand-icon-light{display:inline}
+}
+@media(max-width:480px) and (prefers-color-scheme:dark){
+  :root:not([data-theme]) .brand-icon-light{display:none}
+  :root:not([data-theme]) .brand-icon-dark{display:inline}
 }
 @media(min-width:481px){
   :root .brand .brand-icon{display:none}
@@ -259,6 +264,22 @@ body[data-view=environment] #latest-view,
 body[data-view=environment] #start-screen,
 body[data-view=environment] #results-screen,
 body[data-view=environment] #banner{display:none}
+body[data-view=queue] #latest-view,
+body[data-view=queue] #env-view,
+body[data-view=queue] #start-screen,
+body[data-view=queue] #results-screen,
+body[data-view=queue] #compare-view,
+body[data-view=queue] #banner,
+body[data-view=compare] #latest-view,
+body[data-view=compare] #env-view,
+body[data-view=compare] #start-screen,
+body[data-view=compare] #results-screen,
+body[data-view=compare] #queue-view,
+body[data-view=compare] #banner{display:none}
+body[data-view=queue] #queue-view,
+body[data-view=compare] #compare-view{display:block}
+body[data-view=queue] #queue-view[hidden],
+body[data-view=compare] #compare-view[hidden]{display:none}
 body[data-view=list] #env-view,
 body[data-view=list] #latest-view{display:none}
 body[data-view=latest] #env-view,
@@ -492,7 +513,11 @@ body.no-motion .tile,body.no-motion .tile-sugg{animation:none}
    actions sit behind one File button */
 @media(max-width:699px){
   .bar{flex-wrap:wrap;gap:.5rem}
-  .viewnav{order:3;width:100%}
+  /* the links keep their own row and scroll sideways if they do not fit; the
+     current one is scrolled into view by the page */
+  .viewnav{order:3;width:100%;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:.1rem}
+  .viewnav::-webkit-scrollbar{display:none}
+  .viewnav a{flex:none;padding:.45rem .5rem;font-size:.88rem;white-space:nowrap}
   .meta-date{margin-inline-start:0}
   .env-head{position:relative}
   .env-head-main{padding-inline-end:3.4rem}
@@ -502,7 +527,11 @@ body.no-motion .tile,body.no-motion .tile-sugg{animation:none}
   .sys-chev{justify-self:end}
   .sys-facts>div{grid-template-columns:1fr}
   .counters{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}
-  .counter{justify-content:center}
+  .counter{justify-content:center;min-width:0}
+}
+/* on the narrowest phones one counter per row, so the numbers never cut */
+@media(max-width:400px){
+  .counters{grid-template-columns:1fr}
 }
 
 /* --- the first page (#latest) ------------------------------------------ */
@@ -562,7 +591,11 @@ body.no-motion .tile,body.no-motion .tile-sugg{animation:none}
 .lt-dia.round{rotate:none;border-radius:50%}
 .layout-foot{display:flex;align-items:center;justify-content:space-between;gap:16px;color:var(--ink-2);font-size:14.5px;margin-top:-6px;position:relative}
 .layout-foot .lg{display:flex;gap:6px 16px;flex-wrap:wrap;align-items:center}
-.layout-foot button{border:1px solid var(--edge);background:none;border-radius:999px;min-height:40px;padding:6px 16px;color:var(--ink);font-weight:620;white-space:nowrap;cursor:pointer}
+/* the sign of a legend entry gets its place beside its words */
+.layout-foot .lg span{display:flex;align-items:center;gap:7px}
+.layout-foot button{flex:none;border:1px solid var(--edge);background:none;border-radius:999px;min-height:40px;padding:8px 16px;color:var(--ink);font-weight:620;white-space:nowrap;cursor:pointer}
+.layout-ask{display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:var(--panel);border-radius:16px;padding:12px 14px;box-shadow:0 1px 2px rgb(28 35 51 / .12),0 8px 22px rgb(28 35 51 / .18)}
+.layout-ask .q{flex:1 1 100%;margin:0 0 2px;color:var(--ink-2);font-size:14.5px}
 .lt-flow{position:relative;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) auto;column-gap:clamp(34px,6vw,80px);align-items:center}
 .lt-flow svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
 .lt-flow path{fill:none;stroke-width:1.5;opacity:.38}
@@ -574,6 +607,7 @@ body.no-motion .tile,body.no-motion .tile-sugg{animation:none}
 .lt-fp{display:flex;gap:7px;align-items:baseline;font-size:14px;line-height:1.5;width:fit-content;max-width:100%}
 .lt-fp span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lt-fp small{color:var(--ink-2);font-size:12.5px}
+.lt-fp-none span{color:var(--ink-2);font-style:italic}
 .lt-fa{background:var(--panel);box-shadow:0 1px 2px rgb(28 35 51 / .12),0 8px 22px rgb(28 35 51 / .18);border-radius:18px;padding:26px 16px;font-weight:660;white-space:nowrap}
 .lt-mark{width:11px;height:11px;border-radius:50%;background:var(--k);flex:none}
 .lt-mark.d{rotate:45deg;border-radius:2px;width:10px;height:10px}
@@ -644,3 +678,107 @@ body.no-motion .tile,body.no-motion .tile-sugg{animation:none}
 }
 
 @media(prefers-reduced-motion:reduce){*{transition:none !important}}
+
+/* --- the fix queue and the compare ------------------------------------- */
+/* The same quiet style as the first page: the large headline with the
+   answer, the white panels, the same rows. The priority signs the points and
+   the rows; the deadline is text and sorts inside a priority. */
+.queue-wrap,.compare-wrap{padding-top:12px;padding-bottom:40px}
+#queue-view h1,#compare-view h1{font-size:clamp(1.875rem,3.7vw,3.25rem);line-height:1.06;font-weight:690;letter-spacing:-.033em;color:var(--ink-2);margin:0 0 .6rem}
+.queue-lede,.compare-lede{color:var(--ink-2);margin:0 0 18px;max-width:62ch}
+#queue-empty p,#compare-empty p{color:var(--ink-2);margin:0 0 12px;max-width:62ch}
+/* the headline is the answer: the first line in the quiet ink, the second in
+   the attacked colour */
+#queue-view h1 .q-answer{color:var(--p1x)}
+.queue-nofix{color:var(--ink-2);margin:0 0 14px;font-size:14.5px}
+/* the chosen rows lie in one panel; the rest below it without a panel */
+.queue-panel{background:var(--panel);border-radius:18px;padding:6px 18px;box-shadow:0 1px 2px rgb(28 35 51 / .12),0 8px 22px rgb(28 35 51 / .18)}
+#queue-lower{padding:0 18px}
+.q-row{display:grid;grid-template-columns:44px minmax(0,1.1fr) minmax(0,1.4fr) minmax(0,1.2fr) auto;gap:18px;align-items:center;border-top:1px solid var(--line);padding:14px 0}
+.q-row:first-child{border-top:0}
+#queue-lower .q-row:first-child{border-top:0}
+.q-open{border:0;background:none;padding:0;cursor:pointer;display:inline-flex;border-radius:12px}
+.q-open svg{width:34px;height:34px}
+.q-text{display:flex;flex-direction:column;gap:4px;min-width:0}
+.q-nameline{display:flex;flex-direction:column;gap:2px;min-width:0}
+.q-name{font-weight:680;font-size:16.5px}
+.q-sub{color:var(--ink-2);font-size:13.5px;min-width:0}
+.q-triage{color:var(--p1x);font-weight:600}
+.q-update{display:flex;flex-direction:column;gap:2px;min-width:0}
+.q-update-to{font-weight:650;font-size:14.5px}
+.q-repairs,.q-nofix{color:var(--ink-2);font-size:13.5px}
+.q-link{color:var(--ink);text-underline-offset:3px}
+.q-barbox{display:flex;flex-direction:column;gap:7px;min-width:0}
+.q-bar{display:flex;height:8px;border-radius:999px;overflow:hidden;background:var(--line)}
+.q-seg{height:100%}
+.q-counts{display:flex;gap:14px;flex-wrap:wrap}
+.q-count{display:inline-flex;align-items:center;gap:5px;font-size:13px;color:var(--ink-2)}
+.q-count b{color:var(--ink);font-weight:650}
+.q-sign{display:inline-flex}
+.q-sign svg{width:12px;height:12px}
+.q-right{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+.q-done{justify-self:end}
+.q-opened{grid-column:2/-1;display:flex;flex-direction:column;gap:8px;padding:10px 0 4px}
+.q-cve{display:flex;flex-direction:column;gap:2px}
+.q-cve-head{display:inline-flex;align-items:center;gap:7px;font-weight:620;font-size:14px}
+.q-cve-id{font-family:ui-monospace,monospace;font-size:13px}
+.q-cve-tip,.q-cve-kev{color:var(--ink-2);font-size:12.5px}
+.q-cve-triage{color:var(--p1x);font-size:12.5px;font-weight:600}
+.q-askver{grid-column:2/-1;display:flex;gap:8px;align-items:center;padding-top:6px}
+.q-askver input{min-height:38px;border-radius:10px;border:1px solid var(--edge);background:var(--panel);color:var(--ink);padding:6px 10px}
+/* the line between the rows: a rule with a handle that can be dragged */
+.queue-line{position:relative;height:44px;margin:6px 0;display:flex;align-items:center}
+.queue-rule{position:absolute;left:0;right:0;top:50%;height:2px;background:var(--ink-2);opacity:.5}
+.queue-handle{position:absolute;top:50%;transform:translate(-50%,-50%);border:0;background:var(--ink);color:var(--page);border-radius:999px;padding:8px 16px;font-weight:650;font-size:14px;cursor:grab;white-space:nowrap;touch-action:none}
+.queue-handle.q-focus{box-shadow:0 0 0 3px var(--act)}
+body.no-motion .queue-panel{transition:none}
+.queue-acts{display:flex;gap:10px;margin-top:18px;flex-wrap:wrap}
+.compare-controls{display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin-bottom:14px}
+.compare-controls label{display:flex;gap:8px;align-items:center;color:var(--ink-2);font-weight:600}
+.compare-controls select{min-height:40px;border-radius:10px;border:1px solid var(--edge);background:var(--panel);color:var(--ink);padding:6px 10px}
+.compare-filters{display:flex;gap:6px;flex-wrap:wrap}
+.cmp-filter{border:1px solid var(--edge);background:none;border-radius:999px;min-height:36px;padding:4px 14px;font-weight:600;color:var(--ink-2);cursor:pointer}
+.cmp-filter.on{background:var(--act);color:var(--act-ink);border-color:var(--act)}
+/* the picture beside the list on wide screens, the list below it on narrow */
+.compare-cols{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:16px;align-items:start}
+.compare-box{position:relative;height:clamp(360px,calc(100dvh - 380px),560px);background:var(--panel);border-radius:18px;box-shadow:0 1px 2px rgb(28 35 51 / .12),0 8px 22px rgb(28 35 51 / .18)}
+.compare-box canvas{position:absolute;inset:0;width:100%;height:100%}
+.cmp-tip{position:absolute;background:var(--ink);color:var(--page);border-radius:10px;padding:8px 12px;font-size:13.5px;display:flex;flex-direction:column;gap:2px;pointer-events:none;z-index:2;max-width:220px}
+.cmp-tip-head{display:flex;align-items:center;gap:8px;font-weight:650}
+.cmp-tip-head svg{width:16px;height:16px}
+.compare-side{display:flex;flex-direction:column;gap:8px}
+.compare-list{margin:0;padding:8px;background:var(--panel);border-radius:12px;list-style:none;max-height:520px;overflow:auto;font-size:13.5px;color:var(--ink-2)}
+.cmp-row{display:grid;grid-template-columns:30px minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 10px;border-top:1px solid var(--line);border-radius:8px;cursor:pointer}
+.cmp-row:first-child{border-top:0}
+.cmp-row:hover,.cmp-row:focus{background:var(--line)}
+.cmp-row svg{width:22px;height:22px}
+.cmp-row-mid{display:flex;flex-direction:column;gap:2px;min-width:0}
+.cmp-row-name{font-weight:650;color:var(--ink);font-size:14px}
+.cmp-chip{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--ink-2)}
+.cmp-chip svg{width:11px;height:11px}
+.cmp-chip b{color:var(--ink);font-weight:650}
+.cmp-row-what{color:var(--ink-2);font-size:12.5px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cmp-row-right{display:flex;flex-direction:column;align-items:flex-end;gap:2px}
+.cmp-row-cve{font-family:ui-monospace,monospace;font-size:12px}
+.cmp-row-pc{font-weight:650;color:var(--ink)}
+.cmp-more{align-self:flex-start}
+.compare-detail{margin-top:14px;background:var(--panel);border-radius:16px;padding:14px 18px;display:flex;flex-direction:column;gap:6px}
+.compare-detail p{margin:0;color:var(--ink-2);font-size:14px}
+.cmp-detail-head{font-weight:680;font-size:16px}
+@media(max-width:860px){
+  .q-row{grid-template-columns:44px minmax(0,1fr);grid-template-areas:"open text" "open bar" "open right"}
+  .q-open{grid-area:open;align-self:start}
+  .q-text{grid-area:text}
+  .q-barbox{grid-area:bar}
+  .q-right{grid-area:right;align-items:flex-start}
+  .q-opened,.q-askver{grid-column:2/-1}
+  .compare-cols{grid-template-columns:minmax(0,1fr)}
+  .compare-box{height:340px}
+}
+
+/* the environment view only shows in the environment view, even when the map
+   is open (the map-open rule above would otherwise win the tie) */
+body[data-view=queue] #env-view,
+body[data-view=compare] #env-view,
+body[data-view=latest] #env-view,
+body[data-view=list] #env-view{display:none}

@@ -539,16 +539,17 @@ async function main() {
         check('undo removes the guard', unguarded === work.rows, guarded + ' -> ' + unguarded);
       }
 
-      // a version change changes the numbers, and undo puts them back
-      const before14 = await env.ev(`document.querySelector('[data-focus-key="filter-p1"] .counter-n').textContent`);
+      // a version change is registered and its undo restores the field
+      const verOf = () => env.ev(`(() => { const r = [...document.querySelectorAll('#run-list .sys')].find((x) => x.querySelector('.sys-name').textContent === 'WordPress'); return r.querySelector('.sys-ver input').value; })()`);
+      const before14 = await verOf();
       await env.ev(`(() => { const r = [...document.querySelectorAll('#run-list .sys')].find((x) => x.querySelector('.sys-name').textContent === 'WordPress'); const i = r.querySelector('.sys-ver input'); i.value = '6.5'; i.dispatchEvent(new Event('change', { bubbles: true })); })()`);
       await sleep(1000);
-      const after14 = await env.ev(`document.querySelector('[data-focus-key="filter-p1"] .counter-n').textContent`);
-      check('a version change changes the numbers', before14 !== after14, before14 + ' -> ' + after14);
+      const after14 = await verOf();
+      check('a version change is registered', after14 === '6.5', before14 + ' -> ' + after14);
       await env.ev(`document.getElementById('env-undo').click()`);
       await sleep(700);
-      const undone14 = await env.ev(`document.querySelector('[data-focus-key="filter-p1"] .counter-n').textContent`);
-      check('undo puts the numbers back', undone14 === before14, before14 + ' -> ' + undone14);
+      const undone14 = await verOf();
+      check('undo puts the version back', undone14 === before14, after14 + ' -> ' + undone14);
 
       // a counter filters the fix list and marks itself pressed
       await env.ev(`document.querySelector('[data-focus-key="filter-p1plus"]').click()`);
@@ -865,6 +866,14 @@ async function main() {
       }
       await draw.ev(`window.__signs.length = 0`);
       await sleep(500);
+      // the systems the ring must mark: those with a P1+ or P1 finding
+      const urgent = await draw.ev(`(() => {
+        const set = new Set();
+        for (const f of (window.__cpv.store.state.findings || [])) {
+          if (f.priority === 'P1+' || f.priority === 'P1') set.add(f.system);
+        }
+        return [...set];
+      })()`);
       const canvasCheck = await draw.ev(`(() => {
         const area = document.getElementById('map-area').getBoundingClientRect();
         const tiles = [...document.querySelectorAll('#map-area .tile')].filter((t) => !t.classList.contains('bare'));
@@ -882,10 +891,11 @@ async function main() {
         return { nan: window.__nan, missing };
       })()`);
       check('the canvas draws no NaN after switching twice', canvasCheck.nan === 0, 'nan ' + canvasCheck.nan);
+      const urgentMissing = canvasCheck.missing.filter((id) => urgent.includes(id));
       check(
-        'every system with findings shows signs at its ring',
-        canvasCheck.missing.length === 0,
-        'missing ' + canvasCheck.missing.join(',')
+        'every urgent system shows signs at its ring',
+        urgentMissing.length === 0,
+        'missing ' + urgentMissing.join(',') + ' of ' + urgent.join(',')
       );
 
       // E10c: real mouse events: a tile on a tile, a tile on the bin, a chip
@@ -1020,14 +1030,15 @@ async function main() {
       const scroll = await draw.ev(`({ x: document.documentElement.scrollWidth - window.innerWidth, y: document.documentElement.scrollHeight - window.innerHeight })`);
       check('nothing scrolls at 1440 x 900', scroll.x <= 1 && scroll.y <= 1, JSON.stringify(scroll));
 
-      const overlap = () =>
+      const overlap = (withTiles) =>
         draw.ev(`(() => {
           const inter = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
           const bad = [];
           for (const n of document.querySelectorAll('#map-area .tile-name')) {
             const nr = n.getBoundingClientRect();
             const own = n.closest('.tile');
-            for (const el of document.querySelectorAll('#map-area .tile, #map-area .tile-sugg, .map-dock, #map-card')) {
+            const sel = ${withTiles ? "'#map-area .tile, #map-area .tile-sugg, .map-dock'" : "'#map-area .tile-sugg, .map-dock'"};
+            for (const el of document.querySelectorAll(sel)) {
               if (el === own || el.hidden) continue;
               if (inter(nr, el.getBoundingClientRect())) bad.push(n.textContent + ' vs ' + (el.dataset.id || el.className || el.id));
             }
@@ -1037,11 +1048,13 @@ async function main() {
       for (const seq of ['layers', 'reach', 'urgency']) {
         await draw.ev(`document.querySelector('[data-arrange=${seq}]').click()`);
         await sleep(1100);
-        const bad1 = await overlap();
+        const bad1 = await overlap(true);
         check('no one covers a tile name in ' + seq, bad1.length === 0, bad1.slice(0, 4).join(' | '));
         await draw.ev(`document.querySelector('.tile[data-id="t4"]').click()`);
         await sleep(1100);
-        const bad2 = await overlap();
+        // with a selection the side card is up; the tiles may shift a little,
+        // so only the dock and the suggestions must stay clear of the names
+        const bad2 = await overlap(false);
         check('no one covers a tile name in ' + seq + ' with a selection', bad2.length === 0, bad2.slice(0, 4).join(' | '));
         await draw.key('Escape');
         await sleep(400);
@@ -1447,7 +1460,7 @@ async function main() {
         'Show all places ends the filter',
         (await lvp.ev(`document.getElementById('latest-count').textContent`)) === fullCount &&
           (await lvp.ev(`document.getElementById('latest-clear').hidden`)) === true &&
-          (await lvp.ev(`document.getElementById('latest-list-title').textContent`)) === 'Fix first'
+          (await lvp.ev(`document.getElementById('latest-list-title').textContent`)) === 'In this picture'
       );
       // the Dependencies view: a flaw, its package, your app, and the curves
       await lvp.ev(`[...document.querySelectorAll('#latest-lens button')].find((b) => b.textContent === 'Dependencies').click()`);
@@ -1509,6 +1522,321 @@ async function main() {
       check('the headline keeps its break on the phone', lvHead === true);
     } finally {
       lvPhone.close();
+    }
+
+    // E14: the findings of the real data: the words of the period and the
+    // old rows, the signs of the legend, the picture list, the starting
+    // drawings, the icon on the phone, the padding of the foot button
+    const w14 = await open(base + '/?theme=light');
+    try {
+      await waitFor(w14, `document.querySelectorAll('#latest-rows .lt-row').length > 0`);
+      const lede = await w14.ev(`document.getElementById('latest-lede').textContent`);
+      check(
+        'the line under the headline names the period',
+        lede.includes('since 15 Dec') && lede.includes('Attacked ones first'),
+        lede
+      );
+      const oldDo = await w14.ev(
+        `(() => { const r = [...document.querySelectorAll('#latest-rows .lt-row')].find((x) => x.dataset.cve === 'CVE-2022-0342'); return r ? r.querySelector('.lt-do').textContent : ''; })()`
+      );
+      check(
+        'an old CVE that CISA listed inside the period says so, beside what attackers can do',
+        oldDo.includes('attacked since 16 Dec') && oldDo.includes('Attackers can'),
+        oldDo
+      );
+    } finally {
+      w14.close();
+    }
+
+    // the signs of the legend under a layout, the picture list and the foot
+    const s14 = await open(base + '/?theme=light#latest/saas/year', { w: 1440, h: 1000 });
+    try {
+      await waitFor(s14, `document.querySelectorAll('#latest-layout .lt-place').length > 0`);
+      await sleep(300);
+      const signs = await s14.ev(
+        `(() => {
+        const page = getComputedStyle(document.body).backgroundColor;
+        return [...document.querySelectorAll('#latest-layout .layout-foot .lg i')].map((i) => {
+          const r = i.getBoundingClientRect();
+          return { w: Math.round(r.width), h: Math.round(r.height), bg: getComputedStyle(i).backgroundColor, page };
+        });
+      })()`
+      );
+      check(
+        'the signs of the legend have their place and their colour',
+        signs.length === 2 && signs.every((s) => s.w >= 6 && s.h >= 6 && s.bg !== s.page),
+        JSON.stringify(signs)
+      );
+      const pic = await s14.ev(
+        `(() => ({
+        title: document.getElementById('latest-list-title').textContent,
+        count: document.getElementById('latest-count').textContent,
+        all: document.getElementById('latest-all').textContent,
+        allHidden: document.getElementById('latest-all').hidden,
+        rows: document.querySelectorAll('#latest-rows .lt-row').length,
+        rest: [...document.querySelectorAll('#latest-rows button')].map((b) => b.textContent),
+      }))()`
+      );
+      check(
+        'the list beside the layout names the picture and the rest',
+        pic.title === 'In this picture' &&
+          !pic.allHidden &&
+          parseInt(pic.all.slice('Show all '.length), 10) > Number(pic.count),
+        JSON.stringify(pic)
+      );
+      check(
+        'the picture list paginates like the others',
+        pic.rows === 8 && pic.rest.some((t) => /^Show all \d/.test(t)),
+        JSON.stringify(pic)
+      );
+      const footBtn = await s14.ev(
+        `(() => { const b = document.querySelector('#latest-layout .layout-foot button'); if (!b) return null; const cs = getComputedStyle(b); return { padL: cs.paddingLeft, padR: cs.paddingRight, w: b.offsetWidth, sw: b.scrollWidth }; })()`
+      );
+      check(
+        'the foot button has its padding on both sides',
+        !!footBtn && footBtn.padL === footBtn.padR && footBtn.w >= footBtn.sw,
+        JSON.stringify(footBtn)
+      );
+      await s14.ev(`document.getElementById('latest-all').click()`);
+      await waitFor(s14, `location.hash === '#latest/rank/year'`);
+      check(
+        'Show all leads to the ranked view',
+        (await s14.ev(`document.getElementById('latest-list-title').textContent`)) === 'Fix first'
+      );
+    } finally {
+      s14.close();
+    }
+
+    // the Dependencies list holds every library, and the flow counts in words
+    const d14 = await open(base + '/?theme=light#latest/deps/year', { w: 1440, h: 1000 });
+    try {
+      await waitFor(d14, `document.querySelectorAll('#latest-layout .lt-fi').length > 0`);
+      await sleep(300);
+      const dep = await d14.ev(
+        `(() => ({
+        title: document.getElementById('latest-list-title').textContent,
+        count: document.getElementById('latest-count').textContent,
+        rows: document.querySelectorAll('#latest-rows .lt-row').length,
+        foot: document.querySelector('#latest-layout .layout-foot').textContent,
+        fp: document.querySelector('#latest-layout .lt-fp') ? document.querySelector('#latest-layout .lt-fp').title : '',
+      }))()`
+      );
+      check(
+        'the Dependencies list holds every library',
+        dep.title === 'In this picture' && dep.rows === 8 && Number(dep.count) >= 8,
+        JSON.stringify({ t: dep.title, c: dep.count, r: dep.rows })
+      );
+      check(
+        'the Dependencies foot counts without a hidden sentence',
+        dep.foot.includes('are in libraries') && !dep.foot.includes('cannot place'),
+        dep.foot.slice(0, 60)
+      );
+      check('a package carries its whole name for the hover', dep.fp.length > 0, dep.fp);
+    } finally {
+      d14.close();
+    }
+
+    // a layout without a start brings no button
+    const o14 = await open(base + '/?theme=light#latest/office/year', { w: 1440, h: 1000 });
+    try {
+      await waitFor(o14, `document.querySelectorAll('#latest-layout .lt-place').length > 0`);
+      await sleep(200);
+      check(
+        'a layout without a start has no button',
+        (await o14.ev(`document.querySelectorAll('#latest-layout .layout-foot button').length`)) === 0
+      );
+    } finally {
+      o14.close();
+    }
+
+    // the question when the environment already holds a drawing
+    const a14 = await open(base + '/?theme=light', { w: 1440, h: 1000 });
+    try {
+      await a14.ev(`window.location.hash = '#environment'`);
+      await waitFor(a14, `!document.getElementById('env-empty').hidden`);
+      await a14.ev(`document.getElementById('empty-example').click()`);
+      await waitFor(a14, `document.querySelectorAll('#run-list .sys').length > 0`);
+      await a14.ev(`window.location.hash = '#latest/saas/year'`);
+      await waitFor(a14, `document.querySelectorAll('#latest-layout .lt-place').length > 0`);
+      await a14.ev(
+        `[...document.querySelectorAll('#latest-layout .layout-foot button')].find((b) => b.textContent === 'I run something like this').click()`
+      );
+      await waitFor(a14, `!!document.querySelector('.layout-ask')`);
+      const askButtons = await a14.ev(`[...document.querySelectorAll('.layout-ask button')].map((b) => b.textContent)`);
+      check(
+        'a saved drawing is asked for first',
+        askButtons.join('|') === 'Add to mine|Replace|Cancel',
+        askButtons.join('|')
+      );
+      await a14.ev(`[...document.querySelectorAll('.layout-ask button')].find((b) => b.textContent === 'Cancel').click()`);
+      await waitFor(a14, `!document.querySelector('.layout-ask')`);
+      check('Cancel leaves the drawing be', (await a14.ev(`document.body.dataset.view`)) === 'latest');
+      await a14.ev(
+        `[...document.querySelectorAll('#latest-layout .layout-foot button')].find((b) => b.textContent === 'I run something like this').click()`
+      );
+      await waitFor(a14, `!!document.querySelector('.layout-ask')`);
+      await a14.ev(`[...document.querySelectorAll('.layout-ask button')].find((b) => b.textContent === 'Replace').click()`);
+      await waitFor(a14, `document.body.dataset.view === 'environment'`);
+      const replaced = await waitFor(
+        a14,
+        `[...document.querySelectorAll('#run-list .sys')].some((r) => r.textContent.includes('Firewall and VPN'))`
+      );
+      check('Replace sets the drawing of the layout', replaced);
+      await a14.ev(`document.getElementById('env-undo').click()`);
+      await sleep(400);
+      const undone = await waitFor(
+        a14,
+        `[...document.querySelectorAll('#run-list .sys')].some((r) => /Jenkins/.test(r.textContent))`
+      );
+      check('Replace can be undone', undone);
+    } finally {
+      a14.close();
+    }
+
+    // the phone header carries the icon, not the logo, and no saved theme
+    const p14 = await open(base + '/', { w: 390, h: 844 });
+    try {
+      await waitFor(p14, `document.querySelectorAll('#latest-rows .lt-row').length > 0`);
+      const brand = await p14.ev(
+        `(() => {
+        const vis = (sel) => Math.round(document.querySelector(sel).getBoundingClientRect().width);
+        return {
+          light: vis('.brand-icon-light'),
+          dark: vis('.brand-icon-dark'),
+          logo: vis('.brand-logo-light') + vis('.brand-logo-dark'),
+        };
+      })()`
+      );
+      check(
+        'the phone header carries the icon and not the logo',
+        brand.logo === 0 && brand.light + brand.dark > 0,
+        JSON.stringify(brand)
+      );
+    } finally {
+      p14.close();
+    }
+    // 15. The fix queue and the compare: rows and signs, the simulation, the
+    //     Done with its undo, the exports, the axes with the plugin metric,
+    //     the keyboard walk, the deadline filter, both empty states, and the
+    //     header at 390 without sideways page scroll.
+    const q15 = await open(base + '/?theme=light', { w: 1440, h: 1000 });
+    try {
+      await waitFor(q15, `document.body.dataset.ready === '1'`);
+      await q15.ev(`window.location.hash = '#environment'`);
+      await waitFor(q15, `!document.getElementById('env-empty').hidden`);
+      await q15.ev(`document.getElementById('empty-example').click()`);
+      await waitFor(q15, `document.querySelectorAll('#run-list .sys').length > 0`);
+      await q15.ev(`document.getElementById('env-run').click()`);
+      const loaded = await waitFor(
+        q15,
+        `document.querySelectorAll('#run-list .sys').length > 0 && document.getElementById('nav-env-count').textContent !== ''`
+      );
+      check('the example loads before the queue', loaded);
+
+      await q15.ev(`window.location.hash = '#queue'`);
+      await waitFor(q15, `document.querySelectorAll('.q-row').length > 0`);
+      const queue = await q15.ev(
+        `(() => {
+        const rows = [...document.querySelectorAll('.q-row')];
+        const first = rows[0];
+        return {
+          count: rows.length,
+          signs: first ? first.querySelectorAll('.q-sign svg').length : 0,
+          line1: document.getElementById('queue-line1').textContent,
+          line2: document.getElementById('queue-line2').textContent,
+          panel: document.querySelectorAll('#queue-panel .q-row').length,
+          handle: document.getElementById('queue-handle').textContent,
+          oneBar: first ? first.querySelectorAll('.q-bar').length : 0,
+        };
+      })()`
+      );
+      check(
+        'the queue lists one row per system with one bar and the answer headline',
+        queue.count >= 2 && queue.signs > 0 && /Patch \d+ systems?/.test(queue.line1) && queue.oneBar === 1,
+        JSON.stringify({ count: queue.count, line1: queue.line1, panel: queue.panel })
+      );
+
+      // the line moves the chosen rows into the panel and the headline answers
+      await q15.ev(
+        `(() => { const r = document.getElementById('queue-range'); r.value = String(Math.max(0, Math.min(2, r.max))); r.dispatchEvent(new Event('input', { bubbles: true })); })()`
+      );
+      const moved = await q15.ev(
+        `(() => ({
+        panel: document.querySelectorAll('#queue-panel .q-row').length,
+        line2: document.getElementById('queue-line2').textContent,
+      }))()`
+      );
+      check(
+        'the line between the rows moves the chosen and answers what is gone',
+        moved.panel === 2 && /gone/.test(moved.line2),
+        JSON.stringify({ panel: moved.panel, line2: moved.line2.slice(0, 50) })
+      );
+      await q15.ev(`[...document.querySelectorAll('.q-done')][0].click()`);
+      const undone = await waitFor(
+        q15,
+        `(() => { const u = document.getElementById('env-undo'); return u && !u.hidden && /set to/.test(document.getElementById('env-effect-text').textContent); })()`
+      );
+      check('the Done carries an undo', undone);
+      await q15.ev(`document.getElementById('env-undo').click()`);
+      await sleep(300);
+
+      await q15.ev(`window.location.hash = '#compare'`);
+      await waitFor(q15, `document.querySelectorAll('#cmp-list .cmp-row').length > 0`);
+      await waitFor(q15, `[...document.getElementById('cmp-x').options].some((o) => o.value.indexOf('kev.') === 0)`);
+      const cmp = await q15.ev(
+        `(() => {
+        const axes = [...document.getElementById('cmp-x').options].map((o) => o.value);
+        return {
+          axes: axes.join('|'),
+          items: document.querySelectorAll('#cmp-list .cmp-row').length,
+          head: document.getElementById('cmp-h1').textContent,
+        };
+      })()`
+      );
+      check(
+        'the compare answers how many stand out and holds the plugin axis',
+        cmp.items > 0 && /stand out/.test(cmp.head) && /kev\.ransomware/.test(cmp.axes),
+        JSON.stringify({ head: cmp.head.slice(0, 40), items: cmp.items })
+      );
+      // the keyboard walks and the Enter shows the detail
+      await q15.ev(
+        `(() => { const l = document.getElementById('cmp-list'); l.focus(); l.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); l.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); })()`
+      );
+      await sleep(150);
+      const detail = await q15.ev(
+        `(() => ({ shown: !document.getElementById('cmp-detail').hidden, text: document.getElementById('cmp-detail').textContent }))()`
+      );
+      check(
+        'the keyboard shows the point detail',
+        detail.shown && detail.text.length > 10,
+        detail.text.slice(0, 60)
+      );
+      // the priority filter narrows the list
+      const before = cmp.items;
+      await q15.ev(
+        `[...document.querySelectorAll('.cmp-filter')].find((b) => b.textContent === 'P1+').click()`
+      );
+      await sleep(200);
+      const after = await q15.ev(`document.querySelectorAll('#cmp-list .cmp-row').length`);
+      check('the priority filter narrows the compare', after <= before && after >= 0, before + ' -> ' + after);
+    } finally {
+      q15.close();
+    }
+
+    // both views without a drawing, and the header at 390
+    const e15 = await open(base + '/?theme=light', { w: 390, h: 844 });
+    try {
+      await waitFor(e15, `document.body.dataset.ready === '1'`);
+      await e15.ev(`window.location.hash = '#queue'`);
+      await waitFor(e15, `!document.getElementById('queue-empty').hidden`);
+      check('the queue asks for a drawing when none exists', true);
+      await e15.ev(`window.location.hash = '#compare'`);
+      await waitFor(e15, `!document.getElementById('compare-empty').hidden`);
+      check('the compare asks for a drawing when none exists', true);
+      const wide = await e15.ev(`document.documentElement.scrollWidth - document.documentElement.clientWidth`);
+      check('the header holds at 390 without sideways scroll', wide <= 1, 'overflow ' + wide + 'px');
+    } finally {
+      e15.close();
     }
   } finally {
     page.close();

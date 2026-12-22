@@ -12,13 +12,16 @@ import {
   PERIODS,
   PERIOD_WORDS,
   headlineFew,
+  ledeText,
+  newestYear,
   latestHash,
   legendEntries,
   rowModel,
   emptyText,
   placeItems,
-  unseenCount,
+  pictureRows,
   depsSplit,
+  pkgLabel,
   tabName,
   defaultPeriod,
 } from './model.js';
@@ -33,8 +36,9 @@ const $ = (id) => document.getElementById(id);
  * line icons; search(text) gives the suggestions of the field. The returned
  * object carries reload() for the Retry of the error banner.
  */
-export function startLatestPage({ api, env, search, onRunThis, onChoose, onGoList, onRunLayout, onError, onSuccess, onSay }) {
+export function startLatestPage({ api, env, search, onRunThis, onChoose, onGoList, onRunLayout, onLayoutAsk, onError, onSuccess, onSay }) {
   let data = null;
+  let dataYear = null; // the year of the data, so a day outside it is told
   let period = 'week';
   let layoutId = 'rank';
   let place = null; // the pressed place: {line, cell}, or null
@@ -48,13 +52,24 @@ export function startLatestPage({ api, env, search, onRunThis, onChoose, onGoLis
   let suggestTimer = 0;
   let suggestPromise = null;
   let hotEls = new Map(); // cve -> the marks and paths of its row
+  let pendingAsk = null; // the layout waiting for "Add to mine" or "Replace"
 
   const plot = createPlot($('latest-c'), $('latest-labels'));
   const rowByCve = new Map();
 
+  // the model of a raw row, with the period so an old CVE can say so
+  function modelOf(t) {
+    return rowModel(t, data && data.since, dataYear);
+  }
+
+  // the field answers the pointer and the keyboard; the "Show all" of the
+  // list head leads to the ranked view, where the whole list lives
   function mount() {
     if (started) return;
     started = true;
+    $('latest-all').addEventListener('click', () => {
+      window.location.hash = latestHash('rank', period);
+    });
     plot.mount();
     fit();
     window.addEventListener('resize', () => {
@@ -137,6 +152,7 @@ export function startLatestPage({ api, env, search, onRunThis, onChoose, onGoLis
       return;
     }
     data = answer;
+    dataYear = newestYear(rowsOf(answer));
     shown = 8;
     render();
     if (onSuccess) onSuccess();
@@ -157,6 +173,7 @@ export function startLatestPage({ api, env, search, onRunThis, onChoose, onGoLis
     mount();
     if (r.view !== 'latest') return;
     layoutId = r.layout || 'rank';
+    pendingAsk = null;
     // the ranked view starts on the week, the layouts on the year, until
     // someone chooses a period; the hash carries it once it was chosen
     const want = r.period || defaultPeriod(layoutId);
@@ -322,8 +339,10 @@ export function startLatestPage({ api, env, search, onRunThis, onChoose, onGoLis
     nm.lastChild.textContent = model.cve;
     const doLine = document.createElement('div');
     doLine.className = 'lt-do';
-    // `can` null shows nothing in its place
-    if (model.doText) doLine.textContent = model.doText;
+    // what attackers can do and, when CISA listed an old CVE inside the
+    // period, when it was attacked; both together, on a phone in two lines
+    const quiet = [model.doText, model.oldText].filter(Boolean).join(' · ');
+    if (quiet) doLine.textContent = quiet;
     mid.append(nm, doLine);
     const pc = document.createElement('span');
     pc.className = 'lt-pc';
@@ -396,6 +415,8 @@ export function startLatestPage({ api, env, search, onRunThis, onChoose, onGoLis
       h1.textContent = 'Which CVEs should you fix first?';
       return;
     }
+    // the line under the headline names the period and the order
+    $('latest-lede').textContent = ledeText(data.since, dataYear);
     h1.replaceChildren();
     const total = document.createElement('span');
     total.className = 'lt-total';
@@ -443,20 +464,37 @@ export function startLatestPage({ api, env, search, onRunThis, onChoose, onGoLis
   function renderList() {
     const head = $('latest-count');
     const clear = $('latest-clear');
+    const allBtn = $('latest-all');
     const rows = $('latest-rows');
     rowByCve.clear();
     rows.replaceChildren();
     const all = rowsOf(data);
     const layout = currentLayout();
+    const ranked = layoutId === 'rank' || (layoutId !== 'deps' && !layout);
     const cell =
       place && layout && layout.rows[place.line] ? layout.rows[place.line][place.cell] : null;
-    const filtered = cell ? placeItems(layout, all, cell) : all;
+    let filtered = all;
+    let title = 'Fix first';
+    if (!ranked) {
+      // the list beside a layout holds exactly what the picture shows
+      filtered = cell
+        ? placeItems(layout, all, cell)
+        : layoutId === 'deps'
+          ? depsSplit(all).libs
+          : pictureRows(layout, all);
+      title = cell ? cell.name : 'In this picture';
+    }
     head.textContent = data ? String(filtered.length) : '';
     clear.hidden = !cell;
     clear.textContent = 'Show all places';
+    // the rest of the list stays readable at the button of the head
+    allBtn.hidden = !data || ranked || !!cell;
+    allBtn.textContent = data ? 'Show all ' + all.length.toLocaleString('en-US') : 'Show all';
     if (!data) return;
+    // the list paginates in every view; the head button of a layout carries
+    // the whole list, the bottom button the rest of the picture
     for (const t of filtered.slice(0, shown)) {
-      const model = rowModel(t);
+      const model = modelOf(t);
       const node = rowNode(model, t);
       rowByCve.set(model.cve, node);
       rows.append(node);
@@ -480,7 +518,7 @@ export function startLatestPage({ api, env, search, onRunThis, onChoose, onGoLis
       quiet.textContent = emptyText(cell ? cell.name : '');
       rows.append(quiet);
     }
-    $('latest-list-title').textContent = cell ? cell.name : 'Fix first';
+    $('latest-list-title').textContent = title;
   }
 
   // --- the layouts: the tabs, the tiers of places and the flow of a library ---
@@ -510,6 +548,7 @@ export function startLatestPage({ api, env, search, onRunThis, onChoose, onGoLis
       button.addEventListener('click', () => {
         place = null;
         shown = 8;
+        pendingAsk = null;
         // a view opens on its own default period: the week for Ranked, the
         // year for the layouts, until someone chooses
         const target = '#latest/' + id + '/' + defaultPeriod(id);
@@ -541,13 +580,14 @@ export function startLatestPage({ api, env, search, onRunThis, onChoose, onGoLis
     box.replaceChildren();
     if (layoutId === 'deps') buildFlow(box);
     else buildTiers(box, layout);
+    if (pendingAsk) box.append(askNode(pendingAsk));
   }
 
   // One mark of a place or a flow: decoration only, that answers the pointer
   // with its row. P1+ is a diamond, P1 a circle: the two never differ by
   // colour alone.
   function markNode(t) {
-    const model = rowModel(t);
+    const model = modelOf(t);
     const mark = document.createElement('i');
     mark.className = 'lt-dia' + (model.priority === 'P1' ? ' round' : '');
     mark.style.setProperty('--k', t.priority === 'P1+' ? 'var(--p1x)' : 'var(--p1)');
@@ -603,12 +643,12 @@ export function startLatestPage({ api, env, search, onRunThis, onChoose, onGoLis
       });
       box.append(tier);
     });
-    box.append(layoutFoot(layout, rows));
+    box.append(layoutFoot(layout));
   }
 
-  // The foot of a layout: what the diamonds mean, what is not shown counted
-  // in words, and the button that runs the layout in the environment.
-  function layoutFoot(layout, rows) {
+  // The foot of a layout: what the diamonds mean, and the button that runs
+  // the layout in the environment, when the layout brings a starting drawing.
+  function layoutFoot(layout) {
     const foot = document.createElement('div');
     foot.className = 'layout-foot';
     const lg = document.createElement('span');
@@ -625,20 +665,51 @@ export function startLatestPage({ api, env, search, onRunThis, onChoose, onGoLis
       lg.append(s);
     }
     foot.append(lg);
-    const out = unseenCount(layout, rows);
-    if (out > 0) {
-      foot.append(document.createTextNode(out.toLocaleString('en-US') + ' more are in things not shown here.'));
-    }
-    if (layout.use) {
+    if (layout.start) {
       const button = document.createElement('button');
       button.type = 'button';
-      button.textContent = layout.use;
+      button.textContent = layout.use || 'I run something like this';
       button.addEventListener('click', () => {
-        if (onRunLayout) onRunLayout(layout, rowsOf(data));
+        if (onRunLayout) onRunLayout(layout);
       });
       foot.append(button);
     }
     return foot;
+  }
+
+  // The question the page asks when the environment already holds a drawing
+  // and the layout's button is pressed: add, replace, or leave it be.
+  function askNode(layout) {
+    const bar = document.createElement('div');
+    bar.className = 'layout-ask';
+    const q = document.createElement('p');
+    q.className = 'q';
+    q.textContent =
+      'Your environment already holds a drawing. Add the systems of this layout to it, or replace it with them? Replacing can be undone.';
+    const add = document.createElement('button');
+    add.type = 'button';
+    add.className = 'btn';
+    add.textContent = 'Add to mine';
+    add.addEventListener('click', () => answerAsk('add'));
+    const rep = document.createElement('button');
+    rep.type = 'button';
+    rep.className = 'btn';
+    rep.textContent = 'Replace';
+    rep.addEventListener('click', () => answerAsk('replace'));
+    const cancel = document.createElement('button');
+    cancel.type = 'button';
+    cancel.className = 'quiet';
+    cancel.textContent = 'Cancel';
+    cancel.addEventListener('click', () => answerAsk(null));
+    bar.append(q, add, rep, cancel);
+    return bar;
+  }
+
+  function answerAsk(mode) {
+    const layout = pendingAsk;
+    pendingAsk = null;
+    if (layout && mode && onLayoutAsk) onLayoutAsk(layout, mode);
+    renderLayoutView();
   }
 
   // The Dependencies view: a flaw, its package, your app, with a curve for
@@ -663,8 +734,17 @@ export function startLatestPage({ api, env, search, onRunThis, onChoose, onGoLis
     app.className = 'lt-fa';
     app.textContent = 'Your app';
     const pairs = [];
+    // a short name that stands for more than one package gets its group in
+    // front, so the two are told apart in the column
+    const shorts = new Map();
     for (const t of split.shown) {
-      const model = rowModel(t);
+      for (const p of t.packages || []) {
+        const key = String(p.name || '').replace(/^.*:/, '');
+        shorts.set(key, (shorts.get(key) || 0) + 1);
+      }
+    }
+    for (const t of split.shown) {
+      const model = modelOf(t);
       const fi = document.createElement('div');
       fi.className = 'lt-fi';
       const name = document.createElement('span');
@@ -672,15 +752,36 @@ export function startLatestPage({ api, env, search, onRunThis, onChoose, onGoLis
       fi.append(markNode(t), name);
       left.append(fi);
       for (const p of (t.packages || []).slice(0, 2)) {
+        const cleaned = String(p.name || '').replace(/^github\.com\//, '');
+        const short = cleaned.replace(/^.*:/, '');
+        const label = pkgLabel(cleaned, (shorts.get(short) || 0) > 1);
         const fp = document.createElement('div');
         fp.className = 'lt-fp';
         const span = document.createElement('span');
-        span.textContent = String(p.name || '')
-          .replace(/^github\.com\//, '')
-          .replace(/^.*:/, '');
+        span.textContent = label.text;
+        // the whole name on the hover, and when the keyboard lands on it
+        fp.title = label.full;
+        fp.tabIndex = 0;
+        fp.setAttribute('aria-label', label.full);
+        fp.addEventListener('focus', () => {
+          span.textContent = label.full;
+        });
+        fp.addEventListener('blur', () => {
+          span.textContent = label.text;
+        });
         const small = document.createElement('small');
         small.textContent = p.ecosystem || '';
         fp.append(span, small);
+        mid.append(fp);
+        pairs.push({ a: fi, e: fp, model });
+      }
+      // a flaw whose data names no package still gets a line, in quiet text
+      if (!(t.packages || []).length) {
+        const fp = document.createElement('div');
+        fp.className = 'lt-fp lt-fp-none';
+        const span = document.createElement('span');
+        span.textContent = 'no package named';
+        fp.append(span);
         mid.append(fp);
         pairs.push({ a: fi, e: fp, model });
       }
@@ -727,11 +828,6 @@ export function startLatestPage({ api, env, search, onRunThis, onChoose, onGoLis
           ' are in libraries. You rarely choose them: they arrive with something else. Drop a lock file or SBOM to see which are yours.'
       )
     );
-    if (split.hidden > 0) {
-      foot.append(
-        document.createTextNode(' ' + split.hidden + ' more are in libraries we cannot place.')
-      );
-    }
     box.append(foot);
   }
 
@@ -750,4 +846,8 @@ export function startLatestPage({ api, env, search, onRunThis, onChoose, onGoLis
     render();
   });
 
-  return { route, reload, fit, mount };}
+  return { route, reload, fit, mount, askLayout: (layout) => {
+    pendingAsk = layout;
+    renderLayoutView();
+  } };
+}

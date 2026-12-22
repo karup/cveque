@@ -144,6 +144,10 @@ function loadMock(root) {
     if (fs.existsSync(file)) overviews[period] = read('overview-' + period + '.json');
   }
   const layoutsPath = path.join(dir, 'layouts.json');
+  const sourcesPath = path.join(dir, 'sources.json');
+  // the real request and answer of the example company, so the environment,
+  // the queue and the compare are looked at with real data
+  const examplePath = path.join(dir, 'lookup-example.json');
   return {
     health: read('health.json'),
     meta: read('meta.json'),
@@ -151,7 +155,9 @@ function loadMock(root) {
     products: read('products.json'),
     environment: read('environment.json'),
     layouts: fs.existsSync(layoutsPath) ? read('layouts.json') : null,
+    sources: fs.existsSync(sourcesPath) ? read('sources.json') : null,
     overviews,
+    lookupExample: fs.existsSync(examplePath) ? read('lookup-example.json') : null,
   };
 }
 
@@ -345,6 +351,14 @@ async function mockApi(req, res, pathname, search, ctx) {
     mockProducts(res, search, mockData);
     return;
   }
+  if (pathname === '/api/v1/sources') {
+    if (req.method !== 'GET') {
+      sendJson(res, 405, { error: { code: 'method_not_allowed', message: 'method not allowed' } });
+      return;
+    }
+    sendJson(res, 200, mockData.sources || { sources: [] });
+    return;
+  }
   if (pathname === '/api/v1/lookup') {
     if (req.method !== 'POST') {
       sendJson(res, 405, { error: { code: 'method_not_allowed', message: 'method not allowed' } });
@@ -518,6 +532,47 @@ function factsOf(cve) {
 // POST /lookup : for each system, the CVEs its products and version are
 // affected by, the ones that are not, the update that would repair them, the
 // ones to check by hand, and the score result of every affected CVE.
+// The request may name the plugin metrics it wants (at most 20); every
+// result then carries them in `extra`, null when the record does not know.
+const SOURCE_METRICS = [
+  'kev.ransomware',
+  'kev.required_action',
+  'nvd.cwe',
+  'nvd.exploit',
+  'nvd.references',
+];
+
+function metricValue(id, h) {
+  switch (id) {
+    case 'kev.ransomware':
+      return h % 2 === 0;
+    case 'kev.required_action':
+      return ['patch', 'workaround', 'none'][h % 3];
+    case 'nvd.cwe':
+      return ['CWE-89', 'CWE-79', 'CWE-285', 'CWE-416'][h % 4];
+    case 'nvd.exploit':
+      return ['none', 'poc', 'active'][h % 3];
+    case 'nvd.references':
+      return h % 40;
+    default:
+      return null;
+  }
+}
+
+// The plugin metrics of one CVE, worked out from its id: the same CVE always
+// answers the same, and some answers are unknown on purpose.
+function extraFor(cve, wanted) {
+  const out = {};
+  for (const id of wanted) {
+    if (!SOURCE_METRICS.includes(id)) continue;
+    let h = 7;
+    const key = cve + '|' + id;
+    for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) % 997;
+    out[id] = h % 7 === 0 ? null : metricValue(id, h);
+  }
+  return out;
+}
+
 async function mockLookup(req, res, mockData) {
   let body;
   try {
@@ -557,11 +612,27 @@ async function mockLookup(req, res, mockData) {
       return;
     }
   }
+  // The example company is answered from the real request and answer recorded
+  // in mock/lookup-example.json, so the environment, the queue and the compare
+  // are looked at with real data. Any other request is generated as before.
+  if (mockData.lookupExample && mockData.lookupExample[0]) {
+    const want = new Set(mockData.lookupExample[0].request.systems.map((s) => s.ref));
+    const got = parsed.systems.map((s) => s.ref);
+    if (got.length && got.every((r) => want.has(r))) {
+      sendJson(res, 200, mockData.lookupExample[0].response);
+      return;
+    }
+  }
   const thresholds = readThresholds(parsed, mockData.meta.defaults);
   if (!thresholds) {
     sendJson(res, 422, { error: { code: 'validation', message: 'bad thresholds' } });
     return;
   }
+  if (Array.isArray(parsed.metrics) && parsed.metrics.length > 20) {
+    sendJson(res, 422, { error: { code: 'validation', message: 'at most 20 metrics per request' } });
+    return;
+  }
+  const wanted = Array.isArray(parsed.metrics) ? parsed.metrics.slice(0, 20) : null;
 
   const data = mockData.products.data;
   const info = new Map(mockData.products.products.map((p) => [p.id, p]));
@@ -653,7 +724,9 @@ async function mockLookup(req, res, mockData) {
       kev: row.kev ? { added: '2024-01-01', due: '2024-01-22', ransomware: false, name: null } : null,
       vendor: owner ? owner.vendor : null,
       product: owner ? owner.product : null,
+      published: '20' + cve.slice(4, 8) + '-06-15',
       facts: factsOf(row),
+      extra: wanted ? extraFor(cve, wanted) : undefined,
     });
   }
 

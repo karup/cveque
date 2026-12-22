@@ -9,12 +9,60 @@ Maintainer check: 225 unit tests pass in a separate run, all six views opened on
 
 | Severity | Finding | Result |
 |---|---|---|
-| Medium | The page says "new CVEs this week" but also counts older ones that were added to CISA's list this week, without saying so | Open, next change |
-| Medium | "I run something like this" connects every place straight to the internet | Open, next change |
-| Medium | The legend under the layouts has no signs | Open, next change |
-| Low | The list beside a layout does not follow the picture; no icon in the header on phones | Open, next change |
+| Medium | The page says "new CVEs this week" but also counts older ones that were added to CISA's list this week, without saying so | Fixed: the line under the headline names the period ("New, or newly seen in attacks, since 15 Dec. Attacked ones first, then the most likely."), and a row whose CVE is older than the period and that CISA listed inside it says so quietly ("seen in attacks since 16 Dec"); the e2e checks both |
+| Medium | "I run something like this" connects every place straight to the internet | Fixed: each layout brings a starting drawing (its systems and uses, the internet fixed first) and the page uses it and nothing else; a layout without one has no button; an environment that already holds a drawing is asked first, with "Add to mine", "Replace" (undo works) and "Cancel"; the e2e checks the question, Replace and the undo |
+| Medium | The legend under the layouts has no signs | Fixed: the legend entries are flex boxes, so the diamond and the circle get their place beside their words; the e2e measures the sign's width, height and colour against the page |
+| Low | The list beside a layout does not follow the picture; no icon in the header on phones | Fixed: the list holds the picture, counted in its heading ("In this picture 259"), with the whole list at a button beside it and the pressed place as before; the header carries the icon below 480 px in every colour scheme; the e2e checks both |
 
 An independent review (product, security, code) is still due before a release.
+
+## Unreleased: the fix queue and the compare, 2026-12-22
+
+Maintainer check: 237 unit tests pass, the end-to-end checks pass, the
+performance harness holds 60 fps with 40 systems and about a thousand
+findings. The queue and the compare were looked at in light and dark at
+1440 and 390 pixels, without console errors or sideways scroll.
+
+| Severity | Finding | Result |
+|---|---|---|
+| Medium | The compare's deadline axis read the days of the lookup result, which the record does not carry | Fixed: the deadline comes from the finding, and the axis follows it |
+| Medium | The queue and compare sections stayed visible in the other views and pushed the map down | Fixed: the sections are hidden until their view opens |
+| Low | The five header links wrapped to two rows on the phone and broke the first page's headline break | Fixed: the links shrink on phones and stay on one row, 40 px high |
+| Low | The Done button of the queue showed no undo on the environment page | Fixed: the effect line names the change ("Log4j set to 2.24.3") and the Undo sits beside it; the e2e checks both |
+
+An independent review (product, security, code) is still due before a release.
+
+## Unreleased: the queue and the compare on real data, 2026-12-22
+
+Maintainer check: 241 unit tests pass, the end-to-end checks pass with the real
+request and answer of the example company (13 systems, 865 CVEs), and the
+performance harness holds 60 fps with 40 systems and about 1,500 findings. The
+queue and the compare were looked at against the target pictures in light and
+dark at 1440 and 390 pixels.
+
+| Severity | Finding | Result |
+|---|---|---|
+| High | The queue drew one element per CVE, so 350 dots ran across the page and squeezed the text | Fixed: one bar per row with the shares of the priorities and the counts with their signs below; a click opens the CVEs |
+| High | The headline was a question and the line started at zero | Fixed: the headline is the answer for the line, the start is the smallest number that removes every repairable attacked CVE, and what no update repairs is said below and never counted |
+| High | The line was a browser slider on top | Fixed: the line sits between the rows, the chosen rows lie in one panel, the handle drags over a hidden range, the focus shows on the handle |
+| Medium | The rows repeated the same deadline and reason | Fixed: each row carries only the name, version, triage, update, repairs and the bar; the CISA date and reason sit in the tooltip and the opened row |
+| Medium | The library can say the fix is above a version | Fixed: `update.later_than` reads "Update to later than X" in the queue and the environment, and Done asks the version you installed |
+| Medium | The compare headline was a question and the list was a flat text line | Fixed: the headline answers how many stand out, the list shows first-page rows beside the picture with Show more, and the priority filter replaces the deadline buttons |
+| Medium | The first page said "since 22 Dec" for the year and hid what attackers can do | Fixed: the year is written with a day outside the data's year, and a row shows both |
+| Low | The header showed the logo and the icon at 390 in dark and the links wrapped | Fixed: one icon, and the links scroll in their own row with the current one in view |
+| Low | Three dependencies flaws had no package line | Fixed: "no package named" in quiet text |
+
+An independent review (product, security, code) is still due before a release.
+
+### Maintainer check of the queue and the compare
+
+241 unit tests pass in a separate run. All views were opened on the real data with the example company (13 systems, 865 CVEs) at 1440 and 390 pixels, light and dark: no console errors, no sideways scroll.
+
+| Severity | Finding | Result |
+|---|---|---|
+| Medium | The queue says "all 12 attacked CVEs are gone" while 2 more have no fix | Open, next change |
+| Low | The rows of the queue are so tall that the line is not on the first screen | Open, next change |
+| Low | The list beside the compare does not say what attackers can do; 100% there, 99% on the first page | Open, next change |
 
 ## 0.1.0, 2026-12-21
 

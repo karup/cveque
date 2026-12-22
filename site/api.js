@@ -69,6 +69,11 @@ export function createApi(fetchImpl = globalThis.fetch) {
       return request(PREFIX + '/environment', { signal });
     },
 
+    /** The data sources the compare can draw axes from, with their metrics. */
+    getSources(signal) {
+      return request(PREFIX + '/sources', { signal });
+    },
+
     /**
      * The newest CVEs, ranked, for the first page: period is week, month or
      * year. 503 no_data when the backend has no snapshot for that period.
@@ -94,10 +99,10 @@ export function createApi(fetchImpl = globalThis.fetch) {
      * the options of /score. At most 100 systems and 10 products per system
      * in one request; the caller splits larger drawings.
      */
-    lookup(systems, { facts = true, thresholds, signal } = {}) {
+    lookup(systems, { facts = true, thresholds, metrics, signal } = {}) {
       return request(PREFIX + '/lookup', {
         method: 'POST',
-        body: { systems, facts, ...(thresholds || {}) },
+        body: { systems, facts, ...(thresholds || {}), ...(metrics ? { metrics } : {}) },
         signal,
       });
     },

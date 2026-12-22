@@ -1,0 +1,271 @@
+// The fix queue in numbers and words, without any DOM. One row per system to
+// patch, each with a single bar of its priority shares (never one element per
+// CVE) and the counts with their signs below it. The headline is the answer
+// for the position of the line; the line itself sits between the rows. The
+// priority leads: order and signs follow P1+ to P4, the deadline is text and
+// sorts inside a priority. The rows come from the store's findings and its
+// system info, so the queue and the environment tell the same story.
+
+// The key of one CVE on one system, as the store's fixedIn map holds them.
+export function cveKey(systemId, cve) {
+  return systemId + '\u0000' + cve;
+}
+
+// The deadline of a row, as text: the days the lookup gave, or the next
+// upgrade when there is no date.
+export function deadlineText(days) {
+  if (days === null || days === undefined) return 'at the next upgrade';
+  if (days === 3) return 'fix within 3 days';
+  if (days === 14) return 'fix within 14 days';
+  if (days === 60) return 'fix within two months';
+  return days + ' days';
+}
+
+// The reason that is special to this flaw, in a few words.
+export function specialReason(row) {
+  const has = (code) => (row.reasons || []).some((r) => r.code === code);
+  if (row.attacked) return 'attackers use it';
+  if (has('automation_yes')) return 'can be automated';
+  if (has('impact_total')) return 'gives full control';
+  if (row.held) return 'a guard holds it';
+  return 'no known attacks';
+}
+
+// CISA's own due date, when the entry is older than the deadline the page
+// counts: the date has already passed, so it is named as a memory.
+export function kevDueNote(result, today) {
+  const due = result && result.kev && result.kev.due;
+  if (!due) return '';
+  const d = new Date(due);
+  const now = new Date(today);
+  if (Number.isNaN(d.getTime()) || Number.isNaN(now.getTime())) return '';
+  if (d >= now) return '';
+  return "CISA's date was " + fmtDay(due);
+}
+
+function fmtDay(iso) {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return String(iso);
+  return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+    .format(date);
+}
+
+const PRIORITY_KEYS = ['p1plus', 'p1', 'p2', 'p3', 'p4', 'unscored'];
+const PRIORITY_LABEL = { p1plus: 'P1+', p1: 'P1', p2: 'P2', p3: 'P3', p4: 'P4', unscored: 'not rated' };
+
+// The tier a finding belongs to, by the priority the lookup gave.
+function tierOf(priority) {
+  if (priority === 'P1+') return 'p1plus';
+  if (priority === 'P1') return 'p1';
+  if (priority === 'P2') return 'p2';
+  if (priority === 'P3') return 'p3';
+  if (priority === 'P4') return 'p4';
+  return 'unscored';
+}
+
+/**
+ * queueRows(st) puts the store's findings into one row per system to patch,
+ * the most urgent system first. Each row carries the system's name and
+ * version, the update that repairs it (with later_than when the library says
+ * the fix is above a version), whether triage is asked, the shares of the
+ * priorities as counts, and its CVEs with the priority, the deadline and
+ * whether the update repairs each one.
+ */
+export function queueRows(st) {
+  const findings = st.findings || [];
+  const byId = new Map((st.drawing && st.drawing.systems ? st.drawing.systems : []).map((s) => [s.id, s]));
+  const bySystem = new Map();
+  for (const row of findings) {
+    if (!bySystem.has(row.system)) bySystem.set(row.system, []);
+    bySystem.get(row.system).push(row);
+  }
+  const order = [];
+  const seen = new Set();
+  for (const row of findings) {
+    if (seen.has(row.system)) continue;
+    seen.add(row.system);
+    order.push(row.system);
+  }
+  return order
+    .map((id) => {
+      const system = byId.get(id);
+      const rows = bySystem.get(id) || [];
+      const info = (st.systemInfo && st.systemInfo.get(id)) || {};
+      const counts = { p1plus: 0, p1: 0, p2: 0, p3: 0, p4: 0, unscored: 0 };
+      for (const r of rows) counts[tierOf(r.priority)] += 1;
+      return {
+        system: id,
+        name: system ? system.name : id,
+        kind: system ? system.kind : id,
+        version: system && system.version ? system.version : null,
+        update: info.update || null,
+        triage: rows.some((r) => r.triage),
+        counts,
+        total: rows.length,
+        cves: rows.map((r) => ({
+          cve: r.cve,
+          priority: r.priority,
+          tier: tierOf(r.priority),
+          days: r.days,
+          triage: !!r.triage,
+          reason: specialReason(r),
+          fixed: st.fixedIn ? st.fixedIn.get(cveKey(id, r.cve)) || null : null,
+        })),
+      };
+    })
+    .filter((r) => r.cves.length);
+}
+
+// The tier the headline counts as "attacked": P1+ when the view has any, else
+// P1. The next tier below it is what the second line names.
+export function attackedTier(rows) {
+  const p1plus = rows.reduce((n, r) => n + r.counts.p1plus, 0);
+  return p1plus > 0 ? 'p1plus' : 'p1';
+}
+
+const NEXT_TIER = { p1plus: 'p1', p1: 'p2', p2: 'p3', p3: 'p4', p4: 'unscored', unscored: null };
+
+// The numbers of the whole queue: how many attacked CVEs there are, how many a
+// named update repairs, and how many have no fix yet.
+export function queueTotals(rows, tier) {
+  let attacked = 0;
+  let repaired = 0;
+  for (const r of rows) {
+    for (const c of r.cves) {
+      if (c.tier !== tier) continue;
+      attacked += 1;
+      if (c.fixed) repaired += 1;
+    }
+  }
+  return { attacked, repaired, noFix: attacked - repaired };
+}
+
+// The smallest number of systems, from the top, that removes every attacked
+// CVE a named update repairs; at least 1.
+export function startBudget(rows, tier) {
+  let repaired = 0;
+  const target = queueTotals(rows, tier).repaired;
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
+    if (r.update) {
+      for (const c of r.cves) if (c.tier === tier && c.fixed) repaired += 1;
+    }
+    if (repaired >= target && target > 0) return i + 1;
+  }
+  return Math.max(1, Math.min(rows.length, 1));
+}
+
+/**
+ * The answer of the headline and the lines around it for a chosen number of
+ * systems: the first line names the systems, the second what is gone, the
+ * line below says what has no fix yet, and the last what is left.
+ */
+export function queueHeadline(rows, budget) {
+  const tier = attackedTier(rows);
+  const next = NEXT_TIER[tier];
+  const totals = queueTotals(rows, tier);
+  const chosen = rows.slice(0, budget);
+  let gone = 0;
+  let nextRepaired = 0;
+  for (const r of chosen) {
+    if (!r.update) continue;
+    for (const c of r.cves) {
+      if (!c.fixed) continue;
+      if (c.tier === tier) gone += 1;
+      if (next && c.tier === next) nextRepaired += 1;
+    }
+  }
+  const out = {
+    tier,
+    budget,
+    gone,
+    removable: totals.repaired,
+    noFix: totals.noFix,
+    line1: 'Patch ' + budget + (budget === 1 ? ' system' : ' systems'),
+    line2: '',
+    subline: '',
+    noFixLine: '',
+    leftLine: '',
+  };
+  if (totals.repaired === 0) {
+    out.line2 = 'no named update repairs the attacked CVEs yet.';
+  } else if (gone >= totals.repaired) {
+    out.line2 = 'and all ' + totals.repaired + ' attacked CVEs are gone.';
+  } else {
+    out.line2 = 'and ' + gone + ' of ' + totals.repaired + ' attacked CVEs are gone.';
+  }
+  out.subline = 'Move the line to the number you have time for.';
+  if (next) {
+    const nextTotal = rows.reduce((n, r) => n + r.counts[next], 0);
+    const left = nextTotal - nextRepaired;
+    if (left > 0) out.subline += ' ' + left + ' ' + PRIORITY_LABEL[next] + ' are left after these.';
+  }
+  if (totals.noFix > 0) {
+    out.noFixLine = totals.noFix + ' attacked CVEs have no fix yet.';
+  }
+  return out;
+}
+
+// The rows of the CSV and of "Copy as text": one row per CVE of the queue,
+// with the system, its version, the update, the deadline, the triage, the
+// priority and the reason.
+const QUEUE_HEADER = [
+  'System',
+  'Version',
+  'Update to',
+  'CVE',
+  'Deadline',
+  'Triage',
+  'Priority',
+  'Reason',
+];
+
+export function queueCsvRows(rows) {
+  const out = [];
+  for (const r of rows) {
+    for (const c of r.cves) {
+      out.push([
+        r.name,
+        r.version || '',
+        updateText(r.update),
+        c.cve,
+        deadlineText(c.days),
+        c.triage ? 'look for signs of compromise first' : '',
+        c.priority || '',
+        c.reason || '',
+      ]);
+    }
+  }
+  return out;
+}
+
+// "Update to X", or "Update to later than X" when the library only knows that
+// the fix is above a version.
+export function updateText(update) {
+  if (!update || !update.version) return '';
+  return update.later_than ? 'Update to later than ' + update.version : 'Update to ' + update.version;
+}
+
+// One cell, quoted as RFC 4180 asks and safe in a spreadsheet: a text cell
+// that starts with = + - @ tab or CR gets a leading apostrophe, as toCsv on
+// the list page does.
+function csvCell(value) {
+  const s = value === null || value === undefined ? '' : String(value);
+  const safe = /^[=+\-@\t\r]/.test(s) ? "'" + s : s;
+  return /[",\r\n]/.test(safe) ? '"' + safe.replace(/"/g, '""') + '"' : safe;
+}
+
+export function queueCsv(rows) {
+  const lines = [QUEUE_HEADER.map(csvCell).join(',')];
+  for (const row of queueCsvRows(rows)) lines.push(row.map(csvCell).join(','));
+  return lines.join('\r\n');
+}
+
+// The same rows as text, for the clipboard: tab separated, one row per line.
+export function queueText(rows) {
+  const lines = [QUEUE_HEADER.join('\t')];
+  for (const row of queueCsvRows(rows)) lines.push(row.join('\t'));
+  return lines.join('\n');
+}
+
+export { PRIORITY_KEYS, PRIORITY_LABEL };

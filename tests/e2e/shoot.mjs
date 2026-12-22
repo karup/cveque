@@ -195,6 +195,45 @@ async function main() {
     await phoneMap.shot(path.join(SHOTS, 'map-start-light-390.webp'), true);
     phoneMap.close();
 
+    // the fix queue and the compare: light and dark at 1440 and 390
+    for (const theme of ['light', 'dark']) {
+      for (const [width, height] of [[1440, 1000], [390, 1400]]) {
+        const pg = await open(base + '/?theme=' + theme + '#environment', { w: width, h: height });
+        await sleep(900);
+        await pg.ev(`document.getElementById('empty-example').click()`);
+        for (let i = 0; i < 60; i++) {
+          await sleep(150);
+          if (await pg.ev(`document.querySelectorAll('#run-list .sys').length > 0`)) break;
+        }
+        await pg.ev(`document.getElementById('env-run').click()`);
+        for (let i = 0; i < 80; i++) {
+          await sleep(150);
+          if (await pg.ev(`document.getElementById('nav-env-count').textContent !== ''`)) break;
+        }
+        const tag = theme + '-' + width;
+        await pg.ev(`window.location.hash = '#queue'`);
+        for (let i = 0; i < 60; i++) {
+          await sleep(150);
+          if (await pg.ev(`document.querySelectorAll('.q-row').length > 0`)) break;
+        }
+        await sleep(400);
+        await pg.shot(path.join(SHOTS, 'queue-' + tag + '.webp'), true);
+        await pg.ev(`window.location.hash = '#compare'`);
+        for (let i = 0; i < 60; i++) {
+          await sleep(150);
+          if (await pg.ev(`document.querySelectorAll('#cmp-list li').length > 0`)) break;
+        }
+        // the plugin axes arrive from the sources; wait for them
+        for (let i = 0; i < 40; i++) {
+          await sleep(150);
+          if (await pg.ev(`[...document.getElementById('cmp-x').options].some((o) => o.value.indexOf('kev.') === 0)`)) break;
+        }
+        await sleep(400);
+        await pg.shot(path.join(SHOTS, 'compare-' + tag + '.webp'), true);
+        pg.close();
+      }
+    }
+
     // the 390 px composite of the start and results screens
     const frame = await open(base + '/shots/phone.html', { w: 1720, h: 2500 });
     await sleep(2500);

@@ -1,0 +1,74 @@
+{
+  "sources": [
+    {
+      "id": "kev",
+      "name": "CISA KEV",
+      "metrics": [
+        {
+          "id": "kev.ransomware",
+          "label": "Ransomware",
+          "help": "The entry says the flaw is used in ransomware campaigns.",
+          "type": "flag",
+          "scale": null,
+          "field": "extra",
+          "values": []
+        },
+        {
+          "id": "kev.required_action",
+          "label": "Required action",
+          "help": "What CISA asks of the systems affected.",
+          "type": "category",
+          "scale": null,
+          "field": "extra",
+          "values": [
+            { "value": "patch", "label": "Patch" },
+            { "value": "workaround", "label": "Workaround" },
+            { "value": "none", "label": "None named" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "nvd",
+      "name": "NVD",
+      "metrics": [
+        {
+          "id": "nvd.cwe",
+          "label": "Weakness",
+          "help": "The weakness the CVE maps to.",
+          "type": "category",
+          "scale": null,
+          "field": "extra",
+          "values": [
+            { "value": "CWE-89", "label": "CWE-89" },
+            { "value": "CWE-79", "label": "CWE-79" },
+            { "value": "CWE-285", "label": "CWE-285" },
+            { "value": "CWE-416", "label": "CWE-416" }
+          ]
+        },
+        {
+          "id": "nvd.exploit",
+          "label": "Exploit maturity",
+          "help": "How far the exploits are known to go.",
+          "type": "category",
+          "scale": null,
+          "field": "extra",
+          "values": [
+            { "value": "none", "label": "None known" },
+            { "value": "poc", "label": "Proof of concept" },
+            { "value": "active", "label": "Active in the wild" }
+          ]
+        },
+        {
+          "id": "nvd.references",
+          "label": "References",
+          "help": "How many references the record carries.",
+          "type": "number",
+          "scale": "linear",
+          "field": "extra",
+          "values": []
+        }
+      ]
+    }
+  ]
+}

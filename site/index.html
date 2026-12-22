@@ -20,6 +20,8 @@
   <nav class="viewnav" aria-label="Views">
     <a href="#latest" id="nav-latest">Latest</a>
     <a href="#environment" id="nav-env">Your environment<span class="nav-count" id="nav-env-count" hidden></span></a>
+    <a href="#queue" id="nav-queue">Fix queue</a>
+    <a href="#compare" id="nav-compare">Compare</a>
     <a href="#list" id="nav-list">Your list</a>
   </nav>
   <span class="meta-date" id="data-from"></span>
@@ -34,7 +36,7 @@
   <section id="latest-view" aria-label="Latest CVEs">
     <div class="latest-hero">
       <h1 id="latest-h1">Which CVEs should you fix first?</h1>
-      <p class="latest-lede">Already attacked ones first, then the most likely.</p>
+      <p class="latest-lede" id="latest-lede">Attacked ones first, then the most likely.</p>
       <form class="latest-form" id="latest-form">
         <span class="latest-lead" aria-hidden="true">Only what you run</span>
         <label class="visually-hidden" for="latest-q">Product, CVE IDs, or drop a file</label>
@@ -58,10 +60,71 @@
         <div class="latest-lh">
           <h2 id="latest-list-title">Fix first</h2>
           <span class="latest-count" id="latest-count"></span>
+          <button class="link" id="latest-all" type="button" hidden>Show all</button>
           <button class="link" id="latest-clear" type="button" hidden>Show all</button>
         </div>
         <div id="latest-rows"></div>
       </section>
+    </div>
+  </section>
+
+  <section id="queue-view" aria-label="Fix queue" hidden>
+    <div class="wrap queue-wrap">
+      <h1 id="queue-h1"><span id="queue-line1"></span> <span id="queue-line2" class="q-answer"></span></h1>
+      <p class="queue-lede" id="queue-subline"></p>
+      <p class="queue-nofix" id="queue-nofix-line" hidden></p>
+      <div id="queue-empty" hidden>
+        <p>
+          The queue needs a drawing: it lists the systems you run and the update
+          that repairs their flaws.
+        </p>
+        <a class="btn main" href="#environment">Open your environment</a>
+      </div>
+      <div id="queue-body" hidden>
+        <div id="queue-panel" class="queue-panel" hidden></div>
+        <div class="queue-line" id="queue-line">
+          <input type="range" id="queue-range" class="visually-hidden" min="0" max="0" value="0" step="1" aria-label="I can patch this many systems">
+          <span class="queue-rule"></span>
+          <button type="button" class="queue-handle" id="queue-handle">I can patch 0</button>
+        </div>
+        <div id="queue-lower" hidden></div>
+        <div class="queue-acts">
+          <button type="button" class="btn" id="queue-copy">Copy as text</button>
+          <button type="button" class="btn" id="queue-csv">Download CSV</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="compare-view" aria-label="Compare" hidden>
+    <div class="wrap compare-wrap">
+      <h1 id="cmp-h1"></h1>
+      <p class="compare-lede" id="cmp-lede"></p>
+      <div id="compare-empty" hidden>
+        <p>
+          The compare needs a drawing: it places one point per finding of the
+          systems you run.
+        </p>
+        <a class="btn main" href="#environment">Open your environment</a>
+      </div>
+      <div id="compare-body" hidden>
+        <div class="compare-controls">
+          <label>Across <select id="cmp-x"></select></label>
+          <label>Up <select id="cmp-y"></select></label>
+          <span class="compare-filters" id="cmp-filters" role="group" aria-label="Priority"></span>
+        </div>
+        <div class="compare-cols">
+          <div class="compare-box" id="cmp-box">
+            <canvas id="cmp-c" aria-hidden="true"></canvas>
+            <div class="cmp-tip" id="cmp-tip" hidden></div>
+          </div>
+          <div class="compare-side">
+            <ul class="compare-list" id="cmp-list" tabindex="0" aria-label="The points of the picture, arrow keys to walk"></ul>
+            <button type="button" class="btn cmp-more" id="cmp-more" hidden></button>
+          </div>
+        </div>
+        <div class="compare-detail" id="cmp-detail" hidden></div>
+      </div>
     </div>
   </section>
 

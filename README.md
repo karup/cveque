@@ -17,7 +17,34 @@ Plain ES modules, no framework, no bundler, no npm packages.
 More screenshots live in `docs/screens/`: the start screen, a 620-CVE list and
 the 390 px phone layout, each in both themes. The environment view is there
 too — the empty page, the example company and one system opened, in both
-themes at 1440 and 390 px.
+themes at 1440 and 390 px. And the first page: its six views in both themes
+at 1440, 390 and 360 px.
+
+## The first page
+
+`#latest`, the default route. The headline counts the CVEs of the period —
+published, or added to CISA's list, inside it — with the period a select
+inside it, and the line under it says what the period counts and the order:
+"New, or newly seen in attacks, since 15 Dec. Attacked ones first, then the
+most likely." A row whose CVE is older than the period and that CISA listed
+inside it says so quietly: "seen in attacks since 16 Dec".
+
+- The views: Ranked (every CVE a dot, severity by likelihood), the layouts
+  the answer brings — SaaS, App, Company, Way in — and Dependencies (a flaw,
+  its package, your app). The tabs name them; the hash carries the view and
+  the period (`#latest/saas/year`) and Back works. Ranked starts on the week,
+  the layouts on the year until someone chooses.
+- The list beside a layout holds what the picture shows, counted in its
+  heading ("In this picture 259"); the button beside it leads to the ranked
+  view for the whole list. Pressing a place filters the list to its rows;
+  pressing it again or "Show all places" ends that.
+- "I run something like this" builds the environment from the starting
+  drawing the layout brings, with the internet as its fixed first system; a
+  layout without one has no button. When the environment already holds a
+  drawing the page asks first: add to it, replace it (undo works), or cancel.
+- The diamonds are the P1+ rows and the circles the P1, so red and orange
+  never differ by colour alone; the legend under a layout carries its signs.
+  A layout never changes a priority, it only arranges.
 
 ## The environment view
 
@@ -58,6 +85,28 @@ type go to the API, in the lookup request. "Save file" downloads it as JSON;
 
 Product icons in `site/env-page/icons.js` come from Simple Icons
 (<https://simpleicons.org>), CC0; the trademarks belong to their owners.
+
+## The fix queue and the compare
+
+`#queue` and `#compare`, both after an environment with a drawing; without one
+each asks for it. The priority leads in both: the order, the signs and the
+counters follow P1+ to P4, and the deadline is text that sorts inside a
+priority, never a sign.
+
+- The fix queue (`#queue`): one row per system to patch, the most urgent
+  first. Each row names the update that repairs it and what it repairs, the
+  deadline as words, the reason in a few words, and the CVEs with their
+  priority signs. The line chooses how many systems you can patch and the
+  page simulates what those updates take away ("Patch 2 systems: 4 of 17 P1+
+  and P1 are gone, 13 are left."). "Done" sets the version through the
+  environment and can be undone. "Copy as text" and "Download CSV" stay in
+  the browser; the CSV guards against formulas.
+- The compare (`#compare`): one point per finding on the two axes you choose
+  (attack likelihood across, CVSS up by default), the priority sign on every
+  point, the unknown values in a strip of their own with their count, and the
+  deadline filter beside them. The keyboard walks the points, the Enter shows
+  the detail. The plugin metrics of the axes come from `GET /sources` and the
+  lookup's `metrics`; a metric a record does not know stays unknown.
 
 ## Quick start
 

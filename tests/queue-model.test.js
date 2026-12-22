@@ -1,0 +1,122 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  queueRows,
+  attackedTier,
+  startBudget,
+  queueTotals,
+  queueHeadline,
+  updateText,
+  queueCsv,
+  queueText,
+  deadlineText,
+  kevDueNote,
+  cveKey,
+} from '../site/queue/model.js';
+
+function finding(system, cve, over = {}) {
+  return Object.assign(
+    {
+      system,
+      cve,
+      priority: 'P1+',
+      days: 3,
+      attacked: true,
+      reasons: [],
+      triage: false,
+    },
+    over
+  );
+}
+
+function store(systems) {
+  const findings = systems.flatMap((s) => s.findings);
+  return {
+    findings,
+    drawing: { systems: systems.map((s) => s.system), seq: 1 },
+    systemInfo: new Map(systems.map((s) => [s.system.id, s])),
+    byCve: new Map(systems.flatMap((s) => (s.findings || []).map((f) => [f.cve, s.result || null]))),
+    fixedIn: new Map(systems.flatMap((s) => (s.findings || []).map((f) => [cveKey(s.system.id, f.cve), f.fixed || null]))),
+  };
+}
+
+const SAMPLE = [
+  {
+    system: { id: 't1', kind: 'web', name: 'Tomcat', version: '9.0.1' },
+    result: null,
+    findings: [finding('t1', 'CVE-2026-0001', { fixed: '9.0.20' }), finding('t1', 'CVE-2026-0002', { fixed: null, priority: 'P1', days: null })],
+    update: { version: '9.0.20', repairs: 1, of: 2 },
+  },
+  {
+    system: { id: 't2', kind: 'server', name: 'Jenkins', version: '2.40' },
+    result: { kev: { due: '2021-12-24' } },
+    findings: [finding('t2', 'CVE-2021-44228', { priority: 'P1', days: 14, fixed: null })],
+    update: null,
+  },
+];
+
+test('the queue puts one row per system with its priority shares', () => {
+  const rows = queueRows(store(SAMPLE));
+  assert.deepEqual(rows.map((r) => r.system), ['t1', 't2']);
+  assert.equal(rows[0].update.version, '9.0.20');
+  assert.equal(rows[0].counts.p1plus, 1);
+  assert.equal(rows[0].counts.p1, 1);
+  assert.equal(rows[1].update, null, 'a system without a named fix keeps its place');
+  assert.equal(rows[0].cves[0].fixed, '9.0.20');
+  assert.equal(rows[0].cves[0].tier, 'p1plus');
+});
+
+test('the attacked tier is P1+ when the view has any, else P1', () => {
+  const rows = queueRows(store(SAMPLE));
+  assert.equal(attackedTier(rows), 'p1plus');
+  const noPlus = queueRows(store([{ ...SAMPLE[1] }]));
+  assert.equal(attackedTier(noPlus), 'p1');
+});
+
+test('the start budget is the smallest that removes every repairable attacked', () => {
+  const rows = queueRows(store(SAMPLE));
+  assert.equal(startBudget(rows, 'p1plus'), 1, 'one system removes the single repairable P1+');
+  const totals = queueTotals(rows, 'p1plus');
+  assert.equal(totals.attacked, 1);
+  assert.equal(totals.repaired, 1);
+  assert.equal(totals.noFix, 0);
+});
+
+test('the headline is the answer for the position of the line', () => {
+  const rows = queueRows(store(SAMPLE));
+  const head = queueHeadline(rows, 1);
+  assert.equal(head.line1, 'Patch 1 system');
+  assert.equal(head.line2, 'and all 1 attacked CVEs are gone.');
+  assert.equal(head.noFixLine, '');
+  assert.ok(head.subline.includes('P1 are left'));
+});
+
+test('the update text says later than when the library only knows a floor', () => {
+  assert.equal(updateText({ version: '8.0.45' }), 'Update to 8.0.45');
+  assert.equal(updateText({ version: '8.0.45', later_than: true }), 'Update to later than 8.0.45');
+  assert.equal(updateText(null), '');
+});
+
+test('the CSV keeps its header, its rows and the formula guard', () => {
+  const rows = queueRows(store(SAMPLE));
+  const csv = queueCsv(rows);
+  const lines = csv.split('\r\n');
+  assert.equal(lines[0], 'System,Version,Update to,CVE,Deadline,Triage,Priority,Reason');
+  assert.ok(lines[1].includes('Tomcat'));
+  assert.ok(lines[1].includes('Update to 9.0.20'));
+  const guarded = queueCsv([
+    { name: '=cmd', version: null, update: null, cves: [{ cve: 'CVE-1', priority: 'P1', days: 3, triage: false, reason: '@x' }] },
+  ]);
+  assert.ok(guarded.includes("'=cmd"), 'the leading = gets an apostrophe');
+  assert.ok(guarded.includes("'@x"), 'the leading @ gets an apostrophe');
+  const text = queueText(rows);
+  assert.ok(text.split('\n')[0].split('\t').length === 8);
+});
+
+test('the deadline and the old CISA date read as words', () => {
+  assert.equal(deadlineText(3), 'fix within 3 days');
+  assert.equal(deadlineText(null), 'at the next upgrade');
+  assert.equal(kevDueNote({ kev: { due: '2021-12-24' } }, new Date('2026-12-22')), "CISA's date was 24 Dec 2021");
+  assert.equal(kevDueNote({ kev: { due: '2030-01-01' } }, new Date('2026-12-22')), '');
+  assert.equal(kevDueNote(null, new Date()), '');
+});
