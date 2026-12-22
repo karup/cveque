@@ -108,6 +108,16 @@ priority, never a sign.
   the detail. The plugin metrics of the axes come from `GET /sources` and the
   lookup's `metrics`; a metric a record does not know stays unknown.
 
+## Taking a view with you
+
+The Export menu sits in the same place in every view. "CSV of what you see"
+downloads the rows of the current view, with their count, as UTF-8 with a BOM
+so Excel shows the names; "Copy as text" puts the same rows on the clipboard;
+and "Save view" writes one `cveque-view` file with the input and the view, not
+the results. Opening that file, by the button or by dropping it anywhere,
+brings the view back and asks first when something is there; it is judged with
+the data of the day, and no request carries the file's content.
+
 ## Quick start
 
 Works from a fresh clone on Windows, macOS and Linux. You need Node 22 or

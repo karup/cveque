@@ -29,14 +29,38 @@ function finding(system, cve, over = {}) {
   );
 }
 
+// Two dotted numbers compared part by part, as the library does when it works
+// out which version repairs a CVE. The test helper stands in for the library:
+// the page never compares versions, it reads repaired_by.
+function cmp(a, b) {
+  const pa = String(a ?? '').split('.').map(Number);
+  const pb = String(b ?? '').split('.').map(Number);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const x = pa[i] || 0;
+    const y = pb[i] || 0;
+    if (x !== y) return x < y ? -1 : 1;
+  }
+  return 0;
+}
+
 function store(systems) {
   const findings = systems.flatMap((s) => s.findings);
+  // the library's repaired_by, worked out here from the fix and the versions
+  const repairedBy = new Map();
+  for (const s of systems) {
+    for (const f of s.findings || []) {
+      repairedBy.set(cveKey(s.system.id, f.cve), {
+        update: !!(s.update && f.fixed != null && cmp(f.fixed, s.update.version) <= 0),
+        near: !!(s.near && f.fixed != null && cmp(f.fixed, s.near.version) <= 0),
+      });
+    }
+  }
   return {
     findings,
     drawing: { systems: systems.map((s) => s.system), seq: 1 },
     systemInfo: new Map(systems.map((s) => [s.system.id, s])),
     byCve: new Map(systems.flatMap((s) => (s.findings || []).map((f) => [f.cve, s.result || null]))),
-    fixedIn: new Map(systems.flatMap((s) => (s.findings || []).map((f) => [cveKey(s.system.id, f.cve), f.fixed || null]))),
+    repairedBy,
   };
 }
 
@@ -62,7 +86,7 @@ test('the queue puts one row per system with its priority shares', () => {
   assert.equal(rows[0].counts.p1plus, 1);
   assert.equal(rows[0].counts.p1, 1);
   assert.equal(rows[1].update, null, 'a system without a named fix keeps its place');
-  assert.equal(rows[0].cves[0].fixed, '9.0.20');
+  assert.equal(rows[0].cves[0].byUpdate, true, 'the library says the update repairs it');
   assert.equal(rows[0].cves[0].tier, 'p1plus');
 });
 
@@ -114,6 +138,70 @@ test('the second line counts the attacked CVEs that have no fix', () => {
   assert.equal(head.noFix, 1);
   assert.deepEqual(head.noFixSystems.map((s) => s.name), ['Jenkins']);
   assert.ok(head.subline.includes('1 attacked CVEs have no fix yet'));
+});
+
+test('near leads when it repairs every attacked CVE that update repairs', () => {
+  const st = store([
+    {
+      system: { id: 't1', kind: 'web', name: 'Tomcat', version: '9.0.1' },
+      result: null,
+      findings: [finding('t1', 'CVE-1', { fixed: '9.0.20' }), finding('t1', 'CVE-2', { fixed: null })],
+      update: { version: '9.0.20', repairs: 1, of: 2 },
+      near: { version: '9.1.0', repairs: 1, of: 2 },
+    },
+  ]);
+  const rows = queueRows(st);
+  assert.equal(rows[0].lead.version, '9.1.0', 'near covers the attacked CVE');
+  assert.equal(rows[0].alt.version, '9.0.20');
+  const head = queueHeadline(rows, 1);
+  assert.equal(head.gone, 1, 'the headline counts with the leading version');
+});
+
+test('update leads when near does not repair every attacked CVE', () => {
+  const st = store([
+    {
+      system: { id: 't1', kind: 'web', name: 'Tomcat', version: '9.0.1' },
+      result: null,
+      findings: [finding('t1', 'CVE-1', { fixed: '9.0.20' })],
+      update: { version: '9.0.20', repairs: 1, of: 1 },
+      near: { version: '8.0.0', repairs: 0, of: 1 },
+    },
+  ]);
+  const rows = queueRows(st);
+  assert.equal(rows[0].lead.version, '9.0.20', 'update stays the lead');
+  assert.equal(rows[0].alt.version, '8.0.0');
+});
+
+test('without repaired_by nothing counts as repaired, and the row says no number', () => {
+  const st = {
+    findings: [finding('t1', 'CVE-1', { priority: 'P1+' })],
+    drawing: { systems: [{ id: 't1', kind: 'web', name: 'Tomcat', version: '9.0.1' }], seq: 1 },
+    systemInfo: new Map([['t1', { update: { version: '9.0.20', repairs: 1, of: 1 } }]]),
+    byCve: new Map(),
+    repairedBy: new Map(), // the library said nothing about repairs
+  };
+  const rows = queueRows(st);
+  assert.equal(rows[0].cves[0].repaired, false, 'no repaired_by: nothing is repaired');
+  const head = queueHeadline(rows, 1);
+  assert.equal(head.line2, 'no named update repairs the attacked CVEs yet.');
+});
+
+test('the version form reaches the row, so the page can show it and hold the tick', () => {
+  const st = store([
+    {
+      system: { id: 't1', kind: 'web', name: 'Tomcat', version: '10.0.22631.4037' },
+      result: null,
+      findings: [finding('t1', 'CVE-1', { fixed: '9.0.20' })],
+      update: { version: '9.0.20', repairs: 1, of: 1 },
+      version_form: 'unknown',
+      version_example: '10.0.22631.4037',
+      version_where: 'Settings, About, OS build',
+    },
+  ]);
+  const rows = queueRows(st);
+  assert.equal(rows[0].versionForm, 'unknown');
+  assert.equal(rows[0].versionExample, '10.0.22631.4037');
+  assert.equal(rows[0].versionWhere, 'Settings, About, OS build');
 });
 
 test('the update text says later than when the library only knows a floor', () => {

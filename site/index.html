@@ -25,6 +25,15 @@
     <a href="#list" id="nav-list">Your list</a>
   </nav>
   <span class="meta-date" id="data-from"></span>
+  <div class="export-wrap">
+    <button class="quiet export-btn" type="button" id="export-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="export-pop">Export</button>
+    <div id="export-pop" class="export-pop" role="menu" aria-label="Export" hidden>
+      <p class="export-note" id="export-note"></p>
+      <button type="button" role="menuitem" id="export-csv">CSV of what you see</button>
+      <button type="button" role="menuitem" id="export-text">Copy as text</button>
+      <button type="button" role="menuitem" id="export-view">Save view</button>
+    </div>
+  </div>
 </header>
 
 <main class="wrap" id="main" tabindex="-1">
@@ -204,10 +213,14 @@
         <section class="run" aria-labelledby="run-title">
           <div class="col-head">
             <h2 id="run-title">What you run</h2>
-            <div class="combo add-combo">
-              <label class="visually-hidden" for="add-q">Add a system</label>
-              <input id="add-q" type="text" role="combobox" aria-expanded="false" aria-controls="add-listbox" aria-autocomplete="list" autocomplete="off" placeholder="Add a system" data-focus-key="add-q" />
-              <ul class="listbox" id="add-listbox" role="listbox" hidden></ul>
+            <div class="run-filter">
+              <label class="visually-hidden" for="run-q">Filter by tag</label>
+              <input id="run-q" class="run-q" type="search" placeholder="Filter by tag" autocomplete="off" data-focus-key="run-q" />
+              <div class="combo add-combo">
+                <label class="visually-hidden" for="add-q">Add a system</label>
+                <input id="add-q" type="text" role="combobox" aria-expanded="false" aria-controls="add-listbox" aria-autocomplete="list" autocomplete="off" placeholder="Add a system" data-focus-key="add-q" />
+                <ul class="listbox" id="add-listbox" role="listbox" hidden></ul>
+              </div>
             </div>
           </div>
           <ul class="sys-list" id="run-list"></ul>

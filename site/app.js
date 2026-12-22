@@ -11,6 +11,9 @@ import { startComparePage } from './compare/page.js';
 import { parseHash } from './latest/model.js';
 import { INTERNET, addSystem } from './env/graph.js';
 import { readStored, writeStored } from './keys.js';
+import { queueRows, queueCsv, queueText } from './queue/model.js';
+import { toFile, fromFile } from './env/files.js';
+import { buildViewFile, readViewFile, isViewFile, viewFileName } from './viewfile.js';
 import {
   extractCves,
   createCveScanner,
@@ -274,7 +277,23 @@ function renderNote() {
   $('file-note').textContent = parts.join(' ');
 }
 
+// A file that is dropped or opened: a view file is small JSON and is
+// restored; anything else is a report for the list.
 function readFile(file) {
+  if (/\.json$/i.test(file.name) && file.size <= 1024 * 1024) {
+    file
+      .text()
+      .then((text) => {
+        if (isViewFile(text)) openViewFile(text);
+        else scanReportFile(file);
+      })
+      .catch(() => scanReportFile(file));
+    return;
+  }
+  scanReportFile(file);
+}
+
+function scanReportFile(file) {
   if (file.size > MAX_FILE_BYTES) {
     state.fileNote = 'That file is over 200 MB. Split it or pick a smaller report.';
     state.malformed = [];
@@ -1479,6 +1498,250 @@ function wireExports() {
   $('next-page').addEventListener('click', () => goPage(1, 'next-page'));
 }
 
+// --- the Export menu, in the same place in every view -------------------
+
+// One cell, quoted as RFC 4180 asks and safe in a spreadsheet, as toCsv does.
+function exportCell(value) {
+  if (value == null || value === '') return '';
+  let text = typeof value === 'number' ? String(value) : String(value);
+  if (/^[=+\-@\t\r]/.test(text)) text = "'" + text;
+  return /[",\r\n]/.test(text) ? '"' + text.replaceAll('"', '""') + '"' : text;
+}
+
+function tableCsv(header, rows) {
+  return [header.map(exportCell).join(','), ...rows.map((r) => r.map(exportCell).join(','))].join('\r\n') + '\r\n';
+}
+
+function tableText(header, rows) {
+  return [header.join('\t'), ...rows.map((r) => r.join('\t'))].join('\n');
+}
+
+const LIST_HEADER = ['Priority', 'CVE', 'Vendor', 'Product', 'CVSS', 'EPSS', 'Status'];
+const FINDINGS_HEADER = ['System', 'Version', 'CVE', 'Priority here', 'Fix within days', 'CVSS', 'EPSS', 'KEV added', 'Fixed in', 'Update to', 'Data date'];
+
+// The rows and the text of "what you see" in the current view.
+function exportData() {
+  const view = document.body.dataset.view;
+  const st = envPage && envPage.store ? envPage.store.state : null;
+  if (view === 'queue' && st) {
+    const rows = queueRows(st);
+    return { view, csv: queueCsv(rows), text: queueText(rows), count: rows.reduce((n, r) => n + r.cves.length, 0), noun: 'CVEs' };
+  }
+  if (view === 'list') {
+    const rows = filteredSorted();
+    return { view, csv: toCsv(rows), text: tableText(LIST_HEADER, rows.map(listRow)), count: rows.length, noun: 'CVEs' };
+  }
+  if (view === 'latest' && latestPage) {
+    const rows = latestPage.exportRows();
+    return { view, csv: toCsv(rows), text: tableText(LIST_HEADER, rows.map(listRow)), count: rows.length, noun: 'CVEs' };
+  }
+  if ((view === 'environment' || view === 'compare') && st) {
+    const rows = view === 'compare' && comparePage ? comparePage.exportRows() : st.findings || [];
+    const { header, body } = findingsTable(st, rows);
+    return { view, csv: tableCsv(header, body), text: tableText(header, body), count: rows.length, noun: 'CVEs' };
+  }
+  return { view, csv: '', text: '', count: 0, noun: 'CVEs' };
+}
+
+function listRow(r) {
+  return [
+    r.priority || '',
+    r.cve || '',
+    r.vendor || '',
+    r.product || '',
+    r.cvss ? r.cvss.score : '',
+    r.epss ? r.epss.score : '',
+    r.status || '',
+  ];
+}
+
+// The environment's rows as the task's columns it can fill from the store.
+function findingsTable(st, rows) {
+  const byId = new Map((st.drawing.systems || []).map((s) => [s.id, s]));
+  const date = (st.meta && st.meta.built_at) || '';
+  const body = rows.map((f) => {
+    const sys = byId.get(f.system);
+    const info = (st.systemInfo && st.systemInfo.get(f.system)) || {};
+    const r = (st.byCve && st.byCve.get(f.cve)) || {};
+    const upd = info.update;
+    return [
+      sys ? sys.name : f.system,
+      (sys && sys.version) || info.version || '',
+      f.cve,
+      f.priority || '',
+      f.days == null ? '' : f.days,
+      r.cvss ? r.cvss.score : '',
+      r.epss ? r.epss.score : '',
+      r.kev ? r.kev.added : '',
+      (st.fixedIn && st.fixedIn.get(f.system + '\u0000' + f.cve)) || '',
+      upd ? upd.version : '',
+      date,
+    ];
+  });
+  return { header: FINDINGS_HEADER, body };
+}
+
+function safeExportData() {
+  try {
+    return exportData();
+  } catch {
+    return { view: document.body.dataset.view, csv: '', text: '', count: 0, noun: 'CVEs' };
+  }
+}
+
+// What the view file holds, in one sentence, before saving it.
+function viewNoteText(d) {
+  const view = d.view;
+  const what =
+    view === 'list' || view === 'latest'
+      ? 'your CVE list'
+      : 'your systems, versions and CVE list';
+  return 'Save view contains ' + what + '. Share it only with people who may know them.';
+}
+
+function csvName(view) {
+  return 'cveque-' + (view === 'list' || view === 'latest' ? 'list' : view) + '.csv';
+}
+
+function wireExportMenu() {
+  const btn = $('export-btn');
+  const pop = $('export-pop');
+  if (!btn || !pop) return;
+  const note = $('export-note');
+  const csvBtn = $('export-csv');
+  const textBtn = $('export-text');
+  const viewBtn = $('export-view');
+  const setOpen = (open) => {
+    pop.hidden = !open;
+    btn.setAttribute('aria-expanded', String(open));
+    if (open) {
+      const d = safeExportData();
+      note.textContent = viewNoteText(d);
+      csvBtn.textContent = d.count ? 'CSV of ' + fmtInt(d.count) + ' ' + d.noun : 'CSV of what you see';
+    }
+  };
+  btn.addEventListener('click', (event) => {
+    event.stopPropagation();
+    setOpen(pop.hidden);
+  });
+  document.addEventListener('click', (event) => {
+    if (!pop.hidden && !pop.contains(event.target) && event.target !== btn) setOpen(false);
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && !pop.hidden) setOpen(false);
+  });
+  csvBtn.addEventListener('click', () => {
+    setOpen(false);
+    const d = safeExportData();
+    if (!d.count) {
+      announce('There is nothing to export in this view yet.');
+      return;
+    }
+    // a BOM, so Excel shows the names correctly
+    download(csvName(d.view), '\uFEFF' + d.csv, 'text/csv;charset=utf-8');
+    announce('The CSV download started.');
+  });
+  textBtn.addEventListener('click', async () => {
+    setOpen(false);
+    const d = safeExportData();
+    if (!d.count) {
+      announce('There is nothing to copy in this view yet.');
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(d.text);
+      announce('Copied as text.');
+    } catch {
+      announce('The clipboard is not available in this browser.');
+    }
+  });
+  viewBtn.addEventListener('click', () => {
+    setOpen(false);
+    saveView();
+  });
+}
+
+// The pieces of the view file for the current view: the input and the view,
+// not the results.
+function currentViewFilePieces() {
+  const view = document.body.dataset.view;
+  const st = envPage && envPage.store ? envPage.store.state : null;
+  const drawing = st ? st.drawing : null;
+  const hasEnv = !!(drawing && drawing.systems.some((s) => s.kind !== 'internet'));
+  const envView = view === 'environment' || view === 'queue' || view === 'compare';
+  return {
+    view,
+    filters: null,
+    options: {
+      cvss_threshold: state.thresholds.cvss_threshold,
+      epss_threshold: state.thresholds.epss_threshold,
+      cvss_version: state.thresholds.cvss_version,
+    },
+    environment: hasEnv && envView ? JSON.parse(toFile(drawing)) : null,
+    cves: view === 'list' ? extractCves($('cve-text') ? $('cve-text').value : '') : null,
+    note: null,
+    dataDate: (st && st.meta && st.meta.built_at) || null,
+    counts:
+      st && st.summary
+        ? {
+            p1plus: st.summary.p1plus,
+            p1: st.summary.p1,
+            p2: st.summary.p2,
+            p3: st.summary.p3,
+            p4: st.summary.p4,
+            unscored: st.summary.unscored,
+          }
+        : null,
+  };
+}
+
+function saveView() {
+  const text = buildViewFile(currentViewFilePieces());
+  download(viewFileName(), text, 'application/json');
+  announce('The view was saved. It holds your input and the view, not the results.');
+}
+
+// Open a view file: replace what is there (asked, and undoable for the
+// drawing), then judge it with the data of the day.
+function openViewFile(text) {
+  let v;
+  try {
+    v = readViewFile(text);
+  } catch (err) {
+    announce(err && err.message ? err.message : 'That view file could not be read.');
+    return false;
+  }
+  const st = envPage && envPage.store ? envPage.store.state : null;
+  const hasEnv = !!(st && st.drawing.systems.some((s) => s.kind !== 'internet'));
+  const hasList = !!(state.rows && state.rows.length) || !!($('cve-text') && $('cve-text').value.trim());
+  if ((hasEnv || hasList) && !window.confirm('Replace what you have with this view?')) {
+    announce('The view was not opened.');
+    return false;
+  }
+  if (v.options) {
+    if (typeof v.options.cvss_threshold === 'number') state.thresholds.cvss_threshold = v.options.cvss_threshold;
+    if (typeof v.options.epss_threshold === 'number') state.thresholds.epss_threshold = v.options.epss_threshold;
+    if (v.options.cvss_version === 2 || v.options.cvss_version === 3) state.thresholds.cvss_version = v.options.cvss_version;
+    writeStored(window.localStorage, SETTINGS_KEY, JSON.stringify(state.thresholds));
+  }
+  if (v.environment) {
+    let restored = null;
+    try {
+      restored = fromFile(JSON.stringify(v.environment)).drawing;
+    } catch {
+      restored = null;
+    }
+    if (restored && envPage) envPage.ctx.setDrawing(() => restored, 'the view was opened');
+  }
+  if (v.cves && $('cve-text')) $('cve-text').value = v.cves.join('\n');
+  if (v.view) window.location.hash = '#' + v.view;
+  announce(
+    'The view was opened.' +
+      (v.counts && v.dataDate ? ' It was saved with data of ' + v.dataDate + '.' : '')
+  );
+  return true;
+}
+
 function download(name, text, type) {
   const url = URL.createObjectURL(new Blob([text], { type }));
   const link = el('a');
@@ -1725,6 +1988,16 @@ function init() {
   wireValidation();
   wireVersionRadios();
   wireExports();
+  wireExportMenu();
+  // a small hook for the end-to-end checks: only with ?debug, so an ordinary
+  // page keeps the export private
+  if (new URLSearchParams(window.location.search).has('debug')) {
+    window.__cpvExport = {
+      saveText: () => buildViewFile(currentViewFilePieces()),
+      open: (text) => openViewFile(text),
+      data: () => safeExportData(),
+    };
+  }
 
   $('filter').addEventListener('input', (event) => {
     state.text = event.target.value;

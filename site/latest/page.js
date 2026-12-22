@@ -846,8 +846,15 @@ export function startLatestPage({ api, env, search, onRunThis, onChoose, onGoLis
     render();
   });
 
-  return { route, reload, fit, mount, askLayout: (layout) => {
-    pendingAsk = layout;
-    renderLayoutView();
-  } };
+  return {
+    route,
+    reload,
+    fit,
+    mount,
+    exportRows: () => (data ? rowsOf(data) : []),
+    askLayout: (layout) => {
+      pendingAsk = layout;
+      renderLayoutView();
+    },
+  };
 }

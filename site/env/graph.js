@@ -1,9 +1,13 @@
 // The drawing, as immutable data. A drawing is:
 //
-//   { systems: [{ id, kind, name, version, products, uses: [id, ...] }], seq }
+//   { systems: [{ id, kind, name, version, products, tags, uses: [id, ...] }], seq }
 //
 // "products" is a list of NVD product names a system runs, or null to take
 // the cpe list of its kind from the knowledge.
+//
+// "tags" are the reader's own words for a system ("production", "team blue"),
+// at most 8. They stay in the browser: never sent to the API, and they have
+// no influence on the priority.
 //
 // "uses" points from a system to what it uses or hands traffic to: a web
 // server uses the apps behind it, a guard uses what it protects, a part (a
@@ -35,9 +39,21 @@ export function addSystem(drawing, kind, options = {}) {
     name: options.name || kind,
     version: options.version === undefined ? null : options.version,
     products: options.products === undefined ? null : options.products,
+    tags: options.tags === undefined ? null : [...options.tags],
     uses: [],
   };
   return { systems: [...drawing.systems, system], seq: drawing.seq + 1 };
+}
+
+/**
+ * The reader's own tags of one system, a new list of at most 8. The caller
+ * keeps the limits; this only writes them.
+ */
+export function setTags(drawing, id, tags) {
+  const systems = drawing.systems.map((s) =>
+    s.id === id ? { ...s, tags: [...(tags || [])] } : s
+  );
+  return { systems, seq: drawing.seq };
 }
 
 /**

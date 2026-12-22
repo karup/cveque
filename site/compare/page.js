@@ -8,6 +8,7 @@ import { el, iconNode, glyph } from '../env-page/dom.js';
 import { builtInAxes, comparePoints, PRIORITY_ORDER } from './model.js';
 import { specialReason } from '../queue/model.js';
 import { pct } from '../latest/model.js';
+import { canSentence } from '../env/does.js';
 import { INTERNET } from '../env/graph.js';
 
 const PRIORITY_SIGN = { 'P1+': ['p1x', true], P1: ['p1', false], P2: ['p2', false], P3: ['p3', false], P4: ['p4', false] };
@@ -123,7 +124,7 @@ export function startComparePage({ env, api, lineIcons, onSay }) {
         days: r.days,
         triage: !!r.triage,
         reason: specialReason(r),
-        can: (st.byCve.get(r.cve) || {}).can || null,
+        can: canSentence((st.byCve.get(r.cve) || {}).facts, st.does),
         result: {
           epss: (st.byCve.get(r.cve) || {}).epss || null,
           cvss: (st.byCve.get(r.cve) || {}).cvss || null,
@@ -250,7 +251,7 @@ export function startComparePage({ env, api, lineIcons, onSay }) {
       chip.append(el('b', null, p.priority || 'unscored'));
       mid.append(chip);
       // the second text line, as on the first page: what attackers can do
-      const what = el('span', 'cmp-row-what', p.can ? 'Attackers can ' + p.can : p.reason || '');
+      const what = el('span', 'cmp-row-what', p.can || p.reason || '');
       mid.append(what);
       li.append(mid);
       const right = el('div', 'cmp-row-right');
@@ -415,5 +416,5 @@ export function startComparePage({ env, api, lineIcons, onSay }) {
   });
 
   loadSources();
-  return { render };
+  return { render, exportRows: () => findings };
 }

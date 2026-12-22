@@ -107,6 +107,9 @@ export function comparePoints(findings, xId, yId, axes) {
     priority: f.priority,
     days: f.days,
     triage: !!f.triage,
+    // the two text lines of the row, carried through to the list
+    can: f.can || '',
+    reason: f.reason || '',
     x: axisValue(xAxis, f.result, f.extra),
     y: axisValue(yAxis, f.result, f.extra),
   }));

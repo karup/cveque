@@ -9,7 +9,7 @@
 
 import { el, svgEl, iconNode, sign, plural } from './dom.js';
 import { createCombobox } from './combobox.js';
-import { INTERNET, changeKind, rename, setProducts, usersOf } from '../env/graph.js';
+import { INTERNET, changeKind, rename, setProducts, setTags, usersOf } from '../env/graph.js';
 import { judge, influence } from '../env/brain.js';
 import { kindName, reachText, versionField, chipGroup, helpNode, addGuard, removeButton } from './details.js';
 
@@ -21,6 +21,15 @@ const STATE_WORDS = {
   too_many: 'Too many CVEs at once',
   failed: 'The lookup failed',
 };
+
+// A product the knowledge knows but the library cannot look up, because the
+// knowledge gives it no NVD name (no CPE). The page says so, instead of
+// asking which product it is.
+function notLookedUp(knowledge, system) {
+  if (!knowledge || system.products !== null) return false;
+  const entry = knowledge.get(system.kind);
+  return !!(entry && entry.product && !(entry.cpe && entry.cpe.length));
+}
 
 function chevron() {
   const svg = svgEl('svg', {
@@ -45,7 +54,7 @@ export function createSystems(ctx) {
   const addCombo = createCombobox({
     input: $('add-q'),
     listbox: $('add-listbox'),
-    search: (text) => ctx.searchProducts(text),
+    search: (text) => ctx.searchProducts(text, { addFree: true }),
     pick: (option) => {
       ctx.addFromOption(option);
       $('add-q').value = '';
@@ -53,6 +62,10 @@ export function createSystems(ctx) {
     },
     minChars: 1,
   });
+
+  // the tag filter of the list: every keystroke renders again
+  const runQ = $('run-q');
+  if (runQ) runQ.addEventListener('input', () => ctx.render());
 
   // --- the rows -----------------------------------------------------------
 
@@ -98,7 +111,18 @@ export function createSystems(ctx) {
   function render(st) {
     const knowledge = st.knowledge;
     const byId = new Map(st.drawing.systems.map((s) => [s.id, s]));
-    const real = st.drawing.systems.filter((s) => s.kind !== INTERNET);
+    let real = st.drawing.systems.filter((s) => s.kind !== INTERNET);
+    // the tag filter of the list: the reader's own tags and the kind's tags
+    const needle = ((($('run-q') || {}).value || '').trim()).toLowerCase();
+    if (needle && knowledge) {
+      real = real.filter(
+        (s) =>
+          (s.tags || []).some((t) => t.toLowerCase().includes(needle)) ||
+          (((knowledge.get(s.kind) || {}).tags || []).some((t) =>
+            t.toLowerCase().includes(needle)
+          ))
+      );
+    }
     // the systems in the order of their first CVE in inOrder (st.findings is
     // already sorted that way), so the most urgent system leads; systems
     // without findings keep their name order at the end
@@ -130,6 +154,11 @@ export function createSystems(ctx) {
     }
 
     const items = real.map((system) => row(st, knowledge, byId, system, reach));
+    if (needle && !real.length) {
+      const note = el('li', 'sys-none', 'No system carries that tag.');
+      list.replaceChildren(note);
+      return;
+    }
     list.replaceChildren(...items);
     if (askFocus) {
       const target = list.querySelector('[data-focus-key="ask-' + askFocus + '"]');
@@ -158,6 +187,13 @@ export function createSystems(ctx) {
     const nameWrap = el('span', 'sys-name-wrap');
     nameWrap.append(el('span', 'sys-name', system.name));
     nameWrap.append(el('span', 'sys-reach', reachText(r, byId)));
+    // the reader's own tags, small under the name
+    const ownTags = system.tags || [];
+    if (ownTags.length) {
+      const tagRow = el('span', 'sys-tags-row');
+      for (const tag of ownTags) tagRow.append(el('span', 'tag-chip small', tag));
+      nameWrap.append(tagRow);
+    }
     openBtn.append(nameWrap);
     openBtn.addEventListener('click', () => {
       if (open.has(system.id)) open.delete(system.id);
@@ -191,6 +227,11 @@ export function createSystems(ctx) {
 
   function fillState(st, knowledge, system, info, counts, node) {
     const state = info.state;
+    // a product the library cannot look up: say so, do not ask
+    if (state === 'no_product' && notLookedUp(knowledge, system)) {
+      node.textContent = 'Not looked up: the library has no NVD name for this product.';
+      return;
+    }
     if (state === 'ok') {
       if (!system.version) {
         const n = counts.total + counts.unsure;
@@ -199,7 +240,23 @@ export function createSystems(ctx) {
           : 'Add the version';
         return;
       }
-      if (!counts.total && !counts.unsure) {
+      // the version the data does not recognise: nothing can be said, so
+      // never a clean look, and the example and where to find it are shown
+      if (info.version_form === 'unknown') {
+        let text = 'This version does not look like the ones in the data.';
+        if (info.version_example) text += ' Example: ' + info.version_example;
+        if (info.version_where) text += ' (' + info.version_where + ')';
+        node.textContent = text;
+        return;
+      }
+      // clean only when nothing is affected and nothing is left to check by
+      // hand; a system whose CVEs are all "check by hand" says the number,
+      // it does not look clean
+      if (!counts.total) {
+        if (counts.unsure) {
+          node.textContent = plural(counts.unsure, 'CVE') + ' to check by hand';
+          return;
+        }
         node.textContent = info.not_affected
           ? plural(info.not_affected, 'CVE') + ' do not affect this version'
           : 'No CVEs found for this version';
@@ -264,6 +321,9 @@ export function createSystems(ctx) {
     reachRow.append(reachDd);
     facts.append(reachRow);
     box.append(facts);
+
+    // the reader's own tags: saved in the file, never sent anywhere
+    box.append(tagsNode(ctx, system));
 
     // what would help, and the influence, for an open system only. Both ask
     // the brain about the raw findings (with the facts), not the judged ones.
@@ -354,7 +414,9 @@ export function createSystems(ctx) {
     row.append(el('dt', null, 'NVD product'));
     const dd = el('dd');
     const asks = info.state === 'no_product' || info.state === 'unknown_product';
-    if (!asks && info.products && info.products.length) {
+    if (notLookedUp(knowledge, system)) {
+      dd.textContent = 'Not looked up: the knowledge has no NVD name for it.';
+    } else if (!asks && info.products && info.products.length) {
       dd.textContent = info.products.join(', ');
     } else if (asks) {
       // the question field: the knowledge first, then the NVD products
@@ -398,6 +460,55 @@ export function createSystems(ctx) {
     }
     row.append(dd);
     return row;
+  }
+
+  // The reader's own tags of one system: chips with a remove, and a field to
+  // add one. At most 8, each up to 24 characters, saved in the file, never
+  // sent anywhere, and no influence on the priority.
+  function tagsNode(ctx, system) {
+    const box = el('div', 'sys-tags');
+    box.append(el('span', 'sys-tags-label', 'Your tags'));
+    const tags = system.tags || [];
+    for (const tag of tags) {
+      const chip = el('span', 'tag-chip');
+      chip.append(document.createTextNode(tag));
+      const rm = el('button', 'tag-x', '×');
+      rm.type = 'button';
+      rm.setAttribute('aria-label', 'Remove the tag ' + tag + ' from ' + system.name);
+      rm.addEventListener('click', () => {
+        ctx.setDrawing(
+          (drawing) => setTags(drawing, system.id, tags.filter((t) => t !== tag)),
+          'the tag ' + tag + ' was removed'
+        );
+      });
+      chip.append(rm);
+      box.append(chip);
+    }
+    const input = el('input', 'tag-input');
+    input.type = 'text';
+    input.maxLength = 24;
+    input.placeholder = tags.length >= 8 ? 'No more tags' : 'Add a tag';
+    input.setAttribute('aria-label', 'Add a tag to ' + system.name);
+    input.disabled = tags.length >= 8;
+    const add = () => {
+      const value = input.value.trim();
+      input.value = '';
+      if (!value || tags.length >= 8) return;
+      if (tags.some((t) => t.toLowerCase() === value.toLowerCase())) return;
+      ctx.setDrawing(
+        (drawing) => setTags(drawing, system.id, [...tags, value]),
+        'the tag ' + value + ' was added'
+      );
+    };
+    input.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        add();
+      }
+    });
+    input.addEventListener('change', add);
+    box.append(input);
+    return box;
   }
 
   return { render, addCombo };

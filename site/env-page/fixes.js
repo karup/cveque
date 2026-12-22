@@ -14,6 +14,7 @@
 import { el, glyph, iconNode, plural, fmtDate } from './dom.js';
 import { judge, inOrder } from '../env/brain.js';
 import { INTERNET } from '../env/graph.js';
+import { canSentence } from '../env/does.js';
 
 // The sign of each priority, as on the list page.
 const PRIORITY_GLYPH = { 'P1+': 'p1x', P1: 'p1', P2: 'p2', P3: 'p3', P4: 'p4' };
@@ -273,6 +274,9 @@ export function createFixes(ctx) {
         el('p', 'fix-prio', 'Priority ' + row.priority + (why ? ': ' + why : ''))
       );
     }
+    // what attackers can do, from the library's words for its first CWE
+    const can = result ? canSentence(result.facts, st.does) : '';
+    if (can) box.append(el('p', 'fix-can', can));
     // what changed here, and why, when the environment lowered it
     const lowered = (row.reasons || []).find((r) => r.code === 'lowered');
     if (lowered) box.append(el('p', 'fix-lowered', lowered.text));

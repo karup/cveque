@@ -160,6 +160,7 @@ export function createStore({
     systemInfo: new Map(), // system id -> what the page shows for it
     byCve: new Map(), // cve -> the score result of the lookup
     fixedIn: new Map(), // system+cve -> the version that repairs it
+    repairedBy: new Map(), // system+cve -> {update, near}, as the library says
     meta: null, // the lookup meta: built_at, epss_date, without_products
     lastEffect: null, // what the last change did
     canUndo: false,
@@ -229,7 +230,7 @@ export function createStore({
       // Before the environment is loaded there is nothing to judge with.
       state.systemInfo = info;
       state.fixedIn = new Map();
-      state.lastAffected = new Map();
+      state.repairedBy = new Map();
       state.findings = [];
       state.unsure = [];
       state.rawFindings = [];
@@ -239,7 +240,7 @@ export function createStore({
     const sure = [];
     const maybe = [];
     const fixedIn = new Map();
-    const lastAffected = new Map();
+    const repairedBy = new Map();
     let notAffected = 0;
     for (const system of state.drawing.systems) {
       if (system.kind === INTERNET) continue;
@@ -265,6 +266,12 @@ export function createStore({
         products,
         version: system.version,
         update: entry.update,
+        near: entry.near || null,
+        // when the version does not look like the ones in the data, the
+        // library says so and nothing can be judged for this system
+        version_form: entry.version_form || null,
+        version_example: entry.version_example || null,
+        version_where: entry.version_where || null,
         not_affected: entry.not_affected || 0,
         unknown_products: entry.unknown_products || [],
       });
@@ -272,14 +279,21 @@ export function createStore({
         const result = state.byCve.get(row.cve);
         fixedIn.set(system.id + '\u0000' + row.cve, row.fixed_in);
         sure.push(findingOf(system.id, row.cve, result));
-        lastAffected.set(system.id + ' ' + row.cve, row.last_affected ?? null);
+        // the library says which version repairs this CVE; the page never
+        // works it out from fixed_in or last_affected
+        if (row.repaired_by) {
+          repairedBy.set(system.id + '\u0000' + row.cve, {
+            update: !!row.repaired_by.update,
+            near: !!row.repaired_by.near,
+          });
+        }
       }
       for (const m of entry.maybe || []) {
         maybe.push({ finding: unknownFinding(system.id, m.cve, null), why: m.why });
       }
     }
     state.fixedIn = fixedIn;
-    state.lastAffected = lastAffected;
+    state.repairedBy = repairedBy;
     state.findings = inOrder(judge(state.drawing, sure, state.knowledge));
     const judgedMaybe = judge(
       state.drawing,
@@ -470,6 +484,7 @@ export function createStore({
       try {
         environment = await api.getEnvironment();
         state.environment = environment;
+        state.does = environment.does || null;
         state.knowledge = makeKnowledge(environment);
         state.ready = true;
       } catch (err) {

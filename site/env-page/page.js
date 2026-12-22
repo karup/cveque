@@ -8,6 +8,7 @@
 // here belongs to #environment.
 
 import { createStore, BROKEN_KEY } from '../env/store.js';
+import { whyOf } from '../env/search.js';
 import { INTERNET, addSystem, connect } from '../env/graph.js';
 import { removeStored } from '../keys.js';
 import { captureFocus, restoreFocus, makeAnnouncer, glyph, fmtInt, fmtDate, plural } from './dom.js';
@@ -87,44 +88,79 @@ export function startEnvPage({ api, onState } = {}) {
 
   // --- the shared pieces the views call ----------------------------------
 
-  // The search behind every "add a system" field: the knowledge first (names,
-  // aliases, products and roles), then the NVD products from two letters on.
-  async function searchProducts(text) {
+  // The search behind every "add a system" field, in three groups: our own
+  // knowledge first, then the NVD products with their number of CVEs, then
+  // "Add '…' without a product". An option found by an alias or a tag says
+  // so, and a product the library cannot look up says "not looked up". The
+  // last group, and the group heads, are for the environment's add fields
+  // (opts.addFree); the first page's product search gets the plain list, so a
+  // word that finds nothing still says so.
+  async function searchProducts(text, opts = {}) {
     const knowledge = store.state.knowledge;
     const out = [];
     const seen = new Set();
     const labels = new Set();
     if (knowledge) {
+      let firstOurs = true;
       for (const entry of knowledge.find(text)) {
         if (seen.has(entry.id)) continue;
         seen.add(entry.id);
         labels.add(String(entry.name).toLowerCase());
         const role = entry.role ? knowledge.get(entry.role) : null;
+        // why it was found when it is not the name
+        let detail = whyOf(entry, text) || '';
+        if (detail === entry.role && role) detail = role.name;
+        // a product without a CPE cannot be looked up, and the box says so
+        if (entry.product && !(entry.cpe && entry.cpe.length)) {
+          detail = 'not looked up';
+        } else if (entry.product && role && !detail) {
+          detail = role.name;
+        }
         out.push({
           value: entry.id,
           label: entry.name,
-          detail: entry.product && role ? role.name : '',
+          detail,
+          groupLabel: firstOurs ? 'Ours' : '',
           data: { kind: entry.id, name: entry.name, products: null },
         });
+        firstOurs = false;
       }
     }
     if (String(text).length >= 2) {
       try {
         const answer = await api.getProducts(text);
+        let firstNvd = true;
         for (const p of (answer && answer.products) || []) {
           // the knowledge already names this product: its own entry is better
           if (seen.has(p.id) || labels.has(String(p.product).toLowerCase())) continue;
           seen.add(p.id);
+          const n = typeof p.cves === 'number' ? fmtInt(p.cves) : null;
           out.push({
             value: p.id,
             label: p.product,
-            detail: p.vendor || '',
+            detail: [p.vendor, n ? n + (n === '1' ? ' CVE' : ' CVEs') : null]
+              .filter(Boolean)
+              .join(', '),
+            groupLabel: firstNvd ? 'From NVD' : '',
             data: { kind: 'box', name: p.product, products: [p.id] },
           });
+          firstNvd = false;
         }
       } catch {
         // the NVD search may fail; the knowledge results stand on their own
       }
+    }
+    // the last group: add the text as a system without a product, unless the
+    // text is a name we already know. Only for the environment's add fields.
+    const needle = String(text).trim();
+    if (opts.addFree && needle && !labels.has(needle.toLowerCase())) {
+      out.push({
+        value: '__add__' + needle,
+        label: 'Add “' + needle + '” without a product',
+        detail: '',
+        groupLabel: '',
+        data: { kind: 'box', name: needle, products: null },
+      });
     }
     return out;
   }

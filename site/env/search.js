@@ -89,6 +89,42 @@ function entryTier(q, words, fields) {
   return whole === 9 ? 4 : whole;
 }
 
+/**
+ * Why an entry was found, when it is not the name: the alias, tag, id or role
+ * the query matched, in that order. null when the name (with its brackets,
+ * which are names of their own) carries the query, so the box needs no note.
+ */
+export function whyOf(entry, text) {
+  const q = normalize(text);
+  if (!q) return null;
+  const words = q.split(' ').filter(Boolean);
+  const nameFields = [];
+  const push = (v) => {
+    const n = normalize(v);
+    if (n) nameFields.push(n);
+  };
+  push(entry.name);
+  for (const g of String(entry.name || '').match(/\(([^)]+)\)/g) || []) {
+    push(g.replace(/[()]/g, ''));
+  }
+  if (entryTier(q, words, nameFields) !== 9) return null;
+  let best = null;
+  let bestTier = 9;
+  const consider = (raw) => {
+    if (raw == null || raw === '') return;
+    const tier = entryTier(q, words, [normalize(raw)]);
+    if (tier < bestTier) {
+      bestTier = tier;
+      best = raw;
+    }
+  };
+  for (const a of entry.aliases || []) consider(a);
+  for (const t of entry.tags || []) consider(t);
+  consider(entry.id);
+  consider(entry.role);
+  return best;
+}
+
 // Does a product's own name or alias equal the whole query?
 function exactName(entry, q) {
   const names = [entry.name, ...(entry.aliases || [])].map(normalize);

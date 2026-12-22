@@ -30,7 +30,19 @@ export function createCombobox({ input, listbox, search, pick, minChars = 0, deb
 
   function render() {
     const items = [];
+    let lastGroup = null;
     options.forEach((option, i) => {
+      // a group header when the group changes and the option names one; the
+      // header is not an option, so the arrow keys step over it
+      const group = option.groupLabel || null;
+      if (group && group !== lastGroup) {
+        const head = document.createElement('li');
+        head.setAttribute('role', 'presentation');
+        head.className = 'combo-group';
+        head.textContent = group;
+        items.push(head);
+      }
+      lastGroup = group;
       const li = document.createElement('li');
       li.setAttribute('role', 'option');
       li.id = optionId(i);
@@ -52,7 +64,8 @@ export function createCombobox({ input, listbox, search, pick, minChars = 0, deb
 
   function setActive(i) {
     active = i;
-    const lis = listbox.children;
+    // only the options, so a group header does not shift the steps
+    const lis = listbox.querySelectorAll('[role=option]');
     for (let k = 0; k < lis.length; k++) {
       lis[k].setAttribute('aria-selected', String(k === i));
     }

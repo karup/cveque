@@ -131,6 +131,7 @@ export function toFile(drawing) {
       name: s.name,
       version: s.version,
       products: s.products === undefined ? null : s.products,
+      tags: s.tags && s.tags.length ? [...s.tags] : null,
       uses: [...s.uses],
     })),
   };
@@ -220,8 +221,28 @@ function readSystem(row, at, ids) {
     name: row.name,
     version,
     products: readProducts(row, row.id),
+    tags: readTags(row, row.id),
     uses: row.uses.filter((target) => typeof target === 'string'),
   };
+}
+
+// The reader's own tags of one row: null when the file has none (older files
+// are fine), else a list of at most 8 tags of up to 24 characters.
+const MAX_TAGS = 8;
+const MAX_TAG_LENGTH = 24;
+
+function readTags(row, id) {
+  if (row.tags === undefined || row.tags === null) return null;
+  const list = row.tags;
+  if (!Array.isArray(list) || list.length > MAX_TAGS) {
+    throw new Error(`The tags of ${id} are not valid`);
+  }
+  for (const tag of list) {
+    if (typeof tag !== 'string' || !tag.trim() || tag.length > MAX_TAG_LENGTH) {
+      throw new Error(`The tags of ${id} are not valid`);
+    }
+  }
+  return [...new Set(list.map((tag) => tag.trim()))];
 }
 
 // The NVD product names of one row: null when the file has none (older

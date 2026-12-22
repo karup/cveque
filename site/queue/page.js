@@ -18,9 +18,20 @@ import {
   PRIORITY_KEYS,
 } from './model.js';
 import { INTERNET } from '../env/graph.js';
+import { canSentence } from '../env/does.js';
 
 const TIER_GLYPH = { p1plus: 'p1x', p1: 'p1', p2: 'p2', p3: 'p3', p4: 'p4', unscored: 'none' };
 const TIER_COLOR = { p1plus: '--p1x', p1: '--p1', p2: '--p2', p3: '--p3', p4: '--p4', unscored: '--p4' };
+
+// "repairs N of M", with ", K to check by hand" when the library could not say
+// for K more. Empty when the answer carries no repaired_by, so the row then
+// says "Update to X" and nothing else.
+function repairsText(v) {
+  if (!v || typeof v.repairs !== 'number' || typeof v.of !== 'number') return '';
+  let s = 'repairs ' + v.repairs + ' of ' + v.of;
+  if (typeof v.maybe === 'number' && v.maybe > 0) s += ', ' + v.maybe + ' to check by hand';
+  return s;
+}
 
 export function startQueuePage({ env, lineIcons, onSay }) {
   const $ = (id) => document.getElementById(id);
@@ -94,6 +105,8 @@ export function startQueuePage({ env, lineIcons, onSay }) {
       tip.textContent = deadlineText(c.days) + (c.reason ? ' · ' + c.reason : '');
       line.append(head, tip);
       const result = st.byCve && st.byCve.get(c.cve);
+      const can = result ? canSentence(result.facts, st.does) : '';
+      if (can) line.append(el('span', 'q-cve-can', can));
       const kev = result ? kevDueNote(result, new Date()) : '';
       if (kev) line.append(el('span', 'q-cve-kev', kev));
       if (c.triage) line.append(el('span', 'q-cve-triage', 'Look for signs of compromise first, and save evidence'));
@@ -126,11 +139,27 @@ export function startQueuePage({ env, lineIcons, onSay }) {
     text.append(nameLine);
 
     const upd = el('div', 'q-update');
-    if (row.update) {
-      const t = el('span', 'q-update-to', updateText(row.update));
-      if (!row.update.later_than) t.title = 'or later';
+    if (row.versionForm === 'unknown') {
+      // the version does not look like the ones in the data: say so, with the
+      // example and where to find it, and never a repair number or a tick
+      let text = 'This version does not look like the ones in the data.';
+      if (row.versionExample) text += ' Example: ' + row.versionExample;
+      if (row.versionWhere) text += ' (' + row.versionWhere + ')';
+      upd.append(el('span', 'q-vform', text));
+    } else if (row.lead) {
+      const t = el('span', 'q-update-to', updateText(row.lead));
+      if (!row.lead.later_than) t.title = 'or later';
       upd.append(t);
-      upd.append(el('span', 'q-repairs', 'repairs ' + row.update.repairs + ' of ' + row.update.of));
+      const rep = repairsText(row.lead);
+      if (rep) upd.append(el('span', 'q-repairs', rep));
+      // the other version, quiet, when both are there
+      if (row.near && row.lead === row.near && row.update) {
+        const all = typeof row.near.of === 'number' ? ': all ' + row.near.of : '';
+        upd.append(el('span', 'q-alt', 'or ' + row.update.version + all));
+      } else if (row.near && row.lead === row.update) {
+        const nearRep = repairsText(row.near);
+        if (nearRep) upd.append(el('span', 'q-alt', row.near.version + ' ' + nearRep));
+      }
     } else {
       const no = el('span', 'q-nofix');
       no.append(document.createTextNode('No fix is named. Look at the vendor’s page. '));
@@ -146,11 +175,40 @@ export function startQueuePage({ env, lineIcons, onSay }) {
     section.append(barNode(row, css));
 
     const right = el('div', 'q-right');
-    if (row.update) {
+    if (row.versionForm === 'unknown') {
+      // a field to correct the version; no Done and no tick for a version the
+      // data does not recognise
+      const field = el('input', 'q-fixver');
+      field.type = 'text';
+      field.placeholder = 'the version you run';
+      field.setAttribute('aria-label', 'the version you run');
+      field.value = row.version || '';
+      const ok = el('button', 'btn', 'Set');
+      ok.type = 'button';
+      ok.addEventListener('click', () => {
+        const v = field.value.trim();
+        if (v) setVersion(row, v);
+      });
+      field.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter') {
+          const v = field.value.trim();
+          if (v) setVersion(row, v);
+        }
+      });
+      right.append(field, ok);
+    } else if (row.lead) {
       const done = el('button', 'btn q-done', 'Done');
       done.type = 'button';
-      done.addEventListener('click', () => startDone(row, done));
+      done.addEventListener('click', () => startDone(row, done, row.lead));
       right.append(done);
+      // when both versions are there, Done offers the other one too
+      if (row.update && row.near) {
+        const other = row.lead === row.near ? row.update : row.near;
+        const alt = el('button', 'btn q-done q-done-alt', 'or ' + other.version);
+        alt.type = 'button';
+        alt.addEventListener('click', () => startDone(row, alt, other));
+        right.append(alt);
+      }
     }
     section.append(right);
 
@@ -160,11 +218,12 @@ export function startQueuePage({ env, lineIcons, onSay }) {
 
   // Done sets the version. When the library only knows the fix is above a
   // version (later_than), the page asks for the version you installed.
-  function startDone(row, btn) {
+  function startDone(row, btn, target) {
     const section = btn.closest('.q-row');
     if (section.querySelector('.q-askver')) return;
-    if (!row.update.later_than) {
-      setVersion(row, row.update.version);
+    const want = target || row.lead;
+    if (!want.later_than) {
+      setVersion(row, want.version);
       return;
     }
     const ask = el('div', 'q-askver');

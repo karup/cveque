@@ -13,7 +13,7 @@ export function createEmpty(ctx) {
   const combo = createCombobox({
     input: $('empty-q'),
     listbox: $('empty-listbox'),
-    search: (text) => ctx.searchProducts(text),
+    search: (text) => ctx.searchProducts(text, { addFree: true }),
     pick: (option) => {
       ctx.addFromOption(option);
       $('empty-q').value = '';

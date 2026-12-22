@@ -252,6 +252,24 @@ async function main() {
       }
     }
 
+    // the Export menu, open in the header, with the example loaded so the
+    // count shows, in light and dark at 1440 and 390
+    for (const theme of ['light', 'dark']) {
+      for (const [width, height] of [[1440, 900], [390, 900]]) {
+        const pg = await open(base + '/?theme=' + theme + '#environment', { w: width, h: height });
+        await sleep(800);
+        await pg.ev(`document.getElementById('empty-example').click()`);
+        for (let i = 0; i < 50; i++) {
+          await sleep(150);
+          if (await pg.ev(`document.querySelectorAll('#run-list .sys').length > 0`)) break;
+        }
+        await pg.ev(`document.getElementById('export-btn').click()`);
+        await sleep(300);
+        await pg.shot(path.join(SHOTS, 'export-menu-' + theme + '-' + width + '.webp'));
+        pg.close();
+      }
+    }
+
     // the 390 px composite of the start and results screens
     const frame = await open(base + '/shots/phone.html', { w: 1720, h: 2500 });
     await sleep(2500);

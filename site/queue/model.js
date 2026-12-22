@@ -6,34 +6,7 @@
 // sorts inside a priority. The rows come from the store's findings and its
 // system info, so the queue and the environment tell the same story.
 
-// Compare two versions, part by part, numbers as numbers and the rest as
-// text, the way the dev server does, so a CVE is repaired by the update that
-// reaches it.
-export function compareVersions(a, b) {
-  const pa = String(a ?? '').split('.');
-  const pb = String(b ?? '').split('.');
-  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
-    const x = pa[i] ?? '';
-    const y = pb[i] ?? '';
-    const nx = Number(x);
-    const ny = Number(y);
-    if (Number.isFinite(nx) && Number.isFinite(ny) && nx !== ny) return nx < ny ? -1 : 1;
-    if (x !== y) return x < y ? -1 : 1;
-  }
-  return 0;
-}
-
-// A CVE counts as repaired when it names a fix or a last affected version and
-// the update reaches it: the fix at or below the update, or the last affected
-// version strictly below the update.
-export function updateCovers(update, cve) {
-  if (!update || !update.version) return false;
-  if (cve.fixed) return compareVersions(cve.fixed, update.version) <= 0;
-  if (cve.lastAffected) return compareVersions(update.version, cve.lastAffected) > 0;
-  return false;
-}
-
-// The key of one CVE on one system, as the store's fixedIn map holds them.
+// The key of one CVE on one system, as the store's maps hold them.
 export function cveKey(systemId, cve) {
   return systemId + '\u0000' + cve;
 }
@@ -120,29 +93,44 @@ export function queueRows(st) {
       const info = (st.systemInfo && st.systemInfo.get(id)) || {};
       const counts = { p1plus: 0, p1: 0, p2: 0, p3: 0, p4: 0, unscored: 0 };
       for (const r of rows) counts[tierOf(r.priority)] += 1;
-      return {
-        system: id,
-        name: system ? system.name : id,
-        kind: system ? system.kind : id,
-        version: system && system.version ? system.version : null,
-        update: info.update || null,
-        triage: rows.some((r) => r.triage),
-        counts,
-        total: rows.length,
-        cves: rows.map((r) => ({
+      const update = info.update || null;
+      const near = info.near || null;
+      const cves = rows.map((r) => {
+        const by = (st.repairedBy && st.repairedBy.get(cveKey(id, r.cve))) || null;
+        return {
           cve: r.cve,
           priority: r.priority,
           tier: tierOf(r.priority),
           days: r.days,
           triage: !!r.triage,
           reason: specialReason(r),
-          fixed: st.fixedIn ? st.fixedIn.get(cveKey(id, r.cve)) || null : null,
-          lastAffected: st.lastAffected ? st.lastAffected.get(id + ' ' + r.cve) || null : null,
-          repaired: updateCovers(info.update, {
-            fixed: st.fixedIn ? st.fixedIn.get(cveKey(id, r.cve)) || null : null,
-            lastAffected: st.lastAffected ? st.lastAffected.get(id + ' ' + r.cve) || null : null,
-          }),
-        })),
+          // the library says which version repairs this CVE; without that,
+          // nothing counts as repaired
+          byUpdate: !!(by && by.update),
+          byNear: !!(by && by.near),
+        };
+      });
+      // near leads when it repairs every P1+ and P1 that update repairs
+      const attacked = (c) => c.tier === 'p1plus' || c.tier === 'p1';
+      const nearCoversAll = !!near && cves.filter(attacked).every((c) => !c.byUpdate || c.byNear);
+      const lead = nearCoversAll ? near : update;
+      for (const c of cves) c.repaired = nearCoversAll ? c.byNear : c.byUpdate;
+      return {
+        system: id,
+        name: system ? system.name : id,
+        kind: system ? system.kind : id,
+        version: system && system.version ? system.version : null,
+        versionForm: info.version_form || null,
+        versionExample: info.version_example || null,
+        versionWhere: info.version_where || null,
+        update,
+        near,
+        lead,
+        alt: nearCoversAll ? update : near,
+        triage: rows.some((r) => r.triage),
+        counts,
+        total: rows.length,
+        cves,
       };
     })
     .filter((r) => r.cves.length);

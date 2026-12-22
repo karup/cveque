@@ -10,7 +10,7 @@ import {
   toFile,
 } from '../site/env/files.js';
 import { makeKnowledge } from '../site/env/knowledge.js';
-import { setProducts } from '../site/env/graph.js';
+import { setProducts, setTags } from '../site/env/graph.js';
 import {
   buildSample,
   loadEnvironment,
@@ -234,6 +234,7 @@ test('toFile writes the shape of a saved environment', () => {
     'name',
     'version',
     'products',
+    'tags',
     'uses',
   ]);
 });
@@ -276,6 +277,36 @@ test('products ride along in a saved file, within the limits', () => {
   assert.throws(() => fromFile(notAList), /products of t1 are not valid/);
 });
 
+test('the reader’s own tags ride along in a saved file, within the limits', () => {
+  const { drawing, ids } = buildSample();
+  const tagged = setTags(drawing, ids.nginx, ['production', 'team blue']);
+  assert.deepEqual(tagged.systems.find((s) => s.id === ids.nginx).tags, [
+    'production',
+    'team blue',
+  ]);
+  const { drawing: back } = fromFile(toFile(tagged));
+  assert.deepEqual(back.systems.find((s) => s.id === ids.nginx).tags, [
+    'production',
+    'team blue',
+  ]);
+  // a system without tags saves as null and reads back as null
+  assert.equal(fromFile(toFile(drawing)).drawing.systems.find((s) => s.id === ids.nginx).tags, null);
+
+  // the limits: at most 8 tags, each up to 24 characters, none empty
+  const eight = file([{ ...row('t1'), tags: Array.from({ length: 8 }, (_, i) => 't' + i) }]);
+  assert.doesNotThrow(() => fromFile(eight));
+  const atLimit = file([{ ...row('t1'), tags: ['x'.repeat(24)] }]);
+  assert.doesNotThrow(() => fromFile(atLimit));
+  const tooMany = file([{ ...row('t1'), tags: Array.from({ length: 9 }, (_, i) => 't' + i) }]);
+  assert.throws(() => fromFile(tooMany), /tags of t1 are not valid/);
+  const tooLong = file([{ ...row('t1'), tags: ['x'.repeat(25)] }]);
+  assert.throws(() => fromFile(tooLong), /tags of t1 are not valid/);
+  const empty = file([{ ...row('t1'), tags: ['  '] }]);
+  assert.throws(() => fromFile(empty), /tags of t1 are not valid/);
+  const notAList = file([{ ...row('t1'), tags: 'production' }]);
+  assert.throws(() => fromFile(notAList), /tags of t1 are not valid/);
+});
+
 test('fromFile refuses files over the limits', () => {
   assert.throws(() => fromFile('x'.repeat(MAX_FILE_LENGTH + 1)), /too large/);
   const tooMany = [];
@@ -311,9 +342,11 @@ test('fromFile ignores unknown fields and keeps unknown kinds', () => {
     'name',
     'version',
     'products',
+    'tags',
     'uses',
   ]);
   assert.equal(drawing.systems[0].products, null); // an old file without it is fine
+  assert.equal(drawing.systems[0].tags, null); // an old file without tags is fine
   assert.deepEqual(drawing.systems[1].uses, ['t1']);
   assert.equal(drawing.systems[0].version, '1');
 });

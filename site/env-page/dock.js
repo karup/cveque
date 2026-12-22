@@ -55,23 +55,28 @@ export function createDock(ctx) {
     if (!tray) return;
     const knowledge = state.knowledge;
     if (!knowledge) return;
-    const needle = input.value.trim().toLowerCase();
+    const needle = input.value.trim();
     // typing shows the names next to the icons
     tray.classList.toggle('typing', !!needle);
-    const entities = [];
-    const products = [];
-    for (const id of knowledge.kinds()) {
-      const entry = knowledge.get(id);
-      if (!entry || entry.role === 'internet' || id === 'internet') continue;
-      if (needle && !String(entry.name).toLowerCase().includes(needle)) continue;
-      // a product is one that carries a CPE; the entities come first
-      if (entry.cpe && entry.cpe.length) products.push(entry);
-      else entities.push(entry);
+    let kinds;
+    if (needle) {
+      // everything the library search returns, in its order, up to 40
+      kinds = knowledge.find(needle).slice(0, 40);
+    } else {
+      // the entities first, then the products, each by name
+      const entities = [];
+      const products = [];
+      for (const id of knowledge.kinds()) {
+        const entry = knowledge.get(id);
+        if (!entry || entry.role === 'internet' || id === 'internet') continue;
+        if (entry.cpe && entry.cpe.length) products.push(entry);
+        else entities.push(entry);
+      }
+      const byName = (a, b) => a.name.localeCompare(b.name);
+      entities.sort(byName);
+      products.sort(byName);
+      kinds = sort ? [...entities, ...products].sort(sort) : [...entities, ...products];
     }
-    const byName = (a, b) => a.name.localeCompare(b.name);
-    entities.sort(byName);
-    products.sort(byName);
-    const kinds = sort ? [...entities, ...products].sort(sort) : [...entities, ...products];
     const iconFor = (entry) => {
       if (entry.icon) return entry.icon;
       const role = entry.role ? knowledge.get(entry.role) : null;

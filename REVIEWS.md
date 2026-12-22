@@ -3,6 +3,26 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: the seven corrections, the repaired_by rule and the export, 2026-12-22
+
+Maintainer check: 260 unit tests pass, the end-to-end checks pass (including
+saving a view, starting again and opening the file — the same screen back, and
+no request carrying the file), the performance harness holds 60 fps with 40
+systems and about 1,500 findings, and the shots were looked at in light and
+dark at 1440 and 390.
+
+| Severity | Finding | Result |
+|---|---|---|
+| High | The queue counted a CVE as repaired by working it out from versions, and the library's rule was wrong | Fixed: the page never works it out; the library says `repaired_by` per CVE, and the queue, its headline, the start, the bars, the "no fix yet", the lead and the CSV count from that alone; an answer without it counts nothing and says "Update to X" without a number |
+| High | The compare name touched the logo, and the five views did not share one outer margin | Fixed: the icon sits in its own 22 px column (gap measured 8), and the heading starts at 32 px in all five views at 1440 (16 on a phone); the e2e measures both |
+| Medium | The dock search showed only the first hit, and the lookup results did not say what attackers can do | Fixed: the dock shows everything the search returns in its order (entities then products), and "Attackers can …" comes from the library's `does` in the compare, the queue's opened row and the environment detail |
+| Medium | The add-a-system box had no groups and no reason, and a product without a CPE was asked for | Fixed: the box groups ours, "From NVD" with the CVE count, and "Add … without a product"; it says why an entry was found; a product the library cannot look up is "not looked up" |
+| Medium | A system could not carry the reader's own tags, and a check-by-hand-only system looked clean | Fixed: up to 8 own tags, saved in the file, shown on the row and filterable; the clean look needs nothing affected and the number to check by hand said beside it |
+| Medium | The version the data does not recognise was judged like any other | Fixed: `version_form: "unknown"` says so with an example and where to find it, offers a field to correct it, and never a tick |
+| Medium | There was no way to take a view with you | Fixed: the Export menu in every view (CSV with the count, copy as text, save view) and the `cveque-view` file, opened by button or drop, asked first and undone, with no request carrying it |
+
+An independent review (product, security, code) is still due before a release.
+
 ## Unreleased: the layouts of the first page and the name CVEQue, 2026-12-22
 
 Maintainer check: 225 unit tests pass in a separate run, all six views opened on the real data (124,803 CVEs of the year) at 1440 and 390 pixels, light and dark, without console errors or sideways scroll. What was saved under the old name still opens.

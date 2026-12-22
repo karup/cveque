@@ -154,6 +154,9 @@ function loadMock(root) {
     environment.entities = real.entities;
     environment.products = real.products;
   }
+  // the library's words for what attackers can do, by CWE number
+  const doesPath = path.join(dir, 'does.json');
+  if (fs.existsSync(doesPath)) environment.does = read('does.json');
   // the real request and answer of the example company, so the environment,
   // the queue and the compare are looked at with real data
   const examplePath = path.join(dir, 'lookup-example.json');
@@ -688,18 +691,25 @@ async function mockLookup(req, res, mockData) {
         if (!byCve.has(cve.cve)) byCve.set(cve.cve, { product: primary, cve });
       }
     }
-    // The update that would repair the affected CVEs, or nothing to repair.
+    // The update that would repair the affected CVEs. The library tells the
+    // page which CVE each version repairs (repaired_by), and the page never
+    // works that out; the mock stands in for the library, so it works it out
+    // here and says so on every row.
     let repairs = 0;
-    if (latest) {
-      for (const row of affected) {
-        if (row.fixed_in != null && compareVersions(row.fixed_in, latest) <= 0) repairs += 1;
-      }
+    for (const row of affected) {
+      const byUpdate = !!latest && row.fixed_in != null && compareVersions(row.fixed_in, latest) <= 0;
+      row.last_affected = null;
+      row.repaired_by = { update: byUpdate, near: false };
+      if (byUpdate) repairs += 1;
     }
     systemsOut.push({
       ref: sys.ref,
       unknown_products: unknown,
       not_affected: notAffected,
-      update: affected.length && repairs ? { version: latest, repairs, of: affected.length } : null,
+      update:
+        affected.length && repairs
+          ? { version: latest, repairs, maybe: maybe.length, of: affected.length + maybe.length }
+          : null,
       affected,
       maybe,
     });

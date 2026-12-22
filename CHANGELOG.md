@@ -37,8 +37,54 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - The compare, rebuilt: the headline that answers how many stand out, the list
   of first-page rows beside the picture, the priority filter in place of the
   deadline buttons, and the axes that name their ends.
+- The Export menu, in the same place in every view: "CSV of what you see" with
+  the count, "Copy as text", and "Save view". The CSV carries a BOM so Excel
+  shows the names; the environment, queue, compare, list and latest each
+  export what they show, and a "check by hand" row is in it with its reason.
+- The view file (`cveque-view`): "Save view" writes one file with the input and
+  the view, not the results; "Open a file" or dropping it brings it back, asks
+  first when something is there, and is judged with the data of the day. No
+  request carries the file's content.
 
 ### Changed
+
+- The compare row gives its name 8 px from the logo: the icon sits in a 22 px
+  column of its own, so the text never touches it. Measured in the end-to-end
+  checks at every view.
+- All five views start at the same outer margin: the left edge of the heading
+  is 32 px at 1440 in Latest, Your environment, Fix queue, Compare and Your
+  list, and 16 px on a phone. The end-to-end checks measure the five edges.
+- The dock search shows everything the search returns, in its order and up to
+  40: the entities first, then the products, so "waf" brings the Web filter and
+  the products with that tag (Cloudflare, FortiWeb) after it. The names stand
+  beside the icons with 8 px between them.
+- The lookup results say what attackers can do, from the library's words for
+  the first CWE number (`does`): "Attackers can …" in the compare, in the
+  queue's opened row, and in the environment's CVE detail. An unknown number
+  or no table gives no sentence.
+- The queue leads with `near`, the best version that stays in the version line,
+  when it repairs every P1+ and P1 that `update` repairs: the text is "Update
+  to X / repairs N of M" with the other version quiet beside it, and Done
+  offers both. The headline and the start count with the version that leads.
+  Without `near`, nothing changes.
+- The page never works out which CVE an update repairs. The library says it:
+  every affected CVE carries `repaired_by` ({update, near}), and the queue,
+  its headline, the start, the bars, the "no fix yet" line, the lead and the
+  CSV count from that alone. An answer without `repaired_by` counts nothing as
+  repaired and the row says "Update to X" without a number. The version
+  comparison is gone from the queue.
+- `update` and `near` carry `maybe`, the CVEs the data cannot say for: the row
+  reads "repairs 1 of 37, 35 to check by hand".
+- A system whose version the data does not recognise (`version_form: "unknown"`)
+  says so, with an example and where to find it, offers a field to correct it,
+  and never a tick: "This version does not look like the ones in the data."
+- The add-a-system box groups its results: our own first, then "From NVD" with
+  the number of CVEs, then "Add '…' without a product". It says why an entry
+  was found when it is not the name ("Sign-in (IAM), okta"), and a product the
+  library has no NVD name for is "not looked up" instead of being asked for.
+- A system can carry the reader's own tags (up to 8): saved in the file, shown
+  on its row, filterable in "What you run", never sent anywhere, and with no
+  influence on the priority.
 
 - The first page says what its period counts: the line under the headline
   names the first day of the period, and a row whose CVE is older than the

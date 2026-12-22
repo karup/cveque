@@ -87,6 +87,17 @@ test('the picture counts the unknown in their own strip', () => {
   assert.equal(out.unknownY, 1);
 });
 
+test('the picture carries the two text lines to the list', () => {
+  const f = finding({ can: 'Attackers can reach files they should not', reason: 'attacked since 3 Dec' });
+  const out = comparePoints([f], 'epss', 'cvss', AXES);
+  assert.equal(out.points[0].can, 'Attackers can reach files they should not');
+  assert.equal(out.points[0].reason, 'attacked since 3 Dec');
+  // a finding without them gets empty strings, so the row never says "undefined"
+  const bare = comparePoints([finding()], 'epss', 'cvss', AXES);
+  assert.equal(bare.points[0].can, '');
+  assert.equal(bare.points[0].reason, '');
+});
+
 test('the deadline filter keeps the findings of its step', () => {
   assert.equal(deadlineFilter(3, '3'), true);
   assert.equal(deadlineFilter(14, '3'), false);

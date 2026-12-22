@@ -296,7 +296,12 @@ body[data-view=latest] #results-screen{display:none}
 
 /* the environment view runs the full width of the window with 32 px at the
    sides, as the design does; the list keeps its centred column */
-body[data-view=environment] .wrap,body[data-view=latest] .wrap{max-width:none;padding-inline:32px}
+/* every view starts at the same outer margin: latest, environment and list pad
+   their wrap to 32; the queue and compare hold their own wrap at 0 and take
+   the 32 from #main, so the two wraps never add up */
+body[data-view=environment] .wrap,body[data-view=latest] .wrap,body[data-view=list] .wrap{max-width:none;padding-inline:32px}
+body[data-view=queue] .wrap,body[data-view=compare] .wrap{max-width:none;padding-inline:0}
+body[data-view=queue] #main,body[data-view=compare] #main{max-width:none;padding-inline:32px}
 
 /* the work view: the headline row, then the counters, then the two columns */
 .env-head{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:.75rem 1.5rem;padding-block:clamp(1.25rem,3vw,2.25rem) 1rem}
@@ -311,6 +316,12 @@ body[data-view=environment] .wrap,body[data-view=latest] .wrap{max-width:none;pa
 .env-file-pop{margin:0;border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:.3rem;box-shadow:0 8px 24px rgb(0 0 0 / .18)}
 .env-file-pop button{display:block;width:100%;text-align:start;border:0;background:none;padding:.6rem .8rem;min-height:44px;border-radius:8px;cursor:pointer;color:inherit;font:inherit}
 .env-file-pop button:hover{background:var(--sunk)}
+/* the Export menu, in the same place in every view */
+.export-wrap{position:relative}
+.export-pop{position:absolute;top:calc(100% + 6px);right:0;z-index:40;min-width:15rem;margin:0;border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:.3rem;box-shadow:0 8px 24px rgb(0 0 0 / .18)}
+.export-pop button{display:block;width:100%;text-align:start;border:0;background:none;padding:.6rem .8rem;min-height:44px;border-radius:8px;cursor:pointer;color:inherit;font:inherit}
+.export-pop button:hover{background:var(--sunk)}
+.export-note{margin:0;padding:.35rem .8rem .5rem;color:var(--ink-2);font-size:.85rem;border-bottom:1px solid var(--line);margin-bottom:.3rem}
 
 .counters{display:flex;flex-wrap:wrap;gap:.5rem;margin-block:0 1rem}
 .counter{display:inline-flex;align-items:center;gap:.5rem;min-height:44px;padding:.4rem .95rem;border:1px solid var(--edge);border-radius:999px;background:transparent;cursor:pointer;font-weight:600;color:inherit}
@@ -421,6 +432,21 @@ body[data-view=environment] .wrap,body[data-view=latest] .wrap{max-width:none;pa
 .listbox [role=option]{padding:.5rem .7rem;border-radius:8px;cursor:pointer;min-height:40px;display:flex;justify-content:space-between;gap:1rem;align-items:center}
 .listbox [role=option][aria-selected=true]{background:var(--sunk)}
 .listbox .detail{color:var(--ink-2);font-size:.85rem;white-space:nowrap}
+.listbox .combo-group{padding:.45rem .7rem .2rem;font-size:.75rem;letter-spacing:.04em;text-transform:uppercase;color:var(--ink-2)}
+
+/* the tag filter beside "Add a system", and the reader's own tags */
+.run-filter{display:flex;gap:.5rem;align-items:center;flex:1 1 18rem;min-width:0;max-width:28rem}
+.run-filter .add-combo{flex:1 1 10rem;max-width:none}
+.run-q{min-height:40px;border:1px solid var(--edge);border-radius:10px;background:var(--panel);padding:.3rem .7rem;color:inherit;width:8.5rem;flex:none}
+.sys-tags{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center;margin-top:.8rem}
+.sys-tags-label{color:var(--ink-2);font-size:.85rem;margin-right:.2rem}
+.sys-tags-row{display:flex;flex-wrap:wrap;gap:.3rem}
+.tag-chip{display:inline-flex;align-items:center;gap:.3rem;background:var(--sunk);border-radius:999px;padding:.15rem .6rem;font-size:.85rem}
+.tag-chip.small{font-size:.75rem;padding:.05rem .45rem}
+.tag-x{border:0;background:none;color:var(--ink-2);cursor:pointer;padding:0 .1rem;font:inherit;line-height:1}
+.tag-x:hover{color:var(--ink)}
+.tag-input{border:1px dashed var(--edge);border-radius:999px;background:transparent;padding:.2rem .7rem;color:inherit;font:inherit;font-size:.85rem;min-width:7rem;max-width:12rem}
+.sys-none{color:var(--ink-2);padding:.6rem 0;list-style:none}
 
 /* the footer lines and the start-again dialog */
 .env-foot{color:var(--ink-2);font-size:.9375rem;display:grid;gap:.35rem;padding:1.5rem .25rem 2.5rem}
@@ -497,7 +523,7 @@ body.no-motion .tile,body.no-motion .tile-sugg{animation:none}
 .map-card-remove{color:var(--ink-2)}
 .dock-q{min-height:40px;border:1px solid var(--edge);border-radius:10px;background:var(--panel);padding:.3rem .7rem;color:inherit;flex:none;width:9rem}
 .dock-items{display:flex;gap:.4rem;flex:none}
-.dock-chip{display:inline-flex;align-items:center;justify-content:center;border:0;background:transparent;padding:.2rem;min-width:40px;min-height:40px;cursor:grab;color:inherit;font:inherit}
+.dock-chip{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;background:transparent;padding:.2rem;min-width:40px;min-height:40px;cursor:grab;color:inherit;font:inherit}
 .dock-chip svg{width:24px;height:24px}
 .dock-name{display:none}
 .dock-q:focus ~ .dock-items .dock-name, .map-dock.typing .dock-name{display:inline}
@@ -653,7 +679,8 @@ body.no-motion .tile,body.no-motion .tile-sugg{animation:none}
 /* on a phone the columns stack, the field loses its lead, and the tiers
    never cut a word */
 @media(max-width:860px){
-  body[data-view=latest] .wrap{padding-inline:16px}
+  body[data-view=latest] .wrap,body[data-view=list] .wrap{padding-inline:16px}
+  body[data-view=queue] #main,body[data-view=compare] #main{padding-inline:16px}
   .latest-hero{grid-template-columns:minmax(0,1fr);row-gap:14px;padding:10px 0 12px}
   .latest-hero h1,.latest-form,.latest-lede{grid-column:1;grid-row:auto}
   .latest-cols{grid-template-columns:minmax(0,1fr);gap:14px}
@@ -683,7 +710,7 @@ body.no-motion .tile,body.no-motion .tile-sugg{animation:none}
 /* The same quiet style as the first page: the large headline with the
    answer, the white panels, the same rows. The priority signs the points and
    the rows; the deadline is text and sorts inside a priority. */
-.queue-wrap,.compare-wrap{padding-top:12px;padding-bottom:40px}
+.queue-wrap,.compare-wrap{padding-top:12px;padding-bottom:40px;padding-inline:0}
 #queue-view h1,#compare-view h1{font-size:clamp(1.875rem,3.7vw,3.25rem);line-height:1.06;font-weight:690;letter-spacing:-.033em;color:var(--ink-2);margin:0 0 .6rem}
 .queue-lede,.compare-lede{color:var(--ink-2);margin:0 0 18px;max-width:62ch}
 #queue-empty p,#compare-empty p{color:var(--ink-2);margin:0 0 12px;max-width:62ch}
@@ -752,7 +779,9 @@ body.no-motion .queue-panel{transition:none}
 .cmp-tip-head svg{width:16px;height:16px}
 .compare-side{display:flex;flex-direction:column;gap:8px}
 .compare-list{margin:0;padding:8px;background:var(--panel);border-radius:12px;list-style:none;max-height:520px;overflow:auto;font-size:13.5px;color:var(--ink-2)}
-.cmp-row{display:grid;grid-template-columns:30px minmax(0,1fr) auto;gap:8px;align-items:center;padding:8px 10px;border-top:1px solid var(--line);border-radius:8px;cursor:pointer}
+.cmp-row{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:8px;align-items:center;padding:8px 10px;border-top:1px solid var(--line);border-radius:8px;cursor:pointer}
+.cmp-row>.icon{width:22px;height:22px;border-radius:8px}
+.cmp-row>.icon svg{width:22px;height:22px}
 .cmp-row:first-child{border-top:0}
 .cmp-row:hover,.cmp-row:focus{background:var(--line)}
 .cmp-row svg{width:22px;height:22px}
