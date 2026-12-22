@@ -212,6 +212,15 @@ function hideBanner() {
   state.retry = null;
 }
 
+// The sentence for a server that could not be reached: the client's own
+// sentence stands alone, and any other error is told after the words. One
+// mention, never the words twice.
+function reachSentence(err) {
+  const msg = (err && err.message) || '';
+  if (/could not reach the server/i.test(msg)) return msg.endsWith('.') ? msg : msg + '.';
+  return 'Could not reach the server' + (msg ? ': ' + finishSentence(msg) + '.' : '.');
+}
+
 let noDataTimer = null;
 
 async function boot() {
@@ -222,9 +231,7 @@ async function boot() {
     health = await api.getHealth();
   } catch (err) {
     showBanner(
-      err && err.code === 'no_data'
-        ? 'No snapshot loaded yet.'
-        : 'Could not reach the server' + (err && err.message ? ': ' + err.message : '.'),
+      err && err.code === 'no_data' ? 'No snapshot loaded yet.' : reachSentence(err),
       { retry: boot, alert: true }
     );
     return;
@@ -246,15 +253,15 @@ async function boot() {
   try {
     meta = await api.getMeta();
   } catch (err) {
-    showBanner(
-      'Could not reach the server' + (err && err.message ? ': ' + finishSentence(err.message) + '.' : '.'),
-      { retry: boot, alert: true }
-    );
+    showBanner(reachSentence(err), { retry: boot, alert: true });
     return;
   }
   state.meta = meta;
   $('notice').textContent = meta.notice ?? '';
-  $('data-from').textContent = meta.built_at ? 'Data from ' + fmtDate(meta.built_at) : '';
+  const dateText = meta.built_at ? 'Data from ' + fmtDate(meta.built_at) : '';
+  $('data-from').textContent = dateText;
+  const footDate = $('data-from-foot');
+  if (footDate) footDate.textContent = dateText;
   if (meta.stale) {
     showBanner('The data is from ' + fmtDate(meta.built_at) + ' and is older than 48 hours.', { alert: true });
   }
@@ -1958,11 +1965,29 @@ function applyView() {
         current = a;
       } else a.removeAttribute('aria-current');
     }
-    // The row scrolls sideways on a phone; move only the row itself (its
-    // scrollLeft) so the current link is whole and the logo and the rest of the
-    // header stay put. scrollIntoView would scroll the page and the bar too,
-    // which is what pushed the logo off the edge in the queue and the compare.
-    if (current) {
+    // The row scrolls sideways when it does not fit; move only the row itself
+    // (its scrollLeft) so the current link is whole and the logo and the rest
+    // of the header stay put. scrollIntoView would scroll the page and the bar
+    // too, which is what pushed the logo off the edge in the queue and the
+    // compare.
+    syncNav();
+  }
+  document.title =
+    route.view === 'environment' ? 'Your environment - CVEQue' : 'CVEQue';
+  if (latestPage) latestPage.route(route);
+  if (route.view === 'queue' && queuePage && envPage) queuePage.render(envPage.store.state);
+  if (route.view === 'compare' && comparePage && envPage) comparePage.render(envPage.store.state);
+}
+
+// The row of links: the current link whole in view, and the fade at the right
+// edge only while the row goes on past it. The rects are read again after the
+// fonts swap and on a resize, so the link is whole with the real font too.
+function syncNav() {
+  const nav = document.querySelector('.viewnav');
+  if (!nav) return;
+  const current = nav.querySelector('a[aria-current=page]');
+  if (current) {
+    for (let pass = 0; pass < 2; pass++) {
       const navBox = nav.getBoundingClientRect();
       const linkBox = current.getBoundingClientRect();
       const pad = 8;
@@ -1970,14 +1995,15 @@ function applyView() {
         nav.scrollLeft -= navBox.left - linkBox.left + pad;
       } else if (linkBox.right > navBox.right) {
         nav.scrollLeft += linkBox.right - navBox.right + pad;
+      } else {
+        break;
       }
     }
   }
-  document.title =
-    route.view === 'environment' ? 'Your environment - CVEQue' : 'CVEQue';
-  if (latestPage) latestPage.route(route);
-  if (route.view === 'queue' && queuePage && envPage) queuePage.render(envPage.store.state);
-  if (route.view === 'compare' && comparePage && envPage) comparePage.render(envPage.store.state);
+  const goesOn =
+    nav.scrollWidth > nav.clientWidth + 1 &&
+    nav.scrollLeft < nav.scrollWidth - nav.clientWidth - 1;
+  nav.classList.toggle('goes-on', goesOn);
 }
 
 // The header link of the environment shows its number of urgent CVEs, so a
@@ -2144,6 +2170,12 @@ function init() {
   });
   applyView();
   window.addEventListener('hashchange', applyView);
+  // the row of links: the fade follows the scroll, the whole link the resize
+  // and the swap of the font
+  const navRow = document.querySelector('.viewnav');
+  if (navRow) navRow.addEventListener('scroll', () => syncNav());
+  window.addEventListener('resize', () => syncNav());
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => syncNav());
   readSettings();
 
   buildGroups();

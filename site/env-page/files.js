@@ -1,12 +1,15 @@
 // Files in and files out for the environment view: "Open a file" (and a file
 // dropped anywhere on the view) takes a saved environment or a docker-compose
-// file and shows the notes; anything else is a scanner report and goes to the
-// list page, which is built for those. "Save file" downloads the drawing as
-// JSON. "Start again" asks first and can be undone. "Start with an example"
-// loads the example company.
+// file and shows the notes; a saved view or a report of CVE IDs goes to the
+// list page, which is built for those and holds the view's question and undo;
+// a file that is neither stays here and says what it is not. "Save file"
+// downloads the drawing as JSON. "Start again" asks first and can be undone.
+// "Start with an example" loads the example company.
 
 import { fromFile, readCompose, toFile } from '../env/files.js';
 import { emptyDrawing } from '../env/graph.js';
+import { extractCves } from '../logic.js';
+import { isViewFile } from '../viewfile.js';
 
 // The same limit the saved files carry: over it, a compose or saved file is
 // refused, and a report is left to the list page, which reads big files.
@@ -93,14 +96,34 @@ export function createFiles(ctx) {
           ctx.showNote((err && err.message) || 'That file could not be read');
           ctx.render();
         }
-      } else {
-        // a JSON report, not a saved environment: the list page reads it
+      } else if (isViewFile(text) || extractCves(text).length) {
+        // a view file is opened by the list page, which holds the question and
+        // the undo; a JSON report of CVE IDs is a list, and goes there too
         forwardToList(file);
+      } else {
+        notAViewOrList(file);
       }
       return;
     }
-    // anything else is a scanner report, for the list page
-    forwardToList(file);
+    // anything else: over the limit it is left to the list page, which reads
+    // big reports; a small file is a list only when it holds CVE IDs
+    if (file.size > MAX_FILE_BYTES) {
+      forwardToList(file);
+      return;
+    }
+    const text = await file.text();
+    if (extractCves(text).length) {
+      forwardToList(file);
+      return;
+    }
+    notAViewOrList(file);
+  }
+
+  // Neither a saved view nor a list of CVEs: the reader stays where they are,
+  // and the quiet line under the headline says what the file is not.
+  function notAViewOrList(file) {
+    ctx.showNote(file.name + ' is not a saved view or a list of CVEs.');
+    ctx.render();
   }
 
   function openFile() {

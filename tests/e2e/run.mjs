@@ -2142,6 +2142,272 @@ async function main() {
     } finally {
       m18.close();
     }
+    // 19. The page repairs of task 45, each measured on the page.
+    // 19-1: the compare follows its axes: the canvas and the list change with
+    // the chosen axis, not only the labels of the fields
+    const t45c = await open(base + '/?theme=light#environment', { w: 1440, h: 1000 });
+    try {
+      await waitFor(t45c, `!document.getElementById('env-empty').hidden`);
+      await t45c.ev(`document.getElementById('empty-example').click()`);
+      await waitFor(t45c, `document.querySelectorAll('#run-list .sys').length > 0`);
+      await t45c.ev(`window.location.hash = '#compare'`);
+      await waitFor(t45c, `document.querySelectorAll('#cmp-list .cmp-row').length > 0`);
+      const canvasHash = `(() => {
+        const c = document.getElementById('cmp-c');
+        const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+        let h = 0;
+        for (let i = 0; i < d.length; i += 97) h = (h * 31 + d[i]) >>> 0;
+        return String(h);
+      })()`;
+      const firstRow = `document.querySelector('#cmp-list .cmp-row').textContent`;
+      const beforeHash = await t45c.ev(canvasHash);
+      const beforeRow = await t45c.ev(firstRow);
+      await t45c.ev(`(() => { const s = document.getElementById('cmp-x'); s.value = 'priority'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+      await sleep(400);
+      const xHash = await t45c.ev(canvasHash);
+      const xRow = await t45c.ev(firstRow);
+      check('the compare canvas follows a new x axis', beforeHash !== xHash, beforeHash + ' -> ' + xHash);
+      check('the compare list follows a new x axis', beforeRow !== xRow, beforeRow.slice(0, 40));
+      await t45c.ev(`(() => { const s = document.getElementById('cmp-y'); s.value = 'deadline'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+      await sleep(400);
+      const yHash = await t45c.ev(canvasHash);
+      check('the compare canvas follows a new y axis', xHash !== yHash, xHash + ' -> ' + yHash);
+    } finally {
+      t45c.close();
+    }
+
+    // 19-2: the header at seven widths: one line, the logo kept, nothing
+    // overlapping, the date out of the header below 1100 and in the foot, the
+    // selected link whole, and the fade only where the row goes on
+    for (const width of [390, 601, 768, 900, 1010, 1100, 1440]) {
+      const hp = await open(base + '/?theme=light#compare', { w: width, h: 900 });
+      try {
+        await waitFor(hp, `document.body.dataset.view === 'compare'`);
+        await sleep(500);
+        const geo = await hp.ev(`(() => {
+          const bar = document.querySelector('header.bar');
+          const vis = (n) => { const r = n.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+          const kids = [...bar.children].filter(vis).map((n) => ({ id: n.id || String(n.className), r: n.getBoundingClientRect() }));
+          const overlaps = [];
+          for (let i = 0; i < kids.length; i++) {
+            for (let j = i + 1; j < kids.length; j++) {
+              const a = kids[i].r;
+              const b = kids[j].r;
+              if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) {
+                overlaps.push(kids[i].id + '/' + kids[j].id);
+              }
+            }
+          }
+          const links = [...document.querySelectorAll('.viewnav a')].map((a) => Math.round(a.getBoundingClientRect().height));
+          const nav = document.querySelector('.viewnav');
+          const nb = nav.getBoundingClientRect();
+          const cur = document.querySelector('.viewnav a[aria-current=page]');
+          const curBox = cur ? cur.getBoundingClientRect() : null;
+          const img = [...document.querySelectorAll('.brand img')].find((i) => i.getBoundingClientRect().width > 0);
+          const visId = (id) => {
+            const n = document.getElementById(id);
+            const r = n && n.getBoundingClientRect();
+            return !!(r && r.width > 0 && r.height > 0);
+          };
+          return {
+            overlaps,
+            links,
+            curWhole: !curBox || (curBox.left >= nb.left - 1 && curBox.right <= nb.right + 1),
+            logo: img ? { w: Math.round(img.getBoundingClientRect().width), h: Math.round(img.getBoundingClientRect().height) } : null,
+            dateHeader: visId('data-from'),
+            dateFoot: visId('data-from-foot'),
+            mask: getComputedStyle(nav).maskImage !== 'none' || getComputedStyle(nav).webkitMaskImage !== 'none',
+            overflow: nav.scrollWidth > nav.clientWidth + 1,
+            scrollX: document.documentElement.scrollWidth - window.innerWidth,
+          };
+        })()`);
+        check('the header holds one line at ' + width, geo.overlaps.length === 0, geo.overlaps.join(','));
+        check('every link stands on one line at ' + width, geo.links.every((h) => h <= 48), geo.links.join(','));
+        check('the selected link is whole at ' + width, geo.curWhole);
+        check('the page does not scroll sideways at ' + width, geo.scrollX <= 0, String(geo.scrollX));
+        if (width >= 481) {
+          check('the logo keeps its size at ' + width, !!geo.logo && geo.logo.h === 32 && geo.logo.w >= 32, JSON.stringify(geo.logo));
+        } else {
+          check('the phone carries its icon at ' + width, !!geo.logo && geo.logo.h === 24, JSON.stringify(geo.logo));
+        }
+        if (width < 1100) {
+          check('the date moves to the foot below 1100 at ' + width, !geo.dateHeader && geo.dateFoot);
+        } else {
+          check('the date stays in the header at ' + width, geo.dateHeader && !geo.dateFoot);
+        }
+        check('the fade marks the row that goes on at ' + width, geo.mask === geo.overflow, 'mask ' + geo.mask + ' overflow ' + geo.overflow);
+        // the last link, the one a phone cut off today when it is the current one
+        await hp.ev(`window.location.hash = '#list'`);
+        await sleep(400);
+        const lastWhole = await hp.ev(`(() => {
+          const nav = document.querySelector('.viewnav');
+          const nb = nav.getBoundingClientRect();
+          const cur = document.querySelector('.viewnav a[aria-current=page]');
+          if (!cur) return true;
+          const r = cur.getBoundingClientRect();
+          return r.left >= nb.left - 1 && r.right <= nb.right + 1;
+        })()`);
+        check('the last link is whole when chosen at ' + width, lastWhole);
+      } finally {
+        hp.close();
+      }
+    }
+
+    // 19-3: the phone hides the whole drawing bar and shows the lists, and a
+    // drawing chosen on a wide window comes back when the window is wide
+    const ph = await open(base + '/?theme=light#environment', { w: 390, h: 1200 });
+    try {
+      await waitFor(ph, `!document.getElementById('env-empty').hidden`);
+      await ph.ev(`document.getElementById('empty-example').click()`);
+      await waitFor(ph, `document.querySelectorAll('#run-list .sys').length > 0`);
+      await sleep(400);
+      const barGone = await ph.ev(`document.getElementById('map-bar').hidden || getComputedStyle(document.getElementById('map-bar')).display === 'none'`);
+      const listsShown = await ph.ev(`!document.getElementById('env-cols').hidden && document.getElementById('env-map').hidden`);
+      check('the phone hides the whole drawing bar', barGone);
+      check('the phone shows the lists', listsShown);
+      await ph.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
+      await sleep(500);
+      await ph.ev(`document.getElementById('form-drawing').click()`);
+      await sleep(400);
+      check(
+        'the wide window shows the drawing it chose',
+        await ph.ev(`!document.getElementById('env-map').hidden && document.getElementById('env-cols').hidden`)
+      );
+      await ph.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 1200, deviceScaleFactor: 1, mobile: true });
+      await sleep(500);
+      check(
+        'the narrow window shows the lists with the bar hidden',
+        await ph.ev(`!document.getElementById('env-cols').hidden && document.getElementById('env-map').hidden && (document.getElementById('map-bar').hidden || getComputedStyle(document.getElementById('map-bar')).display === 'none')`)
+      );
+      await ph.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
+      await sleep(500);
+      check(
+        'the drawing comes back when the window is wide',
+        await ph.ev(`!document.getElementById('env-map').hidden && document.getElementById('env-cols').hidden`)
+      );
+    } finally {
+      ph.close();
+    }
+
+    // 19-4: no connection: the saved systems stay on screen with the line and
+    // "Try again", the queue and the compare say the same, and the first page
+    // says the server is away once
+    const off = await open(base + '/?theme=light#environment', { w: 1440, h: 1000 });
+    try {
+      await waitFor(off, `!document.getElementById('env-empty').hidden`);
+      await off.ev(`localStorage.setItem('cveque-environment', JSON.stringify({
+        format: 'cveque-environment',
+        version: 1,
+        systems: [
+          { id: 'internet', kind: 'internet', name: 'Internet', version: null, products: null, uses: ['web'] },
+          { id: 'web', kind: 'box', name: 'Web shop', version: '2.1', products: ['made:up:shop'], uses: [] },
+        ],
+      }))`);
+      await off.send('Page.addScriptToEvaluateOnNewDocument', {
+        source: `(() => {
+          const of = window.fetch;
+          window.fetch = function (input, init) {
+            const u = String((input && input.url) || input);
+            if (u.includes('/api/')) return Promise.reject(new TypeError('Failed to fetch'));
+            return of.apply(this, arguments);
+          };
+        })();`,
+      });
+      await off.send('Page.reload');
+      await waitFor(off, `!document.getElementById('env-banner').hidden`, 9000);
+      await sleep(700);
+      const st1 = await off.ev(`(() => ({
+        banner: document.getElementById('env-banner-text').textContent,
+        retry: document.getElementById('env-banner-retry').textContent,
+        retryShown: !document.getElementById('env-banner-retry').hidden,
+        empty: !document.getElementById('env-empty').hidden,
+        work: !document.getElementById('env-work').hidden,
+        rows: document.querySelectorAll('#run-list .sys').length,
+        tiles: document.querySelectorAll('#map-area .tile').length,
+        appBanner: document.getElementById('banner-text').textContent,
+      }))()`);
+      check('the saved systems stay on screen with no connection', st1.work && !st1.empty && st1.rows > 0, JSON.stringify({ rows: st1.rows, work: st1.work }));
+      check('the names and the connections need no server', st1.rows === 1 && st1.tiles > 0, JSON.stringify({ rows: st1.rows, tiles: st1.tiles }));
+      check(
+        'the line says the systems are safe in this browser',
+        st1.banner === 'No connection to the data. Your systems are safe in this browser.',
+        st1.banner
+      );
+      check('the button says Try again', st1.retryShown && st1.retry === 'Try again', st1.retry);
+      check(
+        'the first page says the server is away once',
+        (st1.appBanner.match(/Could not reach the server/g) || []).length === 1,
+        st1.appBanner
+      );
+      await off.ev(`window.location.hash = '#queue'`);
+      await sleep(500);
+      const qLine = await off.ev(`(() => {
+        const shown = (id) => { const n = document.getElementById(id); return !!n && !n.hidden; };
+        const text = (id) => { const n = document.getElementById(id); return n ? n.textContent : null; };
+        return {
+          text: text('queue-offline'),
+          shown: shown('queue-offline'),
+          needs: shown('queue-needs'),
+          retry: shown('queue-offline-retry'),
+        };
+      })()`);
+      check(
+        'the queue says the same line',
+        qLine.shown === true && qLine.retry === true && qLine.needs === false &&
+          qLine.text === 'No connection to the data. Your systems are safe in this browser.',
+        JSON.stringify(qLine)
+      );
+      await off.ev(`window.location.hash = '#compare'`);
+      await sleep(500);
+      const cLine = await off.ev(`(() => {
+        const shown = (id) => { const n = document.getElementById(id); return !!n && !n.hidden; };
+        const text = (id) => { const n = document.getElementById(id); return n ? n.textContent : null; };
+        return {
+          text: text('compare-offline'),
+          shown: shown('compare-offline'),
+          needs: shown('compare-needs'),
+          retry: shown('compare-offline-retry'),
+        };
+      })()`);
+      check(
+        'the compare says the same line',
+        cLine.shown === true && cLine.retry === true && cLine.needs === false &&
+          cLine.text === 'No connection to the data. Your systems are safe in this browser.',
+        JSON.stringify(cLine)
+      );
+    } finally {
+      off.close();
+    }
+
+    // 19-5: a file that is neither a saved view nor a list stays in the
+    // environment and says what it is not; a report of CVE IDs still goes on
+    const wf = await open(base + '/?theme=light#environment', { w: 1440, h: 1000 });
+    try {
+      await waitFor(wf, `!document.getElementById('env-empty').hidden`);
+      const wfDir = mkdtempSync(path.join(os.tmpdir(), 'e2e-wf-'));
+      const badFile = path.join(wfDir, 'bad.json');
+      writeFileSync(badFile, JSON.stringify({ hello: 'world', note: 'not a view and not a list' }));
+      await wf.file('#env-file-input', badFile);
+      await sleep(700);
+      const s = await wf.ev(`(() => ({
+        view: document.body.dataset.view,
+        note: document.getElementById('env-empty-note').textContent,
+        shown: !document.getElementById('env-empty-note').hidden,
+      }))()`);
+      check('a wrong file keeps the person in the environment', s.view === 'environment', s.view);
+      check(
+        'a wrong file says what it is not',
+        s.shown && s.note.includes('bad.json is not a saved view or a list of CVEs.'),
+        s.note
+      );
+      const report = path.join(wfDir, 'report.txt');
+      writeFileSync(report, 'CVE-2021-44228\nCVE-2024-3094\n');
+      await wf.file('#env-file-input', report);
+      await waitFor(wf, `document.body.dataset.view === 'list'`, 6000);
+      check('a report of CVE IDs still goes to the list', true);
+    } finally {
+      wf.close();
+    }
   } finally {
     page.close();
     serverMain.kill();

@@ -17,6 +17,7 @@ import {
   queueCsv,
   queueText,
   PRIORITY_KEYS,
+  OFFLINE_LINE,
 } from './model.js';
 import { INTERNET } from '../env/graph.js';
 import { canSentence } from '../env/does.js';
@@ -255,7 +256,15 @@ export function startQueuePage({ env, lineIcons, onSay }) {
     const empty = $('queue-empty');
     const body = $('queue-body');
     const systems = st && st.drawing ? st.drawing.systems.filter((s) => s.kind !== INTERNET) : [];
-    if (!systems.length) {
+    // no connection and systems saved: the queue has nothing to judge yet, and
+    // says the same line the environment does, with the button to try again
+    const offline =
+      !!(st && st.error && st.error.code !== 'no_data') && systems.length > 0;
+    $('queue-needs').hidden = offline;
+    $('queue-offline').hidden = !offline;
+    $('queue-offline-retry').hidden = !offline;
+    if (offline) $('queue-offline').textContent = OFFLINE_LINE;
+    if (!systems.length || offline) {
       empty.hidden = false;
       body.hidden = true;
       return;
@@ -379,6 +388,10 @@ export function startQueuePage({ env, lineIcons, onSay }) {
   $('queue-csv').addEventListener('click', () => {
     download('cveque-queue.csv', queueCsv(rows), 'text/csv');
     onSay && onSay('The queue CSV download started.');
+  });
+
+  $('queue-offline-retry').addEventListener('click', () => {
+    env.store.start();
   });
 
   return {

@@ -47,8 +47,8 @@ button,input,textarea,progress{font:inherit;color:inherit}
 :focus-visible{outline:3px solid var(--p3);outline-offset:2px}
 .wrap{max-width:1320px;margin:auto;padding:0 clamp(1rem,3vw,2rem)}
 .bar{display:flex;align-items:center;gap:1rem;padding-block:.75rem}
-.brand{white-space:nowrap;display:flex;align-items:center;gap:.6rem;font-weight:650;text-decoration:none;color:inherit}
-.brand-logo{height:30px;width:auto}
+.brand{white-space:nowrap;flex:none;display:flex;align-items:center;gap:.6rem;font-weight:650;text-decoration:none;color:inherit}
+.brand-logo{height:32px;width:auto}
 .brand-icon{height:24px;width:24px}
 .brand-logo-dark,.brand-icon{display:none}
 /* the scheme picks which mark shows */
@@ -74,10 +74,28 @@ button,input,textarea,progress{font:inherit;color:inherit}
   :root .brand .brand-icon{display:none}
 }
 .viewnav{display:flex;gap:.25rem}
-.viewnav a{color:var(--ink-2);text-decoration:none;padding:.45rem .8rem;border-radius:999px;font-weight:600;min-height:40px;display:inline-flex;align-items:center}
+.viewnav a{color:var(--ink-2);text-decoration:none;padding:.45rem .8rem;border-radius:999px;font-weight:600;min-height:40px;display:inline-flex;align-items:center;white-space:nowrap}
 .viewnav a[aria-current=page]{color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--ink)}
+/* The row of links scrolls sideways when it does not fit, up to 1010 px, as
+   on the phone; the 24 px fade at the right edge marks where the row goes on.
+   The current link is scrolled whole into view by the page. */
+@media(max-width:1010px){
+  .viewnav{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+  .viewnav::-webkit-scrollbar{display:none}
+  .viewnav a{flex:none}
+  .viewnav.goes-on{
+    mask-image:linear-gradient(90deg,#000 0,#000 calc(100% - 24px),transparent);
+    -webkit-mask-image:linear-gradient(90deg,#000 0,#000 calc(100% - 24px),transparent);
+  }
+}
 .brand svg{width:22px;height:22px}
 .meta-date{color:var(--ink-2);white-space:nowrap;margin-inline-start:auto}
+/* the date stands in the foot below 1100 px, where the header has no room */
+.foot-date{display:none}
+@media(max-width:1099px){
+  .meta-date{display:none}
+  .foot-date{display:inline}
+}
 .link{background:none;border:0;padding:.6rem 0;min-height:44px;color:var(--ink-2);text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--line);cursor:pointer;display:inline-flex;align-items:center}
 .btn{min-height:44px;padding:.5rem 1.1rem;border-radius:999px;border:1px solid var(--edge);background:transparent;font-weight:600;cursor:pointer;white-space:nowrap}
 .btn.main{background:var(--act);color:var(--act-ink);border-color:var(--act)}
@@ -559,9 +577,8 @@ body.no-motion .tile,body.no-motion .tile-sugg{animation:none}
   .bar{flex-wrap:wrap;gap:.5rem}
   /* the links keep their own row and scroll sideways if they do not fit; the
      current one is scrolled into view by the page */
-  .viewnav{order:3;width:100%;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:.1rem}
-  .viewnav::-webkit-scrollbar{display:none}
-  .viewnav a{flex:none;padding:.45rem .5rem;font-size:.88rem;white-space:nowrap}
+  .viewnav{order:3;width:100%;gap:.1rem}
+  .viewnav a{padding:.45rem .5rem;font-size:.88rem}
   .meta-date{margin-inline-start:0}
   .env-head{position:relative}
   .env-head-main{padding-inline-end:3.4rem}

@@ -6,7 +6,7 @@
 
 import { el, iconNode, glyph } from '../env-page/dom.js';
 import { builtInAxes, comparePoints, PRIORITY_ORDER } from './model.js';
-import { specialReason } from '../queue/model.js';
+import { specialReason, OFFLINE_LINE } from '../queue/model.js';
 import { pct } from '../latest/model.js';
 import { canSentence } from '../env/does.js';
 import { INTERNET } from '../env/graph.js';
@@ -331,7 +331,14 @@ export function startComparePage({ env, api, lineIcons, onSay }) {
     const empty = $('compare-empty');
     const body = $('compare-body');
     const systems = st && st.drawing ? st.drawing.systems.filter((s) => s.kind !== 'internet') : [];
-    if (!systems.length) {
+    // no connection and systems saved: the compare has no findings to place
+    // yet, and says the same line the environment does, with Try again
+    const offline = !!(st && st.error && st.error.code !== 'no_data') && systems.length > 0;
+    $('compare-needs').hidden = offline;
+    $('compare-offline').hidden = !offline;
+    $('compare-offline-retry').hidden = !offline;
+    if (offline) $('compare-offline').textContent = OFFLINE_LINE;
+    if (!systems.length || offline) {
       empty.hidden = false;
       body.hidden = true;
       return;
@@ -346,10 +353,13 @@ export function startComparePage({ env, api, lineIcons, onSay }) {
 
   $('cmp-x').addEventListener('change', () => {
     xId = $('cmp-x').value;
+    // the points come from collect: the picture follows the new axis
+    collect(env.store.state);
     draw();
   });
   $('cmp-y').addEventListener('change', () => {
     yId = $('cmp-y').value;
+    collect(env.store.state);
     draw();
   });
   // the priority filter of the environment, with the counts
@@ -420,6 +430,10 @@ export function startComparePage({ env, api, lineIcons, onSay }) {
   });
   window.addEventListener('resize', () => {
     if (points) draw();
+  });
+
+  $('compare-offline-retry').addEventListener('click', () => {
+    env.store.start();
   });
 
   loadSources();

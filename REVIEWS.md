@@ -3,6 +3,70 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: the page repairs, task 45, 2026-12-22
+
+The six repairs of the design review: "Start again" with its Undo, the compare
+that follows its axes, the header from 601 to 1440, the phone drawing bar, the
+saved work with no connection, and the wrong file. A scan of `site/` now
+watches for names called but never declared, imported or global: that is how
+the missing import was found, and how its class stays closed. Developer
+self-review from the three seats; the maintainer check and the independent
+review are still due.
+
+### Product
+
+| Severity | Finding | Result |
+|---|---|---|
+| Low | With no connection the environment headline still reads "Checking your systems…", a word for work in flight | Reported: the line above the headline ("No connection to the data. Your systems are safe in this browser.") and its button carry the truth; the headline is the store's pending wording and becomes true the moment the lookup runs after "Try again" |
+| Low | The queue and the compare with nothing saved and no connection say "needs a drawing" and leave the news of the connection to the banner | Reported: with systems saved they say the same line as the environment, with its button; with none saved there is no work to lose, and the banner says the server is away |
+| Low | The fade at the right of the link row covers the last 24 px while the row goes on, so the link under it is dimmed | Accepted: the repair asks for a fade where the row goes on; the chosen link is scrolled whole and the fade lifts when the row is at its end |
+| Low | The date in the foot is a line of its own above the privacy note | Accepted: the foot is a grid of lines; the date is a line like the others, and in the header above 1100 it stands where it stood |
+
+### Security
+
+| Severity | Finding | Result |
+|---|---|---|
+| Low | The wrong-file sentence carries the file's name, which the reader controls | Accepted: it reaches the page as text only (the note is built with createTextNode, never markup), and no request carries the file |
+| Low | "Try again" and the offline line could be read as sending the drawing anywhere | Tried: the button only restarts the store's own start(), the same requests the page already makes; the drawing stays in this browser, as the line says |
+
+Tried without a finding: the saved drawing opened with no server (names, tiles
+and connections render from storage alone); the wrong-file rule on a markup
+name, an empty file and a big file (over the limit the list page reads it, as
+before); the compare's axes with no findings (the canvas draws empty, no
+error); the header fade and the scroll with the font unswapped and after the
+swap.
+
+### Code
+
+| Severity | Finding | Result |
+|---|---|---|
+| Low | The undefined-name scan is a plain scan, not a parser: a name bound anywhere in a file counts as bound, and method shorthands count as bound | Accepted: it is conservative on purpose, reporting far too little rather than too much; it names the one real mistake of task 45 and none of the rest of `site/` |
+| Low | syncNav reads the rects twice per call and runs on the hash, a resize, a scroll and the font swap | Accepted: it is idempotent (the second pass breaks when the link is whole) and cheap; the two passes cover the swap of the font, which is what left the last link 2 px out on a direct load |
+| Low | The store's error path now opens the saved drawing and recomputes, so the error state shares one render with the broken state | Accepted: recompute without knowledge gives the waiting states the page already shows; a retry after success reopens the same drawing from storage |
+
+### Checks
+
+- npm test: 369 tests, 361 pass, 0 fail, 8 skipped (the export-gated ones).
+  Node 24, Windows.
+- npm run e2e: 308 checks pass, none fails, with the new ones of task 45: the
+  compare's canvas and list after a new x and a new y axis, the header at
+  390, 601, 768, 900, 1010, 1100 and 1440 (one line, the logo kept, nothing
+  overlapping, the foot date below 1100, the fade only where the row goes on,
+  the chosen and the last link whole), the phone bar hidden and the drawing
+  coming back, the offline line and "Try again" in the environment, the queue
+  and the compare, the first page saying the server is away once, and the wrong
+  file staying with its sentence while a report of CVE IDs still goes on.
+- The scan before the fix names exactly one name, `env-page/page.js: el`; after
+  the import, none. A second test feeds that mistake as a fixture and the scan
+  finds it.
+- npm run shots, and my own at 768: looked at in light and dark at 1440, 768
+  and 390: the header one line with the logo whole, the date in the foot below
+  1100, the fade only where the row goes on, the chosen link whole, the phone
+  without the drawing bar, and the lists in its place.
+- Not tested in Firefox or Safari.
+
+An independent review (product, security, code) is still due before a release.
+
 ## Unreleased: the browser lookup, task 41, 2026-12-22
 
 ### Lead check, after the developer's review below

@@ -11,7 +11,8 @@ import { createStore, BROKEN_KEY } from '../env/store.js';
 import { whyOf } from '../env/search.js';
 import { INTERNET, addSystem, connect } from '../env/graph.js';
 import { removeStored } from '../keys.js';
-import { captureFocus, restoreFocus, makeAnnouncer, glyph, fmtInt, fmtDate, plural } from './dom.js';
+import { OFFLINE_LINE } from '../queue/model.js';
+import { captureFocus, restoreFocus, makeAnnouncer, el, glyph, fmtInt, fmtDate, plural } from './dom.js';
 import { createEmpty } from './empty.js';
 import { createSystems } from './systems.js';
 import { createFixes } from './fixes.js';
@@ -275,12 +276,15 @@ export function startEnvPage({ api, onState } = {}) {
   }
 
   // The banner is for errors only: the API down, and a broken saved drawing.
-  // Loading, notes and the like are quiet lines, not banners.
+  // Loading, notes and the like are quiet lines, not banners. With systems
+  // saved, the line says they are safe in this browser and the button offers
+  // to try again.
   function renderBanner(st) {
     const banner = $('env-banner');
     const text = $('env-banner-text');
     const retry = $('env-banner-retry');
     const dismiss = $('env-banner-dismiss');
+    const hasSystems = !!(st.drawing && st.drawing.systems.some((s) => s.kind !== INTERNET));
     let msg = null;
     let canRetry = false;
     let canDismiss = false;
@@ -288,13 +292,16 @@ export function startEnvPage({ api, onState } = {}) {
       msg =
         st.error.code === 'no_data'
           ? 'No data loaded yet. The first download is still running.'
-          : st.error.message;
+          : hasSystems
+            ? OFFLINE_LINE
+            : st.error.message;
       canRetry = true;
     } else if (st.broken) {
       msg = 'Your saved drawing could not be read, so it was kept aside and the page starts empty.';
       canDismiss = true;
     }
     retry.hidden = !canRetry;
+    retry.textContent = canRetry && hasSystems && st.error.code !== 'no_data' ? 'Try again' : 'Retry';
     dismiss.hidden = !canDismiss;
     if (!msg) {
       banner.hidden = true;

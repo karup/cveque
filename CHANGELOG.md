@@ -199,6 +199,14 @@ The nine corrections of 22 December, after the checkpoint commit:
 
 ### Fixed
 
+- The page repairs of task 45: "Start again" keeps its Undo and the first page
+  comes back; the compare redraws on a new axis; the header holds one line from
+  601 to 1440 with the logo whole, the date in the foot below 1100 and a fade
+  where the links go on; the phone hides the whole drawing bar; saved systems
+  stay on screen with no connection, in the environment, the queue and the
+  compare, with the line and "Try again"; a file that is neither a saved view
+  nor a list stays in the environment and says so; and a scan of `site/`
+  watches for names called but never declared, imported or global.
 - The legend under the layouts carries its signs again: the entries are flex
   boxes, so the diamond and the circle get their place and their colour.
 - The phone header carries the icon below 480 px in every colour scheme, and

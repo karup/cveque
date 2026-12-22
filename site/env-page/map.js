@@ -270,7 +270,9 @@ export function createMap(ctx) {
     document.getElementById('form-lists').setAttribute('aria-pressed', String(form ? form === 'lists' : !drawing));
     document.getElementById('env-map').hidden = !drawing;
     document.getElementById('env-cols').hidden = drawing;
-    document.getElementById('map-bar').hidden = false;
+    // the whole bar goes with the drawing: on a phone the lists stand alone,
+    // and a drawing chosen on a wide window comes back when the window is wide
+    document.getElementById('map-bar').hidden = !drawing;
     document.body.classList.toggle('map-open', drawing);
     for (const el of document.querySelectorAll('#map-bar [data-arrange], #map-pause')) {
       el.hidden = !drawing;

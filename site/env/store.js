@@ -507,10 +507,14 @@ export function createStore({
         state.ready = true;
       } catch (err) {
         state.loading = false;
+        // the saved drawing needs no server: its names, tiles and connections
+        // stay on screen, and the banner tells that the data is not connected
+        openSaved();
         state.error = {
           message: err && err.message ? err.message : 'Could not reach the server.',
           code: err && err.code ? err.code : null,
         };
+        recompute();
         emit();
         return;
       }

@@ -65,6 +65,10 @@ function tierOf(priority) {
   return 'unscored';
 }
 
+// The one line the environment, the queue and the compare tell when the server
+// is away and the systems are saved in this browser.
+export const OFFLINE_LINE = 'No connection to the data. Your systems are safe in this browser.';
+
 /**
  * queueRows(st) puts the store's findings into one row per system to patch,
  * the most urgent system first. Each row carries the system's name and

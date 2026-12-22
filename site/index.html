@@ -82,10 +82,12 @@
       <h1 id="queue-h1"><span id="queue-line1"></span> <span id="queue-line2" class="q-answer"></span></h1>
       <p class="queue-lede" id="queue-subline"></p>
       <div id="queue-empty" hidden>
-        <p>
+        <p id="queue-needs">
           The queue needs a drawing: it lists the systems you run and the update
           that repairs their flaws.
         </p>
+        <p id="queue-offline" hidden></p>
+        <button class="btn main" id="queue-offline-retry" type="button" hidden>Try again</button>
         <a class="btn main" href="#environment">Open your environment</a>
       </div>
       <div id="queue-body" hidden>
@@ -109,10 +111,12 @@
       <h1 id="cmp-h1"></h1>
       <p class="compare-lede" id="cmp-lede"></p>
       <div id="compare-empty" hidden>
-        <p>
+        <p id="compare-needs">
           The compare needs a drawing: it places one point per finding of the
           systems you run.
         </p>
+        <p id="compare-offline" hidden></p>
+        <button class="btn main" id="compare-offline-retry" type="button" hidden>Try again</button>
         <a class="btn main" href="#environment">Open your environment</a>
       </div>
       <div id="compare-body" hidden>
@@ -365,6 +369,7 @@
 </main>
 
 <footer class="wrap">
+  <span class="foot-date" id="data-from-foot"></span>
   <span><span id="privacy-note"></span> Built on <a href="https://github.com/TURROKS/CVE_Prioritizer">CVE_Prioritizer</a> by Mario Rojas Chinchilla (BSD 3-Clause). CVE is a trademark of The MITRE Corporation. CVEQue is not affiliated with MITRE or the CVE Program.</span>
   <span id="notice"></span>
 </footer>
