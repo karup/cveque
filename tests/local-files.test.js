@@ -1,0 +1,305 @@
+// The reader of the export: the index, the checksums, the sizes, the 404 and
+// the new name, the abort signal, the packed sidecar, the cache, and the rule
+// that every request is a GET of a name from index.json. Every file here is
+// hand-made (tests/fixtures/local/bins.mjs); nothing leaves the machine and
+// nothing touches the network.
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createDataFiles } from '../site/local/files.js';
+import { LocalError } from '../site/local/errors.js';
+import { buildScores, buildIndex, sha256Hex, gzip, memoryServer } from './fixtures/local/bins.mjs';
+
+const BASE = 'https://data.test/';
+
+function row(i) {
+  return {
+    year: 2026,
+    number: 1000 + i,
+    priority: 4,
+    cvss10: 50,
+    cvssVersion: 31,
+    epss10000: 1000,
+    flags: 0,
+  };
+}
+
+async function fixtureSet() {
+  const scores = buildScores([row(0), row(1), row(2)]);
+  const scoresName = 'scores.0123456789abcdef.bin';
+  const index = buildIndex({
+    [scoresName]: { bytes: scores.length, sha256: await sha256Hex(scores) },
+  });
+  const server = memoryServer([['index.json', index], [scoresName, scores]]);
+  return { scores, scoresName, server };
+}
+
+function isLocal(code) {
+  return (err) => err instanceof LocalError && err.code === code;
+}
+
+test('a file the index names is read, checked and given back', async () => {
+  const { scores, scoresName, server } = await fixtureSet();
+  const files = createDataFiles({ fetch: server.fetch, baseUrl: BASE });
+  const index = await files.loadIndex();
+  assert.equal(index.format, 1);
+  assert.equal(index.limits.max_cves, 10000);
+  const bytes = await files.getFile(scoresName);
+  assert.deepEqual(bytes, scores);
+  const text = await files.getText('index.json').catch(() => null);
+  assert.equal(text, null, 'index.json is not in files, so it is never asked for');
+});
+
+test('every request is a GET of index.json or a name from index.json', async () => {
+  const { scores, scoresName, server } = await fixtureSet();
+  const files = createDataFiles({ fetch: server.fetch, baseUrl: BASE });
+  await files.loadIndex();
+  await files.getFile(scoresName);
+  await files.getFile(scoresName);
+  assert.ok(server.seen.length >= 2);
+  const allowed = new Set(['index.json', scoresName]);
+  for (const req of server.seen) {
+    assert.equal(req.method, 'GET', 'only GETs: ' + req.url);
+    const url = new URL(req.url);
+    assert.equal(url.origin, 'https://data.test', 'the address is our server');
+    assert.ok(url.pathname.startsWith('/'), 'and a plain path');
+    assert.equal(url.search, '', 'no query: nothing rides along');
+    assert.equal(url.hash, '');
+    const name = decodeURIComponent(url.pathname).replace(/^\/+/, '');
+    assert.ok(allowed.has(name), 'the name is from the index: ' + name);
+    assert.ok(!/CVE-/i.test(name), 'no CVE id in an address');
+    assert.ok(!/\d+\.\d+/.test(name), 'no version in an address');
+  }
+});
+
+test('a file with a wrong checksum is never used', async () => {
+  const { scores, scoresName, server } = await fixtureSet();
+  // the server hands over cut bytes of another file under the same name
+  const wrong = new Uint8Array(scores);
+  wrong[wrong.length - 1] ^= 0xff;
+  server.put(scoresName, wrong);
+  const files = createDataFiles({ fetch: server.fetch, baseUrl: BASE });
+  await files.loadIndex();
+  await assert.rejects(files.getFile(scoresName), isLocal('validation'));
+  // and it stays out: the second ask fails the same way, nothing is cached
+  await assert.rejects(files.getFile(scoresName), isLocal('validation'));
+});
+
+test('a file of the wrong size is refused before it is read further', async () => {
+  const { scores, scoresName, server } = await fixtureSet();
+  const index = buildIndex({
+    [scoresName]: { bytes: scores.length + 10, sha256: await sha256Hex(scores) },
+  });
+  server.put('index.json', index);
+  const files = createDataFiles({ fetch: server.fetch, baseUrl: BASE });
+  await files.loadIndex();
+  await assert.rejects(files.getFile(scoresName), isLocal('validation'));
+});
+
+test('a 404 reads index.json again once, takes the new name and tries once more', async () => {
+  const { scores, scoresName, server } = await fixtureSet();
+  const files = createDataFiles({ fetch: server.fetch, baseUrl: BASE });
+  await files.loadIndex();
+  // the set moves on: the old name is gone, the new index names the new file
+  server.remove(scoresName);
+  const newName = 'scores.fedcba9876543210.bin';
+  server.put(newName, scores);
+  const freshIndex = buildIndex({
+    [newName]: { bytes: scores.length, sha256: await sha256Hex(scores) },
+  });
+  server.put('index.json', freshIndex);
+  const before = server.seen.length;
+  const bytes = await files.getFile(scoresName);
+  assert.deepEqual(bytes, scores, 'the new file answers for the old ask');
+  const asked = server.seen.slice(before).map((r) => new URL(r.url).pathname);
+  assert.equal(asked.filter((p) => p.endsWith('index.json')).length, 1, 'the index is read once more, not twice');
+  assert.equal(asked.filter((p) => p.endsWith('.bin')).length, 2, 'the old name, then the new one, once each');
+  // the pair is remembered: the next ask goes straight to the new file
+  const beforeAgain = server.seen.length;
+  const again = await files.getFile(scoresName);
+  assert.deepEqual(again, scores);
+  const askedAgain = server.seen.slice(beforeAgain).map((r) => new URL(r.url).pathname);
+  assert.deepEqual(askedAgain, ['/' + newName], 'no second trip through the index');
+});
+
+test('a 404 twice is an error, and so is a name the set never held', async () => {
+  const { scoresName, server } = await fixtureSet();
+  const files = createDataFiles({ fetch: server.fetch, baseUrl: BASE });
+  await files.loadIndex();
+  server.remove(scoresName);
+  const freshIndex = buildIndex({});
+  server.put('index.json', freshIndex);
+  await assert.rejects(files.getFile(scoresName), isLocal('not_found'));
+  // a name that was never in any index: an error, and no request for it
+  const before = server.seen.length;
+  await assert.rejects(files.getFile('scores.1111222233334444.bin'), isLocal('not_found'));
+  const after = server.seen.length;
+  assert.equal(after - before, 1, 'only the one more index read, no request for the file');
+});
+
+test('a name that is not a plain file name is refused without a request', async () => {
+  const { scoresName, server } = await fixtureSet();
+  const files = createDataFiles({ fetch: server.fetch, baseUrl: BASE });
+  await files.loadIndex();
+  for (const bad of ['../secret.txt', '/absolute.txt', 'a..b', '', 'p/../../x', 'x?y=1', 'x#f']) {
+    await assert.rejects(files.getFile(bad), isLocal('validation'), 'refused: ' + JSON.stringify(bad));
+  }
+  for (const req of server.seen) {
+    assert.ok(!req.url.includes('..'), 'no request ever carried a way out: ' + req.url);
+  }
+  assert.ok(scoresName, 'the good name stands');
+});
+
+test('a wrong index is refused, and a format the page does not read stops it', async () => {
+  const { scores, scoresName, server } = await fixtureSet();
+  const cases = [
+    [buildIndex({ [scoresName]: { bytes: scores.length, sha256: await sha256Hex(scores) } }, { format: 2 }), 'format'],
+    [buildIndex({ [scoresName]: { bytes: scores.length, sha256: 'nothex' } }), 'checksum'],
+    [buildIndex({ [scoresName]: { bytes: -1, sha256: await sha256Hex(scores) } }), 'size'],
+    [buildIndex({ [scoresName]: { bytes: scores.length, sha256: await sha256Hex(scores) } }, { limits: { max_cves: 0 } }), 'limit'],
+    [new TextEncoder().encode('not json'), 'json'],
+  ];
+  for (const [bytes, what] of cases) {
+    server.put('index.json', bytes);
+    const files = createDataFiles({ fetch: server.fetch, baseUrl: BASE });
+    await assert.rejects(files.loadIndex(), isLocal('validation'), 'refused: ' + what);
+  }
+});
+
+test('an abort signal stops the reader before it asks', async () => {
+  const { server } = await fixtureSet();
+  const files = createDataFiles({ fetch: server.fetch, baseUrl: BASE });
+  const controller = new AbortController();
+  controller.abort();
+  await assert.rejects(files.loadIndex(controller.signal), (err) => err.name === 'AbortError');
+  assert.deepEqual(server.seen, [], 'nothing was asked after the abort');
+});
+
+test('a real abort from the fetch goes through as an AbortError', async () => {
+  const { scoresName, server } = await fixtureSet();
+  const controller = new AbortController();
+  const files = createDataFiles({
+    fetch: async (url, init) => {
+      controller.abort();
+      if (init.signal && init.signal.aborted) {
+        const err = new Error('aborted');
+        err.name = 'AbortError';
+        throw err;
+      }
+      return server.fetch(url, init);
+    },
+    baseUrl: BASE,
+  });
+  await assert.rejects(files.loadIndex(controller.signal), (err) => err.name === 'AbortError');
+});
+
+test('a network failure is a plain sentence, not exception text', async () => {
+  const files = createDataFiles({
+    fetch: async () => {
+      throw new TypeError('fetch failed ECONNREFUSED 10.0.0.1:8765 secret');
+    },
+    baseUrl: BASE,
+  });
+  await assert.rejects(files.loadIndex(), (err) => {
+    assert.ok(err instanceof LocalError);
+    assert.equal(err.code, 'network');
+    assert.ok(!err.message.includes('ECONNREFUSED'), 'the sentence carries no detail');
+    assert.ok(!err.message.includes('10.0.0.1'));
+    return true;
+  });
+});
+
+test('a server error is an error with the status, nothing more', async () => {
+  const server = memoryServer([]);
+  const files = createDataFiles({
+    fetch: async () => new Response(null, { status: 503 }),
+    baseUrl: BASE,
+  });
+  await assert.rejects(files.loadIndex(), (err) => {
+    assert.equal(err.code, 'network');
+    assert.equal(err.message, 'The data server answered 503.');
+    return true;
+  });
+  assert.deepEqual(server.seen, []);
+});
+
+test('packed bytes are unpacked with DecompressionStream, then checked like any other', async () => {
+  const { scores, scoresName } = await fixtureSet();
+  const packed = await gzip(scores);
+  const index = buildIndex({
+    [scoresName]: { bytes: scores.length, sha256: await sha256Hex(scores) },
+  });
+  const server = memoryServer([['index.json', index], [scoresName, packed]]);
+  const files = createDataFiles({ fetch: server.fetch, baseUrl: BASE });
+  await files.loadIndex();
+  const bytes = await files.getFile(scoresName);
+  assert.deepEqual(bytes, scores, 'the unpacked bytes are the file');
+  // packed but wrong inside: the checksum of the unpacked bytes fails
+  const wrong = await gzip(new Uint8Array(scores).fill(7));
+  const server2 = memoryServer([['index.json', index], [scoresName, wrong]]);
+  const files2 = createDataFiles({ fetch: server2.fetch, baseUrl: BASE });
+  await files2.loadIndex();
+  await assert.rejects(files2.getFile(scoresName), isLocal('validation'));
+});
+
+test('the cache remembers verified files and the reader never re-asks', async () => {
+  const { scores, scoresName, server } = await fixtureSet();
+  const cache = new Map();
+  const files = createDataFiles({ fetch: server.fetch, baseUrl: BASE, cache });
+  await files.loadIndex();
+  await files.getFile(scoresName);
+  const asked = server.seen.length;
+  const again = await files.getFile(scoresName);
+  assert.deepEqual(again, scores);
+  assert.equal(server.seen.length, asked, 'no second request for a cached file');
+  assert.ok(cache.has(scoresName));
+});
+
+test('a body over the cap is stopped while it is read, not after', async () => {
+  const scores = buildScores([row(0)]);
+  const scoresName = 'scores.0123456789abcdef.bin';
+  const index = buildIndex({
+    [scoresName]: { bytes: scores.length, sha256: await sha256Hex(scores) },
+  });
+  // a stream that would go on for ever, in chunks; the reader must stop it
+  let yielded = 0;
+  const endless = new ReadableStream({
+    pull(controller) {
+      yielded++;
+      controller.enqueue(new Uint8Array(600).fill(1));
+    },
+  });
+  const server = memoryServer([['index.json', index]]);
+  const files = createDataFiles({
+    fetch: async (url, init) =>
+      url.endsWith('index.json') ? server.fetch(url, init) : new Response(endless),
+    baseUrl: BASE,
+    maxFileBytes: 1000,
+  });
+  await files.loadIndex();
+  await assert.rejects(files.getFile(scoresName), isLocal('validation'));
+  // the point is that the read stopped near the cap instead of draining an
+  // endless stream (which would hang); the exact prefetch count belongs to
+  // the stream, so the bound is generous but far below "forever"
+  assert.ok(yielded <= 5, 'the read stopped early, after ' + yielded + ' chunks');
+});
+
+test('getJson reads a JSON file of the set', async () => {
+  const env = { entities: [], products: [] };
+  const bytes = new TextEncoder().encode(JSON.stringify(env));
+  const name = 'environment.abcdef0123456789.json';
+  const index = buildIndex({ [name]: { bytes: bytes.length, sha256: await sha256Hex(bytes) } });
+  const server = memoryServer([['index.json', index], [name, bytes]]);
+  const files = createDataFiles({ fetch: server.fetch, baseUrl: BASE });
+  await files.loadIndex();
+  const got = await files.getJson(name);
+  assert.deepEqual(got, env);
+  // a JSON file that is not JSON is an error
+  const bad = new TextEncoder().encode('{oops');
+  const badName = 'sources.abcdef0123456789.json';
+  const index2 = buildIndex({ [badName]: { bytes: bad.length, sha256: await sha256Hex(bad) } });
+  const server2 = memoryServer([['index.json', index2], [badName, bad]]);
+  const files2 = createDataFiles({ fetch: server2.fetch, baseUrl: BASE });
+  await files2.loadIndex();
+  await assert.rejects(files2.getJson(badName), isLocal('validation'));
+});

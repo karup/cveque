@@ -3,6 +3,69 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: the local reader, task 40, 2026-12-22
+
+The local reader (`site/local/`): the priority rules, the reader of the export
+files, the scores table, the product search and the one error class. Nothing in
+the page uses it yet; another task puts it in. Proven with the library's
+cases.json (2,000 priority cases, 119 search cases) and against the real
+export (451,456 CVEs): every stored priority code agrees with the rules worked
+out from the row's inputs, and the whole cases.json answers exactly as the
+fixture says. Developer self-review from the three seats; the maintainer check
+and the independent review are still due.
+
+### Product
+
+| Severity | Finding | Result |
+|---|---|---|
+| Low | The reason of an unknown row ("Not in the local snapshot.") and of a wrongly written one ("Not a CVE id.") are not library texts; the description gives none | Reported: the first is the mock's own wording (dev.mjs), the second is new; the page task must show both as the page's words |
+| Low | The contract names the status "awaiting analysis", and the local reader never gives it: the export's flags hold no rule for it | Reported: the mock answers "ok" for score-less ids (tests/dev.test.js), and the reader follows the mock and the description |
+| Low | `summary.submitted` counts every row returned, the mock counts only the unique valid ids | Reported: the description is silent; the rows are the answer and the count follows them |
+| Low | The search rows carry no CVE count (products.txt) and the scored rows no vendor, product or KEV dates (the c/ parts) | Out of part 1: both files read through the reader; the joins belong to the page task |
+
+### Security
+
+| Severity | Finding | Result |
+|---|---|---|
+| Medium | A body with no content-length was read whole before the size cap was checked | Fixed: the body is read chunk by chunk, the stream is cancelled the moment it passes the cap, and a test proves an endless stream is stopped after a few chunks; the cap is also injectable for the test |
+| Low | A decompression bomb could spend memory before the unpacked size is checked | Accepted: it takes a server that serves packed bytes without Content-Encoding; fetch buffers the wire bytes anyway, and the unpacked file is checked against the index size and checksum before use |
+
+Tried without a finding: hostile names in the index (path tricks, absolute
+addresses, queries, fragments, ".." are refused before any request, and the
+request watcher sees no address leave the set); wrong checksums and wrong
+sizes (the file is never used, the error is a plain sentence); cut, empty,
+huge and wrong binaries (thirteen shapes, each an error with a sentence, none
+hangs, none gives a wrong priority); exception text (the network sentence
+carries no detail, tested); CVE ids, products, versions or counts in an
+address (one test watches every request of a whole session).
+
+### Code
+
+| Severity | Finding | Result |
+|---|---|---|
+| Low | `rankRows` gives the stored rows back: their priority field is the stored one while the sort used the priority worked out at the given thresholds | Documented in the JSDoc: `scoreList` is the full answer, with the worked-out priority and reason; `rankRows` is the order |
+| Low | An ask for a name the index does not name costs one extra read of index.json before the error | Accepted: it is the set-swap case; the extra read is index.json alone, and a successful retry remembers the pair of names |
+| Low | Wrongly written texts are deduplicated as well, which the contract says of ids only | Accepted: two equal asks are one row; reported |
+| Low | The measurement script is not a test file, so npm test does not run it | By design: it needs the export; CVEQUE_EXPORT names the folder and the report carries its output |
+
+### Checks
+
+- 323 unit tests: without the export folder 321 pass and the 2 export tests
+  say "skipped"; with CVEQUE_EXPORT set all 323 pass. Node 24, Windows.
+- `npm run e2e`: all checks passed (the page against the mock; `site/local/`
+  is not in the page yet, so the e2e is untouched by this work).
+- The real export, measured in node: load and parse scores.bin in 63 ms
+  (451,456 rows, checksum and size checked), rank 10,000 CVEs in 45 ms, one
+  search in 1.9 ms cold and 0.9 ms warm; the heap grew 17.5 MB, RSS 100 MB.
+- The whole table: every stored priority code agrees with the rules; the
+  reasons of the first c/ part name the stored priorities; the KEV bits and
+  the KEV entries agree; the CVSS versions agree; products.txt holds the
+  112,897 lines the index counts; the name hash of scores.bin and of a p/
+  bucket is the sha256 of the content.
+- Not tested in Firefox or Safari. The reader uses fetch, crypto.subtle,
+  DecompressionStream, Blob and ReadableStream, all standard in current
+  browsers and in node 24.
+
 ## Unreleased: the ten corrections and the stranger self-review, 2026-12-22
 
 Maintainer check: 273 unit tests pass, the end-to-end checks pass (including

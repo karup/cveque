@@ -1,0 +1,210 @@
+// The real export, read through the real reader: every file's checksum, the
+// whole scores table against the priority rules, the cases of the full
+// cases.json, and the measurements the task asks for (rank 10,000 CVEs under
+// a second after loading, one search under 30 ms, memory). These tests run
+// only when CVEQUE_EXPORT names the export folder; otherwise they say
+// "skipped". Nothing touches the network: the fetch stand-in reads the folder.
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { createDataFiles } from '../site/local/files.js';
+import { parseScores, parseWeakness, scoreList, idAt } from '../site/local/scores.js';
+import { prioritize, PRIORITY_BY_CODE } from '../site/local/rules.js';
+import { searchKnowledge, knowledgeEntries } from '../site/local/products.js';
+import { diskFetch } from './fixtures/local/bins.mjs';
+
+const EXPORT = process.env.CVEQUE_EXPORT;
+const SKIP = EXPORT ? false : { skip: 'set CVEQUE_EXPORT to the export folder to run these' };
+const BASE = 'https://export.test/';
+
+function reasonPriority(reason) {
+  // The reason names the priority in its own words; the c/ parts carry both.
+  if (reason.startsWith('Listed in CISA KEV')) return 'P1+';
+  if (reason.startsWith('CVSS vector shows active exploitation')) return 'P1+';
+  if (reason.includes('score missing')) return 'Unscored';
+  const cvssMeets = /CVSS [\d.]+ meets/.test(reason);
+  const epssMeets = /EPSS [^ ]+ meets/.test(reason);
+  if (cvssMeets && epssMeets) return 'P1';
+  if (cvssMeets) return 'P2';
+  if (epssMeets) return 'P3';
+  return 'P4';
+}
+
+test('the export reads through the reader: index, checksums, the whole table', SKIP, async () => {
+  const seen = [];
+  const files = createDataFiles({ fetch: diskFetch(EXPORT, { seen }), baseUrl: BASE });
+  const index = await files.loadIndex();
+  assert.equal(index.format, 1);
+  assert.equal(index.defaults.cvss_threshold, 6.0);
+  assert.equal(index.defaults.epss_threshold, 0.2);
+  assert.equal(index.defaults.cvss_version, 3);
+  assert.equal(index.limits.max_cves, 10000);
+  assert.ok(index.counts.cves > 400000, 'the snapshot is the big one');
+
+  // every request so far is a GET of a name from the index or index.json
+  for (const req of seen) {
+    assert.equal(req.method, 'GET');
+    const name = decodeURIComponent(new URL(req.url).pathname).replace(/^\/+/, '');
+    assert.ok(name === 'index.json' || Object.prototype.hasOwnProperty.call(index.files, name), name);
+  }
+
+  // the scores file: fetched (checksum and size checked by the reader),
+  // parsed, and every row's priority agreed with the rules
+  const scoresName = Object.keys(index.files).find((n) => n.startsWith('scores.'));
+  const memoryBefore = process.memoryUsage();
+  const t0 = performance.now();
+  const bytes = await files.getFile(scoresName);
+  const table = parseScores(bytes);
+  const t1 = performance.now();
+  assert.equal(table.count, index.counts.cves);
+  assert.ok(t1 - t0 < 20000, 'load and parse in ' + Math.round(t1 - t0) + ' ms');
+
+  let mismatch = 0;
+  for (let i = 0; i < table.count; i++) {
+    const row = table.rowAt(i);
+    const inputs = table.inputsOf(row);
+    const named = prioritize(
+      inputs.kev,
+      inputs.attacked,
+      inputs.cvss,
+      inputs.epss,
+      index.defaults.cvss_threshold,
+      index.defaults.epss_threshold
+    );
+    if (named.priority !== PRIORITY_BY_CODE[row.priorityCode]) mismatch++;
+  }
+  assert.equal(mismatch, 0, 'every stored priority code agrees with the rules');
+  const memoryAfter = process.memoryUsage();
+  console.log(
+    'load+parse ' + Math.round(t1 - t0) + ' ms; heap ' +
+      Math.round((memoryAfter.heapUsed - memoryBefore.heapUsed) / 1024) + ' KB, rss ' +
+      Math.round(memoryAfter.rss / 1024 / 1024) + ' MB'
+  );
+
+  // the weakness file stands beside it, row for row
+  const weaknessName = Object.keys(index.files).find((n) => n.startsWith('weakness.'));
+  const weakness = parseWeakness(await files.getFile(weaknessName));
+  assert.equal(weakness.length, table.count);
+
+  // products.txt: one line per product, the count the index names
+  const productsName = Object.keys(index.files).find((n) => n.startsWith('products.'));
+  const text = await files.getText(productsName);
+  let lines = 0;
+  for (const line of text.split('\n')) {
+    if (line === '') continue;
+    const parts = line.split('\t');
+    assert.equal(parts.length, 2, 'a line is id and count');
+    assert.ok(Number.isSafeInteger(Number(parts[1])), 'the count is a number');
+    lines++;
+  }
+  assert.equal(lines, index.counts.products);
+
+  // the knowledge and one c/ part and one p/ bucket read and check too
+  const envName = Object.keys(index.files).find((n) => n.startsWith('environment.'));
+  const environment = await files.getJson(envName);
+  const entries = knowledgeEntries(environment);
+  assert.ok(entries.length > 100);
+  const cName = Object.keys(index.files).filter((n) => n.startsWith('c/')).sort()[0];
+  const part = await files.getJson(cName);
+  assert.ok(Array.isArray(part.cves) && part.cves.length > 0);
+  let reasonBad = 0;
+  let kevBad = 0;
+  let versionBad = 0;
+  for (const entry of part.cves) {
+    const row = table.findById(entry.cve);
+    assert.ok(row, 'the c/ part names a CVE of the table: ' + entry.cve);
+    if (reasonPriority(entry.reason) !== PRIORITY_BY_CODE[row.priorityCode]) reasonBad++;
+    if (row.kev !== (entry.kev != null)) kevBad++;
+    const versionText = row.cvss ? row.cvss.version : null;
+    const entryVersion = entry.cvss ? entry.cvss.version : null;
+    if (versionText !== entryVersion) versionBad++;
+  }
+  assert.equal(reasonBad, 0, 'the reasons of the c/ part name the stored priorities');
+  assert.equal(kevBad, 0, 'the KEV bit and the KEV entry agree');
+  assert.equal(versionBad, 0, 'the CVSS version agrees');
+  const pNames = Object.keys(index.files).filter((n) => n.startsWith('p/'));
+  const pBucket = await files.getJson(pNames[0]);
+  assert.ok(pBucket && typeof pBucket === 'object');
+
+  // the list of 10,000, ranked, under a second after loading
+  const ids = [];
+  for (let i = 0; i < 10000; i++) ids.push(table.idAt(i));
+  const t2 = performance.now();
+  const scored = scoreList(table, ids, { thresholds: index.defaults, maxCves: index.limits.max_cves });
+  const t3 = performance.now();
+  assert.equal(scored.results.length, 10000);
+  assert.ok(t3 - t2 < 1000, 'rank 10,000 in ' + Math.round(t3 - t2) + ' ms');
+  // the order the description gives, checked over the whole answer
+  const keyOf = (row) => ({
+    code: row.priorityCode,
+    noEpss: row.epss10000 === 0xffff ? 1 : 0,
+    epss: row.epss10000 === 0xffff ? 0 : row.epss10000,
+    cve: row.cve,
+  });
+  const before = (a, b) =>
+    a.code < b.code ||
+    (a.code === b.code &&
+      (a.noEpss < b.noEpss ||
+        (a.noEpss === b.noEpss &&
+          (a.epss > b.epss || (a.epss === b.epss && a.cve < b.cve)))));
+  for (let i = 1; i < scored.results.length; i++) {
+    const ka = keyOf(table.findById(scored.results[i - 1].cve));
+    const kb = keyOf(table.findById(scored.results[i].cve));
+    assert.ok(before(ka, kb), 'the order holds between ' + ka.cve + ' and ' + kb.cve);
+  }
+  console.log('rank 10,000 in ' + Math.round(t3 - t2) + ' ms');
+
+  // one search, cold, under 30 ms
+  const t4 = performance.now();
+  const hits = searchKnowledge(environment, 'log4j');
+  const t5 = performance.now();
+  assert.ok(hits.length > 0, 'log4j finds something');
+  assert.ok(t5 - t4 < 30, 'one search in ' + (t5 - t4).toFixed(1) + ' ms');
+  console.log('one search in ' + (t5 - t4).toFixed(1) + ' ms');
+
+  // every request of the whole session was a GET of an index name
+  const allowed = new Set(['index.json', ...Object.keys(index.files)]);
+  for (const req of seen) {
+    assert.equal(req.method, 'GET');
+    const name = decodeURIComponent(new URL(req.url).pathname).replace(/^\/+/, '');
+    assert.ok(allowed.has(name), 'only names of the set: ' + name);
+    assert.ok(!/CVE-/i.test(name), 'no CVE id in an address');
+  }
+});
+
+test('the full cases.json answers exactly as the fixture says', SKIP, async () => {
+  const seen = [];
+  const files = createDataFiles({ fetch: diskFetch(EXPORT, { seen }), baseUrl: BASE });
+  const index = await files.loadIndex();
+  const cases = await files.getJson('cases.json');
+  assert.equal(cases.format, 1);
+  assert.equal(cases.priorities.cases.length, 2000);
+  assert.equal(cases.search.cases.length, 119);
+  const { cvss_threshold, epss_threshold } = cases.priorities;
+  assert.equal(cvss_threshold, 6.0);
+  assert.equal(epss_threshold, 0.2);
+  const bad = [];
+  cases.priorities.cases.forEach((c, i) => {
+    const got = prioritize(c.kev, c.attacked, c.cvss, c.epss, cvss_threshold, epss_threshold);
+    if (got.priority !== c.priority || got.reason !== c.reason) {
+      bad.push('case ' + i + ': ' + JSON.stringify(c) + ' gave ' + JSON.stringify(got));
+    }
+  });
+  assert.deepEqual(bad.slice(0, 5), [], 'mismatches: ' + bad.length + ', first: ' + bad[0]);
+  // and the search cases against the export's own knowledge
+  const envName = Object.keys(index.files).find((n) => n.startsWith('environment.'));
+  const environment = await files.getJson(envName);
+  const badFirst = [];
+  const badAny = [];
+  for (const c of cases.search.cases) {
+    const got = searchKnowledge(environment, c.word).map((e) => e.id);
+    if (c.first != null && got[0] !== c.first) badFirst.push(c.word);
+    if (c.any) {
+      const first8 = got.slice(0, 8);
+      for (const id of c.any) if (!first8.includes(id)) badAny.push(c.word + ' missing ' + id);
+    }
+  }
+  assert.deepEqual(badFirst, []);
+  assert.deepEqual(badAny, []);
+});
