@@ -8,6 +8,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
+import { readFileSync } from 'node:fs';
 import { createDataFiles } from '../site/local/files.js';
 import { parseScores, parseWeakness, scoreList, idAt } from '../site/local/scores.js';
 import { prioritize, PRIORITY_BY_CODE } from '../site/local/rules.js';
@@ -15,8 +16,22 @@ import { searchKnowledge, knowledgeEntries } from '../site/local/products.js';
 import { diskFetch } from './fixtures/local/bins.mjs';
 
 const EXPORT = process.env.CVEQUE_EXPORT;
-const SKIP = EXPORT ? false : { skip: 'set CVEQUE_EXPORT to the export folder to run these' };
 const BASE = 'https://export.test/';
+
+function exportFormat() {
+  if (!EXPORT) return null;
+  try {
+    return JSON.parse(readFileSync(path.join(EXPORT, 'index.json'), 'utf8')).format;
+  } catch {
+    return null;
+  }
+}
+
+const SKIP = !EXPORT
+  ? { skip: 'set CVEQUE_EXPORT to the export folder to run these' }
+  : exportFormat() !== 2
+    ? { skip: 'the export is format ' + exportFormat() + '; these tests need a format 2 export' }
+    : false;
 
 function reasonPriority(reason) {
   // The reason names the priority in its own words; the c/ parts carry both.
@@ -35,7 +50,7 @@ test('the export reads through the reader: index, checksums, the whole table', S
   const seen = [];
   const files = createDataFiles({ fetch: diskFetch(EXPORT, { seen }), baseUrl: BASE });
   const index = await files.loadIndex();
-  assert.equal(index.format, 1);
+  assert.equal(index.format, 2);
   assert.equal(index.defaults.cvss_threshold, 6.0);
   assert.equal(index.defaults.epss_threshold, 0.2);
   assert.equal(index.defaults.cvss_version, 3);
@@ -127,19 +142,29 @@ test('the export reads through the reader: index, checksums, the whole table', S
   const pBucket = await files.getJson(pNames[0]);
   assert.ok(pBucket && typeof pBucket === 'object');
 
-  // the list of 10,000, ranked, under a second after loading
+  // the /score answer for 10,000, under a second after loading; the results
+  // come in request order, because the page sorts a /score answer itself
   const ids = [];
   for (let i = 0; i < 10000; i++) ids.push(table.idAt(i));
-  const t2 = performance.now();
+  const tScore0 = performance.now();
   const scored = scoreList(table, ids, { thresholds: index.defaults, maxCves: index.limits.max_cves });
-  const t3 = performance.now();
+  const tScore1 = performance.now();
   assert.equal(scored.results.length, 10000);
-  assert.ok(t3 - t2 < 1000, 'rank 10,000 in ' + Math.round(t3 - t2) + ' ms');
-  // the order the description gives, checked over the whole answer
+  assert.ok(tScore1 - tScore0 < 1000, 'score 10,000 in ' + Math.round(tScore1 - tScore0) + ' ms');
+  assert.equal(scored.results[0].cve, ids[0], 'request order');
+  assert.equal(scored.results[9999].cve, ids[9999], 'request order');
+  console.log('score 10,000 in ' + Math.round(tScore1 - tScore0) + ' ms');
+
+  // rankRows is the ranking: priority, then likelihood by epss100000, then id
+  const rows = ids.map((id) => table.findById(id));
+  const tRank0 = performance.now();
+  const ranked = table.rankRows(rows);
+  const tRank1 = performance.now();
+  assert.ok(tRank1 - tRank0 < 1000, 'rank 10,000 in ' + Math.round(tRank1 - tRank0) + ' ms');
   const keyOf = (row) => ({
     code: row.priorityCode,
-    noEpss: row.epss10000 === 0xffff ? 1 : 0,
-    epss: row.epss10000 === 0xffff ? 0 : row.epss10000,
+    noEpss: row.epss100000 === 0xffffffff ? 1 : 0,
+    epss: row.epss100000 === 0xffffffff ? 0 : row.epss100000,
     cve: row.cve,
   });
   const before = (a, b) =>
@@ -148,12 +173,12 @@ test('the export reads through the reader: index, checksums, the whole table', S
       (a.noEpss < b.noEpss ||
         (a.noEpss === b.noEpss &&
           (a.epss > b.epss || (a.epss === b.epss && a.cve < b.cve)))));
-  for (let i = 1; i < scored.results.length; i++) {
-    const ka = keyOf(table.findById(scored.results[i - 1].cve));
-    const kb = keyOf(table.findById(scored.results[i].cve));
+  for (let i = 1; i < ranked.length; i++) {
+    const ka = keyOf(ranked[i - 1]);
+    const kb = keyOf(ranked[i]);
     assert.ok(before(ka, kb), 'the order holds between ' + ka.cve + ' and ' + kb.cve);
   }
-  console.log('rank 10,000 in ' + Math.round(t3 - t2) + ' ms');
+  console.log('rank 10,000 in ' + Math.round(tRank1 - tRank0) + ' ms');
 
   // one search, cold, under 30 ms
   const t4 = performance.now();

@@ -19,7 +19,8 @@ function row(i) {
     priority: 4,
     cvss10: 50,
     cvssVersion: 31,
-    epss10000: 1000,
+    epss100000: 10000,
+    percentile10000: 5000,
     flags: 0,
   };
 }
@@ -42,7 +43,7 @@ test('a file the index names is read, checked and given back', async () => {
   const { scores, scoresName, server } = await fixtureSet();
   const files = createDataFiles({ fetch: server.fetch, baseUrl: BASE });
   const index = await files.loadIndex();
-  assert.equal(index.format, 1);
+  assert.equal(index.format, 2);
   assert.equal(index.limits.max_cves, 10000);
   const bytes = await files.getFile(scoresName);
   assert.deepEqual(bytes, scores);
@@ -153,7 +154,8 @@ test('a name that is not a plain file name is refused without a request', async 
 test('a wrong index is refused, and a format the page does not read stops it', async () => {
   const { scores, scoresName, server } = await fixtureSet();
   const cases = [
-    [buildIndex({ [scoresName]: { bytes: scores.length, sha256: await sha256Hex(scores) } }, { format: 2 }), 'format'],
+    [buildIndex({ [scoresName]: { bytes: scores.length, sha256: await sha256Hex(scores) } }, { format: 1 }), 'format'],
+    [buildIndex({ [scoresName]: { bytes: scores.length, sha256: await sha256Hex(scores) } }, { format: 3 }), 'format'],
     [buildIndex({ [scoresName]: { bytes: scores.length, sha256: 'nothex' } }), 'checksum'],
     [buildIndex({ [scoresName]: { bytes: -1, sha256: await sha256Hex(scores) } }), 'size'],
     [buildIndex({ [scoresName]: { bytes: scores.length, sha256: await sha256Hex(scores) } }, { limits: { max_cves: 0 } }), 'limit'],

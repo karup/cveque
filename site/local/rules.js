@@ -35,6 +35,26 @@ export const VERSION_BY_CODE = Object.freeze({
   40: '4.0',
 });
 
+/**
+ * The severity band of a CVSS base score, as the format-2 Result table gives
+ * it: version 3 and 4 are 0 NONE, below 4 LOW, below 7 MEDIUM, below 9 HIGH,
+ * else CRITICAL; version 2 is below 4 LOW, below 7 MEDIUM, else HIGH (no NONE).
+ * It never raises; a null score gives null.
+ */
+export function severityOf(score, version) {
+  if (score == null) return null;
+  if (version === '2.0') {
+    if (score < 4) return 'LOW';
+    if (score < 7) return 'MEDIUM';
+    return 'HIGH';
+  }
+  if (score === 0) return 'NONE';
+  if (score < 4) return 'LOW';
+  if (score < 7) return 'MEDIUM';
+  if (score < 9) return 'HIGH';
+  return 'CRITICAL';
+}
+
 function badNumber(what) {
   return new LocalError(
     ERROR_CODES.VALIDATION,

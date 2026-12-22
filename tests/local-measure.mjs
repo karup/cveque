@@ -18,6 +18,21 @@ if (!EXPORT) {
   process.exit(2);
 }
 
+// The reader reads format 2 only; the measurements wait for a format 2 export.
+{
+  const { readFileSync } = await import('node:fs');
+  let format = null;
+  try {
+    format = JSON.parse(readFileSync(path.join(EXPORT, 'index.json'), 'utf8')).format;
+  } catch {
+    format = null;
+  }
+  if (format !== 2) {
+    console.log('SKIP: the export is format ' + format + '; these measurements need a format 2 export.');
+    process.exit(0);
+  }
+}
+
 const ms = (t0, t1) => (t1 - t0).toFixed(1) + ' ms';
 const kb = (n) => Math.round(n / 1024) + ' KB';
 

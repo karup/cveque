@@ -66,6 +66,65 @@ address (one test watches every request of a whole session).
   DecompressionStream, Blob and ReadableStream, all standard in current
   browsers and in node 24.
 
+## Unreleased: the local reader in the form of POST /score, format 2, 2026-12-22
+
+The second half of task 40: the answer takes the exact form of POST /score,
+the reader reads format 2 (exact EPSS, the percentile, "awaiting analysis",
+vendor and product, the KEV dates), and details.js opens one CVE. Compared
+with the library's recorded answers on the format 1 export: the order is the
+request order, the invalid list, the summary and all 4,952 and 1,500
+priorities agree, and the 150 unknown rows take the library's words. The
+whole Result table needs a format 2 export, which does not exist yet; the
+tests for it are written and skip with a sentence until it does.
+
+### Product
+
+| Severity | Finding | Result |
+|---|---|---|
+| Medium | The unknown row said "Not in the local snapshot.", a word of the mock, not of the library | Fixed: the library's own "CVSS and EPSS score missing" with the status "not found", checked against the recorded answers |
+| Medium | A wrongly written text was a result row; the library keeps it out of the results | Fixed: wrongly written texts are only in invalid, trimmed and uppercased as the library does ("nonsense" becomes "NONSENSE"); the page shows invalid |
+| Low | There was no "awaiting analysis", no vendor or product, no KEV dates, and the EPSS was rounded to four decimals, so a reason could say 0.16% where the API says 0.17% | Fixed by format 2: bit 256 is the status, names.bin and names.txt carry the vendor and product, kev.json the dates, and epss100000 is exact |
+| Low | The detail of one CVE could not say the field it cannot know | Reported: modified is the one field of GET /cves/{id} no file holds; details.js gives it null and names it in MISSING_IN_DETAILS |
+
+### Security
+
+| Severity | Finding | Result |
+|---|---|---|
+| Low | names.bin, kev.json and weakness.bin are new files a wrong version could poison | Accepted: they read through the one reader, so every one is size- and checksum-checked before use, and a wrong one is an error |
+| Low | The c/ part of one CVE is found by a guess from the row index | Accepted: the guess (1000 a part, the real export's size) is checked against the CVE, and a wrong guess falls back to a search over the parts named in index.json; a test covers the fallback |
+
+Tried without a finding: the format number (a format 1 or 3 set is refused
+with a plain sentence), the column offsets and lengths (every wrong shape is
+an error, never a wrong priority), the ids and products in an address (the
+request watcher of the first round still holds: only GETs of names from the
+index).
+
+### Code
+
+| Severity | Finding | Result |
+|---|---|---|
+| Low | scoreList used to rank the answer; the API answers in the request order and the page sorts itself | Fixed: scoreList answers in the request order; rankRows is kept as a function of its own for the lists that come ranked |
+| Low | A rejected row kept the vendor and product of names.bin, but the library gives none | Fixed: a rejected row keeps no vendor, product, kev or facts, checked against the recorded answers (none of the 191 rejected rows has one) |
+| Low | The percentile of the file is the library's rounded to four decimals, so it is not byte-identical to the library's | Reported: the comparison test compares it at the four decimals the file holds; the score itself is exact |
+| Low | The c/ part size is a guess (1000) the format leaves "about" | Accepted: checked against the real export (1000 a part, the last 456), with a search fallback and a test |
+
+### Checks
+
+- 334 unit tests: without the export 330 pass and the 4 export and oracle
+  tests say "skipped"; with CVEQUE_EXPORT (format 1) they skip with "the
+  export is format 1; these tests need a format 2 export". Node 24, Windows.
+- A throwaway script (not kept) on the format 1 export
+  against the recorded answers: the order is the request order, the invalid
+  list, the summary and the priorities agree (0 of 4,952 and 0 of 1,500
+  mismatched), and the 150 unknown rows take the library's shape.
+- The hand-made format 2 fixtures prove the whole Result table: the severity
+  bands, the exact EPSS, the percentile, the names, the KEV, the facts, the
+  status of a rejected and an awaiting row, and the detail of one CVE.
+- The whole-table comparison against the library (local-oracle.test.js) runs
+  when CVEQUE_ORACLE and a format 2 CVEQUE_EXPORT are both set; it skips
+  until the format 2 export exists.
+- Not tested in Firefox or Safari.
+
 ## Unreleased: the ten corrections and the stranger self-review, 2026-12-22
 
 Maintainer check: 273 unit tests pass, the end-to-end checks pass (including

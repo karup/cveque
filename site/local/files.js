@@ -40,17 +40,18 @@ function checkName(name) {
 }
 
 /**
- * The shape of index.json: format 1, and every file with its size and its
- * full sha256. A reader that meets another format number stops.
+ * The shape of index.json: format 2, and every file with its size and its
+ * full sha256. The reader reads format 2 only; any other format number is
+ * refused with a plain sentence.
  */
 function checkIndex(data, maxFileBytes) {
   if (!data || typeof data !== 'object' || Array.isArray(data)) {
     fail(ERROR_CODES.VALIDATION, 'The data index is not readable.');
   }
-  if (data.format !== 1) {
+  if (data.format !== 2) {
     fail(
       ERROR_CODES.VALIDATION,
-      'The data set is format ' + String(data.format) + '; the page reads format 1.'
+      'The data set is format ' + String(data.format) + '; the page reads format 2.'
     );
   }
   const files = data.files;

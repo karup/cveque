@@ -1,19 +1,30 @@
-// scores.bin: every CVE of the snapshot as typed arrays, one row each, in
-// ascending CVE id order (the order the ids read in, text order: the real
-// export holds "CVE-2002-20002" before "CVE-2002-2001", so a binary search
-// compares the rebuilt id as text). The seven columns, their widths, the
-// delta encoding, the flag bits and the ranking are exactly as
-// tasks/data-40/data-files.md describes them. Weakness.bin is the same
-// columnar format with one uint32 column; a ranking page does not need it,
-// but the reader is here and checked like the rest.
+// scores.bin, format 2: every CVE of the snapshot as typed arrays, one row
+// each, in the order of the id as TEXT ("CVE-2002-20002" before
+// "CVE-2002-2001"), so a binary search compares the rebuilt id as text. The
+// eight columns, the delta encoding, the flag bits (with bit 256 "awaiting
+// analysis"), the exact EPSS and the ranking are exactly as
+// tasks/data-40/format-2.md describes them. names.bin, weakness.bin and the
+// scores share the columnar format and the format number 2. Nothing here
+// invents a rule; the cases and the recorded library answers are the proof.
 
 import { LocalError, ERROR_CODES } from './errors.js';
-import { prioritize, PRIORITY_BY_CODE, CODE_BY_PRIORITY, VERSION_BY_CODE } from './rules.js';
+import {
+  prioritize,
+  severityOf,
+  PRIORITY_BY_CODE,
+  CODE_BY_PRIORITY,
+  VERSION_BY_CODE,
+} from './rules.js';
 
-const FORMAT = 1;
+const FORMAT = 2;
 const MAX_ROWS = 0x7fffffff; // both the year and the number are below 2^31
 
-// The flag bits of scores.bin.
+// The "none" values of format 2.
+const NO_EPSS = 0xffffffff; // epss100000: no EPSS score
+const NO_PERCENTILE = 0xffff; // percentile10000: no percentile
+const NO_NAME = 0xffffffff; // names.bin: neither vendor nor product known
+
+// The flag bits of scores.bin. Bit 256 is the format-2 "awaiting analysis".
 export const FLAGS = Object.freeze({
   KEV: 1,
   AUTOMATABLE: 2,
@@ -23,6 +34,7 @@ export const FLAGS = Object.freeze({
   EST_IMPACT: 32,
   REJECTED: 64,
   NO_SCORE: 128,
+  AWAITING: 256,
 });
 
 // The id the contract accepts, the same shape site/logic.js reads out of text.
@@ -47,7 +59,7 @@ function columnView(bytes, offset, length, type, width) {
 }
 
 /**
- * The columnar format, checked before anything is read: the format number,
+ * The columnar format, checked before anything is read: the format number 2,
  * the row count, the header size, every column offset and length inside the
  * file, every column holding exactly one value per row, and the columns
  * standing one after another from the header on. Returns the views by name.
@@ -58,7 +70,7 @@ function readColumnar(bytes, columnSpec, maxRows) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const format = view.getUint32(0, true);
   if (format !== FORMAT) {
-    badFile('The file is format ' + format + '; the page reads format 1.');
+    badFile('The file is format ' + format + '; the page reads format 2.');
   }
   const count = view.getUint32(4, true);
   const headerSize = view.getUint32(8, true);
@@ -87,7 +99,13 @@ function readColumnar(bytes, columnSpec, maxRows) {
   }
   const out = {};
   for (let i = 0; i < columnSpec.length; i++) {
-    out[columnSpec[i].name] = columnView(bytes, spans[i].offset, spans[i].length, spans[i].type, spans[i].width);
+    out[columnSpec[i].name] = columnView(
+      bytes,
+      spans[i].offset,
+      spans[i].length,
+      spans[i].type,
+      spans[i].width
+    );
   }
   return { count, columns: out };
 }
@@ -98,8 +116,9 @@ const SCORE_COLUMNS = [
   { name: 'priority', type: Uint8Array, width: 1 },
   { name: 'cvss10', type: Uint16Array, width: 2 },
   { name: 'cvssVersion', type: Uint8Array, width: 1 },
-  { name: 'epss10000', type: Uint16Array, width: 2 },
-  { name: 'flags', type: Uint8Array, width: 1 },
+  { name: 'epss100000', type: Uint32Array, width: 4 },
+  { name: 'percentile10000', type: Uint16Array, width: 2 },
+  { name: 'flags', type: Uint16Array, width: 2 },
 ];
 
 /**
@@ -133,7 +152,7 @@ export function parseScores(bytes) {
     years[i] = year;
     numbers[i] = number;
     const id = idAt(year, number);
-    // The rows stand in ascending CVE id order, so a lookup can search.
+    // The rows stand in ascending id order (as text), so a lookup can search.
     if (prevId !== null && !(prevId < id)) {
       badFile('The rows are not in ascending CVE id order.');
     }
@@ -153,8 +172,60 @@ export function idAt(year, number) {
  * 0 when the CVE names none. The rows are in the same order as scores.bin.
  */
 export function parseWeakness(bytes) {
-  const { count, columns } = readColumnar(bytes, [{ name: 'weakness', type: Uint32Array, width: 4 }], MAX_ROWS);
+  const { count, columns } = readColumnar(
+    bytes,
+    [{ name: 'weakness', type: Uint32Array, width: 4 }],
+    MAX_ROWS
+  );
   return columns.weakness;
+}
+
+/**
+ * parseNamesText(text) gives the vendor and product of every different pair
+ * of names.txt, one {vendor, product} per line, in order. An empty side means
+ * null. names.txt is "vendor<TAB>product", sorted, no header.
+ */
+export function parseNamesText(text) {
+  const lines = [];
+  for (const line of String(text).split('\n')) {
+    if (line === '') continue; // the trailing line end, not a pair
+    const tab = line.indexOf('\t');
+    const vendor = (tab === -1 ? line : line.slice(0, tab)) || null;
+    const product = (tab === -1 ? '' : line.slice(tab + 1)) || null;
+    lines.push({ vendor, product });
+  }
+  return lines;
+}
+
+/**
+ * The vendor and product of every row of scores.bin: names.bin holds one
+ * uint32 per row, the line number in names.txt, or NO_NAME for "neither is
+ * known". of(rowIndex) gives {vendor, product}, both null when unknown.
+ */
+export class NameTable {
+  constructor(lines, index) {
+    this.lines = lines;
+    this.index = index;
+  }
+
+  of(rowIndex) {
+    if (!Number.isInteger(rowIndex) || rowIndex < 0 || rowIndex >= this.index.length) {
+      return { vendor: null, product: null };
+    }
+    const line = this.index[rowIndex];
+    if (line === NO_NAME || line >= this.lines.length) return { vendor: null, product: null };
+    return this.lines[line];
+  }
+}
+
+/** parseNames(bytes, lines) gives the NameTable: names.bin plus names.txt. */
+export function parseNames(bytes, lines) {
+  const { count, columns } = readColumnar(
+    bytes,
+    [{ name: 'name', type: Uint32Array, width: 4 }],
+    MAX_ROWS
+  );
+  return new NameTable(lines || [], columns.name);
 }
 
 export class ScoreTable {
@@ -173,16 +244,18 @@ export class ScoreTable {
 
   /**
    * One row, decoded: the id, the priority at the file's thresholds, the
-   * selected CVSS (null with its version code 0), the EPSS (null at 0xFFFF),
-   * the flag bits and the status the description gives ("rejected" at the
-   * rejected bit, "ok" otherwise).
+   * selected CVSS (null with its version code 0), the exact EPSS and its
+   * percentile (null at their "none" values), the flag bits and the status
+   * the description gives: rejected (bit 64), else awaiting analysis (bit
+   * 256), else ok.
    */
   rowAt(index) {
     if (!Number.isInteger(index) || index < 0 || index >= this.count) return null;
     const c = this.columns;
     const flags = c.flags[index];
     const cvssVersion = c.cvssVersion[index];
-    const epss10000 = c.epss10000[index];
+    const epss100000 = c.epss100000[index];
+    const percentile10000 = c.percentile10000[index];
     const code = c.priority[index];
     return {
       index,
@@ -193,9 +266,14 @@ export class ScoreTable {
       priority: PRIORITY_BY_CODE[code],
       cvss10: c.cvss10[index],
       cvssVersion,
-      cvss: cvssVersion === 0 ? null : { score: c.cvss10[index] / 10, version: VERSION_BY_CODE[cvssVersion] },
-      epss10000,
-      epss: epss10000 === 0xffff ? null : epss10000 / 10000,
+      cvss:
+        cvssVersion === 0
+          ? null
+          : { score: c.cvss10[index] / 10, version: VERSION_BY_CODE[cvssVersion] },
+      epss100000,
+      epss: epss100000 === NO_EPSS ? null : epss100000 / 100000,
+      percentile10000,
+      percentile: percentile10000 === NO_PERCENTILE ? null : percentile10000 / 10000,
       flags,
       kev: !!(flags & FLAGS.KEV),
       automatable: !!(flags & FLAGS.AUTOMATABLE),
@@ -205,7 +283,8 @@ export class ScoreTable {
       estimatedImpact: !!(flags & FLAGS.EST_IMPACT),
       rejected: !!(flags & FLAGS.REJECTED),
       noScore: !!(flags & FLAGS.NO_SCORE),
-      status: flags & FLAGS.REJECTED ? 'rejected' : 'ok',
+      awaiting: !!(flags & FLAGS.AWAITING),
+      status: flags & FLAGS.REJECTED ? 'rejected' : flags & FLAGS.AWAITING ? 'awaiting analysis' : 'ok',
     };
   }
 
@@ -231,7 +310,7 @@ export class ScoreTable {
   /**
    * The inputs of one row for the priority rules: kev is the KEV bit,
    * attacked is always false in the export, cvss is cvss10 / 10 or null,
-   * epss is epss10000 / 10000 or null at 0xFFFF.
+   * epss is epss100000 / 100000 or null at 0xFFFFFFFF.
    */
   inputsOf(row) {
     return {
@@ -243,9 +322,11 @@ export class ScoreTable {
   }
 
   /**
-   * A whole list, in the order the description gives: priority code
-   * ascending, then EPSS (0xFFFF last, then descending), then id ascending.
-   * rows are decoded rows (rowAt); the sort never mutates the input.
+   * A whole list in rank order, as a function of its own: priority code
+   * ascending, then likelihood by epss100000 (0xFFFFFFFF last, then
+   * descending), then id ascending. The page sorts a /score answer itself;
+   * this is for the lists that come ranked. rows are decoded rows (rowAt);
+   * the sort never mutates the input.
    */
   rankRows(rows, thresholds = null) {
     const limits = thresholds
@@ -267,12 +348,8 @@ export class ScoreTable {
         );
         code = CODE_BY_PRIORITY[named.priority];
       }
-      return {
-        row,
-        code,
-        noEpss: row.epss10000 === 0xffff ? 1 : 0,
-        epss: row.epss10000 === 0xffff ? 0 : row.epss10000,
-      };
+      const noEpss = row.epss100000 === NO_EPSS;
+      return { row, code, noEpss: noEpss ? 1 : 0, epss: noEpss ? 0 : row.epss100000 };
     });
     keyed.sort((a, b) => {
       if (a.code !== b.code) return a.code - b.code;
@@ -287,9 +364,10 @@ export class ScoreTable {
 /**
  * normalizeIds(ids) trims, uppercases and deduplicates the asked-for ids,
  * keeping the order of the first ask, and cuts wrongly written ones to the
- * 64 characters the contract allows. Gives {valid, invalid}: the valid ids in
- * ask order without duplicates, and the invalid texts as they came (cut),
- * also without duplicates.
+ * 64 characters the contract allows. Wrongly written texts are trimmed and
+ * uppercased too, as the library does ("nonsense" becomes "NONSENSE"). Gives
+ * {valid, invalid}: the valid ids in ask order without duplicates, and the
+ * invalid texts, also without duplicates.
  */
 export function normalizeIds(ids) {
   if (!Array.isArray(ids)) badFile('A list of CVEs must be a list.');
@@ -297,31 +375,32 @@ export function normalizeIds(ids) {
   const invalid = [];
   const seenValid = new Set();
   const seenInvalid = new Set();
+  const keepInvalid = (text) => {
+    if (!seenInvalid.has(text)) {
+      seenInvalid.add(text);
+      invalid.push(text);
+    }
+  };
   for (const raw of ids) {
     if (typeof raw !== 'string') {
-      const text = String(raw ?? '').slice(0, 64);
-      if (!seenInvalid.has(text)) {
-        seenInvalid.add(text);
-        invalid.push(text);
-      }
+      keepInvalid(String(raw ?? '').trim().toUpperCase().slice(0, 64));
       continue;
     }
-    const id = raw.trim().toUpperCase();
-    if (CVE_ID_RE.test(id)) {
-      if (!seenValid.has(id)) {
-        seenValid.add(id);
-        valid.push(id);
+    const asked = raw.trim().toUpperCase();
+    if (CVE_ID_RE.test(asked)) {
+      if (!seenValid.has(asked)) {
+        seenValid.add(asked);
+        valid.push(asked);
       }
     } else {
-      const text = raw.slice(0, 64);
-      if (!seenInvalid.has(text)) {
-        seenInvalid.add(text);
-        invalid.push(text);
-      }
+      keepInvalid(asked.slice(0, 64));
     }
   }
   return { valid, invalid };
 }
+
+/** The default thresholds: the files always hold them, whatever the settings. */
+const DEFAULT_THRESHOLDS = Object.freeze({ cvss_threshold: 6.0, epss_threshold: 0.2 });
 
 const EMPTY_SUMMARY = Object.freeze({
   submitted: 0,
@@ -333,25 +412,118 @@ const EMPTY_SUMMARY = Object.freeze({
   Unscored: 0,
 });
 
-/** The default thresholds: the files always hold them, whatever the settings. */
-const DEFAULT_THRESHOLDS = Object.freeze({ cvss_threshold: 6.0, epss_threshold: 0.2 });
+/**
+ * The CISA facts of one row, from its flag bits and the CWE of weakness.bin.
+ * null for a rejected CVE (the caller gives that), and weakness is null when
+ * the weakness file was not read or the CVE names none.
+ */
+function factsOf(row, weakness) {
+  const estimated = [];
+  if (row.estimatedAutomatable) estimated.push('automatable');
+  if (row.estimatedImpact) estimated.push('impact');
+  const cwe = weakness && Number.isInteger(row.index) ? weakness[row.index] : 0;
+  return {
+    kev: row.kev,
+    automatable: row.automatable,
+    impact: row.impactTotal ? 'total' : 'partial',
+    estimated,
+    network: row.network,
+    weakness: cwe ? 'CWE-' + cwe : null,
+  };
+}
+
+/** The Result of one found row, in the form POST /score gives it. */
+function resultOf(row, { names, kev, weakness, facts, limits }) {
+  const inputs = {
+    kev: row.kev,
+    attacked: false,
+    cvss: row.cvss ? row.cvss.score : null,
+    epss: row.epss,
+  };
+  const named = prioritize(
+    inputs.kev,
+    inputs.attacked,
+    inputs.cvss,
+    inputs.epss,
+    limits.cvss_threshold,
+    limits.epss_threshold
+  );
+  // A rejected CVE keeps no vendor and product, as the library answers it.
+  const pair = row.rejected ? { vendor: null, product: null } : names ? names.of(row.index) : { vendor: null, product: null };
+  const result = {
+    cve: row.cve,
+    priority: named.priority,
+    reason: named.reason,
+    status: row.status,
+    cvss: row.cvss
+      ? {
+          score: row.cvss.score,
+          version: row.cvss.version,
+          severity: severityOf(row.cvss.score, row.cvss.version),
+          vector: null,
+          source: null,
+        }
+      : null,
+    epss: row.epss == null ? null : { score: row.epss, percentile: row.percentile },
+    kev: kev ? kev[row.cve] || null : null,
+    vendor: pair.vendor,
+    product: pair.product,
+    published: null,
+  };
+  if (facts) result.facts = row.rejected ? null : factsOf(row, weakness);
+  return result;
+}
+
+/** The Result of an id the snapshot does not know, word for word as the library gives it. */
+function unknownResult(id, facts) {
+  const result = {
+    cve: id,
+    priority: 'Unscored',
+    reason: 'CVSS and EPSS score missing',
+    status: 'not found',
+    cvss: null,
+    epss: null,
+    kev: null,
+    vendor: null,
+    product: null,
+    published: null,
+  };
+  if (facts) result.facts = null;
+  return result;
+}
 
 /**
- * scoreList(table, ids, options) answers for every CVE that was asked for:
- * one row each, also the unknown, the rejected and the wrongly written ones,
- * with the status the description gives ("rejected" at the rejected bit,
- * "not found" for the rest the file does not know, "ok" otherwise).
- * options: {thresholds, maxCves}. thresholds is {cvss_threshold,
- * epss_threshold}; without it the file's own defaults stand (6.0 and 0.2),
- * so a caller with the index should pass index.defaults.
+ * scoreList(table, ids, options) answers for every CVE that was asked for, in
+ * the exact form of POST /score: {meta, summary, invalid, results}.
  *
- * The found rows stand in the order the description gives (priority code,
- * EPSS, id); the rows the file does not know follow in ask order, and so do
- * the wrongly written ones. summary counts every row returned; invalid lists
- * the wrongly written texts, cut to 64 characters, as the contract does.
+ * options: {names, kev, weakness, facts, thresholds, maxCves, index}.
+ * - names: a NameTable (vendor and product); without it both are null.
+ * - kev: the map of kev.json (id to the KEV entry); without it kev is null.
+ * - weakness: the Uint32Array of weakness.bin, for the facts; without it the
+ *   facts carry weakness null.
+ * - facts: true adds the facts of every row, null for rejected and unknown.
+ * - thresholds: {cvss_threshold, epss_threshold} used; without it the file's
+ *   own defaults stand (6.0 and 0.2).
+ * - maxCves: the list limit; over it throws too_many_cves.
+ * - index: the loaded index.json, for meta.
+ *
+ * results has exactly one entry per different valid id, in REQUEST order;
+ * the page sorts it itself. Wrongly written texts are only in invalid. Every
+ * row the file does not know gets the library's unknown Result: Unscored,
+ * "CVSS and EPSS score missing", "not found", everything else null. summary
+ * counts the results; summary.submitted is their number.
  */
-export function scoreList(table, ids, { thresholds = null, maxCves = null } = {}) {
+export function scoreList(table, ids, options = {}) {
   if (!(table instanceof ScoreTable)) badFile('The CVE table is not readable.');
+  const {
+    names = null,
+    kev = null,
+    weakness = null,
+    facts = false,
+    thresholds = null,
+    maxCves = null,
+    index = null,
+  } = options;
   const { valid, invalid } = normalizeIds(ids);
   if (maxCves != null) {
     if (!Number.isSafeInteger(maxCves) || maxCves <= 0) badFile('The list limit is wrong.');
@@ -363,69 +535,37 @@ export function scoreList(table, ids, { thresholds = null, maxCves = null } = {}
   if (thresholds) {
     const cvss = thresholds.cvss_threshold;
     const epss = thresholds.epss_threshold;
-    if (typeof cvss !== 'number' || !Number.isFinite(cvss) || typeof epss !== 'number' || !Number.isFinite(epss)) {
+    if (
+      typeof cvss !== 'number' ||
+      !Number.isFinite(cvss) ||
+      typeof epss !== 'number' ||
+      !Number.isFinite(epss)
+    ) {
       badFile('The thresholds are wrong.');
     }
     limits = { cvss_threshold: cvss, epss_threshold: epss };
   }
-  const found = [];
-  const unknown = [];
-  for (const id of valid) {
-    const row = table.findById(id);
-    if (row === null) unknown.push(id);
-    else found.push(row);
-  }
-  const ranked = table.rankRows(found, limits);
+  const meta = {
+    built_at: index && index.built_at != null ? index.built_at : null,
+    epss_date: index && index.epss_date != null ? index.epss_date : null,
+    cvss_threshold: limits.cvss_threshold,
+    epss_threshold: limits.epss_threshold,
+    cvss_version:
+      index && index.defaults && typeof index.defaults.cvss_version === 'number'
+        ? index.defaults.cvss_version
+        : 3,
+  };
   const results = [];
   const summary = { ...EMPTY_SUMMARY };
-  const count = (priority) => {
-    if (Object.prototype.hasOwnProperty.call(summary, priority)) summary[priority] += 1;
-  };
-  for (const row of ranked) {
-    const inputs = table.inputsOf(row);
-    const named = prioritize(
-      inputs.kev,
-      inputs.attacked,
-      inputs.cvss,
-      inputs.epss,
-      limits.cvss_threshold,
-      limits.epss_threshold
-    );
-    results.push({
-      cve: row.cve,
-      priority: named.priority,
-      reason: named.reason,
-      status: row.status,
-      cvss: row.cvss,
-      epss: row.epss == null ? null : { score: row.epss },
-      kev: row.kev,
-    });
-    count(named.priority);
-  }
-  for (const id of unknown) {
-    results.push({
-      cve: id,
-      priority: 'Unscored',
-      reason: 'Not in the local snapshot.',
-      status: 'not found',
-      cvss: null,
-      epss: null,
-      kev: false,
-    });
-    count('Unscored');
-  }
-  for (const text of invalid) {
-    results.push({
-      cve: text,
-      priority: 'Unscored',
-      reason: 'Not a CVE id.',
-      status: 'not found',
-      cvss: null,
-      epss: null,
-      kev: false,
-    });
-    count('Unscored');
+  const context = { names, kev, weakness, facts, limits };
+  for (const id of valid) {
+    const row = table.findById(id);
+    const result = row === null ? unknownResult(id, facts) : resultOf(row, context);
+    results.push(result);
+    if (Object.prototype.hasOwnProperty.call(summary, result.priority)) {
+      summary[result.priority] += 1;
+    }
   }
   summary.submitted = results.length;
-  return { results, invalid, summary };
+  return { meta, summary, invalid, results };
 }
