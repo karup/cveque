@@ -585,6 +585,28 @@ function extraFor(cve, wanted) {
   return out;
 }
 
+// The recorded answer, true to the version asked for: with the update (or the
+// smaller one) installed, the CVEs that version repairs are no longer there.
+function recordedAnswer(example, asked) {
+  const versionOf = new Map(asked.map((s) => [s.ref, s.version]));
+  const systems = example.response.systems.map((sys) => {
+    const version = versionOf.get(sys.ref);
+    const by = ['update', 'near'].find(
+      (k) => sys[k] && !sys[k].later_than && sys[k].version === version
+    );
+    if (!by) return sys;
+    const affected = sys.affected.filter((r) => !(r.repaired_by && r.repaired_by[by]));
+    return {
+      ...sys,
+      affected,
+      not_affected: (sys.not_affected || 0) + sys.affected.length - affected.length,
+      update: null,
+      near: null,
+    };
+  });
+  return { ...example.response, systems };
+}
+
 async function mockLookup(req, res, mockData) {
   let body;
   try {
@@ -631,7 +653,7 @@ async function mockLookup(req, res, mockData) {
     const want = new Set(mockData.lookupExample[0].request.systems.map((s) => s.ref));
     const got = parsed.systems.map((s) => s.ref);
     if (got.length && got.every((r) => want.has(r))) {
-      sendJson(res, 200, mockData.lookupExample[0].response);
+      sendJson(res, 200, recordedAnswer(mockData.lookupExample[0], parsed.systems));
       return;
     }
   }

@@ -282,6 +282,32 @@ function cssEscape(value) {
   return String(value).replace(/(["\\])/g, '\\$1');
 }
 
+// --- the visible confirmation ---------------------------------------------
+// The moments that were told only to a screen reader (the save, the copy) now
+// show their sentence too: one line at the bottom of the screen, four seconds,
+// where one looks. The live region still carries it for the reader.
+
+let toastTimer = null;
+
+export function toast(text) {
+  let node = document.getElementById('cpv-toast');
+  if (!node) {
+    node = el('div', 'cpv-toast');
+    node.id = 'cpv-toast';
+    // the reader is told through the live region already; this is the part
+    // where one looks, so it stays out of the reader's way
+    node.setAttribute('aria-hidden', 'true');
+    node.hidden = true;
+    document.body.append(node);
+  }
+  node.textContent = text;
+  node.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    node.hidden = true;
+  }, 4000);
+}
+
 // --- the live region ------------------------------------------------------
 
 export function makeAnnouncer(node) {

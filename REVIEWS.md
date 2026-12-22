@@ -3,6 +3,89 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: the page flow, task 46, 2026-12-22
+
+The seven findings of the design review on the page flow: the first system
+opens its card with the focus in its Version field and an example that fits
+the product; the keyboard in the drawing (the card takes the focus when it
+opens and gives it back on close, the dock is one Tab stop the arrow keys,
+Home and End walk, and the focus never lands on the body after adding,
+removing, closing or patching); the queue's Done leaves one patched line with
+its Undo; the effect line says what an action did; Save stands beside Open a
+file with the Export menu's warning, and the save and the copy show their
+confirmation for four seconds where one looks; the queue counts and the Export
+menu speak to a screen reader; and the three leftovers (the offline headline,
+the start-again note, the phone header). Every point was measured first by a
+check that failed: three new unit test files (the two effect sentences, the
+patched line and the count words, the knowledge versions) and the new section
+20 of the end-to-end checks, 26 checks that all failed on the code before the
+fix. Developer self-review from the three seats, then the maintainer check with
+real data (below); the independent review is still due.
+
+### Product
+
+| Severity | Finding | Result |
+|---|---|---|
+| Medium | After adding a system the headline asked "Which versions do you run?" while the only Version field sat inside a card behind a click | Fixed: the card of the added system opens at once with the focus in its Version field, and once the lookup names CVEs for it the line says "Tomcat added. Give its version to see which of 274 CVEs apply." |
+| Medium | The Version field carried "e.g. 1.25.3" for every product | Fixed: the example is the lookup's `version_example` or the product's `versions.example` (`knowledge.js` carries it through), and none means no example |
+| Medium | "0 CVEs in what you run" was shown while everything was "check by hand" | Fixed: the first line says "274 CVEs to check, version missing" while nothing is judged and a version is missing (`site/env-page/sentences.js`) |
+| Low | The effect line said "nothing changed yet" after every action that moved no CVE, and "Undone: nothing changed yet" after an undo | Fixed: "Firewall added. No CVE moved.", "Undone.", and from the first page "Tomcat added to your systems." |
+| Low | The queue's Done set the version and the row vanished, with nothing on the queue to see or undo | Fixed: the row stays for this visit as one line, "Jenkins set to 2.588. 57 CVEs are gone. Undo", with the focus on the Undo; the Undo brings the row, the version and the headline back |
+| Low | Save was missing from the environment header although the Export menu could save the view | Fixed: "Save" beside "Open a file" (and in the phone File menu), the same action and the same warning; the save and the copy as text show their confirmation for four seconds where one looks |
+| Low | The queue counts said "2 p1plus" to a screen reader | Fixed: "2 attacked", "3 severe and likely", "22 severe", "1 likely", "31 can wait" (`countLabel` in `queue/model.js`) |
+| Low | The Export menu was called a menu but did not answer to arrow keys | Fixed: the arrow keys, Home and End walk its items, the first item takes the focus on open, and Escape closes it and returns the focus |
+| Low | Without a connection the headline said "Checking your systems…" for ever | Fixed: "Your systems are here, the data is not." |
+| Low | The note after starting again read "Started again Undo", with two Undo buttons on one focus key | Fixed: "Started again. Undo", one key per note, so the focus survives a re-render |
+| Low | On the phone the Export button stood left of the middle and the File button stood above the headline | Fixed: the Export at the right edge of the header and the File on the line of the headline, in a grid column beside it |
+
+### Security
+
+| Severity | Finding | Result |
+|---|---|---|
+| Low | The patched line, the sentences and the toast carry names and versions the reader typed | Accepted: all of them reach the page as text through textContent, never as markup; the toast is one element with one text node and is aria-hidden, the reader is told through the live region |
+| Low | The Save button and the toast could be read as sending the drawing anywhere | Tried: the Save does exactly what the Export menu's "Save view" does, a download of a file in the browser and one announcement; no request carries it, as the end-to-end spy on fetch already proves for the Export menu |
+| Low | The dock toolbar and the card take the focus and move it with the arrow keys | Accepted: the focus stays inside the dock until Tab leaves it; no key sends anything anywhere |
+
+### Code
+
+| Severity | Finding | Result |
+|---|---|---|
+| Low | Several patched rows and one global undo stack: an Undo could pop another row's change | Chosen and named: each patched row keeps its own Undo that sets its own version back, which is right whatever changed since; an entry whose version is no longer the one in the drawing is dropped on render, so an undo elsewhere cannot leave a stale line |
+| Low | The two effect sentences lived in the page, out of reach of the tests | Fixed: `site/env-page/sentences.js` holds them as pure functions with unit tests; the page only puts them in the line |
+| Low | The card's Version field and the row's shared one focus key, so the focus restore could land on the hidden row field | Fixed: the card's carries a `card-` prefix |
+| Low | The remove left the focus on the removed button, which is gone, so the focus fell to the body | Fixed: the Undo of the change takes it, then the add field, then the dock's Find field (`focusAfterRemove` in `details.js`) |
+
+### Maintainer check with real data
+
+| Severity | Finding | Result |
+|---|---|---|
+| High | The patched line counted what the named update repairs, also when the person chose the smaller update or typed a version: PHP 8.1.34 said 29 gone, 27 were | Fixed: counted from the answer for the version that runs now; "check by hand" is not gone; no number while there is no answer |
+| High | A smaller update known only as "later than 8.0.45" was shown as "8.0.45 repairs 219 of 220" (MySQL); 8.0.45 still has them | Fixed: "or later than 8.0.45: repairs 219 of 220", one shared text with a test |
+| Medium | Done offered 28.5.2 for "Update to later than 28.5.2" (Docker) | Fixed: only versions that carry the repair are offered |
+| Medium | A partly patched system lost its row, and with it the CVEs that are left | Fixed: the row stays under the patched line |
+| Medium | The focus fell to the page when the answer for the new version arrived | Fixed: the control with the focus keeps it; the mock answered too fast and always the same, so no test saw it. The mock now answers for the version asked |
+| Low | With only systems that are never looked up (Cloudflare) the headline asked for versions | Fixed |
+| Low | The field for a version was as wide as the page | Fixed |
+
+### Checks
+
+- npm test: 377 tests, 369 pass, 0 fail, 8 skipped (the export-gated ones),
+  including the three new files. Node 24, Windows.
+- The end-to-end section 20 failed 26 checks on the code before the fix (the
+  run is kept outside the repo) and passes after it. The whole run is 339
+  checks, none fails, and the last line is 'e2e: all checks passed'. Three of
+  the section 20 checks first had to give the field the focus, for the
+  suggestions open only while the field is focused; with it they pass, and the
+  code before the fix cannot say those sentences at all, for the effect
+  sentences are new.
+- npm run shots, and my own at 768: looked at in light and dark at 1440, 768
+  and 390: the header with Save beside Open a file and Start again, the effect
+  line under the headline with its Undo, the counters, the drawing and the
+  dock, the Export menu open with its first item focused, the queue rows with
+  the unknown-version form, and the phone header with the icon and Export at
+  the right; no overlap and no sideways scroll.
+- Not tested in Firefox or Safari.
+
 ## Unreleased: the page repairs, task 45, 2026-12-22
 
 The six repairs of the design review: "Start again" with its Undo, the compare

@@ -4,7 +4,7 @@
 // leads: the order and the signs follow P1+ to P4, the deadline is text. The
 // chosen rows lie in one panel above the line, the rest below it.
 
-import { el, glyph, iconNode } from '../env-page/dom.js';
+import { el, glyph, iconNode, captureFocus, restoreFocus } from '../env-page/dom.js';
 import {
   queueRows,
   queueHeadline,
@@ -14,8 +14,12 @@ import {
   kevDueNote,
   updateText,
   repairsText,
+  otherText,
   queueCsv,
   queueText,
+  patchedText,
+  goneCount,
+  countLabel,
   PRIORITY_KEYS,
   OFFLINE_LINE,
 } from './model.js';
@@ -33,6 +37,12 @@ export function startQueuePage({ env, lineIcons, onSay }) {
   let opened = null; // the system id whose CVEs are open
   let dragging = false;
   let inited = false; // the line has taken its start position already
+  // the patched rows of this visit: system id -> {name, version, prev, before}.
+  // A row whose version was set stays as one patched line with its Undo; the
+  // Undo sets the version back, whatever changed since, so every patched row
+  // keeps its Undo and none goes dead.
+  const patched = new Map();
+  let focusPatched = null; // the system whose patched Undo takes the focus
 
   const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -67,7 +77,7 @@ export function startQueuePage({ env, lineIcons, onSay }) {
       const n = row.counts[tier];
       if (!n) continue;
       const item = el('span', 'q-count');
-      item.setAttribute('aria-label', n + ' ' + tier);
+      item.setAttribute('aria-label', countLabel(n, tier));
       const g = el('span', 'q-sign');
       g.setAttribute('aria-hidden', 'true');
       g.append(glyph(TIER_GLYPH[tier]));
@@ -147,14 +157,9 @@ export function startQueuePage({ env, lineIcons, onSay }) {
       if (rep) upd.append(el('span', 'q-repairs', rep));
       // the other version, quiet, when both are there: "or X: all N" in the
       // small grey style, with the same repairs text rule as the lead
-      if (row.near && row.lead === row.near && row.update) {
-        const other = row.update;
-        const rep2 = repairsText(other);
-        const tail = rep2 ? ': ' + rep2 : ': all ' + other.of;
-        upd.append(el('span', 'q-alt', 'or ' + other.version + tail));
-      } else if (row.near && row.lead === row.update) {
-        const nearRep = repairsText(row.near);
-        if (nearRep) upd.append(el('span', 'q-alt', row.near.version + ' ' + nearRep));
+      if (row.near && row.update && row.near.version !== row.update.version) {
+        const other = otherText(row.lead === row.near ? row.update : row.near);
+        if (other) upd.append(el('span', 'q-alt', 'or ' + other));
       }
     } else {
       const no = el('span', 'q-nofix');
@@ -198,6 +203,7 @@ export function startQueuePage({ env, lineIcons, onSay }) {
       // choice in the row: which version runs now.
       const done = el('button', 'btn q-done', 'Done');
       done.type = 'button';
+      done.dataset.focusKey = 'q-done-' + row.system;
       done.addEventListener('click', () => startDone(row, done));
       right.append(done);
     }
@@ -217,21 +223,22 @@ export function startQueuePage({ env, lineIcons, onSay }) {
     if (old) old.remove();
     const want = row.lead;
     const versions = [];
-    if (row.update) versions.push(row.update.version);
-    if (row.near && row.near.version !== (row.update && row.update.version)) {
+    // "later than X" still has the CVE in X, so X is never offered
+    if (row.update && !row.update.later_than) versions.push(row.update.version);
+    if (row.near && !row.near.later_than && row.near.version !== (row.update && row.update.version)) {
       versions.push(row.near.version);
     }
-    const twoAnswers = versions.length > 1;
     const needsLater = !!want.later_than;
-    if (!twoAnswers && !needsLater) {
+    const asks = versions.length > 1 || needsLater;
+    if (!asks) {
       setVersion(row, want.version);
       return;
     }
     let choice = null;
     choice = versionChoice({
-      question: twoAnswers ? 'Which version runs now?' : '',
-      versions: twoAnswers ? versions : [],
-      fieldLabel: twoAnswers ? 'or the version you run' : 'the version you installed',
+      question: 'Which version runs now?',
+      versions,
+      fieldLabel: versions.length ? 'or the version you run' : 'the version you run',
       onPick: (v) => {
         if (choice) choice.remove();
         setVersion(row, v);
@@ -243,12 +250,53 @@ export function startQueuePage({ env, lineIcons, onSay }) {
   }
 
   function setVersion(row, version) {
+    patched.set(row.system, {
+      name: row.name,
+      version,
+      prev: row.version || null,
+      before: row.cves.map((c) => c.cve),
+    });
+    focusPatched = row.system;
     env.ctx.setDrawing(
       (drawing) => ({
         systems: drawing.systems.map((s) => (s.id === row.system ? Object.assign({}, s, { version }) : s)),
         seq: drawing.seq,
       }),
       row.name + ' set to ' + version
+    );
+  }
+
+  // The patched row of this visit: one line with the version set, the count
+  // of the CVEs gone with it, and the Undo that brings the row back.
+  function patchedNode(st, sysId) {
+    const p = patched.get(sysId);
+    const section = el('section', 'q-patched');
+    const line = el('div', 'q-patched-line');
+    line.append(el('span', 'q-patched-text', patchedText(p.name, p.version, goneCount(p.before, st, sysId))));
+    const undo = el('button', 'link', 'Undo');
+    undo.type = 'button';
+    undo.dataset.focusKey = 'q-unpatch-' + sysId;
+    undo.addEventListener('click', () => unpatch(sysId));
+    line.append(' ', undo);
+    section.append(line);
+    return section;
+  }
+
+  // The Undo of one patched row: its version back, so the row, the version
+  // and the headline come back. It is right whatever changed since, because
+  // it names its own system and its own old version.
+  function unpatch(sysId) {
+    const p = patched.get(sysId);
+    if (!p) return;
+    patched.delete(sysId);
+    env.ctx.setDrawing(
+      (drawing) => ({
+        systems: drawing.systems.map((s) =>
+          s.id === sysId ? Object.assign({}, s, { version: p.prev }) : s
+        ),
+        seq: drawing.seq,
+      }),
+      p.prev ? p.name + ' set to ' + p.prev : p.name + ' version cleared'
     );
   }
 
@@ -271,6 +319,9 @@ export function startQueuePage({ env, lineIcons, onSay }) {
     }
     empty.hidden = true;
     body.hidden = false;
+    // the answer for a new version comes after the first draw, and the rows are
+    // built again: the control with the focus keeps it
+    captureFocus();
     rows = queueRows(st);
     if (!inited && rows.length) {
       budget = startBudget(rows, attackedTier(rows));
@@ -297,16 +348,35 @@ export function startQueuePage({ env, lineIcons, onSay }) {
       sub.append(document.createTextNode('.'));
     }
 
+    // a patched entry whose version is no longer the one in the drawing was
+    // undone or overwritten elsewhere: the line goes and the row stands again
+    for (const [id, p] of [...patched]) {
+      const sys = st.drawing.systems.find((s) => s.id === id);
+      if (!sys || (sys.version || null) !== (p.version || null)) patched.delete(id);
+    }
+    const rowIds = new Set(rows.map((r) => r.system));
+    const patchedTail = [];
+    for (const id of patched.keys()) if (!rowIds.has(id)) patchedTail.push(id);
+
     const chosen = rows.slice(0, budget);
     const rest = rows.slice(budget);
     const panel = $('queue-panel');
     const lower = $('queue-lower');
     panel.replaceChildren();
     lower.replaceChildren();
-    for (const row of chosen) panel.append(rowNode(st, row, css));
-    for (const row of rest) lower.append(rowNode(st, row, css));
-    panel.hidden = !chosen.length;
-    lower.hidden = !rest.length;
+    // a patched system that still has CVEs keeps its row under the line: an
+    // update that repairs 28 of 350 must not hide the other 322
+    const place = (into, row) => {
+      if (patched.has(row.system)) into.append(patchedNode(st, row.system));
+      into.append(rowNode(st, row, css));
+    };
+    for (const row of chosen) place(panel, row);
+    for (const row of rest) place(lower, row);
+    // a patched system whose CVEs are all gone is no longer a row; its line
+    // stands at the end, so nothing done is lost from sight
+    for (const id of patchedTail) lower.append(patchedNode(st, id));
+    panel.hidden = !panel.children.length;
+    lower.hidden = !lower.children.length;
 
     // the line between the rows and its handle
     const max = Math.max(1, rows.length);
@@ -319,6 +389,16 @@ export function startQueuePage({ env, lineIcons, onSay }) {
     range.max = String(rows.length);
     range.value = String(budget);
     positionHandle();
+    // the Undo of the row just patched takes the focus, so the keyboard is
+    // already on the way back
+    if (focusPatched) {
+      const id = focusPatched;
+      focusPatched = null;
+      const btn = document.querySelector('[data-focus-key="q-unpatch-' + id + '"]');
+      if (btn) btn.focus({ preventScroll: true });
+    } else {
+      restoreFocus();
+    }
   }
 
   function positionHandle() {
@@ -400,6 +480,8 @@ export function startQueuePage({ env, lineIcons, onSay }) {
       budget = 0;
       opened = null;
       inited = false;
+      patched.clear();
+      focusPatched = null;
     },
   };
 }

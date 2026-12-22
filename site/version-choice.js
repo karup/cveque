@@ -35,6 +35,8 @@ export function versionChoice({ question, versions, fieldLabel, onPick }) {
   field.addEventListener('keydown', (ev) => {
     if (ev.key === 'Enter') submit();
   });
-  box.append(field, ok);
+  const own = el('div', 'q-choose-own');
+  own.append(field, ok);
+  box.append(own);
   return box;
 }

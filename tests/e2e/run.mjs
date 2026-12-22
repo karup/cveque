@@ -2408,6 +2408,291 @@ async function main() {
     } finally {
       wf.close();
     }
+
+    // 20. Task 46: the first system opens its card, the keyboard in the
+    // drawing, the patched row of the queue, the sentences of the effect
+    // line, Save beside Open, the words of the screen reader, and the three
+    // leftovers of the repairs.
+    const t46 = await open(base + '/?theme=light#environment', { w: 1440, h: 1000 });
+    try {
+      await waitFor(t46, `!document.getElementById('env-empty').hidden`);
+      // 20-1: the first system: the card of the added system opens at once
+      // with the focus in its Version field
+      await t46.ev(`document.getElementById('empty-q').focus()`);
+      await t46.ev(`(() => { const i = document.getElementById('empty-q'); i.value = 'tomcat'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+      await waitFor(t46, `document.querySelectorAll('#empty-listbox [role=option]').length > 0`);
+      await t46.key('ArrowDown');
+      await t46.key('Enter');
+      await waitFor(t46, `!document.getElementById('env-work').hidden`);
+      await sleep(400);
+      const first = await t46.ev(`(() => {
+        const card = document.getElementById('map-card');
+        const a = document.activeElement;
+        return {
+          cardOpen: !card.hidden,
+          focusInCard: card.contains(a),
+          focusIsVersion: !!(a && a.tagName === 'INPUT' && (a.getAttribute('aria-label') || '').startsWith('Version of ')),
+          placeholder: (() => { const i = card.querySelector('.sys-ver input'); return i ? i.placeholder : null; })(),
+        };
+      })()`);
+      check('the card of the added system opens at once', first.cardOpen, JSON.stringify(first));
+      check('the focus lands in its Version field', first.focusInCard && first.focusIsVersion, JSON.stringify(first));
+      check('the field carries no example of another product', first.placeholder !== 'e.g. 1.25.3', String(first.placeholder));
+      const clause = await waitFor(
+        t46,
+        `(() => { const t = document.getElementById('env-effect-text').textContent; return /added\\. Give its version to see which of [\\d,]+ CVEs apply\\./.test(t); })()`,
+        8000
+      );
+      check('the line says which CVEs await the version', clause, await t46.ev(`document.getElementById('env-effect-text').textContent`));
+      // 20-2: closing the card returns the focus to the tile
+      await t46.ev(`document.querySelector('.map-card-close').click()`);
+      await sleep(300);
+      const backTile = await t46.ev(`document.activeElement.classList.contains('tile')`);
+      check('closing the card returns the focus to the tile', backTile);
+      // the dock is one Tab stop: a toolbar the arrow keys walk
+      const dockTab = await t46.ev(`(() => {
+        const chips = [...document.querySelectorAll('.dock-chip')];
+        return {
+          n: chips.length,
+          zero: chips.filter((c) => c.tabIndex === 0).length,
+          neg: chips.filter((c) => c.tabIndex === -1).length,
+          arrows: [...document.querySelectorAll('.dock-arrow')].every((a) => a.tabIndex === -1),
+          role: document.querySelector('.dock-items').getAttribute('role'),
+        };
+      })()`);
+      check(
+        'the dock is one Tab stop, a toolbar',
+        dockTab.n > 1 && dockTab.zero === 1 && dockTab.neg === dockTab.n - 1 && dockTab.arrows && dockTab.role === 'toolbar',
+        JSON.stringify(dockTab)
+      );
+      await t46.ev(`document.querySelector('.dock-chip').focus()`);
+      await t46.key('ArrowRight');
+      await sleep(150);
+      const walked = await t46.ev(`(() => { const chips = [...document.querySelectorAll('.dock-chip')]; return chips.indexOf(document.activeElement); })()`);
+      check('the arrow keys walk the dock', walked === 1, String(walked));
+      await t46.key('End');
+      await sleep(150);
+      const atEnd = await t46.ev(`(() => { const chips = [...document.querySelectorAll('.dock-chip')]; return chips.length > 1 && chips.indexOf(document.activeElement) === chips.length - 1; })()`);
+      check('End goes to the last chip of the dock', atEnd);
+      await t46.key('Home');
+      await sleep(150);
+      const atHome = await t46.ev(`document.activeElement === document.querySelector('.dock-chip')`);
+      check('Home goes to the first chip of the dock', atHome);
+      // removing a system leaves the focus on the Undo, never on the body
+      await t46.ev(`document.querySelector('#map-area .tile').click()`);
+      await sleep(300);
+      await t46.ev(`document.querySelector('.map-card-remove').click()`);
+      await sleep(500);
+      const afterRemove = await t46.ev(`(() => ({ tag: document.activeElement.tagName, key: document.activeElement.id || (document.activeElement.dataset && document.activeElement.dataset.focusKey) || '' }))()`);
+      // the Undo button: its id is env-undo, its focus key undo
+      check('removing a system leaves the focus on the Undo', afterRemove.key === 'undo' || afterRemove.key === 'env-undo', JSON.stringify(afterRemove));
+    } finally {
+      t46.close();
+    }
+
+    // 20-3: the queue: Done leaves one patched line with the focus on its
+    // Undo, and the Undo brings the row, the version and the headline back
+    const q46 = await open(base + '/?theme=light#environment', { w: 1440, h: 1000 });
+    try {
+      await waitFor(q46, `!document.getElementById('env-empty').hidden`);
+      await q46.ev(`document.getElementById('empty-example').click()`);
+      await waitFor(q46, `document.querySelectorAll('#run-list .sys').length > 0`);
+      await q46.ev(`window.location.hash = '#queue'`);
+      await waitFor(q46, `document.querySelectorAll('.q-row').length > 0`, 9000);
+      await sleep(400);
+      const headBefore = await q46.ev(`document.getElementById('queue-line1').textContent + ' ' + document.getElementById('queue-line2').textContent`);
+      const nameBefore = await q46.ev(`document.querySelector('.q-row .q-name').textContent`);
+      const versionBefore = await q46.ev(`document.querySelector('.q-row .q-sub').childNodes[0].textContent.trim()`);
+      await q46.ev(`document.querySelector('.q-done').click()`);
+      await waitFor(q46, `document.querySelector('.q-patched') !== null`, 6000);
+      await waitFor(q46, `/gone\\./.test(document.querySelector('.q-patched').textContent)`, 6000);
+      const patched = await q46.ev(`(() => {
+        const line = document.querySelector('.q-patched');
+        const a = document.activeElement;
+        return { text: line.textContent, focusOnUndo: !!(a && a.closest('.q-patched') && a.textContent === 'Undo') };
+      })()`);
+      check('the row stays as one patched line', /set to [\d.]+\./.test(patched.text) && /CVEs? (is|are) gone\./.test(patched.text), patched.text);
+      check('the focus sits on the Undo of the patched line', patched.focusOnUndo, JSON.stringify(patched));
+      // the answer for the new version came later and built the rows again
+      await sleep(800);
+      const kept = await q46.ev(`document.activeElement.dataset.focusKey || document.activeElement.tagName`);
+      check('the Undo keeps the focus when the answer arrives', /^q-unpatch-/.test(kept), kept);
+      await q46.ev(`document.querySelector('.q-patched button').click()`);
+      await waitFor(
+        q46,
+        `(() => { const n = document.querySelector('.q-row .q-name'); return !!n && n.textContent === ${JSON.stringify(nameBefore)}; })()`,
+        9000
+      );
+      const versionBack = await q46.ev(`document.querySelector('.q-row .q-sub').childNodes[0].textContent.trim()`);
+      check('the Undo brings the row and the version back', versionBack === versionBefore, versionBefore + ' -> ' + versionBack);
+      await sleep(800);
+      const headAfter = await q46.ev(`document.getElementById('queue-line1').textContent + ' ' + document.getElementById('queue-line2').textContent`);
+      check('the Undo brings the headline back', headAfter === headBefore, headBefore + ' -> ' + headAfter);
+      // 20-6: the counts of the queue speak in words
+      const labels = await q46.ev(`[...document.querySelectorAll('.q-row .q-count')].map((n) => n.getAttribute('aria-label'))`);
+      check(
+        'the queue counts say words, never tier keys',
+        labels.length > 0 && labels.every((l) => / (attacked|severe and likely|severe|likely|can wait|not rated)$/.test(l)),
+        labels.join('|')
+      );
+    } finally {
+      q46.close();
+    }
+
+    // 20-4: the effect line says what an action did, from the dock and from
+    // the first page
+    const s46 = await open(base + '/?theme=light#environment', { w: 1440, h: 1000 });
+    try {
+      await waitFor(s46, `!document.getElementById('env-empty').hidden`);
+      // a system the library cannot look up: the add moves no CVE
+      await s46.ev(`(() => { const i = document.getElementById('empty-q'); i.focus(); i.value = 'cloudflare'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+      await waitFor(s46, `!document.getElementById('empty-listbox').hidden`);
+      await s46.key('ArrowDown');
+      await s46.key('Enter');
+      await waitFor(s46, `!document.getElementById('env-work').hidden`);
+      await sleep(600);
+      const addLine0 = await s46.ev(`document.getElementById('env-effect-text').textContent`);
+      check('an add that moves no CVE says so', /Cloudflare added\. No CVE moved\./.test(addLine0), addLine0);
+      const title0 = await s46.ev(`document.getElementById('env-title').textContent`);
+      check('no version is asked for what is never looked up', !/version/i.test(title0), title0);
+      // a firewall added beside it moves no CVE either
+      await s46.ev(`(() => { const b = [...document.querySelectorAll('.dock-chip')].find((x) => /Firewall/i.test(x.textContent)); b.click(); })()`);
+      await sleep(800);
+      const addLine = await s46.ev(`document.getElementById('env-effect-text').textContent`);
+      check('an added firewall says no CVE moved', /Firewall added\. No CVE moved\./.test(addLine), addLine);
+      // the undo of a change that moved nothing says only Undone
+      await s46.ev(`document.getElementById('env-undo').click()`);
+      await sleep(500);
+      const undoneLine = await s46.ev(`document.getElementById('env-effect-text').textContent`);
+      check('the undo that moved nothing says only Undone', / Undone\.$/.test(undoneLine), undoneLine);
+      // from the first page the add says "added to your systems"
+      await s46.ev(`window.location.hash = '#latest'`);
+      await waitFor(s46, `document.querySelectorAll('#latest-rows .lt-row').length > 0`);
+      await s46.ev(`(() => { const q = document.getElementById('latest-q'); q.value = 'tomcat'; q.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+      await waitFor(s46, `!document.getElementById('latest-listbox').hidden`);
+      await s46.ev(`document.getElementById('latest-opt-0').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }))`);
+      await waitFor(s46, `document.body.dataset.view === 'environment'`);
+      const firstPage = await waitFor(
+        s46,
+        `(() => { const t = document.getElementById('env-effect-text').textContent; return /Tomcat added to your systems\\./.test(t); })()`,
+        8000
+      );
+      check('the add from the first page says added to your systems', firstPage, await s46.ev(`document.getElementById('env-effect-text').textContent`));
+    } finally {
+      s46.close();
+    }
+
+    // 20-5 and 20-6: Save beside Open with its confirmation for four seconds,
+    // the same for Copy as text, and the Export menu on the arrow keys
+    const v46 = await open(base + '/?theme=light#environment', { w: 1440, h: 1000 });
+    try {
+      await waitFor(v46, `!document.getElementById('env-empty').hidden`);
+      await v46.ev(`document.getElementById('empty-example').click()`);
+      await waitFor(v46, `document.querySelectorAll('#run-list .sys').length > 0`);
+      const hasSave = await v46.ev(`(() => {
+        const acts = document.querySelector('.env-head-acts');
+        const save = acts && acts.querySelector('[data-env-action="save"]');
+        const openBtn = acts && acts.querySelector('[data-env-action="open"]');
+        return !!(save && openBtn) && save.textContent === 'Save';
+      })()`);
+      check('Save stands beside Open a file', hasSave);
+      await v46.ev(`document.querySelector('.env-head-acts [data-env-action="save"]').click()`);
+      await sleep(300);
+      const toast1 = await v46.ev(`(() => { const t = document.getElementById('cpv-toast'); return t ? { hidden: t.hidden, text: t.textContent } : null; })()`);
+      check('the save shows its confirmation where one looks', !!toast1 && !toast1.hidden && /view was saved/.test(toast1.text), JSON.stringify(toast1));
+      await v46.ev(`(() => { navigator.clipboard.writeText = (t) => { window.__clip = t; return Promise.resolve(); }; })()`);
+      await v46.ev(`document.getElementById('export-btn').click()`);
+      await sleep(200);
+      await v46.ev(`document.getElementById('export-text').click()`);
+      await sleep(400);
+      const toast2 = await v46.ev(`(() => { const t = document.getElementById('cpv-toast'); return t ? { hidden: t.hidden, text: t.textContent } : null; })()`);
+      check('copy as text shows its confirmation', !!toast2 && !toast2.hidden && /Copied as text/.test(toast2.text), JSON.stringify(toast2));
+      await sleep(4200);
+      const toastGone = await v46.ev(`document.getElementById('cpv-toast').hidden`);
+      check('the confirmation goes away after four seconds', toastGone === true, String(toastGone));
+      await v46.ev(`document.getElementById('export-btn').click()`);
+      await sleep(200);
+      const menuFocus = await v46.ev(`document.activeElement.id`);
+      await v46.key('ArrowDown');
+      await sleep(150);
+      const menuNext = await v46.ev(`document.activeElement.id`);
+      check('the Export menu answers to the arrow keys', menuFocus === 'export-csv' && menuNext === 'export-text', menuFocus + ' -> ' + menuNext);
+      await v46.key('Escape');
+      await sleep(200);
+      const menuBack = await v46.ev(`(() => ({ hidden: document.getElementById('export-pop').hidden, focus: document.activeElement.id }))()`);
+      check('Escape closes the menu and returns the focus', menuBack.hidden && menuBack.focus === 'export-btn', JSON.stringify(menuBack));
+    } finally {
+      v46.close();
+    }
+
+    // 20-7: the leftovers: the headline with no connection, the note after
+    // starting again, and the phone header
+    const off46 = await open(base + '/?theme=light#environment', { w: 1440, h: 1000 });
+    try {
+      await waitFor(off46, `!document.getElementById('env-empty').hidden`);
+      await off46.ev(`localStorage.setItem('cveque-environment', JSON.stringify({
+        format: 'cveque-environment',
+        version: 1,
+        systems: [
+          { id: 'internet', kind: 'internet', name: 'Internet', version: null, products: null, uses: ['web'] },
+          { id: 'web', kind: 'box', name: 'Web shop', version: '2.1', products: ['made:up:shop'], uses: [] },
+        ],
+      }))`);
+      await off46.send('Page.addScriptToEvaluateOnNewDocument', {
+        source: `(() => {
+          const of = window.fetch;
+          window.fetch = function (input, init) {
+            const u = String((input && input.url) || input);
+            if (u.includes('/api/')) return Promise.reject(new TypeError('Failed to fetch'));
+            return of.apply(this, arguments);
+          };
+        })();`,
+      });
+      await off46.send('Page.reload');
+      await waitFor(off46, `!document.getElementById('env-banner').hidden`, 9000);
+      await sleep(500);
+      const offHead = await off46.ev(`document.getElementById('env-title').textContent`);
+      check('the headline says the data is not here', offHead === 'Your systems are here, the data is not.', offHead);
+      await off46.ev(`document.querySelector('.env-head-acts [data-env-action="again"]').click()`);
+      await waitFor(off46, `document.getElementById('env-start-again').open === true`);
+      await off46.ev(`document.getElementById('env-again-yes').click()`);
+      await sleep(400);
+      const note46 = await off46.ev(`(() => {
+        const n = document.getElementById('env-empty-note');
+        return { shown: !n.hidden, text: n.textContent, keys: [...document.querySelectorAll('.env-note button')].map((b) => b.dataset.focusKey) };
+      })()`);
+      check(
+        'the note after starting again reads Started again. Undo',
+        note46.shown && note46.text === 'Started again. Undo' && note46.keys.length === 2 && new Set(note46.keys).size === 2,
+        JSON.stringify(note46)
+      );
+    } finally {
+      off46.close();
+    }
+
+    const ph46 = await open(base + '/?theme=light#environment', { w: 390, h: 900 });
+    try {
+      await waitFor(ph46, `!document.getElementById('env-empty').hidden`);
+      await ph46.ev(`document.getElementById('empty-example').click()`);
+      await waitFor(ph46, `document.querySelectorAll('#run-list .sys').length > 0`);
+      await sleep(400);
+      const geo46 = await ph46.ev(`(() => {
+        const r = (n) => n.getBoundingClientRect();
+        const bar = r(document.querySelector('header.bar'));
+        const ex = r(document.getElementById('export-btn'));
+        const file = r(document.querySelector('.env-file-btn'));
+        const h1 = r(document.getElementById('env-title'));
+        return {
+          exportEdge: Math.round(bar.right - 16 - ex.right),
+          fileEdge: Math.round(bar.right - 16 - file.right),
+          fileTop: Math.round(file.top - h1.top),
+        };
+      })()`);
+      check('Export stands at the right edge of the header on the phone', geo46.exportEdge <= 2, JSON.stringify(geo46));
+      check('File stands on the line of the headline on the phone', geo46.fileTop >= -4 && geo46.fileTop <= 30 && geo46.fileEdge <= 2, JSON.stringify(geo46));
+    } finally {
+      ph46.close();
+    }
   } finally {
     page.close();
     serverMain.kill();

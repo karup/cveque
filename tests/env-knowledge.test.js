@@ -111,6 +111,15 @@ test('the knowledge survives a frozen environment and changes nothing in it', ()
   );
   assert.equal(second.kindOfImage('nginx:1.25-alpine').product, 'nginx');
 });
+test('the versions of an entity or a product reach the page, with their example', () => {
+  const environment = structuredClone(loadEnvironment());
+  environment.entities[0].versions = { example: '6.8' };
+  environment.products[0].versions = { example: '1.27.4' };
+  const k = makeKnowledge(environment);
+  assert.equal(k.get(environment.entities[0].id).versions.example, '6.8');
+  assert.equal(k.get(environment.products[0].id).versions.example, '1.27.4');
+});
+
 test('a deadline table with a missing or odd row is refused', () => {
   const missing = structuredClone(loadEnvironment());
   missing.decision.rows.pop();

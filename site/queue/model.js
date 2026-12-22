@@ -55,6 +55,47 @@ function fmtDay(iso) {
 const PRIORITY_KEYS = ['p1plus', 'p1', 'p2', 'p3', 'p4', 'unscored'];
 const PRIORITY_LABEL = { p1plus: 'P1+', p1: 'P1', p2: 'P2', p3: 'P3', p4: 'P4', unscored: 'not rated' };
 
+// The patched line of the queue, one sentence: the version set and the count
+// of the CVEs gone with it. Task 46, point 3.
+export function patchedText(name, version, gone) {
+  let text = name + ' set to ' + version + '.';
+  if (gone === null) return text + ' Checking what is left.';
+  if (gone === 1) text += ' 1 CVE is gone.';
+  else if (gone > 1) text += ' ' + gone + ' CVEs are gone.';
+  return text;
+}
+
+// How many of the CVEs a system had before its version was set are really gone.
+// Counted from the answer for the version that runs now, never from what the
+// named update would repair: the person may have chosen the smaller update or
+// typed their own. A CVE that is "check by hand" now is not gone. null while
+// there is no answer.
+export function goneCount(before, st, systemId) {
+  const info = st.systemInfo && st.systemInfo.get(systemId);
+  if (!info || info.state === 'waiting') return null;
+  if (info.state !== 'ok') return 0;
+  const left = new Set();
+  for (const list of [st.findings, st.unsure]) {
+    for (const r of list || []) if (r.system === systemId) left.add(r.cve);
+  }
+  return before.filter((cve) => !left.has(cve)).length;
+}
+
+// The words a screen reader gets for one count of the queue: never the tier
+// key, which is a name of the data and not of the page.
+const TIER_WORDS = {
+  p1plus: 'attacked',
+  p1: 'severe and likely',
+  p2: 'severe',
+  p3: 'likely',
+  p4: 'can wait',
+  unscored: 'not rated',
+};
+
+export function countLabel(n, tier) {
+  return n + ' ' + (TIER_WORDS[tier] || tier);
+}
+
 // The tier a finding belongs to, by the priority the lookup gave.
 function tierOf(priority) {
   if (priority === 'P1+') return 'p1plus';
@@ -310,7 +351,7 @@ export function queueCsvRows(rows) {
 // shared place (site/version-text.js), so every view says the same thing; they
 // are re-exported here because the queue and its tests have always read them
 // from this file.
-export { updateText, repairsText } from '../version-text.js';
+export { updateText, repairsText, otherText } from '../version-text.js';
 
 // One cell, quoted as RFC 4180 asks and safe in a spreadsheet: a text cell
 // that starts with = + - @ tab or CR gets a leading apostrophe, as toCsv on

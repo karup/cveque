@@ -340,6 +340,9 @@ body[data-view] header.bar{padding-inline:32px}
 .env-file-pop button:hover{background:var(--sunk)}
 /* the Export menu, in the same place in every view */
 .export-wrap{position:relative;flex:none}
+/* below 1100 the date leaves the header, so the Export takes the right edge
+   of the row instead of standing after the links */
+@media(max-width:1099px){.export-wrap{margin-inline-start:auto}}
 .export-pop{position:absolute;top:calc(100% + 6px);right:0;z-index:40;min-width:15rem;margin:0;border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:.3rem;box-shadow:0 8px 24px rgb(0 0 0 / .18)}
 .export-pop button{display:block;width:100%;text-align:start;border:0;background:none;padding:.6rem .8rem;min-height:44px;border-radius:8px;cursor:pointer;color:inherit;font:inherit}
 .export-pop button:hover{background:var(--sunk)}
@@ -580,10 +583,12 @@ body.no-motion .tile,body.no-motion .tile-sugg{animation:none}
   .viewnav{order:3;width:100%;gap:.1rem}
   .viewnav a{padding:.45rem .5rem;font-size:.88rem}
   .meta-date{margin-inline-start:0}
-  .env-head{position:relative}
-  .env-head-main{padding-inline-end:3.4rem}
+  /* the File button stands on the line of the headline, at its right: a grid
+     column beside the headline, not a button above it */
+  .env-head{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start}
+  .env-head-main{grid-column:1;grid-row:1;padding-inline-end:0}
   .env-head-acts{display:none}
-  .env-file-btn{display:inline-flex;position:absolute;top:0;right:0}
+  .env-file-btn{display:inline-flex;grid-column:2;grid-row:1;justify-self:end;align-self:start}
   .sys-row{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"open chev" "counts ver";row-gap:.5rem}
   .sys-chev{justify-self:end}
   .sys-facts>div{grid-template-columns:1fr}
@@ -666,6 +671,10 @@ body.no-motion .tile,body.no-motion .tile-sugg{animation:none}
 .view-ask{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:60;display:flex;flex-wrap:wrap;gap:10px;align-items:center;max-width:min(560px,calc(100vw - 32px));background:var(--panel);border:1px solid var(--edge);border-radius:16px;padding:14px 16px;box-shadow:0 2px 4px rgb(28 35 51 / .14),0 12px 30px rgb(28 35 51 / .22)}
 .view-ask-q{flex:1 1 100%;margin:0 0 2px;color:var(--ink-2);font-size:14.5px}
 .view-undo{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:60;display:flex;gap:10px;align-items:center;background:var(--panel);border:1px solid var(--edge);border-radius:999px;padding:8px 16px;box-shadow:0 2px 4px rgb(28 35 51 / .14),0 12px 30px rgb(28 35 51 / .22);font-size:14px;color:var(--ink-2)}
+
+/* the visible confirmation of a save or a copy: four seconds at the bottom,
+   where one looks, and not only to a screen reader */
+.cpv-toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:70;max-width:min(560px,calc(100vw - 32px));background:var(--panel);border:1px solid var(--edge);border-radius:999px;padding:8px 16px;box-shadow:0 2px 4px rgb(28 35 51 / .14),0 12px 30px rgb(28 35 51 / .22);font-size:14px;color:var(--ink-2);text-align:center}
 .lt-flow{position:relative;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) auto;column-gap:clamp(34px,6vw,80px);align-items:center}
 .lt-flow svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
 .lt-flow path{fill:none;stroke-width:1.5;opacity:.38}
@@ -774,6 +783,11 @@ body.no-motion .tile,body.no-motion .tile-sugg{animation:none}
 .q-row{display:grid;grid-template-columns:44px minmax(0,1fr) minmax(0,1fr) minmax(0,1.2fr) auto;gap:18px;align-items:center;border-top:1px solid var(--line);padding:9px 0;min-height:74px}
 .q-row:first-child{border-top:0}
 #queue-lower .q-row:first-child{border-top:0}
+/* the patched row of this visit: one quiet line with its Undo */
+.q-patched{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;border-top:1px solid var(--line);padding:12px 0}
+.q-patched-line{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
+.q-patched-text{color:var(--ink-2);font-size:14.5px}
+#queue-lower .q-patched:first-child{border-top:0}
 .q-open{border:0;background:none;padding:0;cursor:pointer;display:inline-flex;border-radius:12px}
 .q-open svg{width:34px;height:34px}
 .q-text{display:flex;flex-direction:column;gap:4px;min-width:0}
@@ -814,6 +828,8 @@ body.no-motion .tile,body.no-motion .tile-sugg{animation:none}
 .q-choose-opts{display:flex;gap:8px;flex-wrap:wrap}
 .q-choose-opt{min-height:38px}
 .q-choose input{min-height:38px;border-radius:10px;border:1px solid var(--edge);background:var(--panel);color:var(--ink);padding:6px 10px;flex:1;min-width:140px}
+/* the field and its Set side by side, no wider than a version needs */
+.q-choose-own{display:flex;gap:8px;max-width:340px}
 /* the line between the rows: a rule with a handle that can be dragged */
 .queue-line{position:relative;height:44px;margin:6px 0;display:flex;align-items:center}
 .queue-rule{position:absolute;left:0;right:0;top:50%;height:2px;background:var(--ink-2);opacity:.5}

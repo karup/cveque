@@ -2,11 +2,12 @@
 // dropped anywhere on the view) takes a saved environment or a docker-compose
 // file and shows the notes; a saved view or a report of CVE IDs goes to the
 // list page, which is built for those and holds the view's question and undo;
-// a file that is neither stays here and says what it is not. "Save file"
-// downloads the drawing as JSON. "Start again" asks first and can be undone.
+// a file that is neither stays here and says what it is not. Saving the
+// drawing is the Export menu's "Save view", which the header's Save button
+// does too. "Start again" asks first and can be undone.
 // "Start with an example" loads the example company.
 
-import { fromFile, readCompose, toFile } from '../env/files.js';
+import { fromFile, readCompose } from '../env/files.js';
 import { emptyDrawing } from '../env/graph.js';
 import { extractCves } from '../logic.js';
 import { isViewFile } from '../viewfile.js';
@@ -38,17 +39,6 @@ function forwardToList(file) {
   transfer.items.add(file);
   input.files = transfer.files;
   input.dispatchEvent(new Event('change', { bubbles: true }));
-}
-
-function download(name, text, type) {
-  const url = URL.createObjectURL(new Blob([text], { type }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = name;
-  document.body.append(link);
-  link.click();
-  link.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 export function createFiles(ctx) {
@@ -145,10 +135,6 @@ export function createFiles(ctx) {
     }
   }
 
-  function saveFile() {
-    download('environment.json', toFile(ctx.store.state.drawing), 'application/json');
-  }
-
   function startAgain() {
     const dialog = $('env-start-again');
     if (dialog && dialog.showModal) dialog.showModal();
@@ -165,7 +151,7 @@ export function createFiles(ctx) {
   const dialog = $('env-start-again');
   $('env-again-yes').addEventListener('click', () => {
     if (dialog) dialog.close();
-    ctx.showNote({ text: 'Started again', undo: true });
+    ctx.showNote({ text: 'Started again.', undo: true });
     ctx.setDrawing(() => emptyDrawing(), '');
   });
   $('env-again-no').addEventListener('click', () => {
@@ -185,5 +171,5 @@ export function createFiles(ctx) {
     if (file) handleFile(file);
   });
 
-  return { openFile, loadExample, saveFile, startAgain, handleFile };
+  return { openFile, loadExample, startAgain, handleFile };
 }

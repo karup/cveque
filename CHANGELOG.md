@@ -48,6 +48,19 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Changed
 
+- The page flow of task 46: the first added system opens its card with the
+  focus in its Version field, the field's example fits the product, and the
+  line under the headline says which CVEs await the version; the card takes
+  the focus when it opens and gives it back on close, the dock is one Tab stop
+  the arrow keys, Home and End walk, and the focus never lands on the body
+  after adding, removing, closing or patching; the queue's Done leaves one
+  patched line ("Jenkins set to 2.588. 57 CVEs are gone. Undo") whose Undo
+  brings the row, the version and the headline back; the effect line says what
+  an action did ("No CVE moved.", "Undone.", "added to your systems."); Save
+  stands beside Open a file with the Export menu's warning, and the save and
+  the copy show their confirmation for four seconds where one looks; the queue
+  counts speak in words and the Export menu answers to arrow keys; and the
+  offline headline, the start-again note and the phone header say what is true.
 - The compare row gives its name 8 px from the logo: the icon sits in a 22 px
   column of its own, so the text never touches it. Measured in the end-to-end
   checks at every view.

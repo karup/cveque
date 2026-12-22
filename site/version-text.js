@@ -9,7 +9,19 @@
 // still affected, so the later_than case must never say "or later".
 export function updateText(update) {
   if (!update || !update.version) return '';
-  return update.later_than ? 'Update to later than ' + update.version : 'Update to ' + update.version;
+  return 'Update to ' + versionName(update);
+}
+
+// The version alone, for the quiet second answer: "later than 8.0.45" must not
+// be shortened to "8.0.45", which still has the CVEs.
+export function versionName(v) {
+  return v.later_than ? 'later than ' + v.version : v.version;
+}
+
+// The second answer of a row, or empty when the library gave no counts for it.
+export function otherText(v) {
+  const rep = repairsText(v);
+  return rep ? versionName(v) + ': ' + rep : '';
 }
 
 // "all M" when the version repairs every CVE it is counted against, else

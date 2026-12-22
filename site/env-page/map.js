@@ -101,7 +101,18 @@ export function createMap(ctx) {
     // the selection changes the box (the card shrinks it), so the layout is
     // recomputed; the tiles glide to their new places
     refresh();
+    // opening a card puts the focus in it, so the keyboard never drops to the
+    // page: its Version field, or its heading when there is none
+    if (id) focusCard(id);
   };
+
+  function focusCard(id) {
+    const card = document.getElementById('map-card');
+    if (!card || card.hidden) return;
+    const target =
+      card.querySelector('[data-focus-key="card-ver-' + id + '"]') || card.querySelector('h2');
+    if (target) target.focus({ preventScroll: true });
+  }
 
   // after a remove anywhere: the card closes on the removed system
   ctx.afterRemove = (id) => {
@@ -115,21 +126,23 @@ export function createMap(ctx) {
   // kind id "signin"), and the note starts with that name and a capital.
   ctx.dropOnEmpty = (kind) => {
     const name = kindName(ctx.store.state.knowledge, kind);
+    const addedId = 't' + (ctx.store.state.drawing.seq + 1);
     ctx.setDrawing((drawing) => {
       const added = addSystem(drawing, kind, { name });
       return settle(added, added.systems[added.systems.length - 1].id, ctx.store.state.knowledge);
-    }, name + ' added');
+    }, name + ' added', { kind: 'add', systemId: addedId });
   };
 
   ctx.dropOnTile = (kind, tileId) => {
     const name = kindName(ctx.store.state.knowledge, kind);
+    const addedId = 't' + (ctx.store.state.drawing.seq + 1);
     ctx.setDrawing((drawing) => {
       const added = addSystem(drawing, kind, { name });
       const guardId = added.systems[added.systems.length - 1].id;
       if (ctx.isGuard(kind)) return putInFront(added, guardId, [tileId]);
       if (kind === 'backup' || kind === 'linux') return connect(added, tileId, guardId).drawing || added;
       return connect(added, tileId, guardId).drawing || added;
-    }, name + ' added');
+    }, name + ' added', { kind: 'add', systemId: addedId });
   };
 
   ctx.moveTile = (id, targetId) => {
@@ -564,15 +577,24 @@ export function createMap(ctx) {
     const st = Object.assign({}, state, { reach: reachOf(state) });
     const byId = new Map(state.drawing.systems.map((s) => [s.id, s]));
 
-    // the head: the icon, the name, the close
+    // the head: the icon, the name, the close. The name can take the focus
+    // when the card has no Version field to take it.
     const head = el('div', 'map-card-head');
     head.append(iconNode(system.kind, system.name, ctx.lineIcons));
-    head.append(el('h2', null, system.name));
+    const headName = el('h2', null, system.name);
+    headName.tabIndex = -1;
+    head.append(headName);
     const close = el('button', 'map-card-close', '×');
     close.type = 'button';
     close.setAttribute('aria-label', 'Close the card');
     close.dataset.focusKey = 'card-close';
-    close.addEventListener('click', () => ctx.select(null));
+    close.addEventListener('click', () => {
+      // the focus goes back to the tile the card was opened from
+      const id = selected;
+      ctx.select(null);
+      const btn = document.querySelector('.tile[data-id="' + id + '"]');
+      if (btn) btn.focus();
+    });
     head.append(close);
     card.append(head);
 
@@ -581,7 +603,7 @@ export function createMap(ctx) {
     card.append(
       line('Reachable', reach ? reachText(reach, byId) || 'unknown' : 'unknown until the knowledge is loaded')
     );
-    card.append(versionField(ctx, state, system, { label: true }));
+    card.append(versionField(ctx, state, system, { label: true, key: 'card-' }));
 
     // what would help, the priority change first
     const help = helpNode(ctx, state, state.knowledge, system, (offer) =>

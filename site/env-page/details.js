@@ -33,9 +33,19 @@ export function versionField(ctx, st, system, opts = {}) {
   const ver = el('input');
   ver.type = 'text';
   ver.inputMode = 'decimal';
-  ver.placeholder = 'e.g. 1.25.3';
+  // The example fits the product: the lookup's version_example, or the
+  // product's versions.example; none of them means no example at all.
+  const info = st.systemInfo && st.systemInfo.get(system.id);
+  const entry = st.knowledge && st.knowledge.get(system.kind);
+  const example =
+    (info && info.version_example) ||
+    (entry && entry.versions && entry.versions.example) ||
+    null;
+  ver.placeholder = example ? 'e.g. ' + example : '';
   ver.value = system.version || '';
-  ver.dataset.focusKey = 'ver-' + system.id;
+  // the card's field carries its own key, so the focus restore finds the one
+  // that is on screen and not the row's hidden one
+  ver.dataset.focusKey = (opts.key || '') + 'ver-' + system.id;
   ver.setAttribute('aria-label', 'Version of ' + system.name);
   ver.addEventListener('change', () => {
     const value = ver.value.trim();
@@ -180,6 +190,25 @@ export function removeButton(ctx, st, knowledge, system, opts = {}) {
     );
     if (opts.onRemoved) opts.onRemoved(system.id);
     else if (ctx.afterRemove) ctx.afterRemove(system.id);
+    focusAfterRemove();
   });
   return remove;
+}
+
+// After a remove the row or the card is gone, and the focus must not fall to
+// the page. The Undo of the change is the next step, so it takes the focus;
+// with no Undo the add field, or the dock's Find field.
+function focusAfterRemove() {
+  const undo = document.getElementById('env-undo');
+  if (undo && !undo.hidden) {
+    undo.focus();
+    return;
+  }
+  const add = document.querySelector('[data-focus-key="add-q"]');
+  if (add && add.offsetParent) {
+    add.focus();
+    return;
+  }
+  const dock = document.querySelector('[data-focus-key="dock-q"]');
+  if (dock && dock.offsetParent) dock.focus();
 }

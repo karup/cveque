@@ -26,21 +26,50 @@ export function createDock(ctx) {
   let tray = null;
   let input = null;
   let items = null;
+  // the chip that carries tabindex 0: the dock is one Tab stop, a toolbar the
+  // arrow keys walk, so the 200 chips are not 200 Tab stops before the card
+  let dockAt = 0;
 
   function mount(host) {
     tray = el('div', 'map-dock');
     const left = el('button', 'dock-arrow', '‹');
     left.type = 'button';
     left.setAttribute('aria-label', 'Scroll the dock left');
+    // the arrows scroll for the mouse; the keyboard walks with the arrow keys
+    left.tabIndex = -1;
     const right = el('button', 'dock-arrow', '›');
     right.type = 'button';
     right.setAttribute('aria-label', 'Scroll the dock right');
+    right.tabIndex = -1;
     input = el('input', 'dock-q');
     input.type = 'text';
     input.placeholder = 'Find';
     input.setAttribute('aria-label', 'Search the things to add');
     input.dataset.focusKey = 'dock-q';
     items = el('div', 'dock-items');
+    items.setAttribute('role', 'toolbar');
+    items.setAttribute('aria-label', 'Things to add');
+    items.addEventListener('keydown', (ev) => {
+      const chips = [...items.querySelectorAll('.dock-chip')];
+      if (!chips.length) return;
+      const at = chips.indexOf(document.activeElement);
+      let next = -1;
+      if (ev.key === 'ArrowRight' || ev.key === 'ArrowDown') next = at + 1;
+      else if (ev.key === 'ArrowLeft' || ev.key === 'ArrowUp') next = at - 1;
+      else if (ev.key === 'Home') next = 0;
+      else if (ev.key === 'End') next = chips.length - 1;
+      else return;
+      ev.preventDefault();
+      if (at < 0) next = 0;
+      next = Math.min(chips.length - 1, Math.max(0, next));
+      dockAt = next;
+      chips[next].focus();
+      chips[next].scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    });
+    items.addEventListener('focusin', (ev) => {
+      const at = [...items.querySelectorAll('.dock-chip')].indexOf(ev.target);
+      if (at >= 0) dockAt = at;
+    });
     tray.append(left, input, items, right);
     // the dock comes before the card in the tab order: tiles, dock, card
     const card = document.getElementById('map-card');
@@ -132,6 +161,12 @@ export function createDock(ctx) {
         else ctx.dropOnEmpty(entry.id);
       });
       return chip;
+    });
+    // one chip of the toolbar takes the Tab stop, the rest are reached with
+    // the arrow keys
+    if (dockAt > buttons.length - 1) dockAt = Math.max(0, buttons.length - 1);
+    buttons.forEach((chip, i) => {
+      chip.tabIndex = i === dockAt ? 0 : -1;
     });
     items.replaceChildren(...buttons);
   }

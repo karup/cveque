@@ -4,6 +4,7 @@
 // Priority and reason always come from the API; nothing here invents one.
 
 import { createApi } from './api.js';
+import { toast } from './env-page/dom.js';
 import { startEnvPage } from './env-page/page.js';
 import { startLatestPage } from './latest/page.js';
 import { startQueuePage } from './queue/page.js';
@@ -1694,15 +1695,35 @@ function wireExportMenu() {
       csvBtn.textContent = d.count ? 'CSV of ' + fmtInt(d.count) + ' ' + d.noun : 'CSV of what you see';
     }
   };
+  // the menu answers to the arrow keys, so the role="menu" is true: the items
+  // are walked with the arrows, Home and End, and Escape closes and returns
+  const menuItems = () => [csvBtn, textBtn, viewBtn];
   btn.addEventListener('click', (event) => {
     event.stopPropagation();
-    setOpen(pop.hidden);
+    const open = pop.hidden;
+    setOpen(open);
+    if (open) csvBtn.focus();
+  });
+  pop.addEventListener('keydown', (event) => {
+    const list = menuItems();
+    const at = list.indexOf(document.activeElement);
+    let next = -1;
+    if (event.key === 'ArrowDown') next = at + 1;
+    else if (event.key === 'ArrowUp') next = at - 1;
+    else if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = list.length - 1;
+    else return;
+    event.preventDefault();
+    list[(next + list.length) % list.length].focus();
   });
   document.addEventListener('click', (event) => {
     if (!pop.hidden && !pop.contains(event.target) && event.target !== btn) setOpen(false);
   });
   document.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape' && !pop.hidden) setOpen(false);
+    if (event.key === 'Escape' && !pop.hidden) {
+      setOpen(false);
+      btn.focus();
+    }
   });
   csvBtn.addEventListener('click', () => {
     setOpen(false);
@@ -1725,6 +1746,7 @@ function wireExportMenu() {
     try {
       await navigator.clipboard.writeText(d.text);
       announce('Copied as text.');
+      toast('Copied as text.');
     } catch {
       announce('The clipboard is not available in this browser.');
     }
@@ -1772,7 +1794,10 @@ function currentViewFilePieces() {
 function saveView() {
   const text = buildViewFile(currentViewFilePieces());
   download(viewFileName(), text, 'application/json');
-  announce('The view was saved. It holds your input and the view, not the results.');
+  // the warning in the sentence, told twice: to the reader and where one looks
+  const msg = 'The view was saved. It holds your input and the view, not the results.';
+  announce(msg);
+  toast(msg);
 }
 
 // Open a view file: replace what is there (asked in the page, and undoable for
@@ -2038,10 +2063,11 @@ function runThisInEnv(t) {
   });
 }
 
-// A suggestion of the field: the same way into the environment.
+// A suggestion of the field: the same way into the environment. From the
+// first page the sentence says "added to your systems.".
 function runOptionInEnv(option) {
   window.location.hash = '#environment';
-  if (envPage && envPage.ctx) envPage.ctx.addFromOption(option);
+  if (envPage && envPage.ctx) envPage.ctx.addFromOption(option, { firstPage: true });
 }
 
 // "I run something like this": the starting drawing the layout brings, with
@@ -2152,7 +2178,7 @@ function init() {
   // the one privacy sentence, from the one constant
   const note = $('privacy-note');
   if (note) note.textContent = PRIVACY_NOTE;
-  envPage = startEnvPage({ api, onState: updateEnvNav });
+  envPage = startEnvPage({ api, onState: updateEnvNav, saveView });
   queuePage = startQueuePage({ env: envPage, lineIcons: envPage.ctx.lineIcons, onSay: announce });
   comparePage = startComparePage({ env: envPage, api, lineIcons: envPage.ctx.lineIcons, onSay: announce });
   latestPage = startLatestPage({

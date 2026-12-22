@@ -144,6 +144,8 @@ function makeRole(entity) {
     goesWith: entity.goes_with || [],
     does: entity.does || '',
     stops: makeStops(entity.stops),
+    // the versions the library knows of this kind, with an example of one
+    versions: entity.versions || null,
     ...traitFlags(entity.traits),
     product: false,
     images: null,
@@ -180,6 +182,8 @@ function makeProduct(product, kinds) {
     // An empty list stays empty: this product never runs as a container.
     images: product.image === undefined ? [product.id] : product.image,
     cpe: product.cpe || [],
+    // the versions the library knows of this product, with an example of one
+    versions: product.versions || null,
     icon: product.icon || null,
     tags: product.tags || [],
     order: product.order ?? 0,

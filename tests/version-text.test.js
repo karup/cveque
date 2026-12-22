@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { updateText, repairsText } from '../site/version-text.js';
+import { updateText, repairsText, otherText } from '../site/version-text.js';
 
 test('updateText says "Update to X", and "later than X" when the fix is above it', () => {
   assert.equal(updateText({ version: '8.4.8' }), 'Update to 8.4.8');
@@ -30,4 +30,11 @@ test('the queue re-exports the same text', async () => {
   const queue = await import('../site/queue/model.js');
   assert.equal(queue.updateText({ version: '8.4.8', later_than: true }), 'Update to later than 8.4.8');
   assert.equal(queue.repairsText({ repairs: 1, of: 2 }), 'repairs 1 of 2');
+});
+
+test('the second answer never shortens "later than X" to X', () => {
+  const near = { version: '8.0.45', later_than: true, repairs: 219, of: 220 };
+  assert.equal(otherText(near), 'later than 8.0.45: repairs 219 of 220');
+  assert.equal(otherText({ version: '8.1.34', later_than: false, repairs: 27, of: 30 }), '8.1.34: repairs 27 of 30');
+  assert.equal(otherText({ version: '9.1.0', later_than: false }), '', 'no counts, nothing to say');
 });

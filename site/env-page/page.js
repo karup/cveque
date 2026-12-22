@@ -12,6 +12,7 @@ import { whyOf } from '../env/search.js';
 import { INTERNET, addSystem, connect } from '../env/graph.js';
 import { removeStored } from '../keys.js';
 import { OFFLINE_LINE } from '../queue/model.js';
+import { checkLine, effectTail } from './sentences.js';
 import { captureFocus, restoreFocus, makeAnnouncer, el, glyph, fmtInt, fmtDate, plural } from './dom.js';
 import { createEmpty } from './empty.js';
 import { createSystems } from './systems.js';
@@ -30,12 +31,16 @@ const COUNTERS = [
   { key: 'hand', label: 'check by hand', glyph: 'none' },
 ];
 
-export function startEnvPage({ api, onState } = {}) {
+export function startEnvPage({ api, onState, saveView } = {}) {
   const $ = (id) => document.getElementById(id);
   const say = makeAnnouncer($('env-status')).say;
 
-  let lastChangeText = '';
+  // what the last change was: {text, kind, systemId}. kind is "add" for the
+  // systems that were added and "undo" for the undos, so the line under the
+  // headline can say what the action did.
+  let lastChange = null;
   let pendingFocusVersion = false;
+  let pendingFocusSystem = null;
   let filter = null; // 'p1plus' | 'p1' | 'p2' | 'p3' | 'p4' | 'hand' | null
   let noteBanner = null; // {text} after a file or the example was loaded
   let mapsBuilt = false;
@@ -71,7 +76,6 @@ export function startEnvPage({ api, onState } = {}) {
     showNote,
     loadExample: () => files.loadExample(),
     openFile: () => files.openFile(),
-    saveFile: () => files.saveFile(),
     startAgain: () => files.startAgain(),
   };
 
@@ -167,10 +171,17 @@ export function startEnvPage({ api, onState } = {}) {
   }
 
   // Add one system from a combobox option, on the internet, and open the work
-  // view with the cursor in its version field.
-  function addFromOption(option) {
+  // view with the cursor in its version field. opts.firstPage marks the adds
+  // that come from the first page, whose sentence says "added to your
+  // systems.".
+  function addFromOption(option, opts = {}) {
     const data = (option && option.data) || {};
     if (!data.kind) return;
+    const name = data.name || option.label;
+    // the id the system will get: the internet first when it is not there yet
+    let seq = store.state.drawing.seq;
+    if (!store.state.drawing.systems.some((s) => s.kind === INTERNET)) seq += 1;
+    const addedId = 't' + (seq + 1);
     setDrawing(
       (drawing) => {
         let next = drawing;
@@ -187,16 +198,25 @@ export function startEnvPage({ api, onState } = {}) {
         const linked = connect(next, netId, id);
         return linked.drawing || next;
       },
-      (data.name || option.label) + ' added',
-      { focusVersion: true }
+      name + (opts.firstPage ? ' added to your systems.' : ' added'),
+      { focusVersion: true, kind: 'add', systemId: addedId }
     );
   }
 
   // Change the drawing through the store, remember what the change was for
-  // the effect line, and optionally put the cursor in the first version field.
+  // the effect line, and optionally put the cursor in the version field of
+  // the system it names.
   function setDrawing(fn, text, options = {}) {
-    lastChangeText = text || '';
+    lastChange =
+      text || options.kind
+        ? {
+            text: text || '',
+            kind: options.kind || null,
+            systemId: options.systemId || null,
+          }
+        : null;
     pendingFocusVersion = !!options.focusVersion;
+    pendingFocusSystem = options.systemId || null;
     store.change(fn);
   }
 
@@ -258,6 +278,24 @@ export function startEnvPage({ api, onState } = {}) {
     if (has) renderWork(st);
     else empty.render(st);
     restoreFocus();
+    // the focus of a change goes after the restore, so it is not put back on
+    // the field that asked for the change: in the drawing the card of the
+    // added system opens with the cursor in its Version field, in the lists
+    // the row's field takes it
+    if (pendingFocusVersion) {
+      const id = pendingFocusSystem;
+      pendingFocusVersion = false;
+      pendingFocusSystem = null;
+      const cardOpen = !document.getElementById('env-map').hidden;
+      let target = null;
+      if (id && cardOpen) {
+        ctx.select(id);
+        target = document.querySelector('[data-focus-key="card-ver-' + id + '"]');
+      }
+      if (!target && id) target = document.querySelector('[data-focus-key="ver-' + id + '"]');
+      if (!target) target = document.querySelector('#run-list .sys-ver input');
+      if (target) target.focus({ preventScroll: true });
+    }
   }
 
   function renderWork(st) {
@@ -268,11 +306,6 @@ export function startEnvPage({ api, onState } = {}) {
     fixes.render(st, filter);
     map.refresh(st);
     renderFoot(st);
-    if (pendingFocusVersion) {
-      const first = document.querySelector('#run-list .sys-ver input');
-      if (first) first.focus({ preventScroll: true });
-      pendingFocusVersion = false;
-    }
   }
 
   // The banner is for errors only: the API down, and a broken saved drawing.
@@ -328,9 +361,11 @@ export function startEnvPage({ api, onState } = {}) {
       if (noteBanner.undo && store.state.canUndo) {
         const undo = el('button', 'link', 'Undo');
         undo.type = 'button';
-        undo.dataset.focusKey = 'note-undo';
+        // one key per note, so the focus restore finds the one on screen
+        undo.dataset.focusKey = 'note-undo-' + (id === 'env-note' ? 'work' : 'empty');
         undo.addEventListener('click', () => {
           noteBanner = null;
+          lastChange = { text: 'Undone', kind: 'undo', systemId: null };
           store.undo();
         });
         note.append(' ', undo);
@@ -343,7 +378,13 @@ export function startEnvPage({ api, onState } = {}) {
     const real = st.drawing.systems.filter((s) => s.kind !== INTERNET);
     const anyVersion = real.some((s) => s.version);
     const title = $('env-title');
-    if (!anyVersion) {
+    // without a connection nothing is being checked: the systems are here and
+    // the data is not, and that is the truth of the headline
+    if (st.error && st.error.code !== 'no_data') {
+      title.textContent = 'Your systems are here, the data is not.';
+      return;
+    }
+    if (!anyVersion && lookedUp(st).length) {
       title.textContent = 'Which versions do you run?';
       return;
     }
@@ -376,17 +417,28 @@ export function startEnvPage({ api, onState } = {}) {
     title.textContent = 'Nothing urgent. ' + parts.join(', ') + '.';
   }
 
+  // The systems a version helps: one without a product in the data (a cloud
+  // service, a plain firewall) is never looked up, so nobody asks for its version.
+  function lookedUp(st) {
+    return st.drawing.systems.filter((s) => {
+      if (s.kind === INTERNET) return false;
+      const info = st.systemInfo && st.systemInfo.get(s.id);
+      return !info || info.state !== 'no_product';
+    });
+  }
+
   // The line below the headline: how many CVEs there are and how many are due
   // within 3 days by CISA's rule, then the effect of the last change with Undo.
   function renderEffect(st) {
     const line = $('env-effect');
     const text = $('env-effect-text');
     const undo = $('env-undo');
-    const sum = st.summary || { cves: 0, days3: 0 };
-    let sentence = fmtInt(sum.cves) + ' CVEs in what you run.';
+    const sum = st.summary || { cves: 0, days3: 0, unsure: 0 };
+    const missingVersion = lookedUp(st).some((s) => !s.version);
+    let sentence = checkLine(sum, missingVersion);
     if (sum.days3) sentence += ' ' + fmtInt(sum.days3) + ' are due within 3 days by CISA’s rule.';
     const eff = st.lastEffect;
-    const showEffect = !!eff && !!lastChangeText;
+    const showEffect = !!eff && !!lastChange;
     if (showEffect) {
       const parts = [];
       if (eff.lowered) {
@@ -401,7 +453,18 @@ export function startEnvPage({ api, onState } = {}) {
       if (eff.sooner) parts.push(plural(eff.sooner, 'CVE') + ' are more urgent');
       if (eff.gone) parts.push(plural(eff.gone, 'CVE') + ' are gone');
       if (eff.new) parts.push(plural(eff.new, 'CVE') + ' are new');
-      sentence += ' ' + lastChangeText + ': ' + (parts.length ? parts.join(', ') : 'nothing changed yet');
+      // an added system without a version: once the lookup names CVEs for it,
+      // the line says they await the version
+      let addClause = 0;
+      if (lastChange.kind === 'add' && lastChange.systemId) {
+        const sys = st.drawing.systems.find((s) => s.id === lastChange.systemId);
+        if (sys && !sys.version) {
+          addClause =
+            st.findings.filter((r) => r.system === sys.id).length +
+            (st.unsure || []).filter((r) => r.system === sys.id).length;
+        }
+      }
+      sentence += effectTail(lastChange.text, parts, { kind: lastChange.kind, addClause });
     }
     line.hidden = false;
     text.textContent = sentence;
@@ -480,16 +543,18 @@ export function startEnvPage({ api, onState } = {}) {
     render();
   });
   $('env-undo').addEventListener('click', () => {
-    lastChangeText = 'Undone';
+    lastChange = { text: 'Undone', kind: 'undo', systemId: null };
     store.undo();
   });
-  // the file actions, both as the quiet buttons and in the phone File menu
+  // the file actions, both as the quiet buttons and in the phone File menu.
+  // "Save" is the Export menu's "Save view": the same action and warning.
   for (const button of document.querySelectorAll('[data-env-action]')) {
     const action = button.dataset.envAction;
     button.addEventListener('click', () => {
       if (action === 'open') files.openFile();
-      else if (action === 'save') files.saveFile();
-      else if (action === 'again') files.startAgain();
+      else if (action === 'save') {
+        if (saveView) saveView();
+      } else if (action === 'again') files.startAgain();
     });
   }
 
