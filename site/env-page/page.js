@@ -27,7 +27,7 @@ const COUNTERS = [
   { key: 'hand', label: 'check by hand', glyph: 'none' },
 ];
 
-export function startEnvPage({ api }) {
+export function startEnvPage({ api, onState } = {}) {
   const $ = (id) => document.getElementById(id);
   const say = makeAnnouncer($('env-status')).say;
 
@@ -43,7 +43,10 @@ export function startEnvPage({ api }) {
   const store = createStore({
     api,
     storage: window.localStorage,
-    onChange: () => render(),
+    onChange: () => {
+      render();
+      if (onState) onState(store.state);
+    },
   });
 
   const ctx = {

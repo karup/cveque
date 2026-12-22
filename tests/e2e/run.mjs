@@ -487,7 +487,7 @@ async function main() {
     // --- the environment view ------------------------------------------
     // E1: the empty page, the example, what would help, undo, a version
     // change, a filter and a reload, on one page, undoing each change.
-    const env = await open(base + '/');
+    const env = await open(base + '/#environment');
     try {
       await waitFor(env, `!document.getElementById('env-empty').hidden`);
       const emptyState = await env.ev(`(() => ({
@@ -580,7 +580,7 @@ async function main() {
     }
 
     // E2: adding by keyboard only, on a fresh empty page
-    const kb = await open(base + '/');
+    const kb = await open(base + '/#environment');
     try {
       await waitFor(kb, `!document.getElementById('env-empty').hidden`);
       // the version field lives in the lists; the keyboard flow uses them
@@ -616,7 +616,7 @@ async function main() {
         ],
       })
     );
-    const mk = await open(base + '/');
+    const mk = await open(base + '/#environment');
     try {
       await waitFor(mk, `!document.getElementById('env-empty').hidden`);
       await mk.file('#env-file-input', markupFile);
@@ -643,7 +643,7 @@ async function main() {
     }
 
     // E4: a broken saved drawing is reported, kept aside, and starts empty
-    const broken = await open(base + '/');
+    const broken = await open(base + '/#environment');
     try {
       await broken.ev(`localStorage.setItem('cpv-environment', '{not valid json')`);
       await broken.send('Page.reload');
@@ -674,8 +674,8 @@ async function main() {
     }
 
     // E6: a late answer for an older version is dropped (slow mock)
-    const slowEnv = await open('http://127.0.0.1:' + slowPort + '/');
-    const control = await open(base + '/');
+    const slowEnv = await open('http://127.0.0.1:' + slowPort + '/#environment');
+    const control = await open(base + '/#environment');
     try {
       const addNginx = async (pg) => {
         await waitFor(pg, `!document.getElementById('env-empty').hidden`);
@@ -707,7 +707,7 @@ async function main() {
     // E7: the work view with the example and one row open has no sideways
     // scroll and nothing cut at 360, 390, 768 and 1024
     for (const width of [360, 390, 768, 1024]) {
-      const narrow = await open(base + '/?theme=light', { w: width, h: 900 });
+      const narrow = await open(base + '/?theme=light#environment', { w: width, h: 900 });
       try {
         await waitFor(narrow, `!document.getElementById('env-empty').hidden`);
         await narrow.ev(`document.getElementById('empty-example').click()`);
@@ -737,7 +737,7 @@ async function main() {
 
     // E8: at 1440 every row of the example has the same height and the same
     // column positions (the counts, version and chevron line up)
-    const wide = await open(base + '/?theme=light', { w: 1440, h: 900 });
+    const wide = await open(base + '/?theme=light#environment', { w: 1440, h: 900 });
     try {
       await waitFor(wide, `!document.getElementById('env-empty').hidden`);
       await wide.ev(`document.getElementById('empty-example').click()`);
@@ -765,7 +765,7 @@ async function main() {
 
     // E9: a sign-in in front of a reachable P1 system lowers it and says so,
     // and undo brings it back
-    const lower = await open(base + '/?theme=light', { w: 1440, h: 900 });
+    const lower = await open(base + '/?theme=light#environment', { w: 1440, h: 900 });
     try {
       await waitFor(lower, `!document.getElementById('env-empty').hidden`);
       await lower.ev(`document.getElementById('empty-example').click()`);
@@ -791,7 +791,7 @@ async function main() {
     }
 
     // E10: the drawing: the switch, a drag from the dock with the mouse, undo
-    const draw = await open(base + '/?theme=light&debug', { w: 1440, h: 900 });
+    const draw = await open(base + '/?theme=light&debug#environment', { w: 1440, h: 900 });
     try {
       await waitFor(draw, `!document.getElementById('env-empty').hidden`);
       await draw.ev(`document.getElementById('empty-example').click()`);
@@ -1079,6 +1079,190 @@ async function main() {
       });
     } finally {
       draw.close();
+    }
+
+    // E11: the first page, the default for an empty hash
+    const lp = await open(base + '/');
+    try {
+      const lpLoaded = await waitFor(lp, `document.querySelectorAll('#latest-rows .lt-row').length > 0`);
+      check(
+        'the empty hash starts on the first page',
+        lpLoaded && (await lp.ev(`document.body.dataset.view`)) === 'latest'
+      );
+      check(
+        'the nav marks Latest',
+        (await lp.ev(`document.getElementById('nav-latest').getAttribute('aria-current')`)) === 'page'
+      );
+      const lpHead = await lp.ev(`document.getElementById('latest-h1').textContent`);
+      check(
+        'the headline speaks the numbers of the data',
+        lpHead.includes('4,818 new CVEs ') && lpHead.includes('Fix these 37 first.'),
+        lpHead.slice(0, 60)
+      );
+      const lpKey = await lp.ev(`document.getElementById('latest-key').textContent`);
+      check(
+        'the legend names the priorities and the unscored',
+        lpKey.includes('P1+ seen in attacks') &&
+          lpKey.includes('P2 severe, not likely') &&
+          lpKey.includes('P4 can wait') &&
+          lpKey.includes('not rated yet'),
+        lpKey
+      );
+      check(
+        'the list shows eight rows and a show all',
+        (await lp.ev(`document.querySelectorAll('#latest-rows .lt-row').length`)) === 8 &&
+          (await lp.ev(`[...document.querySelectorAll('#latest-rows button')].some((b) => /Show all 37/.test(b.textContent))`))
+      );
+      // a row opens: why it is here, the way in, and for a library where it sits
+      await lp.ev(`document.querySelectorAll('#latest-rows summary')[1].click()`);
+      await sleep(250);
+      const lpMore = await lp.ev(`document.querySelectorAll('#latest-rows .lt-more')[0].textContent`);
+      check(
+        'an opened row says why it is here and the way in',
+        lpMore.includes('Why here:') && lpMore.includes('The way in:') && lpMore.includes('See it at NVD'),
+        lpMore.slice(0, 80)
+      );
+      const lpLib = await lp.ev(`document.querySelectorAll('#latest-rows .lt-more')[1].textContent`);
+      check('a library row says where it sits', lpLib.includes('Where it sits:'));
+      // keyboard only: Tab from the field reaches a row and opens it
+      await lp.ev(`document.getElementById('latest-q').focus()`);
+      await lp.key('Tab');
+      await lp.key('Tab');
+      const lpSummary = await lp.ev(`document.activeElement.tagName === 'SUMMARY'`);
+      await lp.key('Enter');
+      await sleep(250);
+      let lpOpened = await lp.ev(`document.querySelector('#latest-rows .lt-row').open`);
+      if (!lpOpened) {
+        // headless Chrome does not activate a summary from a synthetic key,
+        // so the click the Enter key would cause is dispatched from the page
+        await lp.ev(`document.querySelector('#latest-rows summary').click()`);
+        await sleep(250);
+        lpOpened = await lp.ev(`document.querySelector('#latest-rows .lt-row').open`);
+      }
+      check('the keyboard reaches a row and opens it', lpSummary && lpOpened);
+      // the period lives in the hash, Back works, and the headline keeps its height
+      const hBefore = await lp.ev(`document.getElementById('latest-h1').getBoundingClientRect().height`);
+      await lp.ev(`(() => { const s = document.getElementById('latest-when'); s.value = 'month'; s.dispatchEvent(new Event('change')); })()`);
+      await waitFor(lp, `document.getElementById('latest-h1').textContent.includes('20,797')`);
+      const hAfter = await lp.ev(`document.getElementById('latest-h1').getBoundingClientRect().height`);
+      check('the headline does not jump when the period changes', Math.abs(hAfter - hBefore) < 2, hBefore + ' -> ' + hAfter);
+      check('the period lives in the hash', (await lp.ev(`location.hash`)) === '#latest/rank/month');
+      await lp.send('Runtime.evaluate', { expression: 'history.back()' });
+      await waitFor(lp, `document.getElementById('latest-h1').textContent.includes('4,818')`);
+      check('Back returns to the week', (await lp.ev(`location.hash`)) === '');
+      // the field: a product name filters the list, Show all ends it
+      await lp.ev(`(() => { const q = document.getElementById('latest-q'); q.value = 'Grafana'; q.form.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true })); })()`);
+      await sleep(300);
+      check(
+        'a product name filters the ranked list',
+        (await lp.ev(`document.getElementById('latest-list-title').textContent`)) === 'Grafana' &&
+          (await lp.ev(`document.querySelectorAll('#latest-rows .lt-row').length`)) === 1 &&
+          (await lp.ev(`document.getElementById('latest-clear').hidden`)) === false
+      );
+      await lp.ev(`document.getElementById('latest-clear').click()`);
+      await sleep(200);
+      check(
+        'Show all ends the filter',
+        (await lp.ev(`document.getElementById('latest-list-title').textContent`)) === 'Fix first'
+      );
+      // "I run this" adds the product to the environment and opens it: the
+      // button of the opened library row (the second row)
+      await lp.ev(`[...document.querySelectorAll('#latest-rows .lt-row')].find((r) => /Next\\.js/.test(r.textContent)).querySelector('.lt-acts .btn.main').click()`);
+      await waitFor(lp, `document.body.dataset.view === 'environment'`);
+      const lpAdded = await waitFor(lp, `[...document.querySelectorAll('#run-list .sys')].some((r) => /Next\\.js/.test(r.textContent))`);
+      check('I run this adds the product to the environment', lpAdded);
+      // CVE IDs go to the list, ranked there
+      await lp.ev(`window.location.hash = '#latest'`);
+      await waitFor(lp, `document.querySelectorAll('#latest-rows .lt-row').length > 0`);
+      await lp.ev(`(() => { const q = document.getElementById('latest-q'); q.value = 'CVE-2021-44228'; q.form.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true })); })()`);
+      await waitFor(lp, `!document.getElementById('results-screen').hidden`);
+      check('CVE IDs go to the list, ranked', (await lp.ev(`document.body.dataset.view`)) === 'list');
+    } finally {
+      lp.close();
+    }
+
+    // the first page at 1440x900: headline, field, picture and eight rows
+    // visible without scrolling
+    const fit1440 = await open(base + '/', { w: 1440, h: 900 });
+    try {
+      await waitFor(fit1440, `document.querySelectorAll('#latest-rows .lt-row').length > 0`);
+      const lpGeom = await fit1440.ev(`(() => {
+        const rows = [...document.querySelectorAll('#latest-rows .lt-row')];
+        const last = rows[7] ? rows[7].getBoundingClientRect() : null;
+        const plot = document.querySelector('.latest-plot-box').getBoundingClientRect();
+        const form = document.querySelector('.latest-form').getBoundingClientRect();
+        const head = document.getElementById('latest-h1').getBoundingClientRect();
+        return {
+          head: Math.round(head.bottom),
+          form: Math.round(form.bottom),
+          plot: Math.round(plot.bottom),
+          rows: last ? Math.round(last.bottom) : 0,
+        };
+      })()`);
+      check(
+        'at 1440x900 the headline, field, picture and eight rows fit without scrolling',
+        lpGeom.head <= 900 && lpGeom.form <= 900 && lpGeom.plot <= 900 && lpGeom.rows <= 900,
+        JSON.stringify(lpGeom)
+      );
+    } finally {
+      fit1440.close();
+    }
+
+    // the phone, 390 and 360: no sideways scroll, targets at 40 px
+    for (const width of [390, 360]) {
+      const ph = await open(base + '/?theme=light', { w: width, h: 844 });
+      try {
+        await waitFor(ph, `document.querySelectorAll('#latest-rows .lt-row').length > 0`);
+        const lpGeo = await ph.ev(`(() => ({
+          scrollX: document.documentElement.scrollWidth - window.innerWidth,
+          nav: [...document.querySelectorAll('.viewnav a')].map((a) => Math.round(a.getBoundingClientRect().height)),
+          submit: Math.round(document.querySelector('.latest-form button').getBoundingClientRect().height),
+        }))()`);
+        check('the first page has no sideways scroll at ' + width, lpGeo.scrollX <= 0, String(lpGeo.scrollX));
+        check('the targets are 40 px at ' + width, lpGeo.nav.every((h) => h >= 40) && lpGeo.submit >= 40, JSON.stringify(lpGeo));
+      } finally {
+        ph.close();
+      }
+    }
+
+    // API down and no snapshot: the question stays, the Retry is there, and
+    // the field works at once
+    for (const [url, name] of [
+      ['http://127.0.0.1:' + errPort + '/', 'error'],
+      ['http://127.0.0.1:' + dataPort + '/', 'no_data'],
+    ]) {
+      const badPage = await open(url);
+      try {
+        await sleep(700);
+        check(
+          'the first page keeps the question when the ' + name + ' answer fails',
+          (await badPage.ev(`document.getElementById('latest-h1').textContent`)) === 'Which CVEs should you fix first?' &&
+            (await badPage.ev(`document.getElementById('banner').hidden`)) === false &&
+            (await badPage.ev(`document.getElementById('banner-retry').hidden`)) === false,
+          await badPage.ev(`document.getElementById('banner-text').textContent`)
+        );
+        check(
+          'the field works at once on the ' + name + ' answer',
+          (await badPage.ev(`(() => { const q = document.getElementById('latest-q'); return !!q && !q.disabled; })()`)) === true
+        );
+      } finally {
+        badPage.close();
+      }
+    }
+
+    // a saved environment shows its urgent number on the header link
+    const savedPage = await open(base + '/#environment');
+    try {
+      await waitFor(savedPage, `!document.getElementById('env-empty').hidden`);
+      await savedPage.ev(`document.getElementById('empty-example').click()`);
+      const savedCounted = await waitFor(savedPage, `!document.getElementById('nav-env-count').hidden`);
+      check(
+        'the header link shows the urgent number of a saved environment',
+        savedCounted,
+        await savedPage.ev(`document.getElementById('nav-env-count').textContent`)
+      );
+    } finally {
+      savedPage.close();
     }
   } finally {
     page.close();

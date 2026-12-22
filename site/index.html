@@ -10,13 +10,14 @@
 <link rel="stylesheet" href="styles.css">
 <script type="module" src="app.js"></script>
 </head>
-<body data-view="environment">
+<body data-view="latest">
 <a class="skip-link visually-hidden" href="#main">Skip to main content</a>
 <header class="wrap bar">
-  <a class="brand" href="#environment"><svg viewBox="0 0 22 22" aria-hidden="true"><rect x="1" y="1" width="9" height="9" rx="2" fill="var(--p3)"/><rect x="12" y="1" width="9" height="9" rx="2" fill="var(--p1x)"/><rect x="1" y="12" width="9" height="9" rx="2" fill="var(--p4)"/><rect x="12" y="12" width="9" height="9" rx="2" fill="var(--p2)"/></svg>CVE Prioritizer</a>
+  <a class="brand" href="#latest"><svg viewBox="0 0 22 22" aria-hidden="true"><rect x="1" y="1" width="9" height="9" rx="2" fill="var(--p3)"/><rect x="12" y="1" width="9" height="9" rx="2" fill="var(--p1x)"/><rect x="1" y="12" width="9" height="9" rx="2" fill="var(--p4)"/><rect x="12" y="12" width="9" height="9" rx="2" fill="var(--p2)"/></svg>CVE Prioritizer</a>
   <nav class="viewnav" aria-label="Views">
-    <a href="#environment" id="nav-env">Environment</a>
-    <a href="#list" id="nav-list">CVE list</a>
+    <a href="#latest" id="nav-latest">Latest</a>
+    <a href="#environment" id="nav-env">Your environment<span class="nav-count" id="nav-env-count" hidden></span></a>
+    <a href="#list" id="nav-list">Your list</a>
   </nav>
   <span class="meta-date" id="data-from"></span>
 </header>
@@ -26,6 +27,36 @@
     <p id="banner-text"></p>
     <button class="btn" id="banner-retry" hidden>Retry</button>
   </div>
+
+  <section id="latest-view" aria-label="Latest CVEs">
+    <div class="latest-hero">
+      <h1 id="latest-h1">Which CVEs should you fix first?</h1>
+      <p class="latest-lede">The newest CVEs, ranked by how likely attackers are to use them.</p>
+      <form class="latest-form" id="latest-form">
+        <span class="latest-lead" aria-hidden="true">Only what you run</span>
+        <label class="visually-hidden" for="latest-q">Product, CVE IDs, or drop a file</label>
+        <input id="latest-q" type="text" autocomplete="off" placeholder="Product, CVE IDs, or drop a file">
+        <button type="submit">Show mine</button>
+      </form>
+    </div>
+    <div class="latest-cols">
+      <section class="latest-plot" aria-label="All new CVEs by severity and likelihood">
+        <div class="latest-plot-box" id="latest-plot-box">
+          <canvas id="latest-c" aria-hidden="true"></canvas>
+          <div id="latest-labels" aria-hidden="true"></div>
+        </div>
+        <div class="latest-key" id="latest-key"></div>
+      </section>
+      <section class="latest-list" aria-labelledby="latest-list-title">
+        <div class="latest-lh">
+          <h2 id="latest-list-title">Fix first</h2>
+          <span class="latest-count" id="latest-count"></span>
+          <button class="link" id="latest-clear" type="button" hidden>Show all</button>
+        </div>
+        <div id="latest-rows"></div>
+      </section>
+    </div>
+  </section>
 
   <section id="env-view" aria-label="Your environment">
     <div class="banner env-banner" id="env-banner" hidden>

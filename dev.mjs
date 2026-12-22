@@ -136,12 +136,22 @@ function loadMock(root) {
   // dense.json holds the 620 synthetic records the big-list shots rank
   const densePath = path.join(dir, 'dense.json');
   if (fs.existsSync(densePath)) Object.assign(cves, read('dense.json'));
+  // the first page: the overviews by period and the layouts. A period whose
+  // file is missing answers 503 no_data, like a backend without a snapshot.
+  const overviews = {};
+  for (const period of ['week', 'month', 'year']) {
+    const file = path.join(dir, 'overview-' + period + '.json');
+    if (fs.existsSync(file)) overviews[period] = read('overview-' + period + '.json');
+  }
+  const layoutsPath = path.join(dir, 'layouts.json');
   return {
     health: read('health.json'),
     meta: read('meta.json'),
     cves,
     products: read('products.json'),
     environment: read('environment.json'),
+    layouts: fs.existsSync(layoutsPath) ? read('layouts.json') : null,
+    overviews,
   };
 }
 
@@ -301,7 +311,30 @@ async function mockApi(req, res, pathname, search, ctx) {
       sendJson(res, 405, { error: { code: 'method_not_allowed', message: 'method not allowed' } });
       return;
     }
-    sendJson(res, 200, mockData.environment);
+    // the layouts of the first page travel with the environment answer
+    sendJson(
+      res,
+      200,
+      mockData.layouts ? Object.assign({}, mockData.environment, { layouts: mockData.layouts }) : mockData.environment
+    );
+    return;
+  }
+  if (pathname === '/api/v1/overview') {
+    if (req.method !== 'GET') {
+      sendJson(res, 405, { error: { code: 'method_not_allowed', message: 'method not allowed' } });
+      return;
+    }
+    const period = search.get('period') || 'week';
+    if (!['week', 'month', 'year'].includes(period)) {
+      sendJson(res, 422, { error: { code: 'validation', message: 'period must be week, month or year' } });
+      return;
+    }
+    const data = mockData.overviews[period];
+    if (!data) {
+      sendJson(res, 503, { error: { code: 'no_data', message: 'no snapshot for that period yet' } });
+      return;
+    }
+    sendJson(res, 200, data);
     return;
   }
   if (pathname === '/api/v1/products') {

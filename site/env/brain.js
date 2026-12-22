@@ -136,9 +136,14 @@ export function whatWouldHelp(drawing, id, findings, knowledge) {
     let later = 0;
     let moved = 0;
     let lowered = 0;
+    const drops = new Map(); // "from>to" -> how many, so the text can say the real change
     after.forEach((row, i) => {
       const pr = prioRank(row.priority) - prioRank(now[i].priority);
-      if (pr > 0) lowered += 1;
+      if (pr > 0) {
+        lowered += 1;
+        const k = now[i].priority + '>' + row.priority;
+        drops.set(k, (drops.get(k) || 0) + 1);
+      }
       const withRank = dayRank(row.days);
       const nowRank = dayRank(now[i].days);
       if (withRank > nowRank) later += 1;
@@ -149,7 +154,20 @@ export function whatWouldHelp(drawing, id, findings, knowledge) {
         moved += 1;
       }
     });
-    if (later || moved || lowered) out.push({ kind, later, moved, lowered });
+    if (!later && !moved && !lowered) continue;
+    // the most common drop, so the sentence says "from P1 to P2"
+    let lowFrom = null;
+    let lowTo = null;
+    let best = 0;
+    for (const [k, n] of drops) {
+      if (n > best) {
+        best = n;
+        const pair = k.split('>');
+        lowFrom = pair[0];
+        lowTo = pair[1];
+      }
+    }
+    out.push({ kind, later, moved, lowered, lowFrom, lowTo });
   }
   return out
     .sort((a, b) => b.lowered - a.lowered || b.later - a.later || b.moved - a.moved)
@@ -597,12 +615,8 @@ function reasonsOf(finding, facts, exp, held, own, base, priority) {
   if (priority !== base) {
     out.push({
       code: 'lowered',
-      text:
-        base +
-        ' in general. Here ' +
-        priority +
-        ', because nobody reaches it from outside: ' +
-        exp.reason.text,
+      // short: "was P1. Nobody gets there without signing in."
+      text: 'was ' + base + '. ' + capFirst(exp.reason.text),
     });
   }
   if (finding.kev) {
@@ -638,6 +652,12 @@ function reasonsOf(finding, facts, exp, held, own, base, priority) {
 // "Firewall" as "firewall", to fit a sentence that starts with "the".
 function lowerFirst(name) {
   return name.charAt(0).toLowerCase() + name.slice(1);
+}
+
+// The first letter of a sentence, so a reason can follow "was P1. ".
+function capFirst(text) {
+  const s = String(text ?? '');
+  return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
 function nameOf(system) {

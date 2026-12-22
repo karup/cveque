@@ -5,6 +5,9 @@
 
 import { createApi } from './api.js';
 import { startEnvPage } from './env-page/page.js';
+import { startLatestPage } from './latest/page.js';
+import { parseHash } from './latest/model.js';
+import { INTERNET } from './env/graph.js';
 import {
   extractCves,
   createCveScanner,
@@ -28,6 +31,9 @@ import {
 } from './logic.js';
 
 const api = createApi();
+// the two pages that hold state of their own: the drawing and the first page
+let envPage = null;
+let latestPage = null;
 const $ = (id) => document.getElementById(id);
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -219,7 +225,11 @@ async function boot() {
   }
   if (health && health.status !== 'ok') {
     if (health.refreshing) {
-      showBanner('The first data download is running. Checking again in a few seconds.');
+      // the first page shows its own no_data banner with a Retry, so the
+      // quiet line stays for the other views
+      if (document.body.dataset.view !== 'latest') {
+        showBanner('The first data download is running. Checking again in a few seconds.');
+      }
       noDataTimer = window.setTimeout(boot, 5000);
     } else {
       showBanner('No data yet.', { retry: boot, alert: true });
@@ -347,6 +357,8 @@ function readFile(file) {
       '.';
     $('cve-text').value = ids.join('\n');
     announce(state.fileNote);
+    // on the first page the report belongs to the list: go there first
+    if (document.body.dataset.view === 'latest') window.location.hash = '#list';
     // a drop or an open ranks straight away, from either screen; the
     // malformed list came from the file text, not from the extracted ids
     rankCurrent({ keepMalformed: true });
@@ -1494,21 +1506,68 @@ function renderAll() {
 }
 
 // --- views ---------------------------------------------------------------
-// #environment (the default, also for an empty hash) shows the environment;
-// #list shows the page of today. The list keeps its state when one switches:
-// its screens are only hidden by CSS (body[data-view]), never rebuilt.
+// #latest (the default, also for an empty hash) shows the first page;
+// #environment shows the drawing; #list shows the page of today. The view and
+// the period of the first page live in the hash (#latest/rank/month), so Back
+// works. The list and the environment keep their state when one switches:
+// their screens are only hidden by CSS (body[data-view]), never rebuilt.
 
 function applyView() {
-  const list = window.location.hash === '#list';
-  document.body.dataset.view = list ? 'list' : 'environment';
+  const route = parseHash(window.location.hash);
+  document.body.dataset.view = route.view;
   const nav = document.querySelector('.viewnav');
   if (nav) {
+    const home = { latest: '#latest', environment: '#environment', list: '#list' }[route.view];
     for (const a of nav.querySelectorAll('a')) {
-      if (a.hash === (list ? '#list' : '#environment')) a.setAttribute('aria-current', 'page');
+      if (a.hash === home) a.setAttribute('aria-current', 'page');
       else a.removeAttribute('aria-current');
     }
   }
-  document.title = list ? 'CVE Prioritizer' : 'Your environment - CVE Prioritizer';
+  document.title =
+    route.view === 'environment' ? 'Your environment - CVE Prioritizer' : 'CVE Prioritizer';
+  if (latestPage) latestPage.route(route);
+}
+
+// The header link of the environment shows its number of urgent CVEs, so a
+// saved environment is visible from the first page.
+function updateEnvNav(st) {
+  const link = $('nav-env-count');
+  const label = $('nav-env');
+  if (!link || !label) return;
+  const real = !!(st && st.drawing && st.drawing.systems.some((s) => s.kind !== INTERNET));
+  const urgent = st && st.summary ? (st.summary.p1plus || 0) + (st.summary.p1 || 0) : 0;
+  if (real && urgent > 0) {
+    link.hidden = false;
+    link.textContent = fmtInt(urgent);
+    label.setAttribute('aria-label', 'Your environment, ' + fmtInt(urgent) + ' urgent CVEs');
+  } else {
+    link.hidden = true;
+    label.removeAttribute('aria-label');
+  }
+}
+
+// "I run this" on a row of the first page: the product joins the environment
+// and the cursor lands in its version field.
+function runThisInEnv(t) {
+  window.location.hash = '#environment';
+  if (envPage && envPage.ctx) {
+    envPage.ctx.addFromOption({
+      label: t.name,
+      data: { kind: t.kind || 'box', name: t.name, products: null },
+    });
+  }
+}
+
+// CVE IDs typed or dropped on the first page go to the list, ranked there.
+function goToListWithIds(text) {
+  const textarea = $('cve-text');
+  if (!textarea) return;
+  textarea.value = text;
+  window.location.hash = '#list';
+  window.setTimeout(() => {
+    const rank = $('rank-btn');
+    if (rank) rank.click();
+  }, 0);
 }
 
 function init() {
@@ -1516,9 +1575,17 @@ function init() {
   if (params.get('theme') === 'light' || params.get('theme') === 'dark') {
     document.documentElement.dataset.theme = params.get('theme');
   }
+  envPage = startEnvPage({ api, onState: updateEnvNav });
+  latestPage = startLatestPage({
+    api,
+    onRunThis: runThisInEnv,
+    onGoList: goToListWithIds,
+    onError: (message, retry) => showBanner(message, { retry }),
+    onSuccess: () => hideBanner(),
+    onSay: announce,
+  });
   applyView();
   window.addEventListener('hashchange', applyView);
-  startEnvPage({ api });
   readSettings();
 
   buildGroups();

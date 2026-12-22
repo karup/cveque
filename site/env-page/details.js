@@ -26,8 +26,10 @@ export function reachText(reach, byId) {
 }
 
 // The version field: the same input the list row carries, shared with the
-// card. The change goes through the store, so each edit can be undone.
-export function versionField(ctx, st, system) {
+// card. The change goes through the store, so each edit can be undone. The
+// card asks for the visible label "Version" (opts.label); the list row keeps
+// its bare field, the column header names it.
+export function versionField(ctx, st, system, opts = {}) {
   const ver = el('input');
   ver.type = 'text';
   ver.inputMode = 'decimal';
@@ -51,6 +53,7 @@ export function versionField(ctx, st, system) {
     }
   });
   const label = el('label', 'sys-ver');
+  if (opts.label) label.append(el('span', 'sys-ver-name', 'Version'));
   label.append(ver);
   return label;
 }
@@ -110,9 +113,10 @@ export function chipGroup(ctx, st, system, label, ids, canAdd) {
 }
 
 // What would help, with the counts, the priority change first: "Sign-in (IAM)
-// in front: 6 CVEs move down a priority". "can wait longer" stands only when
-// no priority changes. onAdd(offer) does the change, so the list and the card
-// can add in their own way. Returns null when nothing would help.
+// in front: 6 CVEs move from P1 to P2", from the real change. "can wait
+// longer" stands only when no priority changes. onAdd(offer) does the change,
+// so the list and the card can add in their own way. Returns null when
+// nothing would help.
 export function helpNode(ctx, st, knowledge, system, onAdd) {
   if (!knowledge) return null;
   const offers = whatWouldHelp(st.drawing, system.id, st.rawFindings, knowledge);
@@ -124,7 +128,15 @@ export function helpNode(ctx, st, knowledge, system, onAdd) {
     const where = offer.kind === 'backup' ? 'behind' : 'in front';
     let text;
     if (offer.lowered) {
-      text = name + ' ' + where + ': ' + plural(offer.lowered, 'CVE') + ' move down a priority';
+      text =
+        name +
+        ' ' +
+        where +
+        ': ' +
+        plural(offer.lowered, 'CVE') +
+        (offer.lowFrom && offer.lowTo
+          ? ' move from ' + offer.lowFrom + ' to ' + offer.lowTo
+          : ' move down a priority');
       if (offer.later) text += ', ' + plural(offer.later, 'CVE') + ' can wait longer';
     } else if (offer.later) {
       text = name + ' ' + where + ': ' + plural(offer.later, 'CVE') + ' can wait longer';

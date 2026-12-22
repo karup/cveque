@@ -42,6 +42,8 @@ export function createTiles(ctx) {
       const face = (layout.sizes && layout.sizes.get(id)) || layout.size; // the square; the name hangs below it
       btn.style.width = face + 'px';
       btn.style.height = face + 'px';
+      // the marks that scale with the tile (the check on the corner) read it
+      btn.style.setProperty('--face', face + 'px');
       // centred by margin, so the transform is free for the glide
       btn.style.marginLeft = -face / 2 + 'px';
       btn.style.marginTop = -face / 2 + 'px';

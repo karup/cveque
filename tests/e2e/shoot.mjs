@@ -92,7 +92,7 @@ async function main() {
     // and dark at 1440 and 390
     for (const theme of ['light', 'dark']) {
       for (const [width, height] of [[1440, 1000], [390, 1400]]) {
-        const envPage = await open(base + '/?theme=' + theme, { w: width, h: height });
+        const envPage = await open(base + '/?theme=' + theme + '#environment', { w: width, h: height });
         await sleep(900);
         const tag = theme + '-' + width;
         await envPage.shot(path.join(SHOTS, 'env-empty-' + tag + '.webp'), true);
@@ -110,6 +110,27 @@ async function main() {
       }
     }
 
+    // the first page: light and dark at 1440 and 390, and one row opened
+    // beside the 1440 shots
+    for (const theme of ['light', 'dark']) {
+      for (const [width, height] of [[1440, 900], [390, 1400]]) {
+        const pg = await open(base + '/?theme=' + theme, { w: width, h: height });
+        await sleep(900);
+        const tag = theme + '-' + width;
+        await pg.shot(path.join(SHOTS, 'latest-' + tag + '.webp'), width !== 1440);
+        if (width === 1440) {
+          await pg.ev(`document.querySelectorAll('#latest-rows summary')[1].click()`);
+          await sleep(300);
+          await pg.shot(path.join(SHOTS, 'latest-open-' + tag + '.webp'));
+          // the month: the P1 rows join, with their circles beside the diamonds
+          await pg.ev(`(() => { const s = document.getElementById('latest-when'); s.value = 'month'; s.dispatchEvent(new Event('change')); })()`);
+          await sleep(900);
+          await pg.shot(path.join(SHOTS, 'latest-month-' + tag + '.webp'));
+        }
+        pg.close();
+      }
+    }
+
     // the drawing: the example at the start, the arrangements, one selected
     // and one with a firewall, in light and dark at 1440, and the phone
     const loadMap = async (pg) => {
@@ -122,7 +143,7 @@ async function main() {
       await sleep(500);
     };
     for (const theme of ['light', 'dark']) {
-      const pg = await open(base + '/?theme=' + theme, { w: 1440, h: 1000 });
+      const pg = await open(base + '/?theme=' + theme + '#environment', { w: 1440, h: 1000 });
       await loadMap(pg);
       const tag = theme + '-1440';
       await pg.shot(path.join(SHOTS, 'map-start-' + tag + '.webp'), true);
@@ -147,7 +168,7 @@ async function main() {
       await pg.shot(path.join(SHOTS, 'map-firewall-' + tag + '.webp'), true);
       pg.close();
     }
-    const phoneMap = await open(base + '/?theme=light', { w: 390, h: 1400 });
+    const phoneMap = await open(base + '/?theme=light#environment', { w: 390, h: 1400 });
     await loadMap(phoneMap);
     await phoneMap.shot(path.join(SHOTS, 'map-start-light-390.webp'), true);
     phoneMap.close();

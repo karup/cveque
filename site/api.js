@@ -70,6 +70,15 @@ export function createApi(fetchImpl = globalThis.fetch) {
     },
 
     /**
+     * The newest CVEs, ranked, for the first page: period is week, month or
+     * year. 503 no_data when the backend has no snapshot for that period.
+     */
+    getOverview(period = 'week', { signal } = {}) {
+      const query = new URLSearchParams({ period: String(period) });
+      return request(PREFIX + '/overview?' + query.toString(), { signal });
+    },
+
+    /**
      * NVD product names matching q, which must be 2 to 64 characters. At
      * most limit of them come back, newest match first as the backend orders
      * them.

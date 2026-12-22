@@ -503,7 +503,23 @@ test('whatWouldHelp offers the guards that fit the system', () => {
     [makeFinding(ids.tomcat, { weakness: 'CWE-89' })],
     knowledge
   );
-  assert.deepEqual(web, [{ kind: 'waf', later: 0, moved: 1, lowered: 0 }]);
+  assert.deepEqual(web, [{ kind: 'waf', later: 0, moved: 1, lowered: 0, lowFrom: null, lowTo: null }]);
+
+  // A guard that closes the way lowers the priority, and the offer names the
+  // real change ("from P1 to P2"), not "down a priority".
+  const net = add(emptyDrawing(), 'internet');
+  const db = add(net.drawing, 'postgres');
+  const exposed = connect(db.drawing, net.id, db.id).drawing;
+  const closing = whatWouldHelp(
+    exposed,
+    db.id,
+    [makeFinding(db.id, { priority: 'P1' })],
+    knowledge
+  );
+  const lowered = closing.find((h) => h.lowered > 0);
+  assert.ok(lowered, 'a guard closes the way: ' + JSON.stringify(closing));
+  assert.equal(lowered.lowFrom, 'P1');
+  assert.equal(lowered.lowTo, 'P2');
 
   // A system without a finding of 14 days or less gets no offer.
   const calm = whatWouldHelp(
@@ -568,7 +584,9 @@ test('the priority lowers one step when nobody reaches the system, and never up'
     assert.ok(rank[u.priority] >= rank[base], 'never up ' + base);
     if (u.priority !== base) {
       assert.equal(u.reasons[0].code, 'lowered');
-      assert.ok(u.reasons[0].text.startsWith(base + ' in general. Here ' + u.priority));
+      // short: "was P1. Nobody gets there without signing in."
+      assert.ok(u.reasons[0].text.startsWith('was ' + base + '. '));
+      assert.ok(!u.reasons[0].text.includes('in general'));
     }
   }
 });

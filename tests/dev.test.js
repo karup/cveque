@@ -426,7 +426,7 @@ test('mock lookup validates the request and carries the maybe entries', async ()
 test('the new endpoints fail with the other mock error modes', async () => {
   const err = await start({ mock: true, mockMode: 'error' });
   try {
-    for (const p of ['/api/v1/environment', '/api/v1/products?q=ngin']) {
+    for (const p of ['/api/v1/environment', '/api/v1/products?q=ngin', '/api/v1/overview?period=week']) {
       const res = await err.get(p);
       assert.equal(res.status, 500);
       assert.equal(JSON.parse(res.text).error.code, 'internal');
@@ -445,6 +445,59 @@ test('the new endpoints fail with the other mock error modes', async () => {
     assert.equal(lookup.status, 503);
   } finally {
     await noData.close();
+  }
+});
+
+test('the overview answers the periods it has and refuses the others', async () => {
+  const srv = await start({ mock: true });
+  try {
+    const def = await srv.get('/api/v1/overview');
+    assert.equal(def.status, 200);
+    const week = JSON.parse(def.text);
+    assert.equal(week.period, 'week', 'week is the default period');
+    assert.equal(week.first_total, week.first.length);
+    assert.ok(week.first.length <= 1000);
+    for (const period of ['month', 'year']) {
+      const res = await srv.get('/api/v1/overview?period=' + period);
+      assert.equal(res.status, 200);
+      assert.equal(JSON.parse(res.text).period, period);
+    }
+    const bad = await srv.get('/api/v1/overview?period=day');
+    assert.equal(bad.status, 422);
+    assert.equal(JSON.parse(bad.text).error.code, 'validation');
+    // the layouts travel with the environment answer
+    const env = await srv.get('/api/v1/environment');
+    const layouts = JSON.parse(env.text).layouts;
+    assert.ok(Array.isArray(layouts) && layouts.length >= 1);
+    for (const layout of layouts) {
+      assert.ok(Array.isArray(layout.rows));
+      for (const row of layout.rows) assert.ok(Array.isArray(row));
+    }
+  } finally {
+    await srv.close();
+  }
+});
+
+test('an overview period without a snapshot answers 503 no_data', async () => {
+  const os = await import('node:os');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cpv-mock-'));
+  try {
+    fs.cpSync(path.join(REPO, 'mock'), path.join(root, 'mock'), {
+      recursive: true,
+      filter: (src) => !src.endsWith('overview-year.json'),
+    });
+    const srv = await start({ mock: true, root });
+    try {
+      const gone = await srv.get('/api/v1/overview?period=year');
+      assert.equal(gone.status, 503);
+      assert.equal(JSON.parse(gone.text).error.code, 'no_data');
+      const there = await srv.get('/api/v1/overview?period=week');
+      assert.equal(there.status, 200);
+    } finally {
+      await srv.close();
+    }
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
   }
 });
 

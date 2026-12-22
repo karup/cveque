@@ -25,7 +25,7 @@ if (!up) {
   throw new Error('the dev server did not start on port ' + port);
 }
 
-const page = await open('http://127.0.0.1:' + port + '/?theme=light&debug', { w: 1440, h: 900 });
+const page = await open('http://127.0.0.1:' + port + '/?theme=light&debug#environment', { w: 1440, h: 900 });
 try {
   await page.ev(`document.getElementById('empty-example').click()`);
   for (let i = 0; i < 80; i++) {

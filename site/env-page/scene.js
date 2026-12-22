@@ -241,13 +241,17 @@ export function createScene(ctx) {
         g.fillStyle = colors.floor;
       }
     }
-    // the lines, as bezier curves
+    // the lines, as bezier curves. In urgency the picture is the tiles and
+    // their signs: the lines appear only around the selected system, so the
+    // crowd does not drown in them.
     const mode = lastLayout.mode;
+    const urgency = mode === 'urgency';
     const time = (performance.now() / 1000) % 1000;
     const rot = flow ? time * 0.16 : 0; // the findings turn slowly around a tile
     const urgentTarget = urgentSet(lastState);
     for (const s of lastState.drawing.systems) {
       for (const used of s.uses) {
+        if (urgency && (!selected || (s.id !== selected && used !== selected))) continue;
         const a = positions.get(s.id);
         const b = positions.get(used);
         if (!a || !b) continue;

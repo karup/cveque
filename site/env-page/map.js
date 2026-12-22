@@ -10,7 +10,7 @@ import { createTiles } from './tiles.js';
 import { createDock } from './dock.js';
 import { createDrag } from './drag.js';
 import { el, iconNode, glyph } from './dom.js';
-import { reachText, versionField, chipGroup, helpNode, removeButton } from './details.js';
+import { reachText, versionField, chipGroup, helpNode, removeButton, kindName } from './details.js';
 import { judge, whatWouldHelp } from '../env/brain.js';
 import {
   INTERNET,
@@ -105,21 +105,25 @@ export function createMap(ctx) {
     }
   };
 
+  // A drop names the system from the knowledge ("Sign-in (IAM)", never the
+  // kind id "signin"), and the note starts with that name and a capital.
   ctx.dropOnEmpty = (kind) => {
+    const name = kindName(ctx.store.state.knowledge, kind);
     ctx.setDrawing((drawing) => {
-      const added = addSystem(drawing, kind);
+      const added = addSystem(drawing, kind, { name });
       return settle(added, added.systems[added.systems.length - 1].id, ctx.store.state.knowledge);
-    }, 'added ' + kind);
+    }, name + ' added');
   };
 
   ctx.dropOnTile = (kind, tileId) => {
+    const name = kindName(ctx.store.state.knowledge, kind);
     ctx.setDrawing((drawing) => {
-      const added = addSystem(drawing, kind);
+      const added = addSystem(drawing, kind, { name });
       const guardId = added.systems[added.systems.length - 1].id;
       if (ctx.isGuard(kind)) return putInFront(added, guardId, [tileId]);
       if (kind === 'backup' || kind === 'linux') return connect(added, tileId, guardId).drawing || added;
       return connect(added, tileId, guardId).drawing || added;
-    }, 'added ' + kind);
+    }, name + ' added');
   };
 
   ctx.moveTile = (id, targetId) => {
@@ -130,7 +134,7 @@ export function createMap(ctx) {
       refuse(linked.reason);
       return;
     }
-    ctx.setDrawing(() => linked.drawing, 'connected');
+    ctx.setDrawing(() => linked.drawing, 'Connected');
   };
 
   // A refused connection is reported in the note and the live region.
@@ -141,7 +145,11 @@ export function createMap(ctx) {
   }
 
   ctx.removeTile = (id) => {
-    ctx.setDrawing((drawing) => removeSystem(drawing, id, ctx.store.state.knowledge), 'removed');
+    const system = ctx.store.state.drawing.systems.find((s) => s.id === id);
+    ctx.setDrawing(
+      (drawing) => removeSystem(drawing, id, ctx.store.state.knowledge),
+      (system ? system.name : 'The system') + ' removed'
+    );
     if (selected === id) selected = null;
   };
 
@@ -565,7 +573,7 @@ export function createMap(ctx) {
     card.append(
       line('Reachable', reach ? reachText(reach, byId) || 'unknown' : 'unknown until the knowledge is loaded')
     );
-    card.append(versionField(ctx, state, system));
+    card.append(versionField(ctx, state, system, { label: true }));
 
     // what would help, the priority change first
     const help = helpNode(ctx, state, state.knowledge, system, (offer) =>
@@ -587,7 +595,8 @@ export function createMap(ctx) {
         li.append(el('span', null, row.cve || 'unnamed'));
         if (row.base && row.base !== row.priority) {
           const why = (row.reasons || []).find((r) => r.code === 'lowered');
-          li.append(el('span', 'map-card-was', 'was ' + row.base + (why ? ', ' + why.text : '')));
+          // the reason already says "was P1. …", so it stands as it is
+          li.append(el('span', 'map-card-was', why ? why.text : 'was ' + row.base));
         }
         card.append(li);
       }
