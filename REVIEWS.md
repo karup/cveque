@@ -3,6 +3,87 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: one object that answers like the server, without the server, task 42, 2026-12-22
+
+The local API joins the finished parts of `site/local/` into one object:
+`site/local/worker.js` is the module worker that holds the data and does all
+reading, unpacking and calculating, and `site/local.js` is
+`createLocalApi({baseUrl, makeWorker})`, which only sends messages and answers
+with the same functions, parameters, answers and errors as `createApi` in
+`site/api.js`. The eight functions are getHealth, getMeta, getEnvironment,
+getOverview, getProducts, lookup, score and getDetail; getSources and the
+metrics of lookup are left out (the page uses them no more) and `modified` is
+left out (the files do not hold it). The worker loads index.json and the
+overview first, the core tables (scores, names, weakness, kev) once at the
+first need, drops every table when the set moves on, cancels on signal, gives
+one ApiError when the worker dies and splits big results into parts. The page
+itself does not change in this task. Proven with unit tests (the worker called
+directly, and the client over a fake worker), with the recorded library
+answers of the real export (866 systems and 16,297 result rows, field by field
+with the order) and in a real browser (start, first page, 10,000 CVEs, 13
+systems, timed, with the longest block of the page and the memory). Developer
+self-review from the three seats; the maintainer check is below, the independent
+review follows with the page.
+
+### Product
+
+| Severity | Finding | Result |
+|---|---|---|
+| Medium | With no server and no files the task says getHealth throws the network error of today, while the API answers a 503 body that `createApi` resolves as `{status: "no_data"}` | Per the task, named: getHealth throws `ApiError(0, "network", "Could not reach the server.")` when the index is not there or not reachable; the other functions say 503 `no_data`, as the API does; the page shows the reach banner with Retry |
+| Medium | getProducts cannot give the order the backend gives ("newest match first"): the files hold the product list sorted by product id and nothing else | Reported: the matching and the guards follow the backend (q of 2 to 64 characters, limit 20 by default and 100 at most, match on id, vendor or product), the order is the order of the file; the add box shows the same products, in another order |
+| Low | The files hold the version-3 CVSS selection only, so a requested `cvss_version` of 4 cannot be honoured | Reported: the answer's meta names the version the files hold (3); the thresholds that change the priority (cvss and epss) are answered exactly, as the oracle proves |
+| Low | The worker does not poll for a new day's set: it notices it when an old name is gone (the reader reads the new index), and until then it answers consistently from the set it holds | Per the task's loading rules, named: a call that ran while the set changed answers again from the new set, and tables of two days never mix (unit-tested) |
+
+### Security
+
+| Severity | Finding | Result |
+|---|---|---|
+| Low | The data address travels in the worker script URL's query; a hostile address would send the worker elsewhere | Accepted: the address is the deployer's own setting, never user data; the worker fetches only that address and names from index.json, and files.js refuses path tricks, queries and fragments (one test watches every request of all eight functions) |
+| Low | A worker that dies mid-answer could leave the page waiting or holding a half answer | Fixed: one ApiError goes to all waiting calls, the dead worker is terminated, and the next call starts a fresh one; the ids grow on, so no late answer of the dead worker can match a live call (unit-tested) |
+| Low | A result of 10,000 rows in one message could block the page for over 50 ms | Fixed: results go in parts of 2,000 rows; measured in a real browser: no long task over 50 ms in the heavy phases, the longest block of the page 18 ms |
+| Low | An error could carry exception text or a file name to the screen | Checked: every error of the modules becomes a WorkerError with a plain sentence; an unknown error becomes "The request failed."; the network error is the exact sentence of site/api.js; no path or data is logged |
+
+### Code
+
+| Severity | Finding | Result |
+|---|---|---|
+| Low | The fixed list of function names lives in worker.js; local.js does not import it, because importing it would pull the whole data machinery into the page's main thread | Accepted with a guard: a test asserts every function name the client sends is one of the worker's eight, so the two lists cannot drift |
+| Low | getProducts splits products.txt (112,897 lines) again for every query instead of keeping a parsed list | Accepted: a split and a filter cost a few milliseconds and keep the memory low; a parsed list of 112,897 objects would hold far more |
+| Low | `site/local/products.js` (the knowledge search) is not joined by the worker: no function of the eight answers with it | Reported: the page searches the knowledge itself, from the getEnvironment answer (site/env/knowledge.js); the worker's getProducts answers the NVD names of products.txt, which is what the add box's "More products" group reads |
+| Low | onMessage would take a part without rows as an empty part, and send's failure path runs through stopWorker, so the death error wins over the sentence it names | Accepted: the worker always sends rows, a wrong part shape is an internal error (unit-tested), and the death error is the one that tells the truth; both paths are tested |
+
+### Maintainer check
+
+| Severity | Finding | Result |
+|---|---|---|
+| High | The product search answered in the order of the file, so "java" began with products nobody runs; the report said the order cannot be known from the files | Fixed: equal name, then names that start with it, then the rest, the most CVEs first (`product-names.js`); 108 searches compared with the library, 0 different |
+| Medium | The worker kept the bytes of every file it had read: 370 MB after the lookups of 866 systems | Fixed: no second store; 140 MB for the same work, and the files of a day are in the cache of the browser |
+| Low | The switch between CVSS version 3 and 4 has no data behind it any more | Goes with the page task; the second selection can come back as one more column |
+
+### Checks
+
+- After the maintainer check: 411 pass and 14 skipped without the export, 425 pass with it, the browser run passes.
+- npm test without the export: 422 tests, 409 pass, 0 fail, 13 skipped (the 8
+  pre-existing export-gated ones and the 5 new oracle-worker ones). Node 24,
+  Windows.
+- npm test with CVEQUE_EXPORT and CVEQUE_ORACLE: 422 tests, 422 pass, 0 fail,
+  0 skipped. The oracle comparison, field by field with the order and the
+  allowed differences only (meta, published, cvss.vector and cvss.source null
+  in lists, epss.percentile to the four decimals): score-default.json 4,952
+  rows, score-custom.json 1,500 rows, lookup.json 363 systems,
+  lookup-custom.json 103 systems and 9,845 results, lookup-multi.json 400
+  systems; no mismatch.
+- The real browser (tests/e2e/local-worker.mjs, own page under the page's
+  content policy): start 14 ms, first page 2 to 8 ms, 10,000 CVEs 103 to
+  104 ms, 13 systems 235 to 240 ms (892 named CVEs); no long task over 50 ms,
+  the longest block of the page 18 ms; the page heap grew 4.9 MB (the worker
+  heap is its own and the harness does not read it); every data ask a name of
+  the index; no console errors.
+- npm run e2e: all checks passed (the page does not change in this task).
+- Not tested in Firefox or Safari. The worker uses module workers, fetch,
+  crypto.subtle, DecompressionStream and TextDecoder, standard in current
+  browsers and in node 24.
+
 ## Unreleased: the same look in every view, and room for the eye, task 48, 2026-12-22
 
 The eleven points of the design review on the look of the page: the first page

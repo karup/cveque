@@ -43,7 +43,7 @@ const GLOBALS = new Set([
   'Uint8Array', 'Uint8ClampedArray', 'Uint32Array', 'Int8Array', 'Int16Array',
   'Int32Array', 'Float32Array', 'Float64Array', 'BigUint64Array', 'BigInt',
   'ArrayBuffer', 'DataView', 'AbortController', 'DecompressionStream',
-  'Response', 'Request', 'Headers', 'Range', 'DocumentFragment',
+  'Response', 'Request', 'Headers', 'Range', 'DocumentFragment', 'Worker',
 ]);
 
 function jsFiles(dir, out = []) {

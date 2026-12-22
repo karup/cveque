@@ -1,0 +1,616 @@
+// The worker core, called directly in node: every function of the fixed list
+// over a small hand-made set, the loading rules (the first page, once at the
+// first need, two calls one load, a failed load tries again, a new set loads
+// every table again), and the guards. The messages over a fake worker are in
+// tests/local-api.test.js; the real export against the recorded library
+// answers is in tests/local-oracle-worker.test.js.
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createWorker, splitAnswer, FUNCTIONS } from '../site/local/worker.js';
+import {
+  buildScores,
+  buildNames,
+  buildWeakness,
+  buildIndex,
+  buildCvePart,
+  memoryServer,
+  sha256Hex,
+  NO_EPSS,
+  NO_PERCENTILE,
+  NO_NAME,
+} from './fixtures/local/bins.mjs';
+
+const BASE = 'https://set.test/';
+
+const NAMES = {
+  scores: 'scores.0123456789abcdef.bin',
+  namesBin: 'names.1111111111111111.bin',
+  namesTxt: 'names.2222222222222222.txt',
+  weakness: 'weakness.3333333333333333.bin',
+  kev: 'kev.4444444444444444.json',
+  products: 'products.5555555555555555.txt',
+  environment: 'environment.6666666666666666.json',
+  overviewWeek: 'overview-week.7777777777777777.json',
+  cPart: 'c/000.8888888888888888.json',
+};
+
+const COUNTS = { cves: 5, epss: 4, kev: 1, products: 4, without_products: 102817 };
+
+// Five CVEs: a KEV one, a plain one, a rejected one, a score-less one and an
+// "awaiting analysis" one.
+function scoreRows() {
+  return [
+    { year: 2024, number: 1, priority: 0, cvss10: 98, cvssVersion: 31, epss100000: 90000, percentile10000: 9900, flags: 1 },
+    { year: 2024, number: 2, priority: 4, cvss10: 55, cvssVersion: 30, epss100000: 15000, percentile10000: 4000, flags: 0 },
+    { year: 2024, number: 3, priority: 4, cvss10: 40, cvssVersion: 30, epss100000: 10000, percentile10000: 2000, flags: 64 },
+    { year: 2024, number: 4, priority: 255, cvss10: 0, cvssVersion: 0, epss100000: NO_EPSS, percentile10000: NO_PERCENTILE, flags: 128 },
+    { year: 2024, number: 5, priority: 1, cvss10: 65, cvssVersion: 31, epss100000: 25000, percentile10000: 6000, flags: 256 },
+  ];
+}
+
+const ENVIRONMENT = {
+  decision: { rows: [] },
+  weakness_groups: [],
+  entities: [{ id: 'e1', name: 'E1' }],
+  products: [{ id: 'p1', name: 'P1', cpe: ['acme:widget'] }],
+  parsers: [],
+  layouts: null,
+  does: null,
+};
+
+const OVERVIEW = {
+  period: 'week',
+  since: '2024-01-01',
+  total: 5,
+  unscored: 1,
+  counts: { 'P1+': 1, P1: 1, P2: 0, P3: 0, P4: 2 },
+  first_total: 5,
+  first: [],
+  dots: [],
+};
+
+const C_PART = [
+  {
+    cve: 'CVE-2024-0001',
+    description: 'Acme widget remote code execution.',
+    cvss: {
+      score: 9.8,
+      version: '3.1',
+      severity: 'CRITICAL',
+      vector: 'CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H',
+      source: 'nvd@nist.gov',
+    },
+    reason: 'Listed in CISA KEV: attackers are known to use it',
+    kev: {
+      added: '2024-01-01',
+      due: '2024-01-22',
+      ransomware: true,
+      name: 'Acme Widget RCE',
+      vendor_project: 'acme',
+      product: 'widget',
+    },
+    extra: {},
+    records: {},
+    published: '2024-01-02T00:00:00',
+    vendor: 'acme',
+    product: 'widget',
+  },
+  {
+    cve: 'CVE-2024-0002',
+    description: 'Acme gadget overflow.',
+    cvss: {
+      score: 5.5,
+      version: '3.0',
+      severity: 'MEDIUM',
+      vector: 'CVSS:3.0/AV:N/AC:L/PR:N/UI:R/S:U/C:L/I:N/A:N',
+      source: 'nvd@nist.gov',
+    },
+    reason: 'CVSS 5.5 is below 6.0 and EPSS 15% is below 20%',
+    kev: null,
+    extra: {},
+    records: {},
+    published: '2024-01-03T00:00:00',
+    vendor: 'acme',
+    product: 'gadget',
+  },
+  {
+    cve: 'CVE-2024-0004',
+    description: 'Reserved.',
+    cvss: null,
+    reason: 'CVSS and EPSS score missing',
+    kev: null,
+    extra: {},
+    records: {},
+    published: null,
+    vendor: null,
+    product: null,
+  },
+];
+
+// The rows of the one product of the set: a platform maybe, a range that is
+// affected at 1.0, and the row of a rejected CVE that must be left out.
+const WIDGET_ROWS = [
+  { cve: 'CVE-2024-0001', version: '', version_update: '', start: '', start_incl: false, end: '', end_incl: false, platform: true },
+  { cve: 'CVE-2024-0002', version: '', version_update: '', start: '1.0', start_incl: true, end: '2.0', end_incl: false, platform: false },
+  { cve: 'CVE-2024-0003', version: '', version_update: '', start: '', start_incl: false, end: '', end_incl: false, platform: false },
+];
+
+function jsonBytes(value) {
+  return new TextEncoder().encode(JSON.stringify(value));
+}
+
+async function bucketOf(productId) {
+  const digest = await globalThis.crypto.subtle.digest('SHA-1', new TextEncoder().encode(productId));
+  let hex = '';
+  for (const byte of new Uint8Array(digest)) hex += byte.toString(16).padStart(2, '0');
+  return hex.slice(0, 2);
+}
+
+/**
+ * The hand-made set: every file the worker may need, named like the real set
+ * (a hash in the name), with the sizes and checksums index.json checks.
+ */
+async function makeSet(overrides = {}) {
+  const bucket = await bucketOf('acme:widget');
+  const data = {
+    [NAMES.scores]: buildScores(overrides.scoreRows || scoreRows()),
+    [NAMES.namesBin]: buildNames([0, 1, 0, NO_NAME, NO_NAME]),
+    [NAMES.namesTxt]: new TextEncoder().encode('acme\twidget\n\tgadget\n'),
+    [NAMES.weakness]: buildWeakness([89, 0, 0, 0, 0]),
+    [NAMES.kev]: jsonBytes({
+      'CVE-2024-0001': { added: '2024-01-01', due: '2024-01-22', ransomware: true, name: 'Acme Widget RCE' },
+    }),
+    [NAMES.products]: new TextEncoder().encode('aa:one\t1\naa:two\t1\nacme:widget\t2\nother:thing\t0\n'),
+    [NAMES.environment]: jsonBytes(ENVIRONMENT),
+    [NAMES.overviewWeek]: jsonBytes(OVERVIEW),
+    [NAMES.cPart]: buildCvePart(C_PART),
+    ['p/' + bucket + '.9999999999999999.json']: jsonBytes({ 'acme:widget': WIDGET_ROWS }),
+  };
+  const indexFiles = {};
+  for (const [name, bytes] of Object.entries(data)) {
+    indexFiles[name] = { bytes: bytes.length, sha256: await sha256Hex(bytes) };
+  }
+  const files = new Map();
+  files.set(
+    'index.json',
+    buildIndex(indexFiles, { counts: COUNTS, ...(overrides.indexExtra || {}) })
+  );
+  for (const [name, bytes] of Object.entries(data)) files.set(name, bytes);
+  const server = memoryServer(files);
+  return { server, bucket, indexFiles };
+}
+
+function workerOn(server, extra = {}) {
+  return createWorker({ fetch: server.fetch, baseUrl: BASE, ...extra });
+}
+
+function isWorkerError(status, code) {
+  return (err) => err.name === 'WorkerError' && err.status === status && err.code === code;
+}
+
+test('the fixed list holds the eight functions and no getSources', () => {
+  assert.deepEqual([...FUNCTIONS], [
+    'getHealth',
+    'getMeta',
+    'getEnvironment',
+    'getOverview',
+    'getProducts',
+    'lookup',
+    'score',
+    'getDetail',
+  ]);
+});
+
+test('an unknown function name is refused', async () => {
+  const { server } = await makeSet();
+  const worker = workerOn(server);
+  await assert.rejects(worker.dispatch('getSources', []), isWorkerError(422, 'validation'));
+});
+
+test('getHealth answers from the index alone', async () => {
+  const { server } = await makeSet();
+  const worker = workerOn(server);
+  assert.deepEqual(await worker.dispatch('getHealth', []), { status: 'ok', refreshing: false });
+  assert.deepEqual(await worker.dispatch('getHealth', []), { status: 'ok', refreshing: false });
+  // the index loaded once and stayed
+  assert.equal(server.seen.filter((r) => r.url.endsWith('index.json')).length, 1);
+});
+
+test('no server and no files: getHealth throws the network error of today', async () => {
+  const empty = memoryServer(new Map());
+  await assert.rejects(
+    workerOn(empty).dispatch('getHealth', []),
+    isWorkerError(0, 'network')
+  );
+  const dead = { fetch: () => Promise.reject(new Error('boom')) };
+  await assert.rejects(workerOn(dead).dispatch('getHealth', []), isWorkerError(0, 'network'));
+  // the message is the one the page client throws today
+  await assert.rejects(
+    workerOn(empty).dispatch('getHealth', []),
+    (err) => err.message === 'Could not reach the server.'
+  );
+  // the other functions say the set is not there
+  await assert.rejects(workerOn(empty).dispatch('getMeta', []), isWorkerError(503, 'no_data'));
+});
+
+test('getMeta carries the index, and stale follows the built date', async () => {
+  const fixedNow = Date.parse('2026-12-22T12:00:00Z');
+  const fresh = await makeSet({
+    indexExtra: { built_at: new Date(fixedNow - 60 * 60 * 1000).toISOString() },
+  });
+  const meta = await workerOn(fresh.server, { now: () => fixedNow }).dispatch('getMeta', []);
+  assert.equal(meta.built_at, new Date(fixedNow - 60 * 60 * 1000).toISOString());
+  assert.equal(meta.stale, false);
+  assert.equal(meta.cve_count, 5);
+  assert.equal(meta.refreshing, false);
+  assert.equal(meta.last_refresh_error, null);
+  assert.deepEqual(meta.limits, { max_cves: 10000 });
+  assert.deepEqual(meta.defaults, { cvss_threshold: 6.0, epss_threshold: 0.2, cvss_version: 3 });
+  assert.equal(typeof meta.notice, 'string');
+
+  const old = await makeSet({
+    indexExtra: { built_at: new Date(fixedNow - 49 * 60 * 60 * 1000).toISOString() },
+  });
+  const oldMeta = await workerOn(old.server, { now: () => fixedNow }).dispatch('getMeta', []);
+  assert.equal(oldMeta.stale, true);
+});
+
+test('getOverview answers the operation file, and guards the period', async () => {
+  const { server } = await makeSet();
+  const worker = workerOn(server);
+  assert.deepEqual(await worker.dispatch('getOverview', ['week']), OVERVIEW);
+  // two calls at the same time load it once
+  const [a, b] = await Promise.all([
+    worker.dispatch('getOverview', ['week']),
+    worker.dispatch('getOverview', ['week']),
+  ]);
+  assert.deepEqual(a, OVERVIEW);
+  assert.deepEqual(b, OVERVIEW);
+  assert.equal(server.seen.filter((r) => r.url.includes('overview-week.')).length, 1);
+  await assert.rejects(worker.dispatch('getOverview', ['day']), isWorkerError(422, 'validation'));
+  // the set has no month file: 503 no_data, as the API does
+  await assert.rejects(worker.dispatch('getOverview', ['month']), isWorkerError(503, 'no_data'));
+});
+
+test('getEnvironment answers the environment file as it stands', async () => {
+  const { server } = await makeSet();
+  assert.deepEqual(await workerOn(server).dispatch('getEnvironment', []), ENVIRONMENT);
+});
+
+test('getProducts searches the product list like the backend does', async () => {
+  const { server } = await makeSet();
+  const worker = workerOn(server);
+  const found = await worker.dispatch('getProducts', ['widget', 20]);
+  assert.deepEqual(found, {
+    products: [{ id: 'acme:widget', vendor: 'acme', product: 'widget', cves: 2 }],
+  });
+  // the same number of CVEs: by id, cut at the limit
+  const cut = await worker.dispatch('getProducts', ['aa', 1]);
+  assert.deepEqual(cut.products.map((p) => p.id), ['aa:one']);
+  // a wrong limit falls back to 20
+  const zero = await worker.dispatch('getProducts', ['aa', 0]);
+  assert.equal(zero.products.length, 2);
+  // the guards on q
+  await assert.rejects(worker.dispatch('getProducts', ['a', 20]), isWorkerError(422, 'validation'));
+  await assert.rejects(
+    worker.dispatch('getProducts', ['x'.repeat(65), 20]),
+    isWorkerError(422, 'validation')
+  );
+  await assert.rejects(worker.dispatch('getProducts', [42, 20]), isWorkerError(422, 'validation'));
+  // a word that finds nothing
+  assert.deepEqual(await worker.dispatch('getProducts', ['zzz', 20]), { products: [] });
+});
+
+test('score answers the table, in request order, with invalid and summary', async () => {
+  const { server } = await makeSet();
+  const worker = workerOn(server);
+  const answer = await worker.dispatch('score', [
+    ['CVE-2024-0001', 'CVE-2024-0004', 'nope', 'CVE-2024-0001'],
+    null,
+  ]);
+  assert.deepEqual(Object.keys(answer), ['meta', 'summary', 'invalid', 'results']);
+  assert.deepEqual(answer.results.map((r) => r.cve), ['CVE-2024-0001', 'CVE-2024-0004']);
+  assert.deepEqual(answer.invalid, ['NOPE']);
+  assert.deepEqual(answer.summary, {
+    submitted: 2,
+    'P1+': 1,
+    P1: 0,
+    P2: 0,
+    P3: 0,
+    P4: 0,
+    Unscored: 1,
+  });
+  assert.deepEqual(answer.meta, {
+    built_at: '2026-12-22T09:31:45Z',
+    epss_date: '2026-12-21',
+    cvss_threshold: 6.0,
+    epss_threshold: 0.2,
+    cvss_version: 3,
+  });
+  const first = answer.results[0];
+  assert.equal(first.priority, 'P1+');
+  assert.equal(first.reason, 'Listed in CISA KEV: attackers are known to use it');
+  assert.equal(first.status, 'ok');
+  assert.deepEqual(first.cvss, {
+    score: 9.8,
+    version: '3.1',
+    severity: 'CRITICAL',
+    vector: null,
+    source: null,
+  });
+  assert.deepEqual(first.epss, { score: 0.9, percentile: 0.99 });
+  assert.deepEqual(first.kev, {
+    added: '2024-01-01',
+    due: '2024-01-22',
+    ransomware: true,
+    name: 'Acme Widget RCE',
+  });
+  assert.equal(first.vendor, 'acme');
+  assert.equal(first.product, 'widget');
+  assert.equal(first.published, null);
+  const second = answer.results[1];
+  assert.equal(second.priority, 'Unscored');
+  assert.equal(second.reason, 'CVSS and EPSS score missing');
+  assert.equal(second.cvss, null);
+  assert.equal(second.epss, null);
+});
+
+test('score works the priority out at the thresholds asked', async () => {
+  const { server } = await makeSet();
+  const worker = workerOn(server);
+  const answer = await worker.dispatch('score', [
+    ['CVE-2024-0002'],
+    { cvss_threshold: 8.0, epss_threshold: 0.05 },
+  ]);
+  assert.equal(answer.results[0].priority, 'P3');
+  assert.equal(answer.results[0].reason, 'CVSS 5.5 is below 8.0, but EPSS 15% meets 5%');
+  assert.equal(answer.meta.cvss_threshold, 8.0);
+  assert.equal(answer.meta.epss_threshold, 0.05);
+  // a wrong threshold is refused
+  await assert.rejects(
+    worker.dispatch('score', [['CVE-2024-0002'], { cvss_threshold: 'x' }]),
+    isWorkerError(422, 'validation')
+  );
+});
+
+test('score over the limit is too_many_cves, as the API says', async () => {
+  const { server } = await makeSet();
+  const worker = workerOn(server);
+  const ids = [];
+  for (let i = 1; i <= 10000; i++) ids.push('CVE-2024-' + String(i).padStart(4, '0'));
+  ids.push('CVE-2025-0001');
+  await assert.rejects(worker.dispatch('score', [ids, null]), isWorkerError(413, 'too_many_cves'));
+});
+
+test('getDetail opens one CVE and leaves modified out', async () => {
+  const { server } = await makeSet();
+  const worker = workerOn(server);
+  const detail = await worker.dispatch('getDetail', ['CVE-2024-0001', null]);
+  assert.equal(detail.cve, 'CVE-2024-0001');
+  assert.equal(detail.priority, 'P1+');
+  assert.equal(detail.description, 'Acme widget remote code execution.');
+  assert.equal(detail.published, '2024-01-02T00:00:00');
+  assert.equal(detail.cvss.vector, 'CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H');
+  assert.equal(detail.cvss.source, 'nvd@nist.gov');
+  assert.equal('modified' in detail, false, 'the files do not hold modified');
+  // the thresholds work the priority out, as in a list
+  const other = await worker.dispatch('getDetail', [
+    'CVE-2024-0002',
+    { cvss_threshold: 8.0, epss_threshold: 0.05 },
+  ]);
+  assert.equal(other.priority, 'P3');
+  // unknown and malformed
+  await assert.rejects(worker.dispatch('getDetail', ['CVE-2024-8888', null]), isWorkerError(404, 'not_found'));
+  await assert.rejects(worker.dispatch('getDetail', ['nope', null]), isWorkerError(422, 'validation'));
+});
+
+test('lookup answers the systems, with the index count of without_products', async () => {
+  const { server } = await makeSet();
+  const worker = workerOn(server);
+  const answer = await worker.dispatch('lookup', [
+    [{ ref: 't1', products: ['acme:widget', 'no:such'], version: '1.0' }],
+    { facts: true, thresholds: null },
+  ]);
+  assert.deepEqual(Object.keys(answer), ['meta', 'systems', 'results']);
+  assert.equal(answer.meta.without_products, 102817);
+  const system = answer.systems[0];
+  assert.deepEqual(system.unknown_products, ['no:such']);
+  assert.equal(system.not_affected, 0);
+  assert.equal(system.version_form, 'ok');
+  assert.equal(system.version_example, null);
+  assert.equal(system.version_where, null);
+  assert.equal(system.version_used, null);
+  assert.deepEqual(system.update, { version: '2.0', later_than: false, repairs: 1, maybe: 0, of: 1 });
+  assert.equal(system.near, null);
+  assert.deepEqual(system.affected, [
+    {
+      cve: 'CVE-2024-0002',
+      fixed_in: '2.0',
+      last_affected: null,
+      repaired_by: { update: true, near: false },
+    },
+  ]);
+  assert.deepEqual(system.maybe, [{ cve: 'CVE-2024-0001', why: 'platform', fixed_in: null }]);
+  // the results in rank order, with the facts the page reads
+  assert.deepEqual(answer.results.map((r) => r.cve), ['CVE-2024-0001', 'CVE-2024-0002']);
+  assert.deepEqual(answer.results[0].facts, {
+    kev: true,
+    automatable: false,
+    impact: 'partial',
+    estimated: [],
+    network: false,
+    weakness: 'CWE-89',
+  });
+  assert.equal(answer.results[1].facts.weakness, null);
+});
+
+test('lookup without facts and with an unknown product only', async () => {
+  const { server } = await makeSet();
+  const worker = workerOn(server);
+  const answer = await worker.dispatch('lookup', [
+    [{ ref: 't1', products: ['no:such'], version: null }],
+    { facts: false, thresholds: null },
+  ]);
+  const system = answer.systems[0];
+  assert.deepEqual(system.unknown_products, ['no:such']);
+  assert.deepEqual(system.affected, []);
+  assert.deepEqual(system.maybe, []);
+  assert.equal(system.update, null);
+  assert.equal(system.near, null);
+  assert.deepEqual(answer.results, []);
+  // a wrong system is refused
+  await assert.rejects(worker.dispatch('lookup', [[{ ref: 1 }], null]), isWorkerError(422, 'validation'));
+  await assert.rejects(
+    worker.dispatch('lookup', [Array.from({ length: 101 }, (_, i) => ({ ref: 's' + i, products: [] })), null]),
+    isWorkerError(422, 'validation')
+  );
+});
+
+test('the first page loads only the index and the overview', async () => {
+  const { server } = await makeSet();
+  const worker = workerOn(server);
+  await worker.dispatch('getHealth', []);
+  await worker.dispatch('getMeta', []);
+  await worker.dispatch('getOverview', ['week']);
+  const names = server.seen.map((r) => r.url.replace(/^.*set\.test\//, ''));
+  assert.deepEqual(names, ['index.json', NAMES.overviewWeek]);
+});
+
+test('the core tables load once at the first need, and two calls load once', async () => {
+  const { server } = await makeSet();
+  const slowFetch = async (url, init) => {
+    if (String(url).endsWith(NAMES.scores)) {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    }
+    return server.fetch(url, init);
+  };
+  const worker = createWorker({ fetch: slowFetch, baseUrl: BASE });
+  const ids = [['CVE-2024-0001', 'CVE-2024-0002'], null];
+  const [a, b] = await Promise.all([worker.dispatch('score', ids), worker.dispatch('score', ids)]);
+  assert.deepEqual(a.results.map((r) => r.cve), b.results.map((r) => r.cve));
+  // one load of every core file, then the second call stays on them
+  for (const name of [NAMES.scores, NAMES.namesBin, NAMES.namesTxt, NAMES.weakness, NAMES.kev]) {
+    assert.equal(
+      server.seen.filter((r) => r.url.endsWith(name)).length,
+      1,
+      name + ' was loaded more than once'
+    );
+  }
+  const again = await worker.dispatch('score', ids);
+  assert.deepEqual(again.results.map((r) => r.cve), a.results.map((r) => r.cve));
+  for (const name of [NAMES.scores, NAMES.namesBin]) {
+    assert.equal(server.seen.filter((r) => r.url.endsWith(name)).length, 1, name + ' loaded again');
+  }
+});
+
+test('a failed load is not remembered: the next call tries again', async () => {
+  const { server } = await makeSet();
+  let failScores = true;
+  let scoreAttempts = 0;
+  const flakyFetch = async (url, init) => {
+    if (String(url).endsWith(NAMES.scores)) {
+      scoreAttempts += 1;
+      if (failScores) return new Response(null, { status: 500 });
+    }
+    return server.fetch(url, init);
+  };
+  const worker = createWorker({ fetch: flakyFetch, baseUrl: BASE });
+  const ids = [['CVE-2024-0001'], null];
+  await assert.rejects(worker.dispatch('score', ids), isWorkerError(0, 'network'));
+  failScores = false;
+  const answer = await worker.dispatch('score', ids);
+  assert.deepEqual(answer.results.map((r) => r.cve), ['CVE-2024-0001']);
+  // the scores file was asked for twice: the failure was not kept
+  assert.equal(scoreAttempts, 2);
+});
+
+test('a new set while the page is open: every table loads again, no mixing', async () => {
+  const { server, indexFiles } = await makeSet();
+  const worker = workerOn(server);
+  const before = await worker.dispatch('score', [['CVE-2024-0002'], null]);
+  assert.equal(before.results[0].cvss.score, 5.5);
+
+  // The new day's set: the scores and the c/ part carry new names and the
+  // scores hold a new value; the old names are gone from the server.
+  const v2Rows = scoreRows();
+  v2Rows[1].cvss10 = 98;
+  const v2Scores = buildScores(v2Rows);
+  const v2C = buildCvePart(C_PART);
+  const v2Names = {
+    scores: 'scores.aaaaaaaaaaaaaaaa.bin',
+    cPart: 'c/000.bbbbbbbbbbbbbbbb.json',
+  };
+  const nextFiles = {};
+  for (const [name, entry] of Object.entries(indexFiles)) {
+    if (name === NAMES.scores || name === NAMES.cPart) continue;
+    nextFiles[name] = entry;
+  }
+  nextFiles[v2Names.scores] = { bytes: v2Scores.length, sha256: await sha256Hex(v2Scores) };
+  nextFiles[v2Names.cPart] = { bytes: v2C.length, sha256: await sha256Hex(v2C) };
+  server.put('index.json', buildIndex(nextFiles, { counts: COUNTS }));
+  server.put(v2Names.scores, v2Scores);
+  server.put(v2Names.cPart, v2C);
+  server.remove(NAMES.scores);
+  server.remove(NAMES.cPart);
+
+  // The detail asks for the old c/ part name: it is gone, the reader finds
+  // the new one, and the call answers again from the new set.
+  const detail = await worker.dispatch('getDetail', ['CVE-2024-0002', null]);
+  assert.equal(detail.cvss.score, 9.8, 'the answer comes from the new scores');
+  assert.equal(detail.priority, 'P2');
+  // the new scores file was fetched once; an unchanged file is asked for once
+  // per set (the cache of the browser answers, the worker keeps no second store)
+  assert.equal(server.seen.filter((r) => r.url.endsWith(v2Names.scores)).length, 1);
+  assert.equal(server.seen.filter((r) => r.url.endsWith(NAMES.namesBin)).length, 2);
+  // and the next call stands on the new set alone
+  const after = await worker.dispatch('score', [['CVE-2024-0002'], null]);
+  assert.equal(after.results[0].cvss.score, 9.8);
+  assert.equal(server.seen.filter((r) => r.url.endsWith(NAMES.scores)).length, 1, 'the old scores was fetched again');
+});
+
+test('no request holds a CVE, a product, a version, a search text or a count', async () => {
+  const { server, indexFiles } = await makeSet();
+  const worker = workerOn(server);
+  // every function runs while every request is watched
+  await worker.dispatch('getHealth', []);
+  await worker.dispatch('getMeta', []);
+  await worker.dispatch('getEnvironment', []);
+  await worker.dispatch('getOverview', ['week']);
+  await worker.dispatch('getProducts', ['widget', 5]);
+  await worker.dispatch('score', [['CVE-2024-0001', 'CVE-2024-0004'], null]);
+  await worker.dispatch('lookup', [[{ ref: 't1', products: ['acme:widget'], version: '1.0' }], { facts: true }]);
+  await worker.dispatch('getDetail', ['CVE-2024-0001', null]);
+  assert.ok(server.seen.length > 8, 'the run asked for files');
+  for (const { url, method } of server.seen) {
+    assert.equal(method, 'GET');
+    const asked = decodeURIComponent(new URL(url).pathname).replace(/^\/+/, '');
+    assert.ok(asked === 'index.json' || indexFiles[asked], 'not a name of the index: ' + asked);
+    assert.ok(!url.includes('?') && !url.includes('#'), 'an address with a query or a fragment: ' + url);
+    assert.ok(!/CVE-/i.test(asked), 'a CVE id in an address: ' + asked);
+  }
+});
+
+test('splitAnswer sends the rows in parts and keeps the answer whole', () => {
+  const rows = Array.from({ length: 5000 }, (_, i) => ({ cve: 'CVE-2024-' + i }));
+  const answer = { meta: { built_at: 'x' }, summary: { submitted: 5000 }, invalid: [], results: rows };
+  const parts = splitAnswer(7, answer, 2000);
+  assert.equal(parts.length, 3);
+  assert.equal(parts[0].part.total, 3);
+  assert.equal(parts[0].part.index, 0);
+  assert.equal('results' in parts[0].data, false, 'the shell holds no results');
+  assert.deepEqual(parts[0].data.meta, answer.meta);
+  assert.deepEqual(parts[0].rows, rows.slice(0, 2000));
+  assert.equal(parts[1].data, null);
+  assert.deepEqual(parts[2].rows, rows.slice(4000));
+  // the reassembly gives the answer back, whole
+  const shell = parts[0].data;
+  const all = [];
+  for (const part of parts) all.push(...part.rows);
+  shell.results = all;
+  assert.deepEqual(shell, answer);
+  // a small answer stays one message
+  const one = splitAnswer(8, { meta: null, results: rows.slice(0, 10) }, 2000);
+  assert.equal(one.length, 1);
+  assert.deepEqual(one[0], { id: 8, ok: true, data: { meta: null, results: rows.slice(0, 10) } });
+});

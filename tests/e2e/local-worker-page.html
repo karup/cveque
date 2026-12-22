@@ -1,0 +1,18 @@
+<!doctype html>
+<!-- The small page of the local worker end-to-end check (tests/e2e/local-worker.mjs).
+     It is not part of the site: it starts the local API over the export the
+     check serves at /data/, and it measures the page while the API works.
+     The script is a file of this folder, served at /local-worker-page.js:
+     the page runs under script-src 'self', so no inline script. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Local worker check</title>
+</head>
+<body>
+  <h1>Local worker check</h1>
+  <p id="state">starting</p>
+  <script type="module" src="/local-worker-page.js"></script>
+</body>
+</html>
