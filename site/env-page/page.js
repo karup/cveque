@@ -14,6 +14,7 @@ import { createEmpty } from './empty.js';
 import { createSystems } from './systems.js';
 import { createFixes } from './fixes.js';
 import { createFiles } from './files.js';
+import { createMap } from './map.js';
 
 // The counters, in the order the task lists them, with the sign of each. The
 // priority leads; P1+ always shows, the rest only when there is something.
@@ -57,6 +58,8 @@ export function startEnvPage({ api }) {
     setDrawing,
     goToListWithCves,
     isPhone: () => window.matchMedia('(max-width: 700px)').matches,
+    visible: () => document.body.getAttribute('data-view') === 'environment',
+    currentFilter: () => filter,
     searchProducts,
     addFromOption,
     showNote,
@@ -70,6 +73,13 @@ export function startEnvPage({ api }) {
   const systems = createSystems(ctx);
   const fixes = createFixes(ctx);
   const files = createFiles(ctx);
+  const map = createMap(ctx);
+
+  // A small hook for the perf harness: only when the page is opened with
+  // ?debug, so an ordinary page keeps the store private.
+  if (new URLSearchParams(window.location.search).has('debug')) {
+    window.__cpv = { store, ctx, map, graph: { addSystem, connect } };
+  }
 
   // --- the shared pieces the views call ----------------------------------
 
@@ -215,6 +225,7 @@ export function startEnvPage({ api }) {
     renderCounters(st);
     systems.render(st);
     fixes.render(st, filter);
+    map.refresh(st);
     renderFoot(st);
     if (pendingFocusVersion) {
       const first = document.querySelector('#run-list .sys-ver input');
@@ -444,6 +455,7 @@ export function startEnvPage({ api }) {
     .matchMedia('(max-width: 700px)')
     .addEventListener('change', () => ctx.render());
 
+  map.init();
   store.start();
   render();
 

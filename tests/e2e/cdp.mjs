@@ -134,6 +134,10 @@ export async function open(url, { w = 1360, h = 1000, dark = false } = {}) {
   await send('Emulation.setEmulatedMedia', {
     features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }],
   });
+  // the page must believe it is focused, and touch must make pointer events,
+  // or the keyboard and the touch tests cannot run headless
+  await send('Emulation.setFocusEmulationEnabled', { enabled: true });
+  await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
   await send('Page.navigate', { url });
   await sleep(1200);
 
@@ -171,6 +175,11 @@ export async function open(url, { w = 1360, h = 1000, dark = false } = {}) {
         button: 'left',
         buttons: type === 'mouseReleased' ? 0 : 1,
         clickCount: 1,
+      }),
+    touch: (type, x, y) =>
+      send('Input.dispatchTouchEvent', {
+        type,
+        touchPoints: type === 'touchEnd' ? [] : [{ x, y, radiusX: 1, radiusY: 1, force: 1 }],
       }),
     key: async (k) => {
       const text = k.length === 1 ? k : undefined;

@@ -77,9 +77,30 @@
         </div>
       </div>
 
+      <div class="map-controls">
       <div class="counters" id="env-counters" role="group" aria-label="Filter by priority"></div>
 
-      <div class="env-cols">
+      <div class="map-bar" id="map-bar" hidden>
+        <div class="seg" role="group" aria-label="Form of the drawing">
+          <button type="button" id="form-drawing" aria-pressed="true">Drawing</button>
+          <button type="button" id="form-lists" aria-pressed="false">Lists</button>
+        </div>
+        <button type="button" class="quiet" id="map-pause" aria-pressed="false">Pause motion</button>
+        <div class="seg" role="group" aria-label="Arrangement">
+          <button type="button" data-arrange="layers" aria-pressed="true">Layers</button>
+          <button type="button" data-arrange="reach" aria-pressed="false">Reach</button>
+          <button type="button" data-arrange="urgency" aria-pressed="false">Urgency</button>
+        </div>
+      </div>
+      </div>
+
+      <div class="map" id="env-map" hidden>
+        <div class="map-area" id="map-area"></div>
+        <button type="button" class="map-bin" id="map-bin" hidden>Remove</button>
+        <aside class="map-card" id="map-card" hidden></aside>
+      </div>
+
+      <div class="env-cols" id="env-cols">
         <section class="run" aria-labelledby="run-title">
           <div class="col-head">
             <h2 id="run-title">What you run</h2>

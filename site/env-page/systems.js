@@ -9,20 +9,9 @@
 
 import { el, svgEl, iconNode, sign, plural } from './dom.js';
 import { createCombobox } from './combobox.js';
-import {
-  INTERNET,
-  addSystem,
-  connect,
-  disconnect,
-  changeKind,
-  rename,
-  setVersion,
-  setProducts,
-  removeSystem,
-  putInFront,
-  usersOf,
-} from '../env/graph.js';
-import { judge, whatWouldHelp, influence } from '../env/brain.js';
+import { INTERNET, changeKind, rename, setProducts, usersOf } from '../env/graph.js';
+import { judge, influence } from '../env/brain.js';
+import { kindName, reachText, versionField, chipGroup, helpNode, addGuard, removeButton } from './details.js';
 
 // What the state of a system says, in words.
 const STATE_WORDS = {
@@ -32,12 +21,6 @@ const STATE_WORDS = {
   too_many: 'Too many CVEs at once',
   failed: 'The lookup failed',
 };
-
-// The plain name of a kind, for sentences.
-function kindName(knowledge, kind) {
-  const entry = knowledge && knowledge.get(kind);
-  return entry && entry.name ? entry.name : kind;
-}
 
 function chevron() {
   const svg = svgEl('svg', {
@@ -155,17 +138,6 @@ export function createSystems(ctx) {
     }
   }
 
-  // The short reachability under the name, and the longer one in the details.
-  function reachLabel(r, byId) {
-    if (!r) return '';
-    if (!r.exposed) return 'not reachable from outside';
-    if (r.via) {
-      const sys = byId.get(r.via);
-      return 'through ' + (sys ? sys.name : r.via);
-    }
-    return 'reachable from the internet';
-  }
-
   function row(st, knowledge, byId, system, reach) {
     const item = el('li', 'sys');
     item.dataset.id = system.id;
@@ -185,7 +157,7 @@ export function createSystems(ctx) {
     openBtn.append(iconNode(system.kind, system.name, ctx.lineIcons));
     const nameWrap = el('span', 'sys-name-wrap');
     nameWrap.append(el('span', 'sys-name', system.name));
-    nameWrap.append(el('span', 'sys-reach', reachLabel(r, byId)));
+    nameWrap.append(el('span', 'sys-reach', reachText(r, byId)));
     openBtn.append(nameWrap);
     openBtn.addEventListener('click', () => {
       if (open.has(system.id)) open.delete(system.id);
@@ -197,24 +169,8 @@ export function createSystems(ctx) {
     // the counts as signs with numbers
     rowLine.append(countsNode(counts));
 
-    // the version field
-    const ver = el('input');
-    ver.type = 'text';
-    ver.inputMode = 'decimal';
-    ver.placeholder = 'e.g. 1.25.3';
-    ver.value = system.version || '';
-    ver.dataset.focusKey = 'ver-' + system.id;
-    ver.setAttribute('aria-label', 'Version of ' + system.name);
-    ver.addEventListener('change', () => commitVersion(st, system, ver));
-    ver.addEventListener('keydown', (event) => {
-      if (event.key === 'Enter') {
-        event.preventDefault();
-        ver.blur();
-      }
-    });
-    const verLabel = el('label', 'sys-ver');
-    verLabel.append(ver);
-    rowLine.append(verLabel);
+    // the version field, the same one the card carries
+    rowLine.append(versionField(ctx, st, system));
 
     // the chevron, an indicator of the open state
     const chev = el('span', 'sys-chev');
@@ -231,16 +187,6 @@ export function createSystems(ctx) {
     // the details, when open
     if (isOpen) item.append(detail(st, knowledge, system, info, reach, byId));
     return item;
-  }
-
-  function commitVersion(st, system, ver) {
-    const value = ver.value.trim();
-    const current = st.drawing.systems.find((s) => s.id === system.id);
-    if (current && (current.version || '') === value) return; // nothing changed
-    ctx.setDrawing(
-      (drawing) => setVersion(drawing, system.id, value || null),
-      value ? system.name + ' ' + value : system.name + ' version cleared'
-    );
   }
 
   function fillState(st, knowledge, system, info, counts, node) {
@@ -295,9 +241,9 @@ export function createSystems(ctx) {
 
     // Uses and Used by, as chips with a remove; the select to add one sits
     // with "Uses", because that is the direction a new connection goes
-    box.append(chipGroup(st, system, 'Uses', system.uses, true));
+    box.append(chipGroup(ctx, st, system, 'Uses', system.uses, true));
     const users = usersOf(st.drawing, system.id);
-    box.append(chipGroup(st, system, 'Used by', users.map((s) => s.id), false));
+    box.append(chipGroup(ctx, st, system, 'Used by', users.map((s) => s.id), false));
 
     // kind, name, NVD product, reachability
     const facts = el('dl', 'sys-facts');
@@ -322,13 +268,8 @@ export function createSystems(ctx) {
     // what would help, and the influence, for an open system only. Both ask
     // the brain about the raw findings (with the facts), not the judged ones.
     if (knowledge) {
-      const offers = whatWouldHelp(st.drawing, system.id, st.rawFindings, knowledge);
-      if (offers.length) {
-        const help = el('div', 'sys-help');
-        help.append(el('span', 'sys-help-label', 'What would help'));
-        for (const offer of offers) help.append(helpButton(st, knowledge, system, offer));
-        box.append(help);
-      }
+      const help = helpNode(ctx, st, knowledge, system, (offer, name) => addGuard(ctx, offer, name, system));
+      if (help) box.append(help);
       const inf = influence(st.drawing, system.id, st.rawFindings, knowledge);
       const parts = [];
       if (inf.lowered) parts.push(plural(inf.lowered, 'CVE') + ' drop a priority');
@@ -343,70 +284,13 @@ export function createSystems(ctx) {
       }
     }
 
-    const remove = el('button', 'btn sys-remove-big', 'Remove');
-    remove.type = 'button';
-    remove.dataset.focusKey = 'rm2-' + system.id;
-    remove.addEventListener('click', () => {
-      ctx.setDrawing(
-        (drawing) => removeSystem(drawing, system.id, knowledge),
-        system.name + ' removed'
-      );
-      open.delete(system.id);
-    });
-    box.append(remove);
+    box.append(
+      removeButton(ctx, st, knowledge, system, {
+        class: 'sys-remove-big',
+        onRemoved: (id) => open.delete(id),
+      })
+    );
     return box;
-  }
-
-  function chipGroup(st, system, label, ids, canAdd) {
-    const group = el('div', 'chip-group');
-    group.append(el('span', 'chip-label', label));
-    const byId = new Map(st.drawing.systems.map((s) => [s.id, s]));
-    for (const id of ids) {
-      const other = byId.get(id);
-      if (!other) continue;
-      const chip = el('span', 'chip');
-      chip.append(el('span', null, other.name));
-      const remove = el('button', 'chip-x', '×');
-      remove.type = 'button';
-      remove.dataset.focusKey = 'disc-' + system.id + '-' + id;
-      remove.setAttribute('aria-label', 'Remove the connection between ' + system.name + ' and ' + other.name);
-      remove.addEventListener('click', () => {
-        // a "Uses" chip removes system -> other; a "Used by" chip removes other -> system
-        const from = label === 'Uses' ? system.id : id;
-        const to = label === 'Uses' ? id : system.id;
-        ctx.setDrawing((drawing) => disconnect(drawing, from, to), 'connection removed');
-      });
-      chip.append(remove);
-      group.append(chip);
-    }
-    if (!canAdd) return group;
-    // a select to add one connection
-    const select = el('select', 'chip-add');
-    select.dataset.focusKey = 'addconn-' + system.id;
-    select.setAttribute('aria-label', 'Add a connection for ' + system.name);
-    const empty = el('option', null, 'Add…');
-    empty.value = '';
-    select.append(empty);
-    for (const other of st.drawing.systems) {
-      if (other.id === system.id || other.kind === INTERNET) continue;
-      if (ids.includes(other.id)) continue;
-      const option = el('option', null, other.name);
-      option.value = other.id;
-      select.append(option);
-    }
-    select.addEventListener('change', () => {
-      const target = select.value;
-      if (!target) return;
-      let reason = null;
-      ctx.setDrawing((drawing) => {
-        const linked = connect(drawing, system.id, target);
-        reason = linked.reason;
-        return linked.drawing;
-      }, 'connection added');
-      if (reason) ctx.say(reason);
-    });
-    group.append(select);
-    return group;
   }
 
   function kindFact(st, knowledge, system) {
@@ -514,33 +398,6 @@ export function createSystems(ctx) {
     }
     row.append(dd);
     return row;
-  }
-
-  function helpButton(st, knowledge, system, offer) {
-    const name = kindName(knowledge, offer.kind);
-    const where = offer.kind === 'backup' ? 'behind' : 'in front';
-    const bits = [];
-    if (offer.lowered) bits.push(plural(offer.lowered, 'CVE') + ' drop a priority');
-    if (offer.later) bits.push(plural(offer.later, 'CVE') + ' can wait longer');
-    if (offer.moved) bits.push(offer.moved + ' ' + (offer.moved === 1 ? 'CVE moves' : 'CVEs move') + ' down the list');
-    const button = el('button', 'btn', name + ' ' + where + ': ' + bits.join(', '));
-    button.type = 'button';
-    button.dataset.focusKey = 'help-' + system.id + '-' + offer.kind;
-    button.addEventListener('click', () => {
-      ctx.setDrawing(
-        (drawing) => {
-          const added = addSystem(drawing, offer.kind, { name });
-          const guardId = added.systems[added.systems.length - 1].id;
-          if (offer.kind === 'backup') {
-            const linked = connect(added, system.id, guardId);
-            return linked.drawing || added;
-          }
-          return putInFront(added, guardId, [system.id]);
-        },
-        name + ' added'
-      );
-    });
-    return button;
   }
 
   return { render, addCombo };

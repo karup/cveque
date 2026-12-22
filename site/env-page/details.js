@@ -1,0 +1,173 @@
+// The part of a system's detail that the list and the card share, so the two
+// cannot drift apart: the plain name of a kind, the reach in words, the
+// version field, the connections as chips with a remove, what would help with
+// its counts (priority first), and the remove. The list keeps its own facts
+// and influence; the card adds its own head and its CVEs.
+
+import { el, plural } from './dom.js';
+import { INTERNET, connect, disconnect, putInFront, addSystem, removeSystem, setVersion } from '../env/graph.js';
+import { whatWouldHelp } from '../env/brain.js';
+
+// The plain name of a kind, for sentences.
+export function kindName(knowledge, kind) {
+  const entry = knowledge && knowledge.get(kind);
+  return entry && entry.name ? entry.name : kind;
+}
+
+// How the system is reached, in words; empty when the knowledge is not there.
+export function reachText(reach, byId) {
+  if (!reach) return '';
+  if (!reach.exposed) return 'not reachable from outside';
+  if (reach.via) {
+    const sys = byId.get(reach.via);
+    return 'through ' + (sys ? sys.name : reach.via);
+  }
+  return 'reachable from the internet';
+}
+
+// The version field: the same input the list row carries, shared with the
+// card. The change goes through the store, so each edit can be undone.
+export function versionField(ctx, st, system) {
+  const ver = el('input');
+  ver.type = 'text';
+  ver.inputMode = 'decimal';
+  ver.placeholder = 'e.g. 1.25.3';
+  ver.value = system.version || '';
+  ver.dataset.focusKey = 'ver-' + system.id;
+  ver.setAttribute('aria-label', 'Version of ' + system.name);
+  ver.addEventListener('change', () => {
+    const value = ver.value.trim();
+    const current = st.drawing.systems.find((s) => s.id === system.id);
+    if (current && (current.version || '') === value) return; // nothing changed
+    ctx.setDrawing(
+      (drawing) => setVersion(drawing, system.id, value || null),
+      value ? system.name + ' ' + value : system.name + ' version cleared'
+    );
+  });
+  ver.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      ver.blur();
+    }
+  });
+  const label = el('label', 'sys-ver');
+  label.append(ver);
+  return label;
+}
+
+// Uses and Used by, as chips with a remove; the select to add one sits with
+// "Uses", because that is the direction a new connection goes.
+export function chipGroup(ctx, st, system, label, ids, canAdd) {
+  const group = el('div', 'chip-group');
+  group.append(el('span', 'chip-label', label));
+  const byId = new Map(st.drawing.systems.map((s) => [s.id, s]));
+  for (const id of ids) {
+    const other = byId.get(id);
+    if (!other) continue;
+    const chip = el('span', 'chip');
+    chip.append(el('span', null, other.name));
+    const remove = el('button', 'chip-x', '×');
+    remove.type = 'button';
+    remove.dataset.focusKey = 'disc-' + system.id + '-' + id;
+    remove.setAttribute('aria-label', 'Remove the connection between ' + system.name + ' and ' + other.name);
+    remove.addEventListener('click', () => {
+      // a "Uses" chip removes system -> other; a "Used by" chip removes other -> system
+      const from = label === 'Uses' ? system.id : id;
+      const to = label === 'Uses' ? id : system.id;
+      ctx.setDrawing((drawing) => disconnect(drawing, from, to), 'connection removed');
+    });
+    chip.append(remove);
+    group.append(chip);
+  }
+  if (!canAdd) return group;
+  // a select to add one connection
+  const select = el('select', 'chip-add');
+  select.dataset.focusKey = 'addconn-' + system.id;
+  select.setAttribute('aria-label', 'Add a connection for ' + system.name);
+  const empty = el('option', null, 'Add…');
+  empty.value = '';
+  select.append(empty);
+  for (const other of st.drawing.systems) {
+    if (other.id === system.id || other.kind === INTERNET) continue;
+    if (ids.includes(other.id)) continue;
+    const option = el('option', null, other.name);
+    option.value = other.id;
+    select.append(option);
+  }
+  select.addEventListener('change', () => {
+    const target = select.value;
+    if (!target) return;
+    let reason = null;
+    ctx.setDrawing((drawing) => {
+      const linked = connect(drawing, system.id, target);
+      reason = linked.reason;
+      return linked.drawing;
+    }, 'connection added');
+    if (reason) ctx.say(reason);
+  });
+  group.append(select);
+  return group;
+}
+
+// What would help, with the counts, the priority change first: "Sign-in (IAM)
+// in front: 6 CVEs move down a priority". "can wait longer" stands only when
+// no priority changes. onAdd(offer) does the change, so the list and the card
+// can add in their own way. Returns null when nothing would help.
+export function helpNode(ctx, st, knowledge, system, onAdd) {
+  if (!knowledge) return null;
+  const offers = whatWouldHelp(st.drawing, system.id, st.rawFindings, knowledge);
+  if (!offers || !offers.length) return null;
+  const wrap = el('div', 'sys-help');
+  wrap.append(el('span', 'sys-help-label', 'What would help'));
+  for (const offer of offers) {
+    const name = kindName(knowledge, offer.kind);
+    const where = offer.kind === 'backup' ? 'behind' : 'in front';
+    let text;
+    if (offer.lowered) {
+      text = name + ' ' + where + ': ' + plural(offer.lowered, 'CVE') + ' move down a priority';
+      if (offer.later) text += ', ' + plural(offer.later, 'CVE') + ' can wait longer';
+    } else if (offer.later) {
+      text = name + ' ' + where + ': ' + plural(offer.later, 'CVE') + ' can wait longer';
+    } else {
+      text = name + ' ' + where + ': ' + plural(offer.moved, 'CVE') + ' change order';
+    }
+    const button = el('button', 'btn', text);
+    button.type = 'button';
+    button.dataset.focusKey = 'help-' + system.id + '-' + offer.kind;
+    button.addEventListener('click', () => onAdd(offer, name));
+    wrap.append(button);
+  }
+  return wrap;
+}
+
+// The change a "what would help" button makes in the list: it adds the guard
+// with its name, in front, or the backup behind.
+export function addGuard(ctx, offer, name, system) {
+  ctx.setDrawing((drawing) => {
+    const added = addSystem(drawing, offer.kind, { name });
+    const guardId = added.systems[added.systems.length - 1].id;
+    if (offer.kind === 'backup') {
+      const linked = connect(added, system.id, guardId);
+      return linked.drawing || added;
+    }
+    return putInFront(added, guardId, [system.id]);
+  }, name + ' added');
+}
+
+// The remove at the end of the detail. Quiet: a plain button, the undo lives
+// in the note. opts.class adds a class, opts.onRemoved runs after the store
+// change (the list shuts the row, the card closes).
+export function removeButton(ctx, st, knowledge, system, opts = {}) {
+  const remove = el('button', 'btn ' + (opts.class || ''), 'Remove');
+  remove.type = 'button';
+  remove.dataset.focusKey = 'rm2-' + system.id;
+  remove.addEventListener('click', () => {
+    ctx.setDrawing(
+      (drawing) => removeSystem(drawing, system.id, knowledge),
+      system.name + ' removed'
+    );
+    if (opts.onRemoved) opts.onRemoved(system.id);
+    else if (ctx.afterRemove) ctx.afterRemove(system.id);
+  });
+  return remove;
+}

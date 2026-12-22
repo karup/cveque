@@ -1,0 +1,304 @@
+// The arrangement of the drawing, with no DOM: positions from the drawing
+// alone, so the same drawing always gives the same picture. Three modes:
+// "Layers" (the internet at the top, then by depth, spread out with a floor
+// behind each row), "Reach" (ellipses by how many steps from the internet) and
+// "Urgency" (the most urgent in the middle, packed without overlap). No two
+// tiles or names overlap; up to forty systems fit without scrolling by getting
+// smaller. The formulas follow the prototype's layout, rewritten readable.
+
+import { depths, hops, INTERNET } from '../env/graph.js';
+
+const PAD = 34; // the margin around the picture, in px
+const LABEL = 96; // room at the left edge for the floor label ("Layer 4")
+const TILE = 52; // a tile is 52 px before the scale
+const MIN_SIZE = 26;
+
+function ordered(drawing) {
+  const real = drawing.systems.filter((s) => s.kind !== INTERNET);
+  const net = drawing.systems.filter((s) => s.kind === INTERNET);
+  real.sort((a, b) => a.id.localeCompare(b.id));
+  return [...net, ...real];
+}
+
+// The rows for "layers": one per depth, the internet on top.
+function rows(drawing) {
+  const depth = depths(drawing);
+  const byRow = new Map();
+  for (const s of ordered(drawing)) {
+    const d = depth.get(s.id) ?? 0;
+    if (!byRow.has(d)) byRow.set(d, []);
+    byRow.get(d).push(s.id);
+  }
+  return [...byRow.entries()].sort((a, b) => a[0] - b[0]).map((e) => e[1]);
+}
+
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+
+// Layers: the row height and the tile scale from the box, the tiles spread out
+// with a fixed distance, not a heap, a floor behind each row, and each row
+// ordered by the mean x of the systems that use it (from the rows above,
+// already placed), ties by id. A row with one system stands at that mean x,
+// clamped to the box, not always in the middle.
+function placeLayers(drawing, groups, width, height) {
+  const bw = width - 2 * PAD;
+  const bh = height - 2 * PAD - 26; // room for the name under the last row
+  const n = Math.max(1, groups.length);
+  const rh = bh / n;
+  const scale = clamp(rh / 114, 0.52, 1.1);
+  const size = TILE * scale;
+  const users = new Map();
+  for (const s of drawing.systems) {
+    for (const u of s.uses) {
+      if (!users.has(u)) users.set(u, []);
+      users.get(u).push(s.id);
+    }
+  }
+  const positions = new Map();
+  const placed = new Map();
+  const floors = [];
+  groups.forEach((row, r) => {
+    const y = PAD + rh * (r + 0.44);
+    const want = new Map();
+    for (const id of row) {
+      const up = (users.get(id) || []).filter((u) => placed.has(u));
+      if (up.length) want.set(id, up.reduce((sum, u) => sum + placed.get(u).x, 0) / up.length);
+    }
+    const orderedRow = [...row].sort((a, b) => {
+      const wa = want.has(a) ? want.get(a) : Infinity;
+      const wb = want.has(b) ? want.get(b) : Infinity;
+      if (wa !== wb) return wa - wb;
+      return a.localeCompare(b);
+    });
+    const gap = Math.min(bw > 900 ? 225 : 170, (bw - 2 * PAD) / Math.max(1, orderedRow.length));
+    const spread = ((orderedRow.length - 1) / 2) * gap;
+    let center = width / 2;
+    if (want.size) {
+      const mean = [...want.values()].reduce((s, v) => s + v, 0) / want.size;
+      center = mean;
+    }
+    // the whole row, spread included, stays inside the box, clear of the
+    // floor label at the left edge
+    center = clamp(center, LABEL + size / 2 + spread, width - PAD - size / 2 - spread);
+    if (orderedRow.length === 1) {
+      const id = orderedRow[0];
+      const x = want.has(id) ? clamp(want.get(id), LABEL + size / 2, width - PAD - size / 2) : center;
+      positions.set(id, { x, y });
+      placed.set(id, { x, y });
+    } else {
+      orderedRow.forEach((id, i) => {
+        const x = center + (i - (orderedRow.length - 1) / 2) * gap;
+        positions.set(id, { x, y });
+        placed.set(id, { x, y });
+      });
+    }
+    floors.push({ y, h: rh, label: r === 0 ? 'Outside' : 'Layer ' + r });
+  });
+  return { positions, size, floors, scale };
+}
+
+// Reach: ellipses by the number of steps from the internet. Each system sits
+// near the angle of the one that uses it, as a tree; the ellipses are filled
+// and labelled; the unreachable ones stand in a column at the right.
+function placeReach(drawing, width, height) {
+  const hop = hops(drawing);
+  const all = ordered(drawing);
+  const far = all.filter((s) => hop.get(s.id) === null || hop.get(s.id) === undefined);
+  const side = far.length ? 104 : 0;
+  const cx = (width - side) / 2;
+  const cy = height / 2;
+  const max = Math.max(1, ...all.map((s) => (hop.get(s.id) ?? 0)));
+  const rxBox = (width - side) / 2 - 46;
+  const ry = height / 2 - 42;
+  const at2 = (h) => (max === 1 ? 0.8 : 0.4 + (0.6 * (h - 1)) / (max - 1));
+  const positions = new Map();
+  const sizes = new Map();
+  const rings = [];
+  const scale = clamp(Math.min(width / 900, height / 520), 0.5, 0.95);
+  // the tree: each system belongs to one user a step closer
+  const kids = new Map(all.map((s) => [s.id, []]));
+  for (const s of all) {
+    const h = hop.get(s.id);
+    if (h == null || h === 0) continue;
+    const parents = drawing.systems.filter((u) => u.uses.includes(s.id) && (hop.get(u.id) ?? 9) === h - 1);
+    if (parents.length) kids.get(parents[0].id).push(s.id);
+  }
+  const wide = (id) => Math.max(1, kids.get(id).reduce((sum, k) => sum + wide(k), 0));
+  const fan = (id, a0, a1) => {
+    const list = kids.get(id);
+    const sum = list.reduce((s2, k) => s2 + wide(k), 0);
+    let a = a0;
+    for (const k of list) {
+      const w = ((a1 - a0) * wide(k)) / sum;
+      const ang = a + w / 2;
+      const h = hop.get(k);
+      positions.set(k, { x: cx + Math.cos(ang) * rxBox * at2(h), y: cy + Math.sin(ang) * ry * at2(h) });
+      sizes.set(k, TILE * scale);
+      fan(k, a, a + w);
+      a += w;
+    }
+  };
+  for (const s of all.filter((t) => hop.get(t.id) === 0)) {
+    positions.set(s.id, { x: cx, y: cy });
+    sizes.set(s.id, TILE * scale);
+    fan(s.id, -2.6, -2.6 + 2 * Math.PI);
+  }
+  for (let h = 1; h <= max; h++) {
+    rings.push({ cx, cy, rx: rxBox * at2(h), ry: ry * at2(h), label: h === 1 ? '1 step' : h + ' steps' });
+  }
+  // the unreachable column at the right
+  if (far.length) {
+    const x = width - 70;
+    far.forEach((s, i) => {
+      positions.set(s.id, { x, y: 62 + (i + 0.5) * Math.min(120, (height - 62) / far.length) });
+      sizes.set(s.id, TILE * 0.75);
+    });
+  }
+  relax(positions, sizes, TILE * scale, width, height, 120);
+  return { positions, size: TILE * scale, sizes, floors: [], rings, scale, unreachable: far.length ? 'Not reachable' : null };
+}
+
+// Urgency: the largest (most P1+ and P1) in the middle, packed without
+// overlap, on a spiral then relaxed, no randomness.
+function placeUrgency(drawing, weights, width, height) {
+  const all = ordered(drawing);
+  const weight = weights || new Map();
+  const hi = Math.max(1, ...all.map((s) => weight.get(s.id) || 0));
+  const fit = Math.sqrt((width * height) / Math.max(6, all.length)) / 128;
+  const ranked = [...all].sort((a, b) => (weight.get(b.id) || 0) - (weight.get(a.id) || 0) || a.id.localeCompare(b.id));
+  const sizes = new Map();
+  const rad = new Map();
+  const pos = new Map();
+  ranked.forEach((s, i) => {
+    const scale = clamp((0.36 + (1.15 * (weight.get(s.id) || 0)) / hi) * fit, 0.4, 1.7);
+    sizes.set(s.id, TILE * scale);
+    rad.set(s.id, 26 * scale + 27);
+    const a = i * 2.4;
+    const r = 24 * Math.sqrt(i);
+    pos.set(s.id, { x: width / 2 + Math.cos(a) * r * 1.8, y: height / 2 + Math.sin(a) * r });
+  });
+  for (let k = 0; k < 260; k++) {
+    for (const s of all) {
+      const p = pos.get(s.id);
+      p.x += (width / 2 - p.x) * 0.012;
+      p.y += (height / 2 - p.y) * 0.03;
+    }
+    for (let i = 0; i < all.length; i++) {
+      for (let j = i + 1; j < all.length; j++) {
+        const a = all[i].id;
+        const b = all[j].id;
+        const pa = pos.get(a);
+        const pb = pos.get(b);
+        const dx = pb.x - pa.x || 0.1;
+        const dy = pb.y - pa.y || 0.1;
+        const d = Math.hypot(dx, dy);
+        const o = rad.get(a) + rad.get(b) + 5 - d;
+        if (o > 0) {
+          const w = o / d / 2;
+          pa.x -= dx * w;
+          pa.y -= dy * w;
+          pb.x += dx * w;
+          pb.y += dy * w;
+        }
+      }
+    }
+    for (const s of all) {
+      const p = pos.get(s.id);
+      const r = rad.get(s.id);
+      p.x = clamp(p.x, r, width - r);
+      p.y = clamp(p.y, r, height - r);
+    }
+  }
+  relax(pos, sizes, TILE, width, height, 300);
+  return { positions: pos, size: TILE, sizes, floors: [], rings: [], scale: 1, unreachable: null };
+}
+
+/**
+ * The angles around a tile for suggestions, best first: 24 directions, a
+ * point 100 by 84 away, skipping those outside the box, scored by the
+ * smallest distance to the other tiles, their names and the suggestions
+ * already placed, and at most 70 near straight up or down. Pure, so it can be
+ * tested without a DOM. The caller walks the list and takes the first angle
+ * whose label fits.
+ */
+export function freeAngle(tile, others, box, placed = []) {
+  const scored = [];
+  for (let k = 0; k < 24; k++) {
+    const a = (k * Math.PI) / 12;
+    const x = tile.x + Math.cos(a) * 100;
+    const y = tile.y + Math.sin(a) * 84;
+    if (x < box.l + 50 || x > box.r - 50 || y < box.t || y > box.b) continue;
+    let d = Math.abs(Math.cos(a)) < 0.3 ? 70 : 200;
+    for (const o of others) d = Math.min(d, Math.hypot(o.x - x, o.y - y));
+    for (const nm of placed) d = Math.min(d, Math.hypot(nm.x - x, nm.y - y));
+    scored.push({ a, d });
+  }
+  scored.sort((p, q) => q.d - p.d || p.a - q.a);
+  return scored.map((s) => s.a);
+}
+
+// Push overlapping tiles apart a little and clamp them to the box, so no two
+// tiles or names touch. Deterministic: no randomness.
+function relax(positions, sizes, base, width, height, iters) {
+  const rad = (id) => ((sizes && sizes.get(id)) || base) / 2 + 13;
+  for (let k = 0; k < iters; k++) {
+    const ids = [...positions.keys()];
+    for (let i = 0; i < ids.length; i++) {
+      for (let j = i + 1; j < ids.length; j++) {
+        const a = ids[i];
+        const b = ids[j];
+        const pa = positions.get(a);
+        const pb = positions.get(b);
+        const dx = pb.x - pa.x || 0.1;
+        const dy = pb.y - pa.y || 0.1;
+        const d = Math.hypot(dx, dy);
+        const o = rad(a) + rad(b) + 4 - d;
+        if (o > 0) {
+          const w = o / d / 2;
+          pa.x -= dx * w;
+          pa.y -= dy * w;
+          pb.x += dx * w;
+          pb.y += dy * w;
+        }
+      }
+    }
+    for (const id of ids) {
+      const p = positions.get(id);
+      const r = rad(id);
+      p.x = clamp(p.x, r + 10, width - r - 20);
+      p.y = clamp(p.y, r + 6, height - r - 34);
+    }
+  }
+}
+
+function inside(res, width, height) {
+  const mx = res.size / 2 + 6;
+  const mtop = res.size / 2 + 6;
+  const mbot = res.size / 2 + 22; // the name hangs below the tile
+  for (const p of res.positions.values()) {
+    if (p.x < mx || p.x > width - mx) return false;
+    if (p.y < mtop || p.y > height - mbot) return false;
+  }
+  return true;
+}
+
+/**
+ * The layout of a drawing. Gives {positions, size, floors, mode}: positions
+ * maps a system id to its centre {x, y}, size is the tile side, floors the
+ * trapezoids behind the rows (layers). Deterministic.
+ */
+export function computeLayout(drawing, { mode = 'layers', width, height, rank, weights } = {}) {
+  const systems = ordered(drawing);
+  if (!systems.length) return { positions: new Map(), size: TILE, floors: [], mode };
+  if (mode === 'layers') {
+    const res = placeLayers(drawing, rows(drawing), width, height);
+    if (inside(res, width, height)) return { ...res, mode };
+    // too tall or wide: shrink the tiles until it fits
+    for (let s = res.size; s > MIN_SIZE; s -= 2) {
+      const smaller = { ...res, size: s };
+      if (inside(smaller, width, height)) return { ...smaller, mode };
+    }
+    return { ...res, size: MIN_SIZE, mode };
+  }
+  if (mode === 'reach') return { ...placeReach(drawing, width, height), mode };
+  return { ...placeUrgency(drawing, weights, width, height), mode };
+}

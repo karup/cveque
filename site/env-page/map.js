@@ -1,0 +1,679 @@
+// The drawing view: the tiles over the canvas, the dock to drag from, the
+// suggestions around the selected tile and the card at the side. It owns the
+// switch between the drawing and the lists (remembered, drawing from 700 px),
+// the arrangement (Layers, Reach, Urgency) and the pause of the motion. Every
+// change goes through the store, so each drop can be undone.
+
+import { computeLayout, freeAngle } from './layout.js';
+import { createScene, springStep } from './scene.js';
+import { createTiles } from './tiles.js';
+import { createDock } from './dock.js';
+import { createDrag } from './drag.js';
+import { el, iconNode, glyph } from './dom.js';
+import { reachText, versionField, chipGroup, helpNode, removeButton } from './details.js';
+import { judge, whatWouldHelp } from '../env/brain.js';
+import {
+  INTERNET,
+  addSystem,
+  connect,
+  putInFront,
+  removeSystem,
+  settle,
+  setVersion,
+  usersOf,
+} from '../env/graph.js';
+
+// The sign of each priority, as on the list page.
+const PRIORITY_GLYPH = { 'P1+': 'p1x', P1: 'p1', P2: 'p2', P3: 'p3', P4: 'p4' };
+
+const FORM_KEY = 'cpv-env-form';
+const ARRANGE_KEY = 'cpv-env-arrange';
+
+export function createMap(ctx) {
+  let form = readForm();
+  let arrange = readArrangement();
+  let selected = null;
+  let cardAll = false; // the card shows all its CVEs after "Show all"
+  let paused = false;
+  let mounted = false;
+
+  const scene = createScene({
+    reducedMotion: () => window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+    motionPaused: () => paused,
+    viewOpen: () => ctx.visible && ctx.visible(),
+  });
+  const tiles = createTiles(ctx);
+  const dock = createDock(ctx);
+  const drag = createDrag(ctx);
+
+  // --- what the tiles, the dock and the drag ask of the page --------------
+
+  ctx.countsOf = (state, id) => {
+    const out = { p1plus: 0, p1: 0, p2: 0, p3: 0, p4: 0, unscored: 0 };
+    for (const row of state.findings) {
+      if (row.system !== id) continue;
+      const slot = { 'P1+': 'p1plus', P1: 'p1', P2: 'p2', P3: 'p3', P4: 'p4' }[row.priority];
+      if (slot) out[slot] += 1;
+      else out.unscored += 1;
+    }
+    return out;
+  };
+
+  ctx.reachOf = (state, id) => (state.reach && state.reach.get(id)) || null;
+
+  ctx.isGuard = (kind) => {
+    const entry = ctx.store.state.knowledge && ctx.store.state.knowledge.get(kind);
+    return !!(entry && entry.inFront && entry.stops);
+  };
+
+  ctx.dockSort = () => {
+    const knowledge = ctx.store.state.knowledge;
+    const system = selected ? ctx.store.state.drawing.systems.find((s) => s.id === selected) : null;
+    const wanted = new Set();
+    if (system && knowledge) {
+      const entry = knowledge.get(system.kind);
+      for (const id of (entry && entry.goesWith) || []) wanted.add(id);
+      for (const offer of whatWouldHelp(ctx.store.state.drawing, system.id, ctx.store.state.rawFindings, knowledge) || []) {
+        wanted.add(offer.kind);
+      }
+    }
+    return (a, b) => {
+      const wa = wanted.has(a.id) ? 0 : 1;
+      const wb = wanted.has(b.id) ? 0 : 1;
+      if (wa !== wb) return wa - wb;
+      return a.name.localeCompare(b.name);
+    };
+  };
+
+  ctx.startDrag = (ev, source) => drag.start(ev, source);
+  ctx.justDropped = () => drag.justDropped();
+  ctx.selectedId = () => selected;
+
+  ctx.select = (id) => {
+    selected = id;
+    cardAll = false;
+    // the selection changes the box (the card shrinks it), so the layout is
+    // recomputed; the tiles glide to their new places
+    refresh();
+  };
+
+  // after a remove anywhere: the card closes on the removed system
+  ctx.afterRemove = (id) => {
+    if (selected === id) {
+      selected = null;
+      cardAll = false;
+    }
+  };
+
+  ctx.dropOnEmpty = (kind) => {
+    ctx.setDrawing((drawing) => {
+      const added = addSystem(drawing, kind);
+      return settle(added, added.systems[added.systems.length - 1].id, ctx.store.state.knowledge);
+    }, 'added ' + kind);
+  };
+
+  ctx.dropOnTile = (kind, tileId) => {
+    ctx.setDrawing((drawing) => {
+      const added = addSystem(drawing, kind);
+      const guardId = added.systems[added.systems.length - 1].id;
+      if (ctx.isGuard(kind)) return putInFront(added, guardId, [tileId]);
+      if (kind === 'backup' || kind === 'linux') return connect(added, tileId, guardId).drawing || added;
+      return connect(added, tileId, guardId).drawing || added;
+    }, 'added ' + kind);
+  };
+
+  ctx.moveTile = (id, targetId) => {
+    if (id === targetId) return;
+    const linked = connect(ctx.store.state.drawing, targetId, id);
+    if (!linked.drawing) {
+      // connect can refuse (a loop, already there): say why, add nothing
+      refuse(linked.reason);
+      return;
+    }
+    ctx.setDrawing(() => linked.drawing, 'connected');
+  };
+
+  // A refused connection is reported in the note and the live region.
+  function refuse(reason) {
+    const text = reason || 'That connection is not possible';
+    if (ctx.showNote) ctx.showNote(text);
+    if (ctx.say) ctx.say(text);
+  }
+
+  ctx.removeTile = (id) => {
+    ctx.setDrawing((drawing) => removeSystem(drawing, id, ctx.store.state.knowledge), 'removed');
+    if (selected === id) selected = null;
+  };
+
+  // --- the pieces of the view ---------------------------------------------
+
+  function init() {
+    if (mounted) return;
+    mounted = true;
+    const map = document.getElementById('env-map');
+    const area = document.getElementById('map-area');
+    scene.mount(area);
+    tiles.mount(area);
+    dock.mount(map);
+    document.getElementById('map-pause').addEventListener('click', () => {
+      paused = !paused;
+      const btn = document.getElementById('map-pause');
+      btn.setAttribute('aria-pressed', String(paused));
+      btn.textContent = paused ? 'Resume motion' : 'Pause motion';
+      syncMotion();
+      cancelGlide(); // a pause stands the tiles in place at once
+      scene.kick();
+    });
+    window.matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', () => {
+      syncMotion();
+      cancelGlide();
+    });
+    syncMotion();
+    for (const btn of document.querySelectorAll('#map-bar .seg [data-arrange]')) {
+      btn.addEventListener('click', () => {
+        arrange = btn.dataset.arrange;
+        write(ARRANGE_KEY, arrange);
+        markArrange();
+        refresh();
+      });
+    }
+    document.getElementById('form-drawing').addEventListener('click', () => setForm('drawing'));
+    document.getElementById('form-lists').addEventListener('click', () => setForm('lists'));
+    // the keyboard on the picture: arrows walk the tiles, Delete removes the
+    // focused one (the undo lives in the note), Escape closes the card and
+    // puts the focus back on the tile
+    document.addEventListener('keydown', (event) => {
+      if (!(ctx.visible && ctx.visible()) || currentForm() !== 'drawing') return;
+      const active = document.activeElement;
+      const onTile = !!(active && active.classList && active.classList.contains('tile'));
+      const step = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[event.key];
+      if (onTile && step) {
+        event.preventDefault();
+        const target = nearestTile(active.dataset.id, step[0], step[1]);
+        const btn = target && document.querySelector('.tile[data-id="' + target + '"]');
+        if (btn) btn.focus();
+        return;
+      }
+      if (onTile && event.key === 'Delete') {
+        event.preventDefault();
+        ctx.removeTile(active.dataset.id);
+        return;
+      }
+      if (event.key === 'Escape' && selected) {
+        const id = selected;
+        ctx.select(null);
+        const btn = document.querySelector('.tile[data-id="' + id + '"]');
+        if (btn) btn.focus();
+      }
+    });
+    // a resize renders once per frame, not on every event
+    let resizeRaf = 0;
+    window.addEventListener('resize', () => {
+      if (resizeRaf) return;
+      resizeRaf = requestAnimationFrame(() => {
+        resizeRaf = 0;
+        refresh();
+      });
+    });
+    // leaving the view stops the drawing; coming back starts it again
+    new MutationObserver(() => {
+      if (ctx.visible && ctx.visible()) scene.kick();
+      else scene.stop();
+    }).observe(document.body, { attributes: true, attributeFilter: ['data-view'] });
+    markArrange();
+  }
+
+  // Reduced motion or pause: nothing moves by itself.
+  function syncMotion() {
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    document.body.classList.toggle('no-motion', paused || reduced);
+  }
+
+  function markArrange() {
+    for (const btn of document.querySelectorAll('#map-bar .seg [data-arrange]')) {
+      btn.setAttribute('aria-pressed', String(btn.dataset.arrange === arrange));
+    }
+  }
+
+  function setForm(next) {
+    form = next;
+    write(FORM_KEY, form);
+    applyForm();
+    refresh();
+  }
+
+  // The form on screen: the stored one, or drawing from 700 px and lists
+  // below it. Drawing needs the width; lists never do.
+  function currentForm() {
+    const wide = window.innerWidth >= 700;
+    const chosen = form || (wide ? 'drawing' : 'lists');
+    return chosen === 'drawing' && wide ? 'drawing' : 'lists';
+  }
+
+  function applyForm() {
+    const drawing = currentForm() === 'drawing';
+    document.getElementById('form-drawing').setAttribute('aria-pressed', String(form ? form === 'drawing' : drawing));
+    document.getElementById('form-lists').setAttribute('aria-pressed', String(form ? form === 'lists' : !drawing));
+    document.getElementById('env-map').hidden = !drawing;
+    document.getElementById('env-cols').hidden = drawing;
+    document.getElementById('map-bar').hidden = false;
+    document.body.classList.toggle('map-open', drawing);
+    for (const el of document.querySelectorAll('#map-bar [data-arrange], #map-pause')) {
+      el.hidden = !drawing;
+    }
+    if (drawing) scene.kick();
+    else scene.stop();
+  }
+
+  // The reachability of every system, judged once per change for the scene and
+  // the tiles, so the brain is not re-run per frame.
+  function reachOf(state) {
+    const knowledge = state.knowledge;
+    const reach = new Map();
+    if (!knowledge) return reach;
+    const real = state.drawing.systems.filter((s) => s.kind !== INTERNET);
+    if (!real.length) return reach;
+    const rows = judge(state.drawing, real.map((s) => ({ system: s.id })), knowledge);
+    rows.forEach((row, i) => {
+      const reason = row.reasons.find((r) => r.code.startsWith('exposure_'));
+      reach.set(real[i].id, {
+        exposed: row.exposed,
+        text: reason ? reason.text : '',
+        via: reason ? reason.via || null : null,
+      });
+    });
+    return reach;
+  }
+
+  let lastLayout = null;
+  let lastBox = null; // {l,t,r,b} the box the tiles were laid out in
+  let lastView = null; // {state, layout}, kept so selecting need not recompute
+  let glideRaf = 0;
+
+  function refresh() {
+    if (!mounted) return;
+    const state = ctx.store.state;
+    applyForm();
+    if (currentForm() !== 'drawing') return;
+    const area = document.getElementById('map-area');
+    const areaW = area.clientWidth || 800;
+    const areaH = area.clientHeight || 500;
+    scene.sizeTo(areaW, areaH);
+    // the tiles get the box without the dock (64 + 12) and, when it is open,
+    // without the card (304 + 16); without a selection they use the whole width
+    const cardOpen = !!selected;
+    const width = Math.max(240, areaW - (cardOpen ? 320 : 0));
+    const height = Math.max(240, areaH - 76);
+    lastBox = { l: 0, t: 0, r: width, b: height };
+    const rank = urgencyRank(state);
+    const weights = new Map();
+    for (const row of state.findings) {
+      const w = (weights.get(row.system) || 0) + (row.priority === 'P1+' ? 3 : row.priority === 'P1' ? 1 : 0);
+      weights.set(row.system, w);
+    }
+    const layout = computeLayout(state.drawing, { mode: arrange, width, height, rank, weights });
+    const withReach = Object.assign({}, state, { reach: reachOf(state) });
+    const prevPositions = lastLayout ? lastLayout.positions : null;
+    lastLayout = layout;
+    lastView = { state: withReach, layout };
+    scene.render(withReach, layout, selected);
+    renderSelection();
+    dock.render(state, ctx.dockSort());
+    startGlide(prevPositions, layout.positions);
+  }
+
+  // The nearest tile in an arrow direction: the way along leads, the way
+  // across counts three times, so the pick stays in the cone.
+  function nearestTile(id, ux, uy) {
+    if (!lastView) return null;
+    const from = lastView.layout.positions.get(id);
+    if (!from) return null;
+    let best = null;
+    let bestScore = Infinity;
+    for (const [other, p] of lastView.layout.positions) {
+      if (other === id) continue;
+      const dx = p.x - from.x;
+      const dy = p.y - from.y;
+      const along = dx * ux + dy * uy;
+      if (along <= 0) continue;
+      const across = Math.abs(dx * uy - dy * ux);
+      const score = along + across * 3;
+      if (score < bestScore) {
+        bestScore = score;
+        best = other;
+      }
+    }
+    return best;
+  }
+
+  // --- the glide ------------------------------------------------------------
+  // The tiles move to their new places with the spring of scene.js, by
+  // transform, and the canvas reads the same offsets. The first picture and a
+  // pause stand in place; reduced motion stands in place too.
+
+  function motionOK() {
+    return !paused && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }
+
+  function cancelGlide() {
+    if (glideRaf) cancelAnimationFrame(glideRaf);
+    glideRaf = 0;
+    scene.setGlide(null);
+  }
+
+  function startGlide(prev, next) {
+    cancelGlide();
+    if (!prev || !prev.size || !motionOK()) return;
+    const area = document.getElementById('map-area');
+    const off = new Map(); // id -> where the tile still stands off its place
+    const vel = new Map(); // id -> the speed of that walk
+    for (const [id, p] of next) {
+      const old = prev.get(id);
+      if (!old) continue; // a new tile stands where it lands
+      const o = { x: old.x - p.x, y: old.y - p.y };
+      if (Math.abs(o.x) < 0.5 && Math.abs(o.y) < 0.5) continue;
+      off.set(id, o);
+      vel.set(id, { x: 0, y: 0 });
+    }
+    if (!off.size) return;
+    let last = performance.now();
+    const began = last;
+    const step = (now) => {
+      const dt = (now - last) / 16.7;
+      last = now;
+      let settled = true;
+      for (const [id, o] of off) {
+        const v = vel.get(id);
+        const nx = springStep(o.x, v.x, 0, dt);
+        const ny = springStep(o.y, v.y, 0, dt);
+        o.x = nx.x;
+        v.x = nx.v;
+        o.y = ny.x; // the spring returns {x, v}: the walk of this axis
+        v.y = ny.v;
+        if (
+          Math.abs(o.x) < 0.4 &&
+          Math.abs(o.y) < 0.4 &&
+          Math.abs(v.x) < 0.4 &&
+          Math.abs(v.y) < 0.4
+        ) {
+          o.x = 0;
+          o.y = 0;
+        } else {
+          settled = false;
+        }
+        const btn = area.querySelector('.tile[data-id="' + id + '"]');
+        if (btn) btn.style.transform = o.x || o.y ? 'translate(' + o.x + 'px, ' + o.y + 'px)' : '';
+      }
+      scene.setGlide(new Map(off));
+      // a glide ends at the latest after two seconds, even if the spring
+      // still whispers: the tiles stand in place then
+      if (settled || now - began > 2000) {
+        for (const [id, o] of off) {
+          o.x = 0;
+          o.y = 0;
+          const btn = area.querySelector('.tile[data-id="' + id + '"]');
+          if (btn) btn.style.transform = '';
+        }
+        glideRaf = 0;
+        scene.setGlide(null);
+        return;
+      }
+      glideRaf = requestAnimationFrame(step);
+    };
+    glideRaf = requestAnimationFrame(step);
+  }
+
+  // The marks, the card and the suggestions for the current selection, without
+  // recomputing the layout or starting the picture anew.
+  function renderSelection() {
+    if (!lastView) return;
+    const { state, layout } = lastView;
+    tiles.render(state, layout, {
+      countsOf: ctx.countsOf,
+      reachOf: ctx.reachOf,
+      selected,
+      dimmed: dimmedSet(state),
+    });
+    renderSuggestions(state, layout);
+    renderCard(state);
+    scene.setSelection(selected);
+  }
+
+  // The most urgent first, as a rank for the "Urgency" arrangement.
+  function urgencyRank(state) {
+    const rank = new Map();
+    const order = { 'P1+': 0, P1: 1, P2: 2, P3: 3, P4: 4 };
+    for (const row of state.findings) {
+      const r = order[row.priority] ?? 5;
+      const cur = rank.get(row.system);
+      if (cur === undefined || r < cur) rank.set(row.system, r);
+    }
+    return rank;
+  }
+
+  // The tiles the current counter filter hides: those without a finding of the
+  // chosen priority (or without a maybe finding for "check by hand").
+  function dimmedSet(state) {
+    const filter = ctx.currentFilter ? ctx.currentFilter() : null;
+    if (!filter) return null;
+    const have = new Set();
+    if (filter === 'hand') {
+      for (const row of state.unsure) have.add(row.system);
+    } else {
+      const want = { p1plus: 'P1+', p1: 'P1', p2: 'P2', p3: 'P3', p4: 'P4' }[filter];
+      if (!want) return null;
+      for (const row of state.findings) if (row.priority === want) have.add(row.system);
+    }
+    const dim = new Set();
+    for (const s of state.drawing.systems) {
+      if (s.kind === INTERNET) continue;
+      if (!have.has(s.id)) dim.add(s.id);
+    }
+    return dim;
+  }
+
+  // Up to three dashed small tiles around the selected one: what goes with it
+  // and what would help, one click adds them.
+  function renderSuggestions(state, layout) {
+    const area = document.getElementById('map-area');
+    area.querySelectorAll('.tile-sugg').forEach((n) => n.remove());
+    if (!selected) return;
+    const knowledge = state.knowledge;
+    const system = state.drawing.systems.find((s) => s.id === selected);
+    if (!system || !knowledge) return;
+    const p = layout.positions.get(selected);
+    if (!p) return;
+    const entry = knowledge.get(system.kind);
+    const ids = [...((entry && entry.goesWith) || [])];
+    for (const offer of whatWouldHelp(state.drawing, selected, state.rawFindings, knowledge) || []) {
+      if (!ids.includes(offer.kind)) ids.push(offer.kind);
+    }
+    const others = [...layout.positions.entries()].filter(([id]) => id !== selected).map(([, q]) => q);
+    // the names hang below their tiles, the selected one included: a
+    // suggestion must not cover one
+    const names = [...layout.positions.entries()].map(([id, q]) => {
+      const side = (layout.sizes && layout.sizes.get(id)) || layout.size;
+      return { x: q.x, y: q.y + side / 2 + 29 };
+    });
+    const box = lastBox || { l: 0, t: 0, r: area.clientWidth, b: area.clientHeight };
+    const placed = [];
+    for (const kind of ids.slice(0, 3)) {
+      const add = knowledge.get(kind);
+      if (!add) continue;
+      // walk the angles, best first, and take the first whose label (130 x 34)
+      // fits: never above the selected tile or its name, never over a tile, a
+      // name or another suggestion
+      let spot = null;
+      for (const ang of freeAngle(p, others, box, placed)) {
+        const x = p.x + Math.cos(ang) * 100;
+        const y = p.y + Math.sin(ang) * 84;
+        if (y < p.y) continue;
+        if (placed.some((q) => Math.abs(q.x - x) < 130 && Math.abs(q.y - y) < 34)) continue;
+        if (others.some((q) => Math.abs(q.x - x) < 90 && Math.abs(q.y - y) < 40)) continue;
+        if (names.some((q) => Math.abs(q.x - x) < 135 && Math.abs(q.y - y) < 30)) continue;
+        spot = { x, y };
+        break;
+      }
+      if (!spot) continue;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'tile-sugg';
+      btn.textContent = '+ ' + add.name;
+      btn.dataset.focusKey = 'sugg-' + selected + '-' + kind;
+      btn.style.left = spot.x + 'px';
+      btn.style.top = spot.y + 'px';
+      btn.addEventListener('click', () => ctx.dropOnTile(kind, selected));
+      area.append(btn);
+      placed.push(spot);
+    }
+  }
+
+  // The card at the side: the details of the selected system, the same parts
+  // the list carries (details.js), with its own head, its CVEs and the things
+  // dragging can do as buttons too.
+  function renderCard(state) {
+    const card = document.getElementById('map-card');
+    if (!selected) {
+      card.hidden = true;
+      card.replaceChildren();
+      return;
+    }
+    const system = state.drawing.systems.find((s) => s.id === selected);
+    if (!system) {
+      card.hidden = true;
+      return;
+    }
+    card.hidden = false;
+    card.replaceChildren();
+    const st = Object.assign({}, state, { reach: reachOf(state) });
+    const byId = new Map(state.drawing.systems.map((s) => [s.id, s]));
+
+    // the head: the icon, the name, the close
+    const head = el('div', 'map-card-head');
+    head.append(iconNode(system.kind, system.name, ctx.lineIcons));
+    head.append(el('h2', null, system.name));
+    const close = el('button', 'map-card-close', '×');
+    close.type = 'button';
+    close.setAttribute('aria-label', 'Close the card');
+    close.dataset.focusKey = 'card-close';
+    close.addEventListener('click', () => ctx.select(null));
+    head.append(close);
+    card.append(head);
+
+    // how it is reached, then the version field
+    const reach = ctx.reachOf(st, selected);
+    card.append(
+      line('Reachable', reach ? reachText(reach, byId) || 'unknown' : 'unknown until the knowledge is loaded')
+    );
+    card.append(versionField(ctx, state, system));
+
+    // what would help, the priority change first
+    const help = helpNode(ctx, state, state.knowledge, system, (offer) =>
+      ctx.dropOnTile(offer.kind, selected)
+    );
+    if (help) card.append(help);
+
+    // its CVEs, in order of priority, the first 20 and "Show all"
+    const rows = state.findings.filter((r) => r.system === selected);
+    if (rows.length) {
+      card.append(el('p', 'map-card-label', 'Its CVEs'));
+      const shown = cardAll ? rows : rows.slice(0, 20);
+      for (const row of shown) {
+        const li = el('div', 'map-card-cve');
+        const s = el('span', 'sign');
+        s.setAttribute('aria-hidden', 'true');
+        s.append(glyph(PRIORITY_GLYPH[row.priority] || 'none'));
+        li.append(s);
+        li.append(el('span', null, row.cve || 'unnamed'));
+        if (row.base && row.base !== row.priority) {
+          const why = (row.reasons || []).find((r) => r.code === 'lowered');
+          li.append(el('span', 'map-card-was', 'was ' + row.base + (why ? ', ' + why.text : '')));
+        }
+        card.append(li);
+      }
+      if (rows.length > 20) {
+        const more = el('button', 'link', cardAll ? 'Show less' : 'Show all ' + rows.length);
+        more.type = 'button';
+        more.dataset.focusKey = 'card-more';
+        more.addEventListener('click', () => {
+          cardAll = !cardAll;
+          renderCard(state);
+        });
+        card.append(more);
+      }
+    }
+
+    // uses, used by and often used with
+    card.append(chipGroup(ctx, state, system, 'Uses', system.uses, true));
+    card.append(
+      chipGroup(ctx, state, system, 'Used by', usersOf(state.drawing, selected).map((s) => s.id), false)
+    );
+    const entry = state.knowledge && state.knowledge.get(system.kind);
+    const goes = (entry && entry.goesWith) || [];
+    if (goes.length) {
+      const group = el('div', 'chip-group');
+      group.append(el('span', 'chip-label', 'Often used with'));
+      for (const kind of goes) {
+        const other = state.knowledge.get(kind);
+        group.append(el('span', 'chip', other ? other.name : kind));
+      }
+      card.append(group);
+    }
+
+    // "Fix all of it" when the list knows an update that repairs the flaws,
+    // and the quiet remove with its undo in the note
+    const info = state.systemInfo && state.systemInfo.get(selected);
+    if (info && info.update && info.update.version && rows.length) {
+      const fix = el('button', 'btn', 'Fix all of it: ' + info.update.version);
+      fix.type = 'button';
+      fix.dataset.focusKey = 'card-fix';
+      fix.addEventListener('click', () => {
+        ctx.setDrawing(
+          (drawing) => setVersion(drawing, selected, info.update),
+          system.name + ' ' + info.update
+        );
+      });
+      card.append(fix);
+    }
+    card.append(removeButton(ctx, state, state.knowledge, system, { class: 'map-card-remove' }));
+  }
+
+  function line(dt, dd) {
+    const wrap = document.createElement('p');
+    wrap.className = 'map-card-line';
+    const t = document.createElement('strong');
+    t.textContent = dt + ': ';
+    wrap.append(t, document.createTextNode(dd));
+    return wrap;
+  }
+
+  function stop() {
+    scene.stop();
+  }
+
+  return { init, refresh, stop, setForm, get form() { return form; } };
+}
+
+function readForm() {
+  try {
+    const v = window.localStorage.getItem(FORM_KEY);
+    return v === 'lists' || v === 'drawing' ? v : null;
+  } catch {
+    return null;
+  }
+}
+function readArrangement() {
+  try {
+    const v = window.localStorage.getItem(ARRANGE_KEY);
+    return ['layers', 'reach', 'urgency'].includes(v) ? v : 'layers';
+  } catch {
+    return 'layers';
+  }
+}
+function write(key, value) {
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {
+    // never fatal
+  }
+}

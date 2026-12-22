@@ -94,29 +94,66 @@ export function sign(glyphKind, n) {
   return span;
 }
 
-// The icon of one system: the product's filled logo when we have one, else the
-// role's line icon from the environment, else two letters. roleIcons maps a
-// kind to its line path.
+// Which kind of icon a system gets: its filled logo, the role's or its own line
+// path, or a plain box. Never letters.
+export function iconKindFor(kind, roleIcons) {
+  if (PRODUCT_LOGOS[kind]) return 'logo';
+  if (roleIcons && roleIcons.get(kind)) return 'line';
+  return 'box';
+}
+
+// The lightness of a logo colour, as in the prototype. Pure for the tests.
+export function lum(hex) {
+  const n = parseInt(hex, 16);
+  return (0.3 * (n >> 16) + 0.59 * ((n >> 8) & 255) + 0.11 * (n & 255)) / 255;
+}
+
+function mixHex(a, b, t) {
+  const pa = parseInt(a.slice(1), 16);
+  const pb = parseInt(b.slice(1), 16);
+  const ch = (shift) => {
+    const ca = (pa >> shift) & 255;
+    const cb = (pb >> shift) & 255;
+    return Math.round(ca + (cb - ca) * t);
+  };
+  return 'rgb(' + ch(16) + ', ' + ch(8) + ', ' + ch(0) + ')';
+}
+
+function themeDark() {
+  const t = document.documentElement.getAttribute('data-theme');
+  if (t) return t === 'dark';
+  return window.matchMedia('(prefers-color-scheme: dark)').matches;
+}
+
+// The fill of a logo: as in the prototype, a logo too light for a light page
+// becomes the ink, one too dark for a dark page lightens with white. Pure.
+export function logoFill(hex, dark) {
+  const l = lum(hex);
+  if (dark) return l < 0.45 ? mixHex('#' + hex, '#ffffff', 0.5) : '#' + hex;
+  return l > 0.8 ? 'var(--ink)' : '#' + hex;
+}
+
+// The icon of one system: the product's filled logo when we have one, else a
+// line icon (its own or its role's), else a plain box, never letters.
 export function iconNode(kind, name, roleIcons) {
   const box = el('span', 'icon');
   box.setAttribute('aria-hidden', 'true');
-  const logo = PRODUCT_LOGOS[kind];
-  if (logo) {
+  const kindOf = iconKindFor(kind, roleIcons);
+  if (kindOf === 'logo') {
+    const logo = PRODUCT_LOGOS[kind];
     const svg = svgEl('svg', { viewBox: '0 0 24 24' });
-    svg.append(svgEl('path', { fill: '#' + logo[0], d: logo[1] }));
+    svg.append(svgEl('path', { fill: logoFill(logo[0], themeDark()), d: logo[1] }));
     box.append(svg);
     return box;
   }
+  const svg = svgEl('svg', { viewBox: '0 0 24 24' });
   const line = roleIcons && roleIcons.get(kind);
   if (line) {
-    const svg = svgEl('svg', { viewBox: '0 0 24 24' });
     svg.append(svgEl('path', { fill: 'none', stroke: 'currentColor', 'stroke-width': 1.6, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', d: line }));
-    box.append(svg);
-    return box;
+  } else {
+    svg.append(svgEl('rect', { x: 4, y: 4, width: 16, height: 16, rx: 4, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.6 }));
   }
-  const words = String(name || kind).trim().split(/\s+/);
-  const letters = words.length >= 2 ? words[0][0] + words[1][0] : String(name || kind).slice(0, 2);
-  box.append(el('b', null, letters.toUpperCase()));
+  box.append(svg);
   return box;
 }
 

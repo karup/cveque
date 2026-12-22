@@ -2,7 +2,7 @@
    the default, a prefers-color-scheme fallback, then the ?theme= override. */
 :root{
   color-scheme:light dark;
-  --page:#f3f3f1; --panel:#fff; --sunk:#f3f3f1;
+  --page:#f3f3f1; --panel:#fff; --sunk:#f3f3f1; --floor:#f9f9f7;
   --ink:#16171a; --ink-2:#565a62; --line:#dfdfdc;
   --edge:#8a8d94;
   --p1x:#b4123a; --p1:#ec6a1e; --p2:#7650c8; --p3:#1a8db3; --p4:#8b8f97;
@@ -11,7 +11,7 @@
 }
 @media (prefers-color-scheme:dark){
   :root{
-    --page:#111214; --panel:#1a1b1e; --sunk:#232428;
+    --page:#111214; --panel:#1a1b1e; --sunk:#232428; --floor:#1e2024;
     --ink:#f0f0ee; --ink-2:#a9adb5; --line:#313339;
     --edge:#7a7e87;
     --p1x:#d8365a; --p1:#d9822a; --p2:#8468e6; --p3:#27a3b8; --p4:#7d828b;
@@ -20,7 +20,7 @@
 }
 :root[data-theme=light]{
   color-scheme:light;
-  --page:#f3f3f1; --panel:#fff; --sunk:#f3f3f1;
+  --page:#f3f3f1; --panel:#fff; --sunk:#f3f3f1; --floor:#f9f9f7;
   --ink:#16171a; --ink-2:#565a62; --line:#dfdfdc;
   --edge:#8a8d94;
   --p1x:#b4123a; --p1:#ec6a1e; --p2:#7650c8; --p3:#1a8db3; --p4:#8b8f97;
@@ -28,7 +28,7 @@
 }
 :root[data-theme=dark]{
   color-scheme:dark;
-  --page:#111214; --panel:#1a1b1e; --sunk:#232428;
+  --page:#111214; --panel:#1a1b1e; --sunk:#232428; --floor:#1e2024;
   --ink:#f0f0ee; --ink-2:#a9adb5; --line:#313339;
   --edge:#7a7e87;
   --p1x:#d8365a; --p1:#d9822a; --p2:#8468e6; --p3:#27a3b8; --p4:#7d828b;
@@ -382,6 +382,81 @@ body[data-view=environment] .wrap{max-width:none;padding-inline:32px}
 .env-dialog h2{margin-bottom:.5rem}
 .env-dialog p{margin:0;color:var(--ink-2)}
 .env-dialog-acts{display:flex;gap:.6rem;justify-content:flex-end;margin-top:1.1rem}
+
+/* the drawing: the switch, the canvas, the tiles over it, the dock inside at
+   the bottom and the card inside at the right. While the drawing is open the
+   page does not scroll: the picture takes the rest of the height. */
+body.map-open footer{display:none}
+body.map-open{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
+body.map-open .bar,body.map-open #main{width:100%;max-width:none;margin-inline:0;padding-inline:32px}
+body.map-open #main{display:flex;flex-direction:column;flex:1;min-height:0;overflow:hidden}
+body.map-open #env-view{flex:1;min-height:0;display:flex;flex-direction:column}
+body.map-open #env-work{flex:1;min-height:0;display:flex;flex-direction:column}
+body.map-open #env-work > .env-foot{display:none}
+body.map-open .env-head h1{font-size:2rem}
+body.map-open .env-head{padding-block:.5rem 0}
+/* the counters on the left and the switches on the right, one row */
+.map-controls{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;margin-bottom:.6rem}
+.map-controls .counters{margin-bottom:0}
+.map-controls .map-bar{margin-left:auto}
+@media(max-width:1199px){.map-controls .map-bar{margin-left:0}}
+.map-bar{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap}
+.seg{display:inline-flex;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:3px;gap:2px}
+.seg button{border:0;background:none;border-radius:999px;min-height:36px;padding:.25rem 1rem;font-weight:600;color:var(--ink-2);cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--page)}
+.map{position:relative;flex:1;min-height:480px;display:block}
+.map-area{position:absolute;inset:0;overflow:hidden;touch-action:none;background:transparent}
+.map-card{position:absolute;top:0;right:0;bottom:92px;width:304px;overflow-x:hidden;overflow-y:auto;border:1px solid var(--line);border-radius:16px;background:var(--panel);padding:1rem;display:flex;flex-wrap:wrap;gap:.5rem;align-content:start}
+.map-card > h2,.map-card > .map-card-line{flex-basis:100%}
+.map-card .btn{flex:0 1 auto}
+.map-dock{position:absolute;left:14px;right:14px;bottom:14px;height:64px;display:flex;gap:.5rem;align-items:center;border-radius:22px;background:var(--panel);box-shadow:0 2px 4px rgb(28 35 51 / .12),0 14px 34px rgb(28 35 51 / .12);padding:0 .8rem}
+.map-dock .dock-items{flex:1 1 auto;min-width:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;-webkit-user-select:none;user-select:none;mask-image:linear-gradient(90deg,#000 0,#000 calc(100% - 28px),transparent)}
+.map-dock .dock-items::-webkit-scrollbar{display:none}
+.map-dock .dock-items.at-end{mask-image:none}
+.dock-arrow{border:0;background:none;color:var(--ink-2);font-size:1rem;min-width:28px;min-height:40px;cursor:pointer;flex:none}
+.map-canvas{position:absolute;inset:0}
+.map-tiles{position:absolute;inset:0}
+.tile{position:absolute;display:grid;place-items:center;border:0;border-radius:18px;background:var(--panel);box-shadow:0 2px 4px rgb(28 35 51 / .12),0 14px 34px rgb(28 35 51 / .12);cursor:grab;touch-action:none;color:inherit;padding:0;animation:tilefloat 5.7s ease-in-out infinite}
+/* the float moves the `translate` property, so `transform` stays free for
+   the glide to a new place */
+@keyframes tilefloat{0%,100%{translate:0 0}50%{translate:0 -2.4px}}
+body.no-motion .tile,body.no-motion .tile-sugg{animation:none}
+@media(prefers-reduced-motion:reduce){.tile,.tile-sugg{animation:none}}
+.tile svg{width:50%;height:50%}
+/* the tile is the only frame: the icon inside brings none of its own */
+.tile .icon{background:transparent;box-shadow:none;border-radius:0}
+.tile-name{position:absolute;top:calc(100% + 19px);left:50%;transform:translateX(-50%);font-size:13px;font-weight:650;white-space:nowrap;background:var(--page);padding:0 4px;border-radius:4px;color:var(--ink)}
+.tile.bare .tile-name{top:calc(100% + 6px)}
+.tile.sel{box-shadow:0 0 0 4px var(--ink)}
+.tile.dim{opacity:.35}
+.tile.hit{box-shadow:0 0 0 6px var(--p3)}
+.tile.ok::after{content:"✓";position:absolute;right:2px;top:2px;width:16px;height:16px;border-radius:8px;background:#16804c;color:#fff;font-size:11px;line-height:16px;text-align:center}
+.tile-sugg{position:absolute;transform:translate(-50%,-50%);border:1.5px dashed var(--edge);border-radius:14px;background:var(--panel);color:var(--ink-2);font-size:.7rem;font-weight:600;padding:.3rem .5rem;min-height:32px;cursor:pointer}
+.map-bin{position:absolute;right:330px;bottom:74px;border:1.5px dashed var(--p1x);border-radius:14px;background:var(--panel);color:var(--p1x);font-weight:650;padding:.8rem 1.2rem;min-height:48px;cursor:pointer}
+.map-card h2{margin:0;font-size:1.1rem}
+.map-card-line{margin:0;color:var(--ink-2);font-size:.9rem}
+.map-card .btn{justify-self:start}
+.map-card-head{display:flex;align-items:center;gap:.6rem;flex-basis:100%}
+.map-card-head h2{flex:1}
+.map-card-head .icon{width:32px;height:32px}
+.map-card-close{border:0;background:none;color:var(--ink-2);font-size:1.3rem;line-height:1;min-width:32px;min-height:32px;cursor:pointer;flex:none}
+.map-card-label{flex-basis:100%;margin:.5rem 0 0;font-size:.75rem;font-weight:700;color:var(--ink-2);text-transform:uppercase;letter-spacing:.05em}
+.map-card-cve{flex-basis:100%;display:flex;align-items:center;gap:.4rem;font-size:.85rem;flex-wrap:wrap}
+.map-card-was{color:var(--ink-2);font-size:.78rem}
+.map-card-remove{color:var(--ink-2)}
+.dock-q{min-height:40px;border:1px solid var(--edge);border-radius:10px;background:var(--panel);padding:.3rem .7rem;color:inherit;flex:none;width:9rem}
+.dock-items{display:flex;gap:.4rem;flex:none}
+.dock-chip{display:inline-flex;align-items:center;justify-content:center;border:0;background:transparent;padding:.2rem;min-width:40px;min-height:40px;cursor:grab;color:inherit;font:inherit}
+.dock-chip svg{width:24px;height:24px}
+.dock-name{display:none}
+.dock-q:focus ~ .dock-items .dock-name, .map-dock.typing .dock-name{display:inline}
+.drag-ghost{position:fixed;width:44px;height:44px;margin:-22px;border-radius:14px;background:var(--panel);box-shadow:0 8px 24px rgb(0 0 0 / .3);pointer-events:none;z-index:60}
+.drag-hint{position:fixed;border-radius:8px;background:var(--ink);color:var(--page);font-size:.8rem;font-weight:600;padding:.25rem .6rem;pointer-events:none;z-index:60}
+@media(max-width:1000px){
+  /* the card becomes a sheet from below, at most 58% of the screen */
+  .map-card{position:fixed;left:12px;right:12px;bottom:12px;top:auto;width:auto;max-height:58%;border-radius:16px;z-index:40}
+}
+@media(max-width:900px){.map-area{inset:0 0 64px 0}}
 
 /* on a phone the two columns stack, a system is two lines, and the file
    actions sit behind one File button */

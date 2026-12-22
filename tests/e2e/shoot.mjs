@@ -110,6 +110,48 @@ async function main() {
       }
     }
 
+    // the drawing: the example at the start, the arrangements, one selected
+    // and one with a firewall, in light and dark at 1440, and the phone
+    const loadMap = async (pg) => {
+      await sleep(900);
+      await pg.ev(`document.getElementById('empty-example').click()`);
+      for (let i = 0; i < 60; i++) {
+        await sleep(150);
+        if (await pg.ev(`document.querySelectorAll('#map-area .tile').length > 0`)) break;
+      }
+      await sleep(500);
+    };
+    for (const theme of ['light', 'dark']) {
+      const pg = await open(base + '/?theme=' + theme, { w: 1440, h: 1000 });
+      await loadMap(pg);
+      const tag = theme + '-1440';
+      await pg.shot(path.join(SHOTS, 'map-start-' + tag + '.webp'), true);
+      await pg.ev(`document.querySelector('[data-arrange=reach]').click()`);
+      await sleep(900); // let the tiles glide to their new places
+      await pg.shot(path.join(SHOTS, 'map-reach-' + tag + '.webp'), true);
+      await pg.ev(`document.querySelector('[data-arrange=urgency]').click()`);
+      await sleep(900);
+      await pg.shot(path.join(SHOTS, 'map-urgency-' + tag + '.webp'), true);
+      await pg.ev(`document.querySelector('[data-arrange=layers]').click()`);
+      await sleep(900);
+      // a system with findings and offers, not the internet: Jenkins
+      await pg.ev(`(() => { const b = [...document.querySelectorAll('#map-area .tile')].find((t) => /Jenkins/.test(t.getAttribute('aria-label') || '')); (b || document.querySelector('#map-area .tile')).click(); })()`);
+      await sleep(900);
+      await pg.shot(path.join(SHOTS, 'map-selected-' + tag + '.webp'), true);
+      const chip = await pg.ev(`(() => { const b = [...document.querySelectorAll('.dock-chip')].find((x) => /Firewall/i.test(x.textContent)); b.scrollIntoView({ block: 'center', inline: 'center' }); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+      const area = await pg.ev(`(() => { const r = document.getElementById('map-area').getBoundingClientRect(); return { x: r.x + r.width * 0.15, y: r.y + r.height * 0.85 }; })()`);
+      await pg.mouse('mousePressed', chip.x, chip.y);
+      await pg.mouse('mouseMoved', area.x, area.y);
+      await pg.mouse('mouseReleased', area.x, area.y);
+      await sleep(600);
+      await pg.shot(path.join(SHOTS, 'map-firewall-' + tag + '.webp'), true);
+      pg.close();
+    }
+    const phoneMap = await open(base + '/?theme=light', { w: 390, h: 1400 });
+    await loadMap(phoneMap);
+    await phoneMap.shot(path.join(SHOTS, 'map-start-light-390.webp'), true);
+    phoneMap.close();
+
     // the 390 px composite of the start and results screens
     const frame = await open(base + '/shots/phone.html', { w: 1720, h: 2500 });
     await sleep(2500);

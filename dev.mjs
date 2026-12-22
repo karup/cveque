@@ -82,6 +82,9 @@ export function createDevServer(options = {}) {
   } = options;
   const site = path.join(root, 'site');
   const mockData = mock ? loadMock(root) : null;
+  // the perf mode: 25 synthetic CVEs per product, so a drawing of 40 systems
+  // carries around a thousand findings
+  if (mockData && mockMode === 'perf') perfExpand(mockData);
   // slow mode answers with a changing delay, first answer slowest, so a race
   // between two requests can be told apart
   const ctx = { site, root, mock, mockMode, mockData, apiUrl, slowCount: 0 };
@@ -96,6 +99,34 @@ export function createDevServer(options = {}) {
     });
   });
   return server;
+}
+
+// The perf mode: 30 synthetic CVEs per product, so a drawing of 40 systems
+// carries around a thousand findings. The records follow the shape of the
+// real ones, so the ladder and the lookup work as always.
+function perfExpand(mockData) {
+  let n = 0;
+  for (const entry of Object.values(mockData.products.data)) {
+    for (let i = 0; i < 30; i++) {
+      const id = 'CVE-2020-' + String(++n).padStart(5, '0');
+      const score = 3 + ((n * 7) % 70) / 10;
+      const epss = (((n * 13) % 95) / 100) + 0.01;
+      mockData.cves[id] = {
+        cvss: {
+          score,
+          version: '3.1',
+          severity: 'MEDIUM',
+          vector: 'AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:N',
+          source: 'NVD',
+        },
+        epss: { score: epss, percentile: epss },
+        kev: null,
+        vendor: 'Perf',
+        product: 'perf',
+      };
+      entry.cves.push({ cve: id, since: null, fixed: '9.9.9', cvss: score, epss, kev: null });
+    }
+  }
 }
 
 function loadMock(root) {
@@ -710,8 +741,8 @@ function parseArgs(argv) {
     else if (arg.startsWith('--mock=')) {
       options.mock = true;
       options.mockMode = arg.slice('--mock='.length);
-      if (!['slow', 'error', 'no_data'].includes(options.mockMode)) {
-        console.error('--mock takes slow, error or no_data');
+      if (!['slow', 'error', 'no_data', 'perf'].includes(options.mockMode)) {
+        console.error('--mock takes slow, error, no_data or perf');
         process.exit(2);
       }
     } else if (arg.startsWith('--port=')) options.port = Number(arg.slice('--port='.length));
