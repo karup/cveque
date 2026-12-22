@@ -74,20 +74,20 @@ export function createSystems(ctx) {
   // --- the rows -----------------------------------------------------------
 
   function countsOf(st, id) {
-    const out = { days3: 0, days14: 0, days60: 0, daysNull: 0, unsure: 0, total: 0 };
+    const out = { p1plus: 0, p1: 0, p2: 0, p3: 0, p4: 0, unscored: 0, unsure: 0, total: 0 };
     for (const row of st.findings) {
       if (row.system !== id) continue;
-      if (row.days === 3) out.days3 += 1;
-      else if (row.days === 14) out.days14 += 1;
-      else if (row.days === 60) out.days60 += 1;
-      else out.daysNull += 1;
+      const slot = { 'P1+': 'p1plus', P1: 'p1', P2: 'p2', P3: 'p3', P4: 'p4' }[row.priority];
+      if (slot) out[slot] += 1;
+      else out.unscored += 1;
       out.total += 1;
     }
     for (const row of st.unsure) if (row.system === id) out.unsure += 1;
     return out;
   }
 
-  // The signs of one system's counts, and the words a screen reader gets.
+  // The signs of one system's counts, by priority, and the words a screen
+  // reader gets. Five priority signs fit on one line.
   function countsNode(counts) {
     const box = el('div', 'sys-counts');
     const words = [];
@@ -96,10 +96,11 @@ export function createSystems(ctx) {
       box.append(sign(kind, n));
       words.push(n + ' ' + word);
     };
-    add('p1x', counts.days3, 'in 3 days');
-    add('p1', counts.days14, 'within two weeks');
-    add('p2', counts.days60, 'within two months');
-    add('p4', counts.daysNull, 'at the next upgrade');
+    add('p1x', counts.p1plus, 'P1+');
+    add('p1', counts.p1, 'P1');
+    add('p2', counts.p2, 'P2');
+    add('p3', counts.p3, 'P3');
+    add('p4', counts.p4, 'P4');
     add('none', counts.unsure, 'to check by hand');
     box.setAttribute('aria-label', words.length ? words.join(', ') : 'no CVEs yet');
     // the box stays in the layout even when empty, so the column it sits in
@@ -115,16 +116,17 @@ export function createSystems(ctx) {
     const knowledge = st.knowledge;
     const byId = new Map(st.drawing.systems.map((s) => [s.id, s]));
     const real = st.drawing.systems.filter((s) => s.kind !== INTERNET);
-    // most urgent first: the shortest deadline of the system, then the name
-    const urgency = new Map();
+    // the systems in the order of their first CVE in inOrder (st.findings is
+    // already sorted that way), so the most urgent system leads; systems
+    // without findings keep their name order at the end
+    const firstIndex = new Map();
+    let seq = 0;
     for (const row of st.findings) {
-      const rank = dayRankOf(row.days);
-      const held = urgency.get(row.system);
-      if (held === undefined || rank < held) urgency.set(row.system, rank);
+      if (!firstIndex.has(row.system)) firstIndex.set(row.system, seq++);
     }
     real.sort((a, b) => {
-      const ra = urgency.has(a.id) ? urgency.get(a.id) : Infinity;
-      const rb = urgency.has(b.id) ? urgency.get(b.id) : Infinity;
+      const ra = firstIndex.has(a.id) ? firstIndex.get(a.id) : Infinity;
+      const rb = firstIndex.has(b.id) ? firstIndex.get(b.id) : Infinity;
       if (ra !== rb) return ra - rb;
       return a.name.localeCompare(b.name);
     });
@@ -329,6 +331,8 @@ export function createSystems(ctx) {
       }
       const inf = influence(st.drawing, system.id, st.rawFindings, knowledge);
       const parts = [];
+      if (inf.lowered) parts.push(plural(inf.lowered, 'CVE') + ' drop a priority');
+      if (inf.raised) parts.push(plural(inf.raised, 'CVE') + ' rise a priority');
       if (inf.later) parts.push(plural(inf.later, 'CVE') + ' can wait longer');
       if (inf.sooner) parts.push(plural(inf.sooner, 'CVE') + ' are more urgent');
       if (inf.moved) parts.push(plural(inf.moved, 'CVE') + ' change order');
@@ -515,11 +519,11 @@ export function createSystems(ctx) {
   function helpButton(st, knowledge, system, offer) {
     const name = kindName(knowledge, offer.kind);
     const where = offer.kind === 'backup' ? 'behind' : 'in front';
-    const text =
-      offer.later > 0
-        ? name + ' ' + where + ': ' + plural(offer.later, 'CVE') + ' can wait longer'
-        : name + ' ' + where + ': ' + offer.moved + ' ' + (offer.moved === 1 ? 'CVE moves' : 'CVEs move') + ' down the list';
-    const button = el('button', 'btn', text);
+    const bits = [];
+    if (offer.lowered) bits.push(plural(offer.lowered, 'CVE') + ' drop a priority');
+    if (offer.later) bits.push(plural(offer.later, 'CVE') + ' can wait longer');
+    if (offer.moved) bits.push(offer.moved + ' ' + (offer.moved === 1 ? 'CVE moves' : 'CVEs move') + ' down the list');
+    const button = el('button', 'btn', name + ' ' + where + ': ' + bits.join(', '));
     button.type = 'button';
     button.dataset.focusKey = 'help-' + system.id + '-' + offer.kind;
     button.addEventListener('click', () => {

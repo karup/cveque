@@ -25,6 +25,31 @@ import {
 // A kind the page does not know is judged as an ordinary system.
 const UNKNOWN_IMPACT = 1;
 
+// The priorities, most urgent first, as a rank. P1+ is the attacked list,
+// then severity and likelihood from the lookup. Unscored is last.
+const PRIORITY_RANK = { 'P1+': 0, P1: 1, P2: 2, P3: 3, P4: 4, Unscored: 5 };
+
+function prioRank(value) {
+  const rank = PRIORITY_RANK[value];
+  return rank === undefined ? 5 : rank;
+}
+
+// A priority word the table may not know counts as unscored.
+function normPriority(value) {
+  return PRIORITY_RANK[value] === undefined ? 'Unscored' : value;
+}
+
+// The environment can only answer "how likely": a system nobody reaches from
+// outside counts as not likely, which lowers a severe-but-attacked-or-likely
+// flaw one step. P1+ never changes (attackers already use it), and a priority
+// never goes up here.
+function loweredPriority(base, exposed) {
+  if (exposed) return base;
+  if (base === 'P1') return 'P2';
+  if (base === 'P3') return 'P4';
+  return base;
+}
+
 /**
  * Judge every finding against the drawing. Gives one result per finding, in
  * the same order: {system, cve, days, triage, exposed, attacked, estimated,
@@ -57,24 +82,29 @@ export function influence(drawing, id, findings, knowledge) {
   let later = 0;
   let sooner = 0;
   let moved = 0;
+  let lowered = 0;
+  let raised = 0;
   withIt.forEach((row, i) => {
     const other = withoutIt[i];
+    const pr = prioRank(row.priority) - prioRank(other.priority);
+    if (pr > 0) lowered += 1;
+    else if (pr < 0) raised += 1;
     const withRank = dayRank(row.days);
     const withoutRank = dayRank(other.days);
     if (withRank > withoutRank) later += 1;
     else if (withRank < withoutRank) sooner += 1;
     else if (row.held !== other.held || row.value !== other.value) moved += 1;
   });
-  return { later, sooner, moved };
+  return { later, sooner, moved, lowered, raised };
 }
 
 /**
  * What would help this system: try the guards that fit the data and count
- * how many findings could wait longer (later) or only change held or value
- * (moved) with each. Only for a system that has a finding of 14 days or
- * less and is not a guard, not a part and not the internet. Gives up to two
- * {kind, later, moved}, the most help first. One that only changes the order
- * (later: 0) is offered as that; one that changes nothing is left out.
+ * how many findings drop a priority (lowered), could wait longer (later) or
+ * only change held or value (moved) with each. Only for a system that has a
+ * P1+ or P1, or a finding of 14 days or less, and is not a guard, not a part
+ * and not the internet. Gives up to two {kind, later, moved, lowered}, the
+ * most help first. One that changes nothing is left out.
  */
 export function whatWouldHelp(drawing, id, findings, knowledge) {
   const system = drawing.systems.find((s) => s.id === id);
@@ -83,8 +113,12 @@ export function whatWouldHelp(drawing, id, findings, knowledge) {
   if (flags.inFront || system.kind === INTERNET) return [];
   if (hostOf(drawing, id, knowledge) !== id) return [];
   const now = judge(drawing, findings, knowledge);
+  // The guards are worth trying when the system carries a P1+ or P1, or a
+  // finding of 14 days or less.
   const urgent = now.some(
-    (row) => row.system === id && row.days !== null && row.days <= 14
+    (row) =>
+      row.system === id &&
+      (row.base === 'P1+' || row.base === 'P1' || (row.days !== null && row.days <= 14))
   );
   if (!urgent) return [];
   const kinds = helpKinds(system, flags, knowledge);
@@ -101,7 +135,10 @@ export function whatWouldHelp(drawing, id, findings, knowledge) {
     const after = judge(withIt, findings, knowledge);
     let later = 0;
     let moved = 0;
+    let lowered = 0;
     after.forEach((row, i) => {
+      const pr = prioRank(row.priority) - prioRank(now[i].priority);
+      if (pr > 0) lowered += 1;
       const withRank = dayRank(row.days);
       const nowRank = dayRank(now[i].days);
       if (withRank > nowRank) later += 1;
@@ -112,10 +149,10 @@ export function whatWouldHelp(drawing, id, findings, knowledge) {
         moved += 1;
       }
     });
-    if (later || moved) out.push({ kind, later, moved });
+    if (later || moved || lowered) out.push({ kind, later, moved, lowered });
   }
   return out
-    .sort((a, b) => b.later - a.later || b.moved - a.moved)
+    .sort((a, b) => b.lowered - a.lowered || b.later - a.later || b.moved - a.moved)
     .slice(0, 2);
 }
 
@@ -142,17 +179,21 @@ function dayRank(days) {
 }
 
 /**
- * Order the results inside the list. This order is ours, not CISA's: a
- * shorter deadline first (null last), then triage first, attacked first, not
- * held before held, higher value, higher EPSS (null last), then the CVE id
- * by year and number, then the system id. Gives a new sorted list; the input
- * is not changed.
+ * Order the results inside the list. The priority leads (P1+, P1, P2, P3, P4,
+ * Unscored); inside one priority the deadline and the rest of the order follow,
+ * as before: a shorter deadline first (null last), then triage first, attacked
+ * first, not held before held, higher value, higher EPSS (null last), then the
+ * CVE id by year and number, then the system id. Gives a new sorted list; the
+ * input is not changed.
  */
 export function inOrder(results) {
   return [...(results || [])].sort(compareResults);
 }
 
 function compareResults(a, b) {
+  // The priority leads, most urgent first.
+  const pr = prioRank(a.priority) - prioRank(b.priority);
+  if (pr !== 0) return pr < 0 ? -1 : 1;
   // A shorter deadline first, null last.
   const dayA = dayRank(a.days);
   const dayB = dayRank(b.days);
@@ -224,9 +265,15 @@ function judgeOne(systems, ways, info, exposure, finding, knowledge) {
     automatable: facts.automatable,
     impact: facts.impact,
   });
+  // The priority the lookup gave, and what it is here: a system nobody
+  // reaches from outside counts as not likely, which lowers it one step.
+  const base = normPriority(finding.priority);
+  const priority = loweredPriority(base, exp.exposed);
   return {
     system: finding.system,
     cve: finding.cve === undefined ? null : finding.cve,
+    base,
+    priority,
     days,
     triage,
     exposed: exp.exposed,
@@ -235,7 +282,7 @@ function judgeOne(systems, ways, info, exposure, finding, knowledge) {
     held: held.held,
     value,
     epss: finding.epss === undefined ? null : finding.epss,
-    reasons: reasonsOf(finding, facts, exp, held, own),
+    reasons: reasonsOf(finding, facts, exp, held, own, base, priority),
   };
 }
 
@@ -542,11 +589,22 @@ function allWays(drawing, knowledge) {
   return seen;
 }
 
-// The reasons, in the order the task lists them: attacked, exposed or why
-// not, automatable, impact, held, dependents, backup, estimated. Short
-// plain words.
-function reasonsOf(finding, facts, exp, held, own) {
+// The reasons, in the order the task lists them: the lowered priority first
+// when it changed, then attacked, exposed or why not, automatable, impact,
+// held, dependents, backup, estimated. Short plain words.
+function reasonsOf(finding, facts, exp, held, own, base, priority) {
   const out = [];
+  if (priority !== base) {
+    out.push({
+      code: 'lowered',
+      text:
+        base +
+        ' in general. Here ' +
+        priority +
+        ', because nobody reaches it from outside: ' +
+        exp.reason.text,
+    });
+  }
   if (finding.kev) {
     out.push({ code: 'attacked_kev', text: 'Attackers are using it (CISA)' });
   } else if (finding.sighted === true) {

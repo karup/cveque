@@ -22,7 +22,14 @@ themes at 1440 and 390 px.
 ## The environment view
 
 The header switches between `#environment` (the default) and `#list` (the CVE
-list). The environment view is for what you run:
+list). The priority leads: every finding carries the P1+ to P4 the lookup gave,
+and the rows, the counters and the groups all sort by it. The environment can
+only answer how likely a flaw is, so a system nobody reaches from outside
+counts as not likely, which lowers it one step (P1 to P2, P3 to P4); P1+ never
+changes and a priority never goes up. CISA's deadline stays as extra
+information on each row, but it no longer decides the order.
+
+The environment view is for what you run:
 
 - Say what you run in the "Add a system" field (it searches the knowledge and
   the NVD product names), start with an example company, or open a

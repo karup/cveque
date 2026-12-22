@@ -270,7 +270,9 @@ body[data-view=environment] .wrap{max-width:none;padding-inline:32px}
 .counter{display:inline-flex;align-items:center;gap:.5rem;min-height:44px;padding:.4rem .95rem;border:1px solid var(--edge);border-radius:999px;background:transparent;cursor:pointer;font-weight:600;color:inherit}
 .counter[aria-pressed=true]{background:var(--act);color:var(--act-ink);border-color:var(--act)}
 .counter .g{width:18px;height:18px;flex:none}
-.counter-n{font-variant-numeric:tabular-nums}
+.counter>*{flex:none}
+.counter-n{font-variant-numeric:tabular-nums;white-space:nowrap}
+.counter-label{white-space:nowrap}
 
 .env-cols{display:grid;gap:2rem;align-items:start}
 @media(min-width:900px){.env-cols{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}}
@@ -286,14 +288,14 @@ body[data-view=environment] .wrap{max-width:none;padding-inline:32px}
 /* a system is one line from 700 px, in fixed columns so every row lines up;
    the separator is a shadow so it does not change the row height */
 .sys + .sys{box-shadow:0 -1px 0 var(--line)}
-.sys-row{display:grid;grid-template-columns:minmax(0,1fr) 168px 128px 40px;grid-template-areas:"open counts ver chev";align-items:center;gap:12px;padding-block:.45rem}
+.sys-row{display:grid;grid-template-columns:minmax(0,1fr) 230px 128px 40px;grid-template-areas:"open counts ver chev";align-items:center;gap:12px;padding-block:.45rem}
 .sys-open{grid-area:open;display:flex;align-items:center;gap:12px;min-width:0;border:0;background:none;cursor:pointer;padding:0;font:inherit;color:inherit;text-align:start;min-height:44px}
 .sys-name-wrap{min-width:0;display:grid;gap:1px}
 .sys-name{font-weight:650;overflow-wrap:anywhere}
 .sys-reach{color:var(--ink-2);font-size:.85rem;overflow-wrap:anywhere}
-.sys-counts{grid-area:counts;display:flex;flex-wrap:wrap;gap:.4rem .7rem;align-items:center}
-.sign{display:inline-flex;align-items:center;gap:.3rem;font-weight:650;font-variant-numeric:tabular-nums;color:inherit}
-.sign .g{width:16px;height:16px;flex:none}
+.sys-counts{grid-area:counts;display:flex;flex-wrap:wrap;gap:.4rem .55rem;align-items:center}
+.sign{display:inline-flex;align-items:center;gap:.25rem;font-weight:650;font-variant-numeric:tabular-nums;color:inherit}
+.sign .g{width:15px;height:15px;flex:none}
 .sys-ver{grid-area:ver;display:flex;align-items:center}
 .sys-ver input{min-height:40px;width:7.5rem;border:1px solid var(--edge);border-radius:10px;background:var(--panel);padding:.3rem .6rem;color:inherit;font-variant-numeric:tabular-nums}
 .sys-chev{grid-area:chev;display:grid;place-items:center;color:var(--ink-2)}
@@ -331,14 +333,30 @@ body[data-view=environment] .wrap{max-width:none;padding-inline:32px}
 .fix-head-update,.fix-head-reach{color:var(--ink-2);font-size:.9rem;overflow-wrap:anywhere}
 .fix-head-deadline{color:var(--ink-2);font-size:.9rem;white-space:nowrap}
 .fix-cves{display:grid;gap:.15rem;margin-top:.5rem}
-.fix-cve-row{display:grid;grid-template-columns:20px auto minmax(0,1fr) auto;grid-template-areas:"sign id reason pr";gap:.6rem;align-items:center;width:100%;text-align:start;border:0;background:none;padding:.45rem .3rem;border-radius:10px;cursor:pointer;min-height:44px;color:inherit}
+.fix-cve-row{display:grid;grid-template-columns:20px auto minmax(0,1fr) auto auto auto;grid-template-areas:"sign id reason days pr was";gap:.6rem;align-items:center;width:100%;text-align:start;border:0;background:none;padding:.45rem .3rem;border-radius:10px;cursor:pointer;min-height:44px;color:inherit}
 .fix-cve-row:hover{background:var(--sunk)}
 .fix-cve-row .sign{grid-area:sign}
 .fix-cve-id{grid-area:id;font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap}
 .fix-cve-reason{grid-area:reason;color:var(--ink-2);font-size:.9rem;overflow-wrap:anywhere}
+.fix-cve-days{grid-area:days;color:var(--ink-2);font-size:.8rem;white-space:nowrap}
 .fix-cve-pr{grid-area:pr;font-size:.75rem;font-weight:600;border:1px solid var(--line);border-radius:6px;padding:.05rem .35rem;color:var(--ink-2)}
+.fix-cve-was{grid-area:was;color:var(--ink-2);font-size:.75rem;white-space:nowrap}
+/* below the wide desktop the right column is narrow: the reason goes on its
+   own line so nothing is squeezed out of the row */
+@media(max-width:1200px){
+  .fix-cve-row{grid-template-columns:20px minmax(0,1fr) auto auto;grid-template-areas:"sign id pr was" "reason reason reason days";row-gap:.15rem}
+}
+/* on a phone the id takes the whole first line, the reason the second, and
+   the small deadline and the "was" note the third, so nothing is cut */
+@media(max-width:699px){
+  .fix-cve-row{grid-template-columns:20px minmax(0,1fr) auto auto;grid-template-areas:"sign id pr pr" "reason reason reason reason" "days days was was";row-gap:.15rem}
+  .counters{gap:.4rem}
+  .counter{padding:.35rem .5rem;gap:.4rem}
+}
 .fix-more{border:0;background:none;color:var(--ink);font-weight:600;cursor:pointer;padding:.5rem .3rem;min-height:40px;text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--edge)}
 .fix-cve-detail{background:var(--sunk);border-radius:10px;padding:.8rem 1rem;margin-block:.3rem .5rem;display:grid;gap:.5rem}
+.fix-prio{font-weight:650;margin:0}
+.fix-lowered,.fix-deadline{color:var(--ink-2);margin:0}
 .fix-reasons{margin:0;padding-inline-start:1.2rem;display:grid;gap:.2rem;font-size:.9375rem}
 .fix-triage{color:var(--p1x);font-weight:650;margin:0}
 .fix-why,.fix-fixed,.fix-kev,.fix-estimated{margin:0;font-size:.9375rem}
@@ -371,12 +389,15 @@ body[data-view=environment] .wrap{max-width:none;padding-inline:32px}
   .bar{flex-wrap:wrap;gap:.5rem}
   .viewnav{order:3;width:100%}
   .meta-date{margin-inline-start:0}
+  .env-head{position:relative}
+  .env-head-main{padding-inline-end:3.4rem}
   .env-head-acts{display:none}
-  .env-file-btn{display:inline-flex}
+  .env-file-btn{display:inline-flex;position:absolute;top:0;right:0}
   .sys-row{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"open chev" "counts ver";row-gap:.5rem}
   .sys-chev{justify-self:end}
   .sys-facts>div{grid-template-columns:1fr}
-  .counter{flex:1 1 auto;justify-content:center}
+  .counters{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}
+  .counter{justify-content:center}
 }
 
 @media(prefers-reduced-motion:reduce){*{transition:none !important}}

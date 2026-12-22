@@ -503,7 +503,7 @@ test('whatWouldHelp offers the guards that fit the system', () => {
     [makeFinding(ids.tomcat, { weakness: 'CWE-89' })],
     knowledge
   );
-  assert.deepEqual(web, [{ kind: 'waf', later: 0, moved: 1 }]);
+  assert.deepEqual(web, [{ kind: 'waf', later: 0, moved: 1, lowered: 0 }]);
 
   // A system without a finding of 14 days or less gets no offer.
   const calm = whatWouldHelp(
@@ -546,4 +546,73 @@ test('an open way names the system the internet reaches it through', () => {
   const [hapRow] = judge(wired.drawing, [makeFinding(hap.id, {})], knowledge);
   const hapReason = hapRow.reasons.find((r) => r.code === 'exposure_open');
   assert.equal(hapReason.text, 'the internet reaches it directly');
+});
+
+test('the priority lowers one step when nobody reaches the system, and never up', () => {
+  const bases = ['P1+', 'P1', 'P2', 'P3', 'P4', 'Unscored'];
+  const lower = { P1: 'P2', P3: 'P4' };
+  const rank = { 'P1+': 0, P1: 1, P2: 2, P3: 3, P4: 4, Unscored: 5 };
+  for (const base of bases) {
+    // exposed: nothing changes, not even P1+
+    const net = add(emptyDrawing(), 'internet');
+    const t1 = add(net.drawing, 'postgres');
+    const exposed = connect(t1.drawing, net.id, t1.id).drawing;
+    const [e] = judge(exposed, [makeFinding(t1.id, { priority: base })], knowledge);
+    assert.equal(e.base, base, 'exposed base ' + base);
+    assert.equal(e.priority, base, 'exposed ' + base);
+    // not exposed: P1 becomes P2, P3 becomes P4, the rest stay
+    const t2 = add(emptyDrawing(), 'postgres');
+    const [u] = judge(t2.drawing, [makeFinding(t2.id, { priority: base })], knowledge);
+    assert.equal(u.base, base, 'alone base ' + base);
+    assert.equal(u.priority, lower[base] || base, 'alone ' + base);
+    assert.ok(rank[u.priority] >= rank[base], 'never up ' + base);
+    if (u.priority !== base) {
+      assert.equal(u.reasons[0].code, 'lowered');
+      assert.ok(u.reasons[0].text.startsWith(base + ' in general. Here ' + u.priority));
+    }
+  }
+});
+
+test('the order of 300 random findings never puts a lower priority first', () => {
+  // a fixed seed, so the run is the same every time
+  let s = 987654321;
+  const rnd = () => {
+    s = (s * 1103515245 + 12345) & 0x7fffffff;
+    return s / 0x7fffffff;
+  };
+  const rank = { 'P1+': 0, P1: 1, P2: 2, P3: 3, P4: 4, Unscored: 5 };
+  const bases = Object.keys(rank);
+  const net = add(emptyDrawing(), 'internet');
+  const target = add(net.drawing, 'postgres');
+  const drawing = connect(target.drawing, net.id, target.id).drawing;
+  const findings = [];
+  for (let i = 0; i < 300; i++) {
+    findings.push(
+      makeFinding(target.id, {
+        cve: 'CVE-2024-' + String(i).padStart(4, '0'),
+        priority: bases[Math.floor(rnd() * bases.length)],
+        epss: rnd(),
+      })
+    );
+  }
+  const ordered = inOrder(judge(drawing, findings, knowledge));
+  for (let i = 1; i < ordered.length; i++) {
+    assert.ok(
+      rank[ordered[i - 1].priority] <= rank[ordered[i].priority],
+      'order broken at ' + i + ': ' + ordered[i - 1].priority + ' before ' + ordered[i].priority
+    );
+  }
+});
+
+test('inside one priority the deadline leads, then the EPSS', () => {
+  const byDeadline = inOrder([
+    { system: 'a', cve: 'CVE-2024-2', priority: 'P2', days: 60, epss: 0.9 },
+    { system: 'b', cve: 'CVE-2024-1', priority: 'P2', days: 3, epss: 0.1 },
+  ]);
+  assert.equal(byDeadline[0].cve, 'CVE-2024-1');
+  const byEpss = inOrder([
+    { system: 'a', cve: 'CVE-2024-2', priority: 'P2', days: 14, epss: 0.1 },
+    { system: 'b', cve: 'CVE-2024-1', priority: 'P2', days: 14, epss: 0.9 },
+  ]);
+  assert.equal(byEpss[0].cve, 'CVE-2024-1');
 });

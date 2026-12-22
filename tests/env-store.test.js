@@ -556,7 +556,16 @@ test('effect counts later, sooner, gone and new between two states', () => {
       { system: 't1', cve: 'CVE-4', days: 60 }, // new
     ],
   };
-  assert.deepEqual(effect(before, after), { later: 1, sooner: 1, gone: 1, new: 1 });
+  assert.deepEqual(effect(before, after), {
+    later: 1,
+    sooner: 1,
+    gone: 1,
+    new: 1,
+    lowered: 0,
+    raised: 0,
+    lowFrom: null,
+    lowTo: null,
+  });
 });
 
 test('undo and redo walk the history and keep at most 50 steps', async () => {
@@ -582,4 +591,22 @@ test('undo and redo walk the history and keep at most 50 steps', async () => {
   // undo 50 times reaches the start of the kept history, no further
   for (let i = 0; i < 60; i += 1) store.undo();
   assert.equal(store.state.canUndo, false);
+});
+test('effect counts lowered and later separately', () => {
+  const row = (over) => ({ system: 'a', cve: 'CVE-2024-1', days: 3, priority: 'P1', ...over });
+  // lowered only: the same deadline, the priority drops a step
+  let e = effect({ findings: [row({})] }, { findings: [row({ priority: 'P2' })] });
+  assert.equal(e.lowered, 1);
+  assert.equal(e.later, 0);
+  assert.equal(e.raised, 0);
+  // later only: the same priority, the deadline grows
+  e = effect({ findings: [row({})] }, { findings: [row({ days: 60 })] });
+  assert.equal(e.later, 1);
+  assert.equal(e.lowered, 0);
+  // both, and the dominant drop is named for the sentence
+  e = effect({ findings: [row({})] }, { findings: [row({ priority: 'P2', days: 60 })] });
+  assert.equal(e.lowered, 1);
+  assert.equal(e.later, 1);
+  assert.equal(e.lowFrom, 'P1');
+  assert.equal(e.lowTo, 'P2');
 });

@@ -44,19 +44,46 @@ export function effect(before, after) {
   let sooner = 0;
   let gone = 0;
   let fresh = 0;
+  let lowered = 0;
+  let raised = 0;
+  const drops = new Map();
   for (const [key, row] of was) {
     const next = now.get(key);
     if (!next) {
       gone += 1;
       continue;
     }
+    const pr = prioRank(next.priority) - prioRank(row.priority);
+    if (pr > 0) {
+      lowered += 1;
+      const k = row.priority + '>' + next.priority;
+      drops.set(k, (drops.get(k) || 0) + 1);
+    } else if (pr < 0) raised += 1;
     const beforeRank = dayRank(row.days);
     const afterRank = dayRank(next.days);
     if (afterRank > beforeRank) later += 1;
     else if (afterRank < beforeRank) sooner += 1;
   }
   for (const key of now.keys()) if (!was.has(key)) fresh += 1;
-  return { later, sooner, gone, new: fresh };
+  // the most common drop, so the sentence can say "from P1 to P2"
+  let lowFrom = null;
+  let lowTo = null;
+  let best = 0;
+  for (const [k, n] of drops) {
+    if (n > best) {
+      best = n;
+      const pair = k.split('>');
+      lowFrom = pair[0];
+      lowTo = pair[1];
+    }
+  }
+  return { later, sooner, gone, new: fresh, lowered, raised, lowFrom, lowTo };
+}
+
+// The priority as a number to compare, most urgent first.
+function prioRank(value) {
+  const rank = { 'P1+': 0, P1: 1, P2: 2, P3: 3, P4: 4 }[value];
+  return rank === undefined ? 5 : rank;
 }
 
 function keyed(findings) {
@@ -100,6 +127,7 @@ function findingOf(system, cve, result) {
     weakness: facts.weakness,
     account: null,
     epss: result.epss ? result.epss.score : null,
+    priority: result.priority || null,
   };
 }
 
@@ -292,6 +320,12 @@ export function createStore({
       without_products: withoutProducts === null ? 0 : withoutProducts,
       systems: { waiting: 0, ok: 0, no_product: 0, unknown_product: 0, too_many: 0, failed: 0 },
       cves: 0,
+      p1plus: 0,
+      p1: 0,
+      p2: 0,
+      p3: 0,
+      p4: 0,
+      unscored: 0,
     };
     const seen = new Set();
     for (const entry of info.values()) {
@@ -304,6 +338,9 @@ export function createStore({
       else if (row.days === null) out.daysNull += 1;
       if (row.triage) out.triage += 1;
       if (row.estimated && row.estimated.length) out.estimated += 1;
+      const slot = { 'P1+': 'p1plus', P1: 'p1', P2: 'p2', P3: 'p3', P4: 'p4' }[row.priority];
+      if (slot) out[slot] += 1;
+      else out.unscored += 1;
       seen.add(row.cve);
     }
     out.cves = seen.size;

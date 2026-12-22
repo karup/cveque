@@ -12,8 +12,12 @@
 // what the reader has open.
 
 import { el, glyph, iconNode, plural, fmtDate } from './dom.js';
-import { judge } from '../env/brain.js';
+import { judge, inOrder } from '../env/brain.js';
 import { INTERNET } from '../env/graph.js';
+
+// The sign of each priority, as on the list page.
+const PRIORITY_GLYPH = { 'P1+': 'p1x', P1: 'p1', P2: 'p2', P3: 'p3', P4: 'p4' };
+const FILTER_PRIORITY = { p1: 'P1', p2: 'P2', p3: 'P3', p4: 'P4' };
 
 // What each doubt of a maybe finding says, in words.
 const WHY_WORDS = {
@@ -31,16 +35,12 @@ const ESTIMATED_WORDS = {
   weakness: 'the type of weakness',
 };
 
-// The sign of one deadline, without a number (the row's id and reason carry
+// The sign of one priority, without a number (the row's id and reason carry
 // the rest of the line).
-function deadlineSign(days) {
+function prioritySign(priority) {
   const span = el('span', 'sign');
   span.setAttribute('aria-hidden', 'true');
-  let kind = 'p4';
-  if (days === 3) kind = 'p1x';
-  else if (days === 14) kind = 'p1';
-  else if (days === 60) kind = 'p2';
-  span.append(glyph(kind));
+  span.append(glyph(PRIORITY_GLYPH[priority] || 'none'));
   return span;
 }
 
@@ -48,8 +48,12 @@ function deadlineText(days) {
   return days === null || days === undefined ? 'at the next upgrade' : days + ' days';
 }
 
-function dayRankOf(days) {
-  return days === null || days === undefined ? Infinity : days;
+// The small deadline note on a CVE row.
+function deadlineSmall(days) {
+  if (days === 3) return 'fix within 3 days';
+  if (days === 14) return 'fix within 14 days';
+  if (days === 60) return 'fix within two months';
+  return 'at the next upgrade';
 }
 
 // The detail id of one CVE row: ids are letters, digits and dashes, so the
@@ -82,8 +86,8 @@ export function createFixes(ctx) {
 
   function matchesFilter(row, filter) {
     if (!filter || filter === 'hand') return true;
-    if (filter === 'next') return row.days === null || row.days === undefined;
-    return row.days === Number(filter);
+    if (filter === 'p1plus') return row.priority === 'P1+';
+    return row.priority === FILTER_PRIORITY[filter];
   }
 
   function render(st, filter) {
@@ -121,14 +125,15 @@ export function createFixes(ctx) {
       if (!bySystem.has(row.system)) bySystem.set(row.system, []);
       bySystem.get(row.system).push(row);
     }
-    const systemIds = [...bySystem.keys()];
-    // most urgent first: the shortest deadline of the system, then the name
-    systemIds.sort((a, b) => {
-      const ra = Math.min(...bySystem.get(a).map((r) => dayRankOf(r.days)));
-      const rb = Math.min(...bySystem.get(b).map((r) => dayRankOf(r.days)));
-      if (ra !== rb) return ra - rb;
-      return (byId.get(a) ? byId.get(a).name : a).localeCompare(byId.get(b) ? byId.get(b).name : b);
-    });
+    // the systems in the order of their first CVE in inOrder (st.findings is
+    // already sorted that way), so the most urgent system leads
+    const systemIds = [];
+    const seenSys = new Set();
+    for (const row of inOrder(st.findings)) {
+      if (seenSys.has(row.system)) continue;
+      seenSys.add(row.system);
+      systemIds.push(row.system);
+    }
 
     if (!showHand) {
       const shown = showAllGroups ? systemIds : systemIds.slice(0, 5);
@@ -237,10 +242,15 @@ export function createFixes(ctx) {
     btn.setAttribute('aria-expanded', String(isOpen));
     btn.setAttribute('aria-controls', detailId(row.system, row.cve));
     btn.dataset.focusKey = 'cve-' + row.system + '-' + row.cve;
-    btn.append(deadlineSign(row.days));
+    btn.append(prioritySign(row.priority));
     btn.append(el('span', 'fix-cve-id', row.cve));
     btn.append(el('span', 'fix-cve-reason', hand ? WHY_WORDS[row.why] || row.why || '' : specialReason(row)));
-    if (result && result.priority) btn.append(el('span', 'fix-cve-pr', result.priority));
+    btn.append(el('span', 'fix-cve-days', deadlineSmall(row.days)));
+    const pr = el('span', 'fix-cve-pr', row.priority || 'Unscored');
+    btn.append(pr);
+    if (row.priority && row.base && row.priority !== row.base) {
+      btn.append(el('span', 'fix-cve-was', 'was ' + row.base));
+    }
     btn.addEventListener('click', () => {
       if (openCves.has(key)) openCves.delete(key);
       else openCves.add(key);
@@ -255,6 +265,19 @@ export function createFixes(ctx) {
   function cveDetail(st, row, result, hand) {
     const box = el('div', 'fix-cve-detail');
     box.id = detailId(row.system, row.cve);
+
+    // the priority the lookup gave, with the reason it gave
+    const why = result && (result.priority_reason || result.reason);
+    if (row.priority) {
+      box.append(
+        el('p', 'fix-prio', 'Priority ' + row.priority + (why ? ': ' + why : ''))
+      );
+    }
+    // what changed here, and why, when the environment lowered it
+    const lowered = (row.reasons || []).find((r) => r.code === 'lowered');
+    if (lowered) box.append(el('p', 'fix-lowered', lowered.text));
+    // CISA's deadline is extra information, with the reasons that drive it
+    box.append(el('p', 'fix-deadline', 'CISA’s deadline: ' + deadlineText(row.days) + '.'));
 
     const ul = el('ul', 'fix-reasons');
     for (const r of row.reasons || []) ul.append(el('li', null, r.text));

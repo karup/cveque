@@ -15,13 +15,15 @@ import { createSystems } from './systems.js';
 import { createFixes } from './fixes.js';
 import { createFiles } from './files.js';
 
-// The counters, in the order the task lists them, with the sign of each.
+// The counters, in the order the task lists them, with the sign of each. The
+// priority leads; P1+ always shows, the rest only when there is something.
 const COUNTERS = [
-  { key: '3', label: '3 days', glyph: 'p1x' },
-  { key: '14', label: '14 days', glyph: 'p1' },
-  { key: '60', label: '60 days', glyph: 'p2' },
-  { key: 'next', label: 'Next upgrade', glyph: 'p4' },
-  { key: 'hand', label: 'Check by hand', glyph: 'none' },
+  { key: 'p1plus', label: 'P1+', glyph: 'p1x', always: true },
+  { key: 'p1', label: 'P1', glyph: 'p1' },
+  { key: 'p2', label: 'P2', glyph: 'p2' },
+  { key: 'p3', label: 'P3', glyph: 'p3' },
+  { key: 'p4', label: 'P4', glyph: 'p4' },
+  { key: 'hand', label: 'check by hand', glyph: 'none' },
 ];
 
 export function startEnvPage({ api }) {
@@ -30,7 +32,7 @@ export function startEnvPage({ api }) {
 
   let lastChangeText = '';
   let pendingFocusVersion = false;
-  let filter = null; // '3' | '14' | '60' | 'next' | 'hand' | null
+  let filter = null; // 'p1plus' | 'p1' | 'p2' | 'p3' | 'p4' | 'hand' | null
   let noteBanner = null; // {text} after a file or the example was loaded
   let mapsBuilt = false;
   const iconOf = new Map(); // kind -> the entity's icon path, as delivered
@@ -287,17 +289,21 @@ export function startEnvPage({ api }) {
       title.textContent = 'Which versions do you run?';
       return;
     }
-    const sum = st.summary || { days3: 0, days14: 0, days60: 0, daysNull: 0 };
-    const { days3, days14, days60, daysNull } = sum;
-    if (days3 > 0) {
-      let line = 'Fix ' + days3 + ' now';
-      if (days14) line += ', ' + days14 + ' more within two weeks';
-      const rest = days60 + daysNull;
-      if (rest) line += ', ' + rest + ' more can wait';
+    const sum = st.summary || {
+      p1plus: 0, p1: 0, p2: 0, p3: 0, p4: 0, unscored: 0, days3: 0,
+    };
+    const { p1plus, p1, p2, p3, p4, unscored } = sum;
+    if (p1plus > 0) {
+      let line = 'Fix ' + fmtInt(p1plus) + ' first';
+      if (p1) line += ', then ' + fmtInt(p1) + ' more';
       title.textContent = line;
       return;
     }
-    const total = days14 + days60 + daysNull;
+    if (p1 > 0) {
+      title.textContent = 'Fix ' + fmtInt(p1) + ' first';
+      return;
+    }
+    const total = p2 + p3 + p4 + unscored;
     if (!total) {
       if (sum.systems && sum.systems.waiting) title.textContent = 'Checking your systems…';
       else if (sum.not_affected) title.textContent = 'Not affected by the CVEs we know.';
@@ -305,44 +311,58 @@ export function startEnvPage({ api }) {
       return;
     }
     const parts = [];
-    if (days14) parts.push(days14 + ' within two weeks');
-    if (days60) parts.push(days60 + ' within two months');
-    if (daysNull) parts.push(daysNull + ' at the next upgrade');
-    title.textContent = 'Nothing urgent. ' + parts.join(' and ') + ' can wait.';
+    if (p2) parts.push(fmtInt(p2) + ' severe ones have no sign of attacks');
+    if (p3) parts.push(fmtInt(p3) + ' likely ones are less severe');
+    if (p4) parts.push(fmtInt(p4) + ' are below your limits');
+    if (unscored) parts.push(fmtInt(unscored) + ' are unscored');
+    title.textContent = 'Nothing urgent. ' + parts.join(', ') + '.';
   }
 
-  // The effect of the last change, with Undo.
+  // The line below the headline: how many CVEs there are and how many are due
+  // within 3 days by CISA's rule, then the effect of the last change with Undo.
   function renderEffect(st) {
     const line = $('env-effect');
     const text = $('env-effect-text');
     const undo = $('env-undo');
+    const sum = st.summary || { cves: 0, days3: 0 };
+    let sentence = fmtInt(sum.cves) + ' CVEs in what you run.';
+    if (sum.days3) sentence += ' ' + fmtInt(sum.days3) + ' are due within 3 days by CISA’s rule.';
     const eff = st.lastEffect;
-    if (!eff || !lastChangeText) {
-      line.hidden = true;
-      return;
+    const showEffect = !!eff && !!lastChangeText;
+    if (showEffect) {
+      const parts = [];
+      if (eff.lowered) {
+        parts.push(
+          eff.lowFrom && eff.lowTo
+            ? plural(eff.lowered, 'CVE') + ' drop from ' + eff.lowFrom + ' to ' + eff.lowTo
+            : plural(eff.lowered, 'CVE') + ' drop a priority'
+        );
+      }
+      if (eff.raised) parts.push(plural(eff.raised, 'CVE') + ' rise a priority');
+      if (eff.later) parts.push(plural(eff.later, 'CVE') + ' can wait longer');
+      if (eff.sooner) parts.push(plural(eff.sooner, 'CVE') + ' are more urgent');
+      if (eff.gone) parts.push(plural(eff.gone, 'CVE') + ' are gone');
+      if (eff.new) parts.push(plural(eff.new, 'CVE') + ' are new');
+      sentence += ' ' + lastChangeText + ': ' + (parts.length ? parts.join(', ') : 'nothing changed yet');
     }
-    const parts = [];
-    if (eff.later) parts.push(plural(eff.later, 'CVE') + ' can wait longer');
-    if (eff.sooner) parts.push(plural(eff.sooner, 'CVE') + ' are more urgent');
-    if (eff.gone) parts.push(plural(eff.gone, 'CVE') + ' are gone');
-    if (eff.new) parts.push(plural(eff.new, 'CVE') + ' are new');
     line.hidden = false;
-    text.textContent = lastChangeText + ': ' + (parts.length ? parts.join(', ') : 'nothing changed yet');
-    undo.hidden = !st.canUndo;
+    text.textContent = sentence;
+    undo.hidden = !showEffect || !st.canUndo;
   }
 
   // The counters as buttons that filter, each with its own sign.
   function renderCounters(st) {
     const wrap = $('env-counters');
-    const sum = st.summary || { days3: 0, days14: 0, days60: 0, daysNull: 0, unsure: 0 };
+    const sum = st.summary || { p1plus: 0, p1: 0, p2: 0, p3: 0, p4: 0, unscored: 0, unsure: 0 };
     const countFor = {
-      '3': sum.days3,
-      '14': sum.days14,
-      '60': sum.days60,
-      next: sum.daysNull,
+      p1plus: sum.p1plus,
+      p1: sum.p1,
+      p2: sum.p2,
+      p3: sum.p3,
+      p4: sum.p4,
       hand: sum.unsure,
     };
-    const buttons = COUNTERS.map((counter) => {
+    const buttons = COUNTERS.filter((counter) => counter.always || countFor[counter.key] > 0).map((counter) => {
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'counter';

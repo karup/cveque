@@ -517,14 +517,14 @@ async function main() {
         rows: document.querySelectorAll('#run-list .sys').length,
         groups: document.querySelectorAll('#fix-list .fix-group').length,
         counters: document.querySelectorAll('.counter').length,
-        hand: [...document.querySelectorAll('.counter')].some((b) => b.textContent.includes('Check by hand')),
+        hand: [...document.querySelectorAll('.counter')].some((b) => b.textContent.toLowerCase().includes('check by hand')),
       }))()`);
-      check('example shows the work view with rows, groups and counters', work.rows > 0 && work.groups > 0 && work.counters === 5, JSON.stringify(work));
-      check('example headline comes from the numbers', /Fix \d+ now|Nothing urgent|Which versions|Checking/.test(work.headline), work.headline);
+      check('example shows the work view with rows, groups and counters', work.rows > 0 && work.groups > 0 && work.counters >= 5, JSON.stringify(work));
+      check('example headline comes from the numbers', /Fix [\d,]+ first|Nothing urgent|Which versions|Checking/.test(work.headline), work.headline);
       check('the counters include Check by hand', work.hand);
 
-      // a firewall through "What would help": open the first system, take an offer
-      await env.ev(`document.querySelector('#run-list .sys-open').click()`);
+      // a guard through "What would help": open a reachable P1 system, take an offer
+      await env.ev(`(() => { const r = [...document.querySelectorAll('#run-list .sys')].find((x) => x.querySelector('.sys-name').textContent === 'GitLab'); r.querySelector('.sys-open').click(); })()`);
       await sleep(300);
       const helpBtn = await env.ev(`(() => { const b = document.querySelector('.sys-help .btn'); return b ? b.textContent : null; })()`);
       check('an open system offers what would help', !!helpBtn, String(helpBtn));
@@ -540,22 +540,32 @@ async function main() {
       }
 
       // a version change changes the numbers, and undo puts them back
-      const before14 = await env.ev(`document.querySelector('[data-focus-key="filter-14"] .counter-n').textContent`);
-      await env.ev(`(() => { const i = [...document.querySelectorAll('#run-list .sys-ver input')].find((x) => x.value); i.value = '1.0'; i.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+      const before14 = await env.ev(`document.querySelector('[data-focus-key="filter-p1"] .counter-n').textContent`);
+      await env.ev(`(() => { const r = [...document.querySelectorAll('#run-list .sys')].find((x) => x.querySelector('.sys-name').textContent === 'WordPress'); const i = r.querySelector('.sys-ver input'); i.value = '6.5'; i.dispatchEvent(new Event('change', { bubbles: true })); })()`);
       await sleep(1000);
-      const after14 = await env.ev(`document.querySelector('[data-focus-key="filter-14"] .counter-n').textContent`);
+      const after14 = await env.ev(`document.querySelector('[data-focus-key="filter-p1"] .counter-n').textContent`);
       check('a version change changes the numbers', before14 !== after14, before14 + ' -> ' + after14);
       await env.ev(`document.getElementById('env-undo').click()`);
       await sleep(700);
-      const undone14 = await env.ev(`document.querySelector('[data-focus-key="filter-14"] .counter-n').textContent`);
+      const undone14 = await env.ev(`document.querySelector('[data-focus-key="filter-p1"] .counter-n').textContent`);
       check('undo puts the numbers back', undone14 === before14, before14 + ' -> ' + undone14);
 
       // a counter filters the fix list and marks itself pressed
-      await env.ev(`document.querySelector('[data-focus-key="filter-3"]').click()`);
+      await env.ev(`document.querySelector('[data-focus-key="filter-p1plus"]').click()`);
       await sleep(300);
-      const filtered = await env.ev(`document.querySelector('[data-focus-key="filter-3"]').getAttribute('aria-pressed')`);
+      const filtered = await env.ev(`document.querySelector('[data-focus-key="filter-p1plus"]').getAttribute('aria-pressed')`);
       check('a counter marks itself pressed', filtered === 'true', String(filtered));
-      await env.ev(`document.querySelector('[data-focus-key="filter-3"]').click()`);
+      // the number in the counter equals the rows it filters to: expand every
+      // "show more" so all matching rows are on screen, then count them
+      const p1plusN = await env.ev(`document.querySelector('[data-focus-key="filter-p1plus"] .counter-n').textContent`);
+      for (let i = 0; i < 40; i++) {
+        const hasMore = await env.ev(`(() => { const b = document.querySelector('#fix-list .fix-more'); if (b) { b.click(); return true; } return false; })()`);
+        if (!hasMore) break;
+        await sleep(120);
+      }
+      const p1plusRows = await env.ev(`document.querySelectorAll('#fix-list .fix-cve').length`);
+      check('the P1+ counter equals the rows it filters to', p1plusN.replace(/,/g, '') === String(p1plusRows), p1plusN + ' vs ' + p1plusRows);
+      await env.ev(`document.querySelector('[data-focus-key="filter-p1plus"]').click()`);
       await sleep(300);
 
       // reload keeps the environment
@@ -744,6 +754,33 @@ async function main() {
       check('the chevron column lines up across rows', colAligned('chev'));
     } finally {
       wide.close();
+    }
+
+    // E9: a sign-in in front of a reachable P1 system lowers it and says so,
+    // and undo brings it back
+    const lower = await open(base + '/?theme=light', { w: 1440, h: 900 });
+    try {
+      await waitFor(lower, `!document.getElementById('env-empty').hidden`);
+      await lower.ev(`document.getElementById('empty-example').click()`);
+      await waitFor(lower, `document.querySelectorAll('#fix-list .fix-cve').length > 0`);
+      await sleep(400);
+      await lower.ev(`(() => { const r = [...document.querySelectorAll('#run-list .sys')].find((x) => x.querySelector('.sys-name').textContent === 'GitLab'); r.querySelector('.sys-open').click(); })()`);
+      await sleep(300);
+      const offer = await lower.ev(`(() => { const b = [...document.querySelectorAll('.sys-help .btn')].find((x) => /Sign-in/.test(x.textContent)); return b ? b.textContent : null; })()`);
+      check('a reachable P1 system offers a sign-in', !!offer, String(offer));
+      const p1Before = await lower.ev(`document.querySelector('[data-focus-key="filter-p1"] .counter-n').textContent`);
+      await lower.ev(`(() => { const b = [...document.querySelectorAll('.sys-help .btn')].find((x) => /Sign-in/.test(x.textContent)); b.click(); })()`);
+      await sleep(800);
+      const effectText = await lower.ev(`document.getElementById('env-effect-text').textContent`);
+      check('the effect says the CVEs drop', /drop/.test(effectText), effectText);
+      const p1After = await lower.ev(`document.querySelector('[data-focus-key="filter-p1"] .counter-n').textContent`);
+      check('the P1 counter drops', p1After !== p1Before, p1Before + ' -> ' + p1After);
+      await lower.ev(`document.getElementById('env-undo').click()`);
+      await sleep(700);
+      const p1Undo = await lower.ev(`document.querySelector('[data-focus-key="filter-p1"] .counter-n').textContent`);
+      check('undo brings the priority back', p1Undo === p1Before, p1After + ' -> ' + p1Undo);
+    } finally {
+      lower.close();
     }
   } finally {
     page.close();
