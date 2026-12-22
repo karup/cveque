@@ -7,7 +7,8 @@ import { createApi } from './api.js';
 import { startEnvPage } from './env-page/page.js';
 import { startLatestPage } from './latest/page.js';
 import { parseHash } from './latest/model.js';
-import { INTERNET } from './env/graph.js';
+import { INTERNET, addSystem, connect } from './env/graph.js';
+import { readStored, writeStored } from './keys.js';
 import {
   extractCves,
   createCveScanner,
@@ -59,7 +60,7 @@ const GROUP_TEXT = {
 const PAGE_SIZE = 100;
 const MAX_FILE_BYTES = 200 * 1024 * 1024;
 const SLICE_BYTES = 8 * 1024 * 1024;
-const SETTINGS_KEY = 'cpv-thresholds';
+const SETTINGS_KEY = 'cveque-thresholds';
 
 const state = {
   meta: null,
@@ -163,7 +164,7 @@ function chevron() {
 
 function readSettings() {
   try {
-    const raw = window.localStorage.getItem(SETTINGS_KEY);
+    const raw = readStored(window.localStorage, SETTINGS_KEY);
     if (!raw) return;
     const saved = JSON.parse(raw);
     if (typeof saved.cvss_threshold === 'number' && saved.cvss_threshold >= 0 && saved.cvss_threshold <= 10) {
@@ -179,11 +180,7 @@ function readSettings() {
 }
 
 function writeSettings() {
-  try {
-    window.localStorage.setItem(SETTINGS_KEY, JSON.stringify(state.thresholds));
-  } catch {
-    // never fatal
-  }
+  writeStored(window.localStorage, SETTINGS_KEY, JSON.stringify(state.thresholds));
 }
 
 // --- banners and states ----------------------------------------------
@@ -1467,11 +1464,11 @@ function wireExports() {
     }
   });
   $('download-csv-btn').addEventListener('click', () => {
-    download('cve-prioritizer.csv', toCsv(exportRows()), 'text/csv');
+    download('cveque.csv', toCsv(exportRows()), 'text/csv');
     announce('CSV download started.');
   });
   $('download-json-btn').addEventListener('click', () => {
-    download('cve-prioritizer.json', JSON.stringify(exportRows(), null, 2), 'application/json');
+    download('cveque.json', JSON.stringify(exportRows(), null, 2), 'application/json');
     announce('JSON download started.');
   });
   $('prev-page').addEventListener('click', () => goPage(-1, 'prev-page'));
@@ -1524,7 +1521,7 @@ function applyView() {
     }
   }
   document.title =
-    route.view === 'environment' ? 'Your environment - CVE Prioritizer' : 'CVE Prioritizer';
+    route.view === 'environment' ? 'Your environment - CVEQue' : 'CVEQue';
   if (latestPage) latestPage.route(route);
 }
 
@@ -1549,13 +1546,42 @@ function updateEnvNav(st) {
 // "I run this" on a row of the first page: the product joins the environment
 // and the cursor lands in its version field.
 function runThisInEnv(t) {
+  runOptionInEnv({
+    label: t.name,
+    data: { kind: t.kind || 'box', name: t.name, products: null },
+  });
+}
+
+// A suggestion of the field: the same way into the environment.
+function runOptionInEnv(option) {
   window.location.hash = '#environment';
-  if (envPage && envPage.ctx) {
-    envPage.ctx.addFromOption({
-      label: t.name,
-      data: { kind: t.kind || 'box', name: t.name, products: null },
-    });
-  }
+  if (envPage && envPage.ctx) envPage.ctx.addFromOption(option);
+}
+
+// "I run something like this": one system per place that holds something,
+// without products and versions, and the environment opens.
+function runLayoutInEnv(layout, rows) {
+  if (!envPage || !envPage.ctx) return;
+  const by = layout.by === 'way' ? 'way' : 'kind';
+  envPage.ctx.setDrawing((drawing) => {
+    let next = drawing;
+    if (!next.systems.some((s) => s.kind === INTERNET)) {
+      next = addSystem(next, INTERNET, { name: 'Internet' });
+    }
+    const netId = next.systems.find((s) => s.kind === INTERNET).id;
+    for (const line of layout.rows || []) {
+      for (const cell of line) {
+        const holds = rows.filter((t) => (cell.accepts || []).includes(t[by]));
+        if (!holds.length) continue;
+        const added = addSystem(next, cell.accepts[0] || 'box', { name: cell.name });
+        const id = added.systems[added.systems.length - 1].id;
+        const linked = connect(added, netId, id);
+        next = linked.drawing || added;
+      }
+    }
+    return next;
+  }, layout.name + ' added');
+  window.location.hash = '#environment';
 }
 
 // CVE IDs typed or dropped on the first page go to the list, ranked there.
@@ -1578,7 +1604,11 @@ function init() {
   envPage = startEnvPage({ api, onState: updateEnvNav });
   latestPage = startLatestPage({
     api,
+    env: envPage,
+    search: (text) => envPage.ctx.searchProducts(text),
     onRunThis: runThisInEnv,
+    onChoose: runOptionInEnv,
+    onRunLayout: runLayoutInEnv,
     onGoList: goToListWithIds,
     onError: (message, retry) => showBanner(message, { retry }),
     onSuccess: () => hideBanner(),

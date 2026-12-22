@@ -131,6 +131,28 @@ async function main() {
       }
     }
 
+    // the six views of the first page, whole page: ranked, SaaS, App,
+    // Dependencies, Company, Way in, in light and dark at 1440, 390 and 360
+    for (const theme of ['light', 'dark']) {
+      for (const [width, height] of [[1440, 900], [390, 1200], [360, 1200]]) {
+        for (const view of ['rank', 'saas', 'app', 'deps', 'office', 'way']) {
+          const pg = await open(base + '/?theme=' + theme + '#latest/' + view, { w: width, h: height });
+          await sleep(900);
+          const want =
+            view === 'rank'
+              ? `document.querySelectorAll('#latest-rows .lt-row').length > 0`
+              : `!document.getElementById('latest-layout').hidden && document.querySelectorAll('#latest-rows .lt-row').length > 0`;
+          for (let i = 0; i < 40; i++) {
+            await sleep(150);
+            if (await pg.ev(want)) break;
+          }
+          await sleep(400);
+          await pg.shot(path.join(SHOTS, 'latest-' + view + '-' + theme + '-' + width + '.webp'), true);
+          pg.close();
+        }
+      }
+    }
+
     // the drawing: the example at the start, the arrangements, one selected
     // and one with a firewall, in light and dark at 1440, and the phone
     const loadMap = async (pg) => {

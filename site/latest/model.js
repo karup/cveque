@@ -13,11 +13,26 @@ export const PERIOD_WORDS = {
   year: 'this year',
 };
 
-// The views of the page. Part 1 knows the ranked layout only; the layouts
-// (SaaS, App, Company, Way in) come with part 2 and join this list then.
-export const LAYOUT_IDS = ['rank'];
+// The views of the page, in the order the tabs show them. The layouts come
+// from the environment answer; "deps" is built from the rows themselves.
+export const LAYOUT_IDS = ['rank', 'saas', 'app', 'deps', 'office', 'way'];
 export const DEFAULT_LAYOUT = 'rank';
 export const DEFAULT_PERIOD = 'week';
+
+// The name of a tab: the ranked view is ours, the layouts are named by the
+// answer, and "deps" is the Dependencies view.
+export function tabName(id, layouts) {
+  if (id === 'rank') return 'Ranked';
+  if (id === 'deps') return 'Dependencies';
+  const layout = (layouts || []).find((l) => l.id === id);
+  return layout ? layout.name : id;
+}
+
+// The period a view starts on: the ranked view on the week, the others on the
+// year until someone chooses.
+export function defaultPeriod(layout) {
+  return layout === 'rank' ? 'week' : 'year';
+}
 
 // The way in, from the CVSS vector, as the data's `way` values.
 export const WAY_TEXT = {
@@ -67,7 +82,7 @@ export function parseHash(hash) {
   if (parts[0] === 'environment') return { view: 'environment' };
   if (parts[0] === 'list') return { view: 'list' };
   const layout = LAYOUT_IDS.includes(parts[1]) ? parts[1] : DEFAULT_LAYOUT;
-  const period = PERIODS.includes(parts[2]) ? parts[2] : DEFAULT_PERIOD;
+  const period = PERIODS.includes(parts[2]) ? parts[2] : null;
   return { view: 'latest', layout, period };
 }
 
@@ -117,6 +132,20 @@ function whyText(t) {
   return seen + ' ' + pct(t.epss) + ' chance of attacks in the next 30 days, severity ' + severity + '.';
 }
 
+// The server cuts a long description at 330 characters, in the middle of a
+// word. A cut one ends at a word and with an ellipsis, like the mock; one
+// that was not cut stays as it is, even without a full stop.
+const CUT_AT = 329;
+const TERMINAL = /[.!?…"'`]$/;
+
+function description(t) {
+  const s = String(t.description ?? '');
+  const trimmed = s.trimEnd();
+  if (s.length < CUT_AT || TERMINAL.test(trimmed)) return trimmed;
+  const cut = trimmed.slice(0, trimmed.lastIndexOf(' '));
+  return (cut.trim() ? cut : trimmed) + ' …';
+}
+
 /**
  * One row of the ranked list, in the words the row and its opened part use.
  * `can` null shows nothing in its place: the record simply has no word for
@@ -137,7 +166,7 @@ export function rowModel(t) {
     packagesText: packagesText(t),
     whyText: whyText(t),
     wayText: WAY_TEXT[kind === null ? 'none' : t.way] || WAY_TEXT.none,
-    descText: t.description || '',
+    descText: description(t),
     epss: Number(t.epss),
     cvss: t.cvss == null ? null : Number(t.cvss),
   };
@@ -162,17 +191,6 @@ export function legendEntries(counts, unscored) {
   return out;
 }
 
-/**
- * The field of the first page: CVE IDs go to the list (the page decides that
- * and calls the list machinery); a product name filters the ranked list. The
- * filter looks at the product name only, case and surrounding space aside.
- */
-export function filterRows(rows, query) {
-  const q = String(query || '').trim().toLowerCase();
-  if (!q) return rows;
-  return rows.filter((r) => r.name.toLowerCase().includes(q));
-}
-
 export function shownRows(rows, shown) {
   const n = Math.max(0, Number(shown) || 0);
   return rows.slice(0, n);
@@ -183,4 +201,33 @@ export function shownRows(rows, shown) {
 export function emptyText(query) {
   const q = String(query || '').trim();
   return q ? 'Nothing new for ' + q + ' yet.' : 'Nothing here needs fixing first.';
+}
+
+// The rows of the ranked top that one place holds: its accepts values on the
+// field the layout arranges by, kind or way.
+export function placeItems(layout, rows, place) {
+  const by = layout && layout.by === 'way' ? 'way' : 'kind';
+  const accepts = (place && place.accepts) || [];
+  return (rows || []).filter((t) => accepts.includes(t[by]));
+}
+
+// What a layout does not show: the rows no place holds, the ones with no
+// kind (or no way) included. Counted in words, never dropped.
+export function unseenCount(layout, rows) {
+  const shown = new Set();
+  for (const line of (layout && layout.rows) || []) {
+    for (const place of line) {
+      for (const t of placeItems(layout, rows, place)) shown.add(t);
+    }
+  }
+  return (rows || []).length - shown.size;
+}
+
+// The libraries the Dependencies view can place: the ones with packages, at
+// most eleven in the picture; the rest is counted in words.
+export function depsSplit(rows) {
+  const libs = (rows || []).filter((t) => typeof t.kind === 'string' && t.kind.startsWith('lib-'));
+  const withPackages = libs.filter((t) => (t.packages || []).length > 0);
+  const shown = withPackages.slice(0, 11);
+  return { libs, shown, hidden: libs.length - shown.length };
 }

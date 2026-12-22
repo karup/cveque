@@ -4,16 +4,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
 <meta name="color-scheme" content="light dark">
-<title>CVE Prioritizer</title>
+<title>CVEQue</title>
 <meta name="description" content="Paste or drop a list of CVE IDs and see which ones to fix first: ranked by severity and by how likely attackers are to use them, with CISA KEV data.">
-<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="cveque-tile.svg" type="image/svg+xml">
+<link rel="icon" href="cveque-tile-32.png" type="image/png" sizes="32x32">
+<link rel="icon" href="cveque-tile-512.png" type="image/png" sizes="512x512">
+<link rel="apple-touch-icon" href="cveque-tile-180.png">
 <link rel="stylesheet" href="styles.css">
 <script type="module" src="app.js"></script>
 </head>
 <body data-view="latest">
 <a class="skip-link visually-hidden" href="#main">Skip to main content</a>
 <header class="wrap bar">
-  <a class="brand" href="#latest"><svg viewBox="0 0 22 22" aria-hidden="true"><rect x="1" y="1" width="9" height="9" rx="2" fill="var(--p3)"/><rect x="12" y="1" width="9" height="9" rx="2" fill="var(--p1x)"/><rect x="1" y="12" width="9" height="9" rx="2" fill="var(--p4)"/><rect x="12" y="12" width="9" height="9" rx="2" fill="var(--p2)"/></svg>CVE Prioritizer</a>
+  <a class="brand" href="#latest"><img class="brand-logo brand-logo-light" src="cveque-logo-light.svg" alt=""><img class="brand-logo brand-logo-dark" src="cveque-logo-dark.svg" alt=""><img class="brand-icon brand-icon-light" src="cveque-icon-light.svg" alt=""><img class="brand-icon brand-icon-dark" src="cveque-icon-dark.svg" alt="">CVEQue</a>
   <nav class="viewnav" aria-label="Views">
     <a href="#latest" id="nav-latest">Latest</a>
     <a href="#environment" id="nav-env">Your environment<span class="nav-count" id="nav-env-count" hidden></span></a>
@@ -31,13 +34,16 @@
   <section id="latest-view" aria-label="Latest CVEs">
     <div class="latest-hero">
       <h1 id="latest-h1">Which CVEs should you fix first?</h1>
-      <p class="latest-lede">The newest CVEs, ranked by how likely attackers are to use them.</p>
+      <p class="latest-lede">Already attacked ones first, then the most likely.</p>
       <form class="latest-form" id="latest-form">
         <span class="latest-lead" aria-hidden="true">Only what you run</span>
         <label class="visually-hidden" for="latest-q">Product, CVE IDs, or drop a file</label>
-        <input id="latest-q" type="text" autocomplete="off" placeholder="Product, CVE IDs, or drop a file">
+        <input id="latest-q" type="text" role="combobox" aria-expanded="false" aria-controls="latest-listbox" aria-autocomplete="list" autocomplete="off" placeholder="Product, CVE IDs, or drop a file">
         <button type="submit">Show mine</button>
+        <ul class="latest-listbox listbox" id="latest-listbox" role="listbox" hidden></ul>
       </form>
+      <div class="latest-lens" id="latest-lens" role="group" aria-label="Arrange by"></div>
+      <p class="latest-note" id="latest-note" role="status" hidden></p>
     </div>
     <div class="latest-cols">
       <section class="latest-plot" aria-label="All new CVEs by severity and likelihood">
@@ -47,6 +53,7 @@
         </div>
         <div class="latest-key" id="latest-key"></div>
       </section>
+      <section class="latest-layout" id="latest-layout" aria-label="Where they sit" hidden></section>
       <section class="latest-list" aria-labelledby="latest-list-title">
         <div class="latest-lh">
           <h2 id="latest-list-title">Fix first</h2>
@@ -201,7 +208,7 @@
             <div><dt>CVSS</dt><dd>How bad an attack would be, from 0 to 10. NVD publishes the score. 9 and up is critical.</dd></div>
             <div><dt>EPSS</dt><dd>The chance that attackers use it in the next 30 days, from 0 to 100%. FIRST updates it daily.</dd></div>
             <div><dt>KEV</dt><dd>CISA's list of flaws that attackers are known to use. The due date is CISA's deadline for US federal agencies, a good target for everyone else.</dd></div>
-            <div><dt>Your limits</dt><dd>A CVE at or above both limits is P1. We start at CVSS 6.0 and EPSS 20%, the defaults of CVE_Prioritizer. Change them to fit your policy.</dd></div>
+            <div><dt>Your limits</dt><dd>A CVE at or above both limits is P1. We start at CVSS 6.0 and EPSS 20%, the defaults of the project this is built on (the credit is below). Change them to fit your policy.</dd></div>
           </dl>
         </details>
       </section>
@@ -249,7 +256,7 @@
             <div><dt>CVSS</dt><dd>How bad an attack would be, from 0 to 10. NVD publishes the score. 9 and up is critical.</dd></div>
             <div><dt>EPSS</dt><dd>The chance that attackers use it in the next 30 days, from 0 to 100%. FIRST updates it daily.</dd></div>
             <div><dt>KEV</dt><dd>CISA's list of flaws that attackers are known to use. The due date is CISA's deadline for US federal agencies, a good target for everyone else.</dd></div>
-            <div><dt>Your limits</dt><dd>A CVE at or above both limits is P1. We start at CVSS 6.0 and EPSS 20%, the defaults of CVE_Prioritizer. Change them to fit your policy.</dd></div>
+            <div><dt>Your limits</dt><dd>A CVE at or above both limits is P1. We start at CVSS 6.0 and EPSS 20%, the defaults of the project this is built on (the credit is below). Change them to fit your policy.</dd></div>
           </dl>
         </details>
       </section>
@@ -286,7 +293,7 @@
 </main>
 
 <footer class="wrap">
-  <span>Only CVE IDs are sent to the server, and nothing is stored. Scoring rules from <a href="https://github.com/TURROKS/CVE_Prioritizer">CVE_Prioritizer</a>.</span>
+  <span>Only CVE IDs are sent to the server, and nothing is stored. Built on <a href="https://github.com/TURROKS/CVE_Prioritizer">CVE_Prioritizer</a> by Mario Rojas Chinchilla (BSD 3-Clause). CVE is a trademark of The MITRE Corporation. CVEQue is not affiliated with MITRE or the CVE Program.</span>
   <span id="notice"></span>
 </footer>
 </body>

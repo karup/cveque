@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { iconKindFor, lum, logoFill } from '../site/env-page/dom.js';
+import { iconKindFor, lum, logoFill, contrastTo } from '../site/env-page/dom.js';
 import { makeKnowledge } from '../site/env/knowledge.js';
 
 const environment = JSON.parse(
@@ -47,9 +47,22 @@ test('the lightness of a logo colour, as in the prototype', () => {
   assert.ok(lum('2496ED') < 0.8, 'the docker blue is not');
 });
 
-test('a too light logo becomes the ink on light, a too dark one lightens on dark', () => {
-  assert.equal(logoFill('F8DC75', false), 'var(--ink)');
-  assert.equal(logoFill('2496ED', false), '#2496ED');
-  assert.equal(logoFill('2496ED', true), '#2496ED');
-  assert.ok(logoFill('003153', true).startsWith('rgb('), 'dark logos lighten on dark');
+test('a logo keeps 4.5 against the panel, darkened on light, lightened on dark', () => {
+  // the pale tomcat darkens on light until it is readable
+  const pale = logoFill('F8DC75', false);
+  assert.ok(pale.startsWith('#'));
+  assert.ok(contrastTo(pale, 'ffffff') >= 4.5, pale);
+  assert.ok(contrastTo('F8DC75', 'ffffff') < 4.5, 'the pale tomcat starts unreadable');
+  // the docker blue darkens a little on light and lightens on dark
+  const blue = logoFill('2496ED', false);
+  assert.ok(contrastTo(blue, 'ffffff') >= 4.5, blue);
+  const blueDark = logoFill('2496ED', true);
+  assert.ok(contrastTo(blueDark, '1a1b1e') >= 4.5, blueDark);
+  // a dark logo lightens on dark
+  const deep = logoFill('003153', true);
+  assert.ok(contrastTo(deep, '1a1b1e') >= 4.5, deep);
+  assert.notEqual(deep, '#003153');
+  // an already readable logo stays as it is
+  assert.equal(logoFill('000000', false), '#000000');
+  assert.equal(logoFill('ffffff', true), '#ffffff');
 });

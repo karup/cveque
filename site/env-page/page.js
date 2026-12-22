@@ -7,8 +7,9 @@
 // app.js only switches between the #environment and #list views; everything
 // here belongs to #environment.
 
-import { createStore } from '../env/store.js';
+import { createStore, BROKEN_KEY } from '../env/store.js';
 import { INTERNET, addSystem, connect } from '../env/graph.js';
+import { removeStored } from '../keys.js';
 import { captureFocus, restoreFocus, makeAnnouncer, glyph, fmtInt, fmtDate, plural } from './dom.js';
 import { createEmpty } from './empty.js';
 import { createSystems } from './systems.js';
@@ -430,11 +431,7 @@ export function startEnvPage({ api, onState } = {}) {
     noteBanner = null;
     // a broken drawing is kept aside; clear the report so the banner goes away
     if (store.state.broken) {
-      try {
-        window.localStorage.removeItem('cpv-environment-broken');
-      } catch {
-        // never fatal
-      }
+      removeStored(window.localStorage, BROKEN_KEY);
       store.state.broken = null;
     }
     render();

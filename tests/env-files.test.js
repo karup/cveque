@@ -219,8 +219,14 @@ test('readCompose ignores a dependency the file does not hold', () => {
 test('toFile writes the shape of a saved environment', () => {
   const { drawing } = buildSample();
   const saved = JSON.parse(toFile(drawing));
-  assert.equal(saved.format, 'cve-prioritizer-environment');
+  assert.equal(saved.format, 'cveque-environment');
   assert.equal(saved.version, 1);
+  // and what it writes is what it reads, old format name included
+  const back = fromFile(toFile(drawing));
+  assert.equal(back.drawing.systems.length, 15);
+  const oldName = JSON.parse(toFile(drawing));
+  oldName.format = 'cve-prioritizer-environment';
+  assert.equal(fromFile(JSON.stringify(oldName)).drawing.systems.length, 15);
   assert.equal(saved.systems.length, 15);
   assert.deepEqual(Object.keys(saved.systems[0]), [
     'id',

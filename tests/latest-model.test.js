@@ -4,7 +4,6 @@ import {
   PERIODS,
   WAY_TEXT,
   emptyText,
-  filterRows,
   fmtDay,
   headlineFew,
   latestHash,
@@ -13,7 +12,13 @@ import {
   pct,
   rowModel,
   shownRows,
+  placeItems,
+  unseenCount,
+  depsSplit,
+  tabName,
+  defaultPeriod,
 } from '../site/latest/model.js';
+import { logoForName } from '../site/env-page/icons.js';
 
 // A row of the answer, in its shape, with the fields a test cares about.
 function row(over = {}) {
@@ -36,18 +41,57 @@ function row(over = {}) {
 }
 
 test('the hash carries the view and the period, and falls back quietly', () => {
-  assert.deepEqual(parseHash(''), { view: 'latest', layout: 'rank', period: 'week' });
-  assert.deepEqual(parseHash('#latest'), { view: 'latest', layout: 'rank', period: 'week' });
+  assert.deepEqual(parseHash(''), { view: 'latest', layout: 'rank', period: null });
+  assert.deepEqual(parseHash('#latest'), { view: 'latest', layout: 'rank', period: null });
   assert.deepEqual(parseHash('#latest/rank/month'), { view: 'latest', layout: 'rank', period: 'month' });
   assert.deepEqual(parseHash('#latest/rank/year'), { view: 'latest', layout: 'rank', period: 'year' });
   // an unknown period or layout falls back to the defaults, never to an error
-  assert.deepEqual(parseHash('#latest/rank/day'), { view: 'latest', layout: 'rank', period: 'week' });
+  assert.deepEqual(parseHash('#latest/rank/day'), { view: 'latest', layout: 'rank', period: null });
+  // an unknown layout falls back to Ranked; the period is kept when it is one
   assert.deepEqual(parseHash('#latest/now/week'), { view: 'latest', layout: 'rank', period: 'week' });
+  assert.deepEqual(parseHash('#latest/saas/year'), { view: 'latest', layout: 'saas', period: 'year' });
   assert.deepEqual(parseHash('#environment'), { view: 'environment' });
   assert.deepEqual(parseHash('#list'), { view: 'list' });
   assert.equal(latestHash('rank', 'month'), '#latest/rank/month');
   assert.equal(latestHash('nope', 'nope'), '#latest/rank/week');
+  // the ranked view starts on the week, the layouts on the year
+  assert.equal(defaultPeriod('rank'), 'week');
+  assert.equal(defaultPeriod('saas'), 'year');
+  assert.equal(tabName('rank'), 'Ranked');
+  assert.equal(tabName('deps'), 'Dependencies');
+  assert.equal(tabName('office', [{ id: 'office', name: 'Company' }]), 'Company');
   assert.equal(PERIODS.length, 3);
+});
+
+test('a place holds its accepts, and what is not shown is counted', () => {
+  const layout = { id: 'saas', by: 'kind', rows: [[{ name: 'Firewall and VPN', accepts: ['edge'], size: 2 }]] };
+  const rows = [
+    { cve: 'a', kind: 'edge', kev_added: '2026-12-16' },
+    { cve: 'b', kind: 'edge', kev_added: null },
+    { cve: 'c', kind: 'web', kev_added: null },
+    { cve: 'd', kind: null, kev_added: null },
+  ];
+  assert.deepEqual(placeItems(layout, rows, layout.rows[0][0]).map((t) => t.cve), ['a', 'b']);
+  assert.equal(unseenCount(layout, rows), 2, 'the web and the no-kind are counted');
+  const way = { id: 'way', by: 'way', rows: [[{ name: 'Straight in', accepts: ['direct'] }]] };
+  const ways = [
+    { cve: 'x', way: 'direct' },
+    { cve: 'y', way: 'click' },
+  ];
+  assert.deepEqual(placeItems(way, ways, way.rows[0][0]).map((t) => t.cve), ['x']);
+});
+
+test('the dependencies view splits the libraries, and counts what it cannot place', () => {
+  const rows = [];
+  for (let i = 0; i < 13; i++) {
+    rows.push({ cve: 'L' + i, kind: 'lib-frame', packages: [{ ecosystem: 'npm', name: 'p' + i }] });
+  }
+  rows.push({ cve: 'N', kind: 'web', packages: [] });
+  rows.push({ cve: 'Q', kind: 'lib-log', packages: [] });
+  const split = depsSplit(rows);
+  assert.equal(split.libs.length, 14);
+  assert.equal(split.shown.length, 11);
+  assert.equal(split.hidden, 3, 'the library without packages and the overflow');
 });
 
 test('the headline speaks the numbers of the data', () => {
@@ -127,19 +171,38 @@ test('the legend names every priority and counts the unscored', () => {
   assert.deepEqual(legendEntries({}, 0).map((e) => e.key), ['unscored']);
 });
 
-test('the field filters the ranked list by product name, and nothing disappears', () => {
-  const rows = [
-    rowModel(row()),
-    rowModel(row({ cve: 'CVE-2022-0342', name: 'Zyxel firewalls' })),
-    rowModel(row({ cve: 'CVE-2025-4123', name: 'Grafana' })),
-  ];
-  assert.equal(filterRows(rows, '').length, 3);
-  assert.equal(filterRows(rows, '   ').length, 3);
-  assert.deepEqual(filterRows(rows, 'next').map((r) => r.cve), ['CVE-2025-29927']);
-  assert.deepEqual(filterRows(rows, 'ZYXEL').map((r) => r.cve), ['CVE-2022-0342']);
-  assert.deepEqual(filterRows(rows, 'zzz'), []);
+test('a cut description ends at a word with an ellipsis', () => {
+  const long = 'A'.repeat(320) + ' broken wo';
+  const cut = rowModel(row({ description: long }));
+  assert.equal(cut.descText.endsWith(' …'), true);
+  assert.ok(cut.descText.length <= 330, 'the cut is short of the cap');
+  assert.ok(!cut.descText.includes('broken wo'), 'the last word is gone');
+  assert.ok(cut.descText.includes('broken'), 'the last whole word stays');
+  // one that was not cut stays, even without a full stop
+  const whole = rowModel(row({ description: 'A short sentence' }));
+  assert.equal(whole.descText, 'A short sentence');
+  // one that ends with a full stop stays
+  const done = rowModel(row({ description: 'A'.repeat(320) + ' end.' }));
+  assert.equal(done.descText.endsWith('end.'), true);
+  assert.equal(done.descText.includes('…'), false);
+});
+
+test('the quiet line of the empty list says what it looked for', () => {
   assert.equal(emptyText(''), 'Nothing here needs fixing first.');
   assert.equal(emptyText('zzz'), 'Nothing new for zzz yet.');
+});
+
+test('a logo is matched by product name or CPE name, and only with a logo', () => {
+  const products = [
+    { id: 'nginx', name: 'The nginx project', cpe: ['cpe:2.3:a:nginx:nginx:1.25.3:*:*:*:*:*:*:*'] },
+    { id: 'made_up', name: 'Made Up', cpe: ['cpe:2.3:a:made:up:1.0:*:*:*:*:*:*:*'] },
+  ];
+  assert.ok(logoForName(products, 'The nginx project'), 'by its name');
+  assert.ok(logoForName(products, ' NGINX '), 'case and space aside');
+  assert.ok(logoForName(products, 'nginx'), 'by the name in its CPE');
+  assert.equal(logoForName(products, 'made up'), null, 'a product without a logo has no icon');
+  assert.equal(logoForName(products, 'not there'), null);
+  assert.equal(logoForName(null, 'nginx'), null);
 });
 
 test('a thousand CVEs slice to eight and show all, in order', () => {
@@ -154,5 +217,4 @@ test('a thousand CVEs slice to eight and show all, in order', () => {
   assert.equal(shownRows(models, 1e6).length, 1000);
   assert.equal(shownRows(models, 0).length, 0);
   assert.equal(shownRows(models, -3).length, 0);
-  assert.equal(filterRows(models, 'product 997 ').length, 1);
 });

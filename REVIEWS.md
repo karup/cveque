@@ -3,6 +3,19 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: the layouts of the first page and the name CVEQue, 2026-12-22
+
+Maintainer check: 225 unit tests pass in a separate run, all six views opened on the real data (124,803 CVEs of the year) at 1440 and 390 pixels, light and dark, without console errors or sideways scroll. What was saved under the old name still opens.
+
+| Severity | Finding | Result |
+|---|---|---|
+| Medium | The page says "new CVEs this week" but also counts older ones that were added to CISA's list this week, without saying so | Open, next change |
+| Medium | "I run something like this" connects every place straight to the internet | Open, next change |
+| Medium | The legend under the layouts has no signs | Open, next change |
+| Low | The list beside a layout does not follow the picture; no icon in the header on phones | Open, next change |
+
+An independent review (product, security, code) is still due before a release.
+
 ## 0.1.0, 2026-12-21
 
 ### Product

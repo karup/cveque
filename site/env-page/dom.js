@@ -108,15 +108,30 @@ export function lum(hex) {
   return (0.3 * (n >> 16) + 0.59 * ((n >> 8) & 255) + 0.11 * (n & 255)) / 255;
 }
 
-function mixHex(a, b, t) {
-  const pa = parseInt(a.slice(1), 16);
-  const pb = parseInt(b.slice(1), 16);
-  const ch = (shift) => {
-    const ca = (pa >> shift) & 255;
-    const cb = (pb >> shift) & 255;
-    return Math.round(ca + (cb - ca) * t);
+// The relative lightness the WCAG ratio uses, and the ratio of two colours.
+function relLum(hex) {
+  const n = parseInt(hex, 16);
+  const f = (v) => {
+    v /= 255;
+    return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
   };
-  return 'rgb(' + ch(16) + ', ' + ch(8) + ', ' + ch(0) + ')';
+  return 0.2126 * f((n >> 16) & 255) + 0.7152 * f((n >> 8) & 255) + 0.0722 * f(n & 255);
+}
+
+export function contrastTo(a, b) {
+  const la = relLum(String(a).replace('#', ''));
+  const lb = relLum(String(b).replace('#', ''));
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+}
+
+function mixToHex(a, b, t) {
+  const pa = parseInt(a, 16);
+  const pb = parseInt(b, 16);
+  const ch = (s) => {
+    const ca = (pa >> s) & 255;
+    return Math.round(ca + (((pb >> s) & 255) - ca) * t);
+  };
+  return ((ch(16) << 16) | (ch(8) << 8) | ch(0)).toString(16).padStart(6, '0');
 }
 
 function themeDark() {
@@ -125,12 +140,63 @@ function themeDark() {
   return window.matchMedia('(prefers-color-scheme: dark)').matches;
 }
 
-// The fill of a logo: as in the prototype, a logo too light for a light page
-// becomes the ink, one too dark for a dark page lightens with white. Pure.
+// The fill of a logo: kept as readable on the panel as the text is. A logo
+// too light for a light page darkens, one too dark for a dark page lightens,
+// step by step, until it reaches 4.5 against the panel, so an icon-only
+// button keeps its contrast like the buttons with words do.
 export function logoFill(hex, dark) {
-  const l = lum(hex);
-  if (dark) return l < 0.45 ? mixHex('#' + hex, '#ffffff', 0.5) : '#' + hex;
-  return l > 0.8 ? 'var(--ink)' : '#' + hex;
+  let h = String(hex).replace('#', '');
+  const bg = dark ? '1a1b1e' : 'ffffff';
+  const towards = dark ? 'ffffff' : '000000';
+  for (let i = 0; i < 10; i++) {
+    if (contrastTo(h, bg) >= 4.5) return '#' + h;
+    h = mixToHex(h, towards, 0.15);
+  }
+  return '#' + h;
+}
+
+// The initials of a name, the last resort of an icon: the first letters of
+// the words, at most two.
+export function initialsOf(name) {
+  const letters = String(name)
+    .split(/\s+/)
+    .map((word) => (word.match(/[a-z0-9]/i) || [''])[0].toUpperCase())
+    .join('')
+    .slice(0, 2);
+  return letters || '?';
+}
+
+// One icon function for the whole page: the product's logo when the
+// environment data knows the product by its name or a CPE name, else the line
+// icon of its kind, else the initials of its name. sources: {logoFor, lineIcons}.
+export function rowIconNode(name, kind, sources = {}) {
+  const box = el('span', 'icon');
+  box.setAttribute('aria-hidden', 'true');
+  const logo = sources.logoFor ? sources.logoFor(name, kind) : null;
+  if (logo) {
+    const svg = svgEl('svg', { viewBox: '0 0 24 24' });
+    svg.append(svgEl('path', { fill: logoFill(logo[0], themeDark()), d: logo[1] }));
+    box.append(svg);
+    return box;
+  }
+  const line = sources.lineIcons && sources.lineIcons.get(kind);
+  if (line) {
+    const svg = svgEl('svg', { viewBox: '0 0 24 24' });
+    svg.append(
+      svgEl('path', {
+        fill: 'none',
+        stroke: 'currentColor',
+        'stroke-width': 1.6,
+        'stroke-linecap': 'round',
+        'stroke-linejoin': 'round',
+        d: line,
+      })
+    );
+    box.append(svg);
+    return box;
+  }
+  box.append(document.createTextNode(initialsOf(name)));
+  return box;
 }
 
 // The icon of one system: the product's filled logo when we have one, else a

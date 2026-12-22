@@ -22,12 +22,13 @@ import {
   setVersion,
   usersOf,
 } from '../env/graph.js';
+import { readStored, writeStored } from '../keys.js';
 
 // The sign of each priority, as on the list page.
 const PRIORITY_GLYPH = { 'P1+': 'p1x', P1: 'p1', P2: 'p2', P3: 'p3', P4: 'p4' };
 
-const FORM_KEY = 'cpv-env-form';
-const ARRANGE_KEY = 'cpv-env-arrange';
+const FORM_KEY = 'cveque-env-form';
+const ARRANGE_KEY = 'cveque-env-arrange';
 
 export function createMap(ctx) {
   let form = readForm();
@@ -664,25 +665,13 @@ export function createMap(ctx) {
 }
 
 function readForm() {
-  try {
-    const v = window.localStorage.getItem(FORM_KEY);
-    return v === 'lists' || v === 'drawing' ? v : null;
-  } catch {
-    return null;
-  }
+  const v = readStored(window.localStorage, FORM_KEY);
+  return v === 'lists' || v === 'drawing' ? v : null;
 }
 function readArrangement() {
-  try {
-    const v = window.localStorage.getItem(ARRANGE_KEY);
-    return ['layers', 'reach', 'urgency'].includes(v) ? v : 'layers';
-  } catch {
-    return 'layers';
-  }
+  const v = readStored(window.localStorage, ARRANGE_KEY);
+  return ['layers', 'reach', 'urgency'].includes(v) ? v : 'layers';
 }
 function write(key, value) {
-  try {
-    window.localStorage.setItem(key, value);
-  } catch {
-    // never fatal
-  }
+  writeStored(window.localStorage, key, value);
 }

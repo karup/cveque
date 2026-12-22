@@ -15,7 +15,11 @@ const MAX_FILE_BYTES = 1024 * 1024;
 function isSavedEnv(text) {
   try {
     const file = JSON.parse(text);
-    return !!file && file.format === 'cve-prioritizer-environment';
+    // the new mark, and what was saved under the old name
+    return (
+      !!file &&
+      (file.format === 'cveque-environment' || file.format === 'cve-prioritizer-environment')
+    );
   } catch {
     return false;
   }

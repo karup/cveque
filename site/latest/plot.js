@@ -9,6 +9,22 @@ function rnd(i) {
   return v - Math.floor(v);
 }
 
+// A stable number from a string, so a ranked dot keeps its scatter.
+function seedOf(str) {
+  let h = 0;
+  const s = String(str);
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+  return h;
+}
+
+// The scatter of one ranked dot: up to 4 px each way from a fixed seed, so
+// the dots lie in a cloud like the design and not in stripes where many
+// share a severity or a likelihood.
+function scatter(t) {
+  const sd = seedOf(t.cve || '');
+  return { dx: (rnd(sd) - 0.5) * 8, dy: (rnd(sd + 977) - 0.5) * 8 };
+}
+
 const DOT_VAR = { 0: '--p1x', 1: '--p1', 2: '--p2', 3: '--p3', 4: '--p4' };
 
 export function createPlot(canvas, labels) {
@@ -74,8 +90,9 @@ export function createPlot(canvas, labels) {
     let bestD = 14;
     for (const t of data.first || []) {
       if (t.cvss == null || t.epss == null) continue;
-      const dx = X(t.epss) - x;
-      const dy = Y(t.cvss * 10) - y;
+      const s = scatter(t);
+      const dx = X(t.epss) + s.dx - x;
+      const dy = Y(t.cvss * 10) + s.dy - y;
       const d = Math.hypot(dx, dy);
       if (d < bestD) {
         bestD = d;
@@ -161,8 +178,9 @@ export function createPlot(canvas, labels) {
     const q = (data.first || []).length > 200 ? 4 : 5;
     for (const t of [...(data.first || [])].reverse()) {
       if (t.cvss == null || t.epss == null) continue;
-      const x = X(t.epss);
-      const y = Y(t.cvss * 10);
+      const s = scatter(t);
+      const x = X(t.epss) + s.dx;
+      const y = Y(t.cvss * 10) + s.dy;
       if (t.priority === 'P1+') diamond(x, y, q, c['0']);
       else circle(x, y, q, c['1']);
     }
@@ -175,8 +193,9 @@ export function createPlot(canvas, labels) {
     right.style.right = '0px';
     const hotRow = hot ? (data.first || []).find((t) => t.cve === hot) : null;
     if (hotRow && hotRow.cvss != null && hotRow.epss != null) {
-      const x = X(hotRow.epss);
-      const y = Y(hotRow.cvss * 10);
+      const s = scatter(hotRow);
+      const x = X(hotRow.epss) + s.dx;
+      const y = Y(hotRow.cvss * 10) + s.dy;
       diamond(x, y, 9, c[hotRow.priority === 'P1+' ? '0' : '1']);
       const label = put(
         Math.min(width - 60, Math.max(60, x)),

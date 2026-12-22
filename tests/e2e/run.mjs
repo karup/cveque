@@ -235,7 +235,7 @@ async function main() {
     await page.ev(`(()=>{const i=document.querySelector('#cvss-thr');i.value='99';i.dispatchEvent(new Event('input',{bubbles:true}))})()`);
     await sleep(400);
     const knobNow = await page.ev(`document.querySelector('[role=slider]').getAttribute('aria-valuenow')`);
-    const savedNow = await page.ev(`JSON.parse(localStorage.getItem('cpv-thresholds')).cvss_threshold`);
+    const savedNow = await page.ev(`JSON.parse(localStorage.getItem('cveque-thresholds')).cvss_threshold`);
     check(
       'a bad value returns to the last committed limit',
       knobNow === '9' && savedNow === 9,
@@ -608,7 +608,7 @@ async function main() {
     writeFileSync(
       markupFile,
       JSON.stringify({
-        format: 'cve-prioritizer-environment',
+        format: 'cveque-environment',
         version: 1,
         systems: [
           { id: 't1', kind: 'internet', name: 'Internet', version: null, products: null, uses: ['t2'] },
@@ -631,7 +631,7 @@ async function main() {
       let savedOk = false;
       try {
         const parsed = JSON.parse(savedText);
-        savedOk = parsed.format === 'cve-prioritizer-environment' && parsed.systems.some((s) => s.name === '<img src=x onerror=alert(1)>');
+        savedOk = parsed.format === 'cveque-environment' && parsed.systems.some((s) => s.name === '<img src=x onerror=alert(1)>');
       } catch {
         savedOk = false;
       }
@@ -652,7 +652,7 @@ async function main() {
       check('a broken saved drawing is reported', brokenText.includes('could not be read'), brokenText);
       const startsEmpty = await broken.ev(`!document.getElementById('env-empty').hidden`);
       check('a broken saved drawing starts empty', startsEmpty);
-      const kept = await broken.ev(`localStorage.getItem('cpv-environment-broken') !== null`);
+      const kept = await broken.ev(`localStorage.getItem('cveque-environment-broken') !== null`);
       check('the broken drawing is kept aside, not deleted', kept);
     } finally {
       broken.close();
@@ -1124,11 +1124,15 @@ async function main() {
       );
       const lpLib = await lp.ev(`document.querySelectorAll('#latest-rows .lt-more')[1].textContent`);
       check('a library row says where it sits', lpLib.includes('Where it sits:'));
-      // keyboard only: Tab from the field reaches a row and opens it
+      // keyboard only: Tab from the field reaches a row and opens it. The
+      // view tabs sit between the field and the rows, so the walk counts
+      // them instead of guessing a number.
       await lp.ev(`document.getElementById('latest-q').focus()`);
-      await lp.key('Tab');
-      await lp.key('Tab');
-      const lpSummary = await lp.ev(`document.activeElement.tagName === 'SUMMARY'`);
+      let lpSummary = false;
+      for (let i = 0; i < 14 && !lpSummary; i++) {
+        await lp.key('Tab');
+        lpSummary = await lp.ev(`document.activeElement.tagName === 'SUMMARY'`);
+      }
       await lp.key('Enter');
       await sleep(250);
       let lpOpened = await lp.ev(`document.querySelector('#latest-rows .lt-row').open`);
@@ -1150,20 +1154,25 @@ async function main() {
       await lp.send('Runtime.evaluate', { expression: 'history.back()' });
       await waitFor(lp, `document.getElementById('latest-h1').textContent.includes('4,818')`);
       check('Back returns to the week', (await lp.ev(`location.hash`)) === '');
-      // the field: a product name filters the list, Show all ends it
-      await lp.ev(`(() => { const q = document.getElementById('latest-q'); q.value = 'Grafana'; q.form.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true })); })()`);
-      await sleep(300);
+      // the field: a product name suggests, and choosing joins the environment
+      await lp.ev(`(() => { const q = document.getElementById('latest-q'); q.value = 'tomcat'; q.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+      await waitFor(lp, `!document.getElementById('latest-listbox').hidden`);
+      const optText = await lp.ev(`document.getElementById('latest-listbox').textContent`);
+      check('the field suggests products while typing', /Tomcat/.test(optText), optText.slice(0, 60));
+      await lp.ev(`document.getElementById('latest-opt-0').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }))`);
+      await waitFor(lp, `document.body.dataset.view === 'environment'`);
+      const joined = await waitFor(lp, `[...document.querySelectorAll('#run-list .sys')].some((r) => /Tomcat/.test(r.textContent))`);
+      check('choosing a suggestion adds the product to the environment', joined);
+      // a product that finds nothing says so
+      await lp.ev(`window.location.hash = '#latest'`);
+      await waitFor(lp, `document.querySelectorAll('#latest-rows .lt-row').length > 0`);
+      await lp.ev(`(() => { const q = document.getElementById('latest-q'); q.value = 'zzzzzznope'; q.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+      await sleep(700);
+      const noteText = await lp.ev(`document.getElementById('latest-note').textContent`);
       check(
-        'a product name filters the ranked list',
-        (await lp.ev(`document.getElementById('latest-list-title').textContent`)) === 'Grafana' &&
-          (await lp.ev(`document.querySelectorAll('#latest-rows .lt-row').length`)) === 1 &&
-          (await lp.ev(`document.getElementById('latest-clear').hidden`)) === false
-      );
-      await lp.ev(`document.getElementById('latest-clear').click()`);
-      await sleep(200);
-      check(
-        'Show all ends the filter',
-        (await lp.ev(`document.getElementById('latest-list-title').textContent`)) === 'Fix first'
+        'a product that finds nothing says so',
+        (await lp.ev(`!document.getElementById('latest-note').hidden`)) && /Nothing found for zzzzzznope\./.test(noteText),
+        noteText
       );
       // "I run this" adds the product to the environment and opens it: the
       // button of the opened library row (the second row)
@@ -1263,6 +1272,243 @@ async function main() {
       );
     } finally {
       savedPage.close();
+    }
+
+    // E12: every visible button on every view keeps a contrast of 4.5 to its
+    // background, in light and in dark: text, or the icon when it has none
+    const contrastSweep = (pg) =>
+      pg.ev(`(() => {
+        const nums = (s) => (s.match(/-?\\d+(\\.\\d+)?/g) || []).map(Number);
+        const rel = (rgb) => {
+          const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+          return 0.2126 * f(rgb[0]) + 0.7152 * f(rgb[1]) + 0.0722 * f(rgb[2]);
+        };
+        const bgOf = (node) => {
+          let n = node;
+          while (n && n !== document.documentElement) {
+            const m = getComputedStyle(n).backgroundColor.match(/rgba?\\(([^)]+)\\)/);
+            if (m) {
+              const p = nums(m[1]);
+              if (p.length >= 3 && (p.length < 4 || p[3] > 0.9)) return [p[0], p[1], p[2]];
+            }
+            n = n.parentElement;
+          }
+          return [255, 255, 255];
+        };
+        const hex = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+        const out = [];
+        for (const b of document.querySelectorAll('button, a.btn')) {
+          const r = b.getBoundingClientRect();
+          if (!r.width || !r.height) continue;
+          const cs = getComputedStyle(b);
+          if (cs.visibility === 'hidden' || cs.display === 'none' || b.hidden) continue;
+          const bg = bgOf(b);
+          const path = b.querySelector('svg path');
+          let fg = null;
+          if (path) {
+            const f = path.getAttribute('fill');
+            const s = path.getAttribute('stroke');
+            if (f && f !== 'none' && f !== 'currentColor') fg = hex(f);
+            else if (s && s !== 'none') fg = s === 'currentColor' ? nums(cs.color) : hex(s);
+          }
+          if (!fg && (b.textContent || '').trim()) fg = nums(cs.color);
+          if (!fg) continue;
+          const l1 = rel(fg);
+          const l2 = rel(bg);
+          const ratio = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+          if (ratio < 4.5) out.push((b.className || b.tagName) + '=' + ratio.toFixed(2));
+        }
+        return out;
+      })()`);
+    for (const theme of ['light', 'dark']) {
+      const pg = await open(base + '/?theme=' + theme, { w: 1440, h: 900 });
+      try {
+        await waitFor(pg, `document.querySelectorAll('#latest-rows .lt-row').length > 0`);
+        await pg.ev(`document.querySelectorAll('#latest-rows summary')[0].click()`);
+        await sleep(200);
+        const badLatest = await contrastSweep(pg);
+        check(
+          'every button on the first page keeps its contrast in ' + theme,
+          badLatest.length === 0,
+          badLatest.slice(0, 6).join(' | ')
+        );
+        // the layout view holds its own buttons: the places and the foot
+        await pg.ev(`window.location.hash = '#latest/saas/year'`);
+        await waitFor(pg, `!document.getElementById('latest-layout').hidden`);
+        await sleep(300);
+        const badSaaS = await contrastSweep(pg);
+        check(
+          'every button on the SaaS view keeps its contrast in ' + theme,
+          badSaaS.length === 0,
+          badSaaS.slice(0, 6).join(' | ')
+        );
+        await pg.ev(`window.location.hash = '#latest'`);
+        await waitFor(pg, `document.querySelectorAll('#latest-rows .lt-row').length > 0`);
+        await pg.ev(`window.location.hash = '#environment'`);
+        await waitFor(pg, `!document.getElementById('env-empty').hidden`);
+        await pg.ev(`document.getElementById('empty-example').click()`);
+        await waitFor(pg, `document.querySelectorAll('#map-area .tile').length > 0`);
+        await sleep(400);
+        const badEnv = await contrastSweep(pg);
+        check(
+          'every button in the environment keeps its contrast in ' + theme,
+          badEnv.length === 0,
+          badEnv.slice(0, 6).join(' | ')
+        );
+        await pg.ev(`window.location.hash = '#list'`);
+        await waitFor(pg, `!document.getElementById('start-screen').hidden`);
+        await pg.ev(`document.getElementById('sample-btn').click()`);
+        await waitFor(pg, `document.querySelectorAll('#table-body tr.row').length > 0`);
+        await sleep(300);
+        const badList = await contrastSweep(pg);
+        check(
+          'every button on the list keeps its contrast in ' + theme,
+          badList.length === 0,
+          badList.slice(0, 6).join(' | ')
+        );
+      } finally {
+        pg.close();
+      }
+    }
+
+    // E13: the views of the page: the tabs, the tiers of places, the
+    // Dependencies flow, and "I run something like this"
+    const lvp = await open(base + '/');
+    try {
+      await waitFor(lvp, `document.querySelectorAll('#latest-rows .lt-row').length > 0`);
+      // the layouts arrive with the environment answer; the tabs wait for them
+      await waitFor(
+        lvp,
+        `[...document.querySelectorAll('#latest-lens button')].some((b) => b.textContent === 'SaaS')`
+      );
+      const tabTexts = await lvp.ev(`[...document.querySelectorAll('#latest-lens button')].map((b) => b.textContent)`);
+      check(
+        'the tabs come in order from the layouts',
+        tabTexts.join('|') === 'Ranked|SaaS|App|Dependencies|Company|Way in',
+        tabTexts.join('|')
+      );
+      const rankFirst = await lvp.ev(
+        `(() => { const r = document.querySelector('#latest-rows .lt-row'); return r.dataset.cve + ' ' + r.querySelector('.lt-tag').textContent; })()`
+      );
+      check('the ranked view starts on a row with its priority', rankFirst.length > 0, rankFirst);
+      // the SaaS tab: the hash defaults to the year, the tiers replace the plot
+      await lvp.ev(`[...document.querySelectorAll('#latest-lens button')].find((b) => b.textContent === 'SaaS').click()`);
+      await waitFor(lvp, `location.hash === '#latest/saas/year'`);
+      await waitFor(lvp, `!document.getElementById('latest-layout').hidden`);
+      // the year answer lands a moment after the click
+      await waitFor(lvp, `document.getElementById('latest-when') && document.getElementById('latest-when').value === 'year'`);
+      check(
+        'the SaaS view starts on the year and shows the tiers',
+        (await lvp.ev(`document.getElementById('latest-when').value`)) === 'year' &&
+          (await lvp.ev(`document.querySelector('.latest-plot').hidden`)) === true &&
+          (await lvp.ev(`document.querySelectorAll('#latest-layout .lt-place').length`)) === 12 &&
+          (await lvp.ev(`document.querySelector('#latest-layout .lt-from').textContent`)) === 'Internet',
+        await lvp.ev(`document.getElementById('latest-when').value`)
+      );
+      const lvHead = await lvp.ev(`document.getElementById('latest-h1').textContent`);
+      check('the SaaS headline counts the year', lvHead.includes('124,803'), lvHead.slice(0, 60));
+      // a layout never changes a priority: the same rows, the same tags, on
+      // the same period
+      await lvp.ev(`window.location.hash = '#latest/rank/year'`);
+      await waitFor(lvp, `location.hash === '#latest/rank/year'`);
+      await sleep(150);
+      const rankFirstYear = await lvp.ev(
+        `(() => { const r = document.querySelector('#latest-rows .lt-row'); return r.dataset.cve + ' ' + r.querySelector('.lt-tag').textContent; })()`
+      );
+      await lvp.ev(`window.location.hash = '#latest/saas/year'`);
+      await waitFor(lvp, `!document.getElementById('latest-layout').hidden`);
+      await sleep(150);
+      const saasFirstYear = await lvp.ev(
+        `(() => { const r = document.querySelector('#latest-rows .lt-row'); return r.dataset.cve + ' ' + r.querySelector('.lt-tag').textContent; })()`
+      );
+      check('a layout never changes a priority', rankFirstYear === saasFirstYear, rankFirstYear + ' vs ' + saasFirstYear);
+      // a place holds its rows: pressing it filters the list, and the clear
+      // button ends it
+      const placeName = await lvp.ev(
+        `document.querySelector('#latest-layout .lt-place:not(.none) .lt-ph').childNodes[0].textContent`
+      );
+      const placeMarks = await lvp.ev(
+        `document.querySelector('#latest-layout .lt-place:not(.none)').querySelectorAll('.lt-dia').length`
+      );
+      const fullCount = await lvp.ev(`document.getElementById('latest-count').textContent`);
+      await lvp.ev(`document.querySelector('#latest-layout .lt-place:not(.none)').click()`);
+      await sleep(150);
+      check(
+        'pressing a place filters the list to its rows',
+        (await lvp.ev(`document.getElementById('latest-list-title').textContent`)) === placeName &&
+          (await lvp.ev(`document.getElementById('latest-count').textContent`)) === String(placeMarks) &&
+          placeMarks > 0 &&
+          (await lvp.ev(`!document.getElementById('latest-clear').hidden`)) === true,
+        placeName + ' marks ' + placeMarks
+      );
+      await lvp.ev(`document.getElementById('latest-clear').click()`);
+      await sleep(150);
+      check(
+        'Show all places ends the filter',
+        (await lvp.ev(`document.getElementById('latest-count').textContent`)) === fullCount &&
+          (await lvp.ev(`document.getElementById('latest-clear').hidden`)) === true &&
+          (await lvp.ev(`document.getElementById('latest-list-title').textContent`)) === 'Fix first'
+      );
+      // the Dependencies view: a flaw, its package, your app, and the curves
+      await lvp.ev(`[...document.querySelectorAll('#latest-lens button')].find((b) => b.textContent === 'Dependencies').click()`);
+      await waitFor(lvp, `location.hash === '#latest/deps/year'`);
+      await waitFor(lvp, `document.querySelectorAll('#latest-layout .lt-flow path').length > 0`);
+      const depsFoot = await lvp.ev(`document.querySelector('#latest-layout .layout-foot').textContent`);
+      check(
+        'the Dependencies view shows the flow and counts the rest',
+        depsFoot.includes('are in libraries') &&
+          (await lvp.ev(`document.querySelector('#latest-layout .lt-fa').textContent`)) === 'Your app',
+        depsFoot.slice(0, 80)
+      );
+      // "I run something like this": one system per place that holds
+      await lvp.ev(`[...document.querySelectorAll('#latest-lens button')].find((b) => b.textContent === 'SaaS').click()`);
+      await waitFor(lvp, `!document.getElementById('latest-layout').hidden`);
+      const useName = await lvp.ev(
+        `document.querySelector('#latest-layout .lt-place:not(.none) .lt-ph').childNodes[0].textContent`
+      );
+      await lvp.ev(`[...document.querySelectorAll('#latest-layout .layout-foot button')].find((b) => b.textContent === 'I run something like this').click()`);
+      await waitFor(lvp, `document.body.dataset.view === 'environment'`);
+      const layoutRan = await waitFor(
+        lvp,
+        `[...document.querySelectorAll('#run-list .sys')].some((r) => r.textContent.includes(${JSON.stringify(useName)}))`
+      );
+      check('"I run something like this" builds the environment', layoutRan, useName);
+      const effect = await lvp.ev(`document.getElementById('env-effect-text').textContent`);
+      check('the effect line says what happened', /SaaS added/.test(effect), effect);
+      // a hash without a period starts a layout on the year
+      await lvp.ev(`window.location.hash = '#latest/saas'`);
+      await waitFor(lvp, `document.body.dataset.view === 'latest'`);
+      await waitFor(lvp, `!document.getElementById('latest-layout').hidden`);
+      await sleep(250);
+      check(
+        'a layout hash without a period starts on the year',
+        (await lvp.ev(`document.getElementById('latest-when').value`)) === 'year'
+      );
+    } finally {
+      lvp.close();
+    }
+
+    // the layout on the phone: no sideways scroll, the places stay tappable
+    const lvPhone = await open(base + '/#latest/saas/year', { w: 390, h: 844 });
+    try {
+      await waitFor(lvPhone, `document.querySelectorAll('#latest-layout .lt-place').length > 0`);
+      const lvGeo = await lvPhone.ev(`(() => ({
+        scrollX: document.documentElement.scrollWidth - window.innerWidth,
+        place: Math.min(...[...document.querySelectorAll('#latest-layout .lt-place')].map((p) => Math.round(p.getBoundingClientRect().height))),
+        lens: document.getElementById('latest-lens').scrollWidth,
+      }))()`);
+      check('the layout has no sideways scroll on the phone', lvGeo.scrollX <= 0, String(lvGeo.scrollX));
+      check('the places stay tappable on the phone', lvGeo.place >= 40, String(lvGeo.place));
+      // the headline keeps its break on the phone: the sentence stands on a
+      // line of its own, a line height below the period select
+      const lvHead = await lvPhone.ev(`(() => {
+        const em = document.querySelector('#latest-h1 em').getBoundingClientRect();
+        const when = document.getElementById('latest-when').getBoundingClientRect();
+        return em.top - when.top >= 20;
+      })()`);
+      check('the headline keeps its break on the phone', lvHead === true);
+    } finally {
+      lvPhone.close();
     }
   } finally {
     page.close();

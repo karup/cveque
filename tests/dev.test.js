@@ -109,7 +109,7 @@ test('static serving answers from site/ and sets the CSP', async () => {
     const home = await srv.get('/');
     assert.equal(home.status, 200);
     assert.match(home.headers['content-type'], /text\/html/);
-    assert.ok(home.text.includes('CVE Prioritizer'));
+    assert.ok(home.text.includes('CVEQue'));
     assert.ok(home.text.includes('styles.css'));
     assert.ok(!/onclick=|style=/.test(home.text), 'no inline handlers or style attributes');
     const missing = await srv.get('/nope.js');

@@ -254,6 +254,18 @@ test('start loads the environment once, builds the knowledge and opens the saved
   assert.equal(store.state.environment, environment);
 });
 
+test('what was saved under the old cpv- key is still read, new saves use the new key', async () => {
+  const { store, storage } = makeStore();
+  const { drawing } = withNginx(store, '1.25.3');
+  storage.setItem('cpv-environment', toFile(drawing)); // the old key
+  await store.start();
+  assert.equal(store.state.ready, true);
+  assert.equal(store.state.drawing.systems.length, 2, 'the old drawing is open');
+  store.change((d) => addSystem(d, 'tomcat', { name: 'Tomcat' }));
+  assert.ok(storage.mem.get(STORAGE_KEY), 'the new key holds the save');
+  assert.equal(storage.mem.get('cpv-environment'), toFile(drawing), 'the old key is left as it was');
+});
+
 test('start keeps a broken saved drawing under the broken key and reports it', async () => {
   const { store, storage } = makeStore();
   storage.setItem(STORAGE_KEY, 'this is not json');

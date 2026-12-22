@@ -13,10 +13,11 @@ import { INTERNET, emptyDrawing } from './graph.js';
 import { fromFile, toFile } from './files.js';
 import { makeKnowledge } from './knowledge.js';
 import { judge, inOrder } from './brain.js';
+import { readStored, writeStored } from '../keys.js';
 
 // The key of the saved drawing, and the key a broken one is kept under.
-export const STORAGE_KEY = 'cpv-environment';
-export const BROKEN_KEY = 'cpv-environment-broken';
+export const STORAGE_KEY = 'cveque-environment';
+export const BROKEN_KEY = 'cveque-environment-broken';
 // At most this many steps for undo, and this many systems in one request.
 const MAX_STEPS = 50;
 const MAX_PER_REQUEST = 100;
@@ -189,26 +190,11 @@ export function createStore({
     return (entry && entry.cpe) || [];
   }
 
-  function readStorage(key) {
-    try {
-      return storage.getItem(key);
-    } catch {
-      return null;
-    }
-  }
-
-  function writeStorage(key, value) {
-    try {
-      storage.setItem(key, value);
-    } catch {
-      // never fatal
-    }
-  }
-
-  // Open the saved drawing. A broken one is kept under the broken key and
-  // reported, not deleted; the page starts empty.
+  // Open the saved drawing. What was saved under the old cpv- key is still
+  // read. A broken one is kept under the broken key and reported, not
+  // deleted; the page starts empty.
   function openSaved() {
-    const raw = readStorage(STORAGE_KEY);
+    const raw = readStored(storage, STORAGE_KEY);
     if (!raw) {
       state.drawing = emptyDrawing();
       state.notes = [];
@@ -220,8 +206,8 @@ export function createStore({
       state.notes = loaded.notes;
       state.broken = null;
     } catch {
-      writeStorage(BROKEN_KEY, raw);
-      writeStorage(STORAGE_KEY, '');
+      writeStored(storage, BROKEN_KEY, raw);
+      writeStored(storage, STORAGE_KEY, '');
       state.drawing = emptyDrawing();
       state.broken = raw;
       state.notes = [];
@@ -229,7 +215,7 @@ export function createStore({
   }
 
   function save() {
-    writeStorage(STORAGE_KEY, toFile(state.drawing));
+    writeStored(storage, STORAGE_KEY, toFile(state.drawing));
   }
 
   function snapshot() {

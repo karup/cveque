@@ -12,7 +12,9 @@ export const MAX_CONNECTIONS = 2000;
 export const MAX_NAME = 80;
 
 // The mark of a saved drawing.
-const FORMAT = 'cve-prioritizer-environment';
+const FORMAT = 'cveque-environment';
+// What was saved under the old name is still read
+const OLD_FORMAT = 'cve-prioritizer-environment';
 const VERSION = 1;
 // id, kind and version are at most this long; the name has its own limit.
 const MAX_FIELD = 64;
@@ -153,7 +155,7 @@ export function fromFile(text) {
   if (!file || typeof file !== 'object' || Array.isArray(file)) {
     throw new Error('That is not an environment file');
   }
-  if (file.format !== FORMAT) throw new Error('That is not an environment file');
+  if (file.format !== FORMAT && file.format !== OLD_FORMAT) throw new Error('That is not an environment file');
   if (file.version !== VERSION) throw new Error('That file has an unknown version');
   const rows = file.systems;
   if (!Array.isArray(rows)) throw new Error('That file has no systems');

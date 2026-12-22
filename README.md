@@ -1,9 +1,9 @@
-# cve_prioritizer_view
+# CVEQue
 
-The front end for the CVE prioritizer: two views. The first is your
-environment — what you run, which CVEs matter there, and how soon — and the
-second takes a list of CVE IDs and shows them ranked on a severity/likelihood
-map and a sortable table.
+The front end for the CVE prioritizer: three views. The first is the newest
+CVEs, ranked, for everyone; the second is your environment — what you run,
+which CVEs matter there, and how soon; and the third takes a list of CVE IDs
+and shows them ranked on a severity/likelihood map and a sortable table.
 
 Plain ES modules, no framework, no bundler, no npm packages.
 
@@ -21,9 +21,10 @@ themes at 1440 and 390 px.
 
 ## The environment view
 
-The header switches between `#environment` (the default) and `#list` (the CVE
-list). The priority leads: every finding carries the P1+ to P4 the lookup gave,
-and the rows, the counters and the groups all sort by it. The environment can
+The header switches between the first page (`#latest`, the default),
+`#environment` and `#list`. The priority leads: every finding carries the P1+
+to P4 the lookup gave, and the rows, the counters and the groups all sort by
+it. The environment can
 only answer how likely a flaw is, so a system nobody reaches from outside
 counts as not likely, which lowers it one step (P1 to P2, P3 to P4); P1+ never
 changes and a priority never goes up. CISA's deadline stays as extra
@@ -50,9 +51,10 @@ The environment view is for what you run:
   shows one group per system and three CVEs at a time.
 
 The drawing stays in your browser: it is saved in `localStorage` under
-`cpv-environment` and never sent. Only the product names and versions you
+`cveque-environment` and never sent. Only the product names and versions you
 type go to the API, in the lookup request. "Save file" downloads it as JSON;
-"Start again" clears it, and that can be undone.
+"Start again" clears it, and that can be undone. What was saved under the old
+`cpv-` keys is still read, so a drawing or a setting survives the new name.
 
 Product icons in `site/env-page/icons.js` come from Simple Icons
 (<https://simpleicons.org>), CC0; the trademarks belong to their owners.
@@ -174,14 +176,16 @@ Only the CVE IDs you submit are sent, to the API you point the page at; the
 API answers from a local snapshot and does not store your list. In the
 environment view, only the product names and versions you type are sent, in
 the lookup request; the drawing itself stays in `localStorage`
-(`cpv-environment`). The page keeps nothing else on your machine except your
+(`cveque-environment`). The page keeps nothing else on your machine except your
 three threshold values, in `localStorage`. There are no cookies, no analytics
 and no third-party requests; the only external links are the NVD links in the
 row details and the credit link in the footer, which you click yourself.
 
 ## Licence and credit
 
-BSD 3-Clause, see `LICENSE`. The ranking approach comes from
-<https://github.com/TURROKS/CVE_Prioritizer>. The page font is Hanken
+BSD 3-Clause, see `LICENSE`. Built on CVE_Prioritizer by Mario Rojas Chinchilla
+(BSD 3-Clause): <https://github.com/TURROKS/CVE_Prioritizer>. CVE is a
+trademark of The MITRE Corporation. CVEQue is not affiliated with MITRE or the
+CVE Program. The page font is Hanken
 Grotesk, licensed under the SIL Open Font License; the license text is in
 `site/fonts/OFL.txt`.
