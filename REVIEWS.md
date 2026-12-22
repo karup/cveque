@@ -3,6 +3,82 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: the same look in every view, and room for the eye, task 48, 2026-12-22
+
+The eleven points of the design review on the look of the page: the first page
+says what CVEQue ranks and every view has its own title; the period is a choice
+that looks like a link; the plot answers a click and opens that CVE in the
+list; the key names the two dashed lines once and gives "not rated yet" its
+dashed ring; one headline style and white flat cards in every view; "repairs
+all N" and the bar of the square root of the CVEs in the queue, with the
+hidden slider and the handle at the bottom of the window on the phone; the
+centred "Nothing to patch yet" panel and the foot at the bottom in the queue
+and the compare; the loading state with three grey rows and `aria-busy`; the
+44 px targets and the fixed light and dark contrast; forty systems with names
+cut at 14 characters and rows that go on in further lines; and the one line
+under the switch of the drawing that says what it means. Every point was
+measured first by a check that failed: the contrast and the bar and the tile
+label in unit tests, and forty checks in the end-to-end run that measure
+positions, sizes, colours and words in a real Chrome; each batch of checks
+failed on the code before its fix (12, then 21, then 11 failures, exactly the
+new checks). Developer self-review from the three seats and the maintainer
+check are below.
+
+### Product
+
+| Severity | Finding | Result |
+|---|---|---|
+| Medium | The page never said what CVEQue is, every view carried the title "CVEQue", and the description described only the list | Fixed: the 15 px ink-2 line "CVEQue ranks CVEs by known attacks (CISA), likelihood (EPSS) and severity (CVSS)." under the line of the period, a title per view ("Fix queue - CVEQue" and the rest), and a description that covers the whole product |
+| Medium | The queue, the compare and the environment did not look like one product: shadows and radii of 12 to 18 px, headlines at 44, 52 and 56 px, three kinds of headline colour | Fixed: one headline style, the two-tone sentence at 52 px (32 px while the drawing needs the room, the same in Lists), and white flat cards at 14 px in every view (`styles.css`, measured per view) |
+| Medium | "all 58" read as an inventory, not a promise, and the bar of a row was the width of its column whatever the CVE count | Fixed: "repairs all 58" (`repairsText`), and the bar of the square root of the CVEs of the system, at least 60 px (`barWidth` in `queue/model.js`) |
+| Medium | With nothing entered the queue and the compare showed a left sentence and a link, the foot lost its side padding and floated in the middle of the page | Fixed: the centred panel of the environment with "Nothing to patch yet", one sentence, "Start with an example" and "Add your systems"; the foot keeps its side padding and stands at the bottom (flex column, `margin-top:auto`) |
+| Medium | While the first page loaded, an empty page stood under a headline that looked finished | Fixed: "Loading today's CVEs..." with three grey rows and `aria-busy` on the list (`latest/page.js`), measured on the slow mock from the first document |
+| Medium | The two dashed lines of the picture were never named, and "not rated yet" wore a filled dot in the key | Fixed: the key names "severe from 6.0" and "likely from 20%" once (`KEY_LINES`), and the dashed ring for not rated yet |
+| Medium | The drawing of forty systems laid names over names, and a row of 39 tiles stood as one line | Fixed: names cut at 14 characters with the whole name in the card and the title (`tileLabel`), rows of more than twelve tiles go on in further lines of twelve (`placeLayers`), the relaxation keeps names clear of tiles and of the dock, and the urgency scale caps with many systems; measured with 40 systems in all three arrangements |
+| Low | The period ("this week") was a bare select inside the headline | Fixed: a choice that looks like a link: underline kept, a small arrow after it, pointer, 44 px high on the phone |
+| Low | A click on the picture did nothing, and the pointer never became a hand over a hit | Fixed: the click opens that CVE in the list and loads it when it stands past the first eight; the hand over a hit; "Show mine" with an empty field says "Type a product, paste CVE IDs or drop a file." |
+| Low | The arrangement switch never said what it draws, and the task's draft of the dashed line was not the truth of the code | Fixed: one line under the switch; the code draws a link dashed when one of its two ends is not exposed, so the line says "a link the internet cannot reach", and the red line is an open way in to an urgent CVE |
+| Low | Targets under 44 px: the segments, the compare chips, the queue handle, the version fields in Lists | Fixed at 44 px, measured per view |
+| Low | Light `--p1`, `--p4` and `--edge` stood under 3:1 on the page and on white, and the dark triage line under 4.5:1 | Fixed with the new tokens and a `--triage` ink for the two triage lines; `tests/contrast.test.js` extended to hold them |
+
+### Security
+
+| Severity | Finding | Result |
+|---|---|---|
+| Low | The new cut names, titles, caption and panel could have carried data as markup | Checked: every new node is built with `el` and `textContent` or a `title` attribute; `site/` holds no new `innerHTML`, and the tile name stays `aria-hidden` with the whole name in the `aria-label` |
+| Low | The 40-system check seeds a drawing through localStorage in the test only | Checked: the page reads the saved drawing as text through the store; no new request path, no new storage key |
+| Low | The skeleton rows and the caption could have left a screen reader without a state | Checked: the list carries `aria-busy` while the rows stand, the caption is plain text under the switch, and the canvas stays `aria-hidden` |
+
+### Code
+
+| Severity | Finding | Result |
+|---|---|---|
+| Medium | The refactor of `renderList` dropped the `all` variable, so every render threw after a load and the picture never got its data | Fixed: `all` is read again, and the first page carries a console-error check so this class of bug fails the run |
+| Low | `relax` knew the tiles but not their names or the dock, so a name covered a tile in urgency once the map lost 8 px to the taller segments | Fixed: `relax` takes a room and a bottom reserve; reach and urgency pass them; the example and the 40 systems are clean in all three arrangements |
+| Low | The flex column of the queue and the compare made the wraps content-width, because their auto margins kept them from stretching | Fixed: `margin-inline:0` on the wraps of those two views |
+| Low | `headlineText` was one string, so the two-tone headline had nowhere to put its two colours | Fixed: `headlineParts` returns the quiet part and the answer, `headlineText` joins them; the unit tests of the sentence still hold |
+| Low | The loading state could not be seen from a test, because the answer lands inside the time the page takes to open | Fixed: the check watches `aria-busy` from the first document of a new navigation, on the slow mock |
+| Low | Point 10 says "no name lies over another with 40 systems" without naming an arrangement | Departure, named: measured in layers (the arrangement of the shot it names) and also in reach and urgency with 40 systems |
+| Low | Point 5 says "the same in Lists" without a size | Departure, named: read as the Lists form keeping the 52 px two-tone headline, the drawing form dropping to 32 px while the map is open |
+
+### Maintainer check with real data
+
+| Severity | Finding | Result |
+|---|---|---|
+| High | "Lists" hid its own switch on a wide window, so there was no way back to the drawing (older than this task; the checks clicked the hidden button by script) | Fixed: the switch stays; a check asks if it is in sight |
+| Medium | In a low or narrow window (1366x768, 768 wide) the dock was cut off at the bottom and could not be scrolled to | Fixed: it fits at 1366x768, and the page scrolls where the window is too low; checked at 1366x768 |
+| Medium | The line of the drawing pushed the switches off their row; names of two lines hung out of the dock | Fixed: the line stands below the row, the dock is 82 px high |
+| Medium | 40 systems with real findings: a tile over the name "Tomcat" in Urgency | Fixed: the drawing no longer gives away 80 px above the dock |
+| Low | "Nothing to patch yet" in Compare, "Add your systems" as a blue link, a narrower header when nothing is entered | Fixed |
+| Low | The headline of the empty list kept the old size and colour | Fixed: the two tones of every view |
+
+### Checks
+
+- `npm test`: 386 tests, 378 pass, 0 fail, 8 skipped (the skips are the pre-existing local-data ones).
+- After the maintainer check: the same 378 pass, `npm run e2e` all pass, `npm run shots` written again.
+- `npm run e2e`: all checks pass. The failing run before each fix failed exactly the new checks: 12 (points 1-4), 21 (points 5-8), 11 (points 9-11).
+- `npm run shots`: written to `docs/screens/`; the first page, the queue, the compare, the environment and its arrangements were looked at in light and dark at 1440, 768 and 390.
+
 ## Unreleased: the compare that explains itself and one word for one thing, task 47, 2026-12-22
 
 The six points of the design review on the compare and on the page's words: the

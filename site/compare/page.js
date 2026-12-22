@@ -5,7 +5,7 @@
 // site/compare/model.js.
 
 import { el, iconNode, glyph, fmtDate, fmtInt } from '../env-page/dom.js';
-import { builtInAxes, comparePoints, offeredAxes, tickMarks, axisScale, headlineText, DEADLINE_WORDS, PRIORITY_ORDER } from './model.js';
+import { builtInAxes, comparePoints, offeredAxes, tickMarks, axisScale, headlineParts, DEADLINE_WORDS, PRIORITY_ORDER } from './model.js';
 import { specialReason, OFFLINE_LINE } from '../queue/model.js';
 import { pct, LEGEND } from '../latest/model.js';
 import { canSentence } from '../env/does.js';
@@ -120,9 +120,14 @@ export function startComparePage({ env, lineIcons, onSay }) {
   }
 
   // The headline is the answer: a true sentence over the rows of the list,
-  // naming the axes and the filter when they are not the default pair.
+  // naming the axes and the filter when they are not the default pair, in the
+  // two tones of every view: the subject quiet, the claim in red.
   function renderHeadline() {
-    $('cmp-h1').textContent = headlineText(findings, points && points.xAxis, points && points.yAxis, filter);
+    const parts = headlineParts(findings, points && points.xAxis, points && points.yAxis, filter);
+    const h = $('cmp-h1');
+    h.replaceChildren();
+    if (parts.quiet) h.append(el('span', 'h-quiet', parts.quiet));
+    if (parts.answer) h.append(el('span', 'h-answer', parts.answer));
     $('cmp-lede').textContent = 'Each dot is one CVE in one of your systems.';
   }
 
@@ -377,9 +382,10 @@ export function startComparePage({ env, lineIcons, onSay }) {
     // no connection and systems saved: the compare has no findings to place
     // yet, and says the same line the environment does, with Try again
     const offline = !!(st && st.error && st.error.code !== 'no_data') && systems.length > 0;
-    $('compare-needs').hidden = offline;
+    $('compare-empty-main').hidden = offline;
     $('compare-offline').hidden = !offline;
     $('compare-offline-retry').hidden = !offline;
+    $('compare-open-env').hidden = !offline;
     if (offline) $('compare-offline').textContent = OFFLINE_LINE;
     if (!systems.length || offline) {
       empty.hidden = false;
@@ -489,6 +495,16 @@ export function startComparePage({ env, lineIcons, onSay }) {
 
   $('compare-offline-retry').addEventListener('click', () => {
     env.store.start();
+  });
+  // the two ways to start, the same as in the empty environment
+  $('compare-example').addEventListener('click', () => {
+    if (env && env.ctx && env.ctx.loadExample) env.ctx.loadExample();
+  });
+  $('compare-add').addEventListener('click', () => {
+    window.setTimeout(() => {
+      const field = $('empty-q');
+      if (field) field.focus({ preventScroll: true });
+    }, 0);
   });
 
   return { render, exportRows: () => findings };

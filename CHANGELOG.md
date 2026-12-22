@@ -48,6 +48,16 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Changed
 
+- Task 48, the same look in every view: the one line that says what CVEQue
+  ranks and a title for every view; the period as a choice that looks like a
+  link; the plot answers a click; the key names the two dashed lines once and
+  gives "not rated yet" its dashed ring; one two-tone headline style and white
+  flat cards at 14 px in every view; "repairs all N" and the bar of the square
+  root of the CVEs in the queue; the centred "Nothing to patch yet" panel and
+  the foot at the bottom in the queue and the compare; the loading state with
+  three grey rows; 44 px targets and the fixed light and dark contrast; names
+  cut at 14 characters with rows of more than twelve tiles going on; and the
+  one line under the switch of the drawing.
 - The compare of task 47 and one word for one thing: the axes are the seven
   built-in ones only, each once in each field, with tick labels and a key of
   the signs, and no axis of pure unknowns; the headline is a true sentence

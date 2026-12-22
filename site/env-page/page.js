@@ -395,19 +395,33 @@ export function startEnvPage({ api, onState, saveView } = {}) {
     }
   }
 
-  // The headline, as a person would say it.
+  // The headline, as a person would say it, in the two tones of every view:
+  // the directive in red when there is one, the rest quiet.
+  function setHeadline(text) {
+    const title = $('env-title');
+    title.replaceChildren();
+    if (text.startsWith('Fix ')) {
+      const comma = text.indexOf(',');
+      const lead = comma > 0 ? text.slice(0, comma) : text;
+      const tail = comma > 0 ? text.slice(comma) : '';
+      title.append(el('span', 'h-answer', lead));
+      if (tail) title.append(el('span', 'h-quiet', tail));
+      return;
+    }
+    title.append(el('span', 'h-quiet', text));
+  }
+
   function renderHeadline(st) {
     const real = st.drawing.systems.filter((s) => s.kind !== INTERNET);
     const anyVersion = real.some((s) => s.version);
-    const title = $('env-title');
     // without a connection nothing is being checked: the systems are here and
     // the data is not, and that is the truth of the headline
     if (st.error && st.error.code !== 'no_data') {
-      title.textContent = 'Your systems are here, the data is not.';
+      setHeadline('Your systems are here, the data is not.');
       return;
     }
     if (!anyVersion && lookedUp(st).length) {
-      title.textContent = 'Which versions do you run?';
+      setHeadline('Which versions do you run?');
       return;
     }
     const sum = st.summary || {
@@ -417,18 +431,18 @@ export function startEnvPage({ api, onState, saveView } = {}) {
     if (p1plus > 0) {
       let line = 'Fix ' + fmtInt(p1plus) + ' first';
       if (p1) line += ', then ' + fmtInt(p1) + ' more';
-      title.textContent = line;
+      setHeadline(line);
       return;
     }
     if (p1 > 0) {
-      title.textContent = 'Fix ' + fmtInt(p1) + ' first';
+      setHeadline('Fix ' + fmtInt(p1) + ' first');
       return;
     }
     const total = p2 + p3 + p4 + unscored;
     if (!total) {
-      if (sum.systems && sum.systems.waiting) title.textContent = 'Checking your systems…';
-      else if (sum.not_affected) title.textContent = 'Not affected by the CVEs we know.';
-      else title.textContent = 'Nothing to fix yet.';
+      if (sum.systems && sum.systems.waiting) setHeadline('Checking your systems…');
+      else if (sum.not_affected) setHeadline('Not affected by the CVEs we know.');
+      else setHeadline('Nothing to fix yet.');
       return;
     }
     const parts = [];
@@ -436,7 +450,7 @@ export function startEnvPage({ api, onState, saveView } = {}) {
     if (p3) parts.push(fmtInt(p3) + ' likely ones are less severe');
     if (p4) parts.push(fmtInt(p4) + ' are below your limits');
     if (unscored) parts.push(fmtInt(unscored) + ' are not rated yet');
-    title.textContent = 'Nothing urgent. ' + parts.join(', ') + '.';
+    setHeadline('Nothing urgent. ' + parts.join(', ') + '.');
   }
 
   // The systems a version helps: one without a product in the data (a cloud

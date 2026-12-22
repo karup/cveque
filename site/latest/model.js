@@ -233,6 +233,13 @@ export function rowModel(t, since, year) {
   };
 }
 
+// The two dashed lines of the picture, named once in the key: the severity
+// limit and the likelihood limit, as the picture draws them.
+export const KEY_LINES = [
+  { dir: 'h', text: 'severe from 6.0' },
+  { dir: 'v', text: 'likely from 20%' },
+];
+
 // The legend with its counts: only the priorities that hold something, then
 // the CVEs that are not rated yet, counted like the mock.
 export function legendEntries(counts, unscored) {

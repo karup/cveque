@@ -10,6 +10,7 @@ import {
   queueHeadline,
   startBudget,
   attackedTier,
+  barWidth,
   deadlineText,
   kevDueNote,
   updateText,
@@ -63,6 +64,8 @@ export function startQueuePage({ env, lineIcons, onSay }) {
   function barNode(row, css) {
     const box = el('div', 'q-barbox');
     const bar = el('div', 'q-bar');
+    // the length follows the number of CVEs of the system, not the column
+    bar.style.width = barWidth(row.total) + 'px';
     for (const tier of PRIORITY_KEYS) {
       const n = row.counts[tier];
       if (!n) continue;
@@ -308,9 +311,10 @@ export function startQueuePage({ env, lineIcons, onSay }) {
     // says the same line the environment does, with the button to try again
     const offline =
       !!(st && st.error && st.error.code !== 'no_data') && systems.length > 0;
-    $('queue-needs').hidden = offline;
+    $('queue-empty-main').hidden = offline;
     $('queue-offline').hidden = !offline;
     $('queue-offline-retry').hidden = !offline;
+    $('queue-open-env').hidden = !offline;
     if (offline) $('queue-offline').textContent = OFFLINE_LINE;
     if (!systems.length || offline) {
       empty.hidden = false;
@@ -472,6 +476,17 @@ export function startQueuePage({ env, lineIcons, onSay }) {
 
   $('queue-offline-retry').addEventListener('click', () => {
     env.store.start();
+  });
+  // the two ways to start, the same as in the empty environment: the example
+  // company, or the field that adds the first system
+  $('queue-example').addEventListener('click', () => {
+    if (env && env.ctx && env.ctx.loadExample) env.ctx.loadExample();
+  });
+  $('queue-add').addEventListener('click', () => {
+    window.setTimeout(() => {
+      const field = $('empty-q');
+      if (field) field.focus({ preventScroll: true });
+    }, 0);
   });
 
   return {

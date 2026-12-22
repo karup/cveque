@@ -67,6 +67,15 @@ const GROUP_TEXT = {
   P4: ['Can wait', 'Below both of your limits.'],
   Unscored: ['Not rated yet', 'Not enough data to rank.'],
 };
+// The title of each view: the name of the view and the product, so a tab or a
+// history entry says which view it is. The first page is the product itself.
+const VIEW_TITLES = {
+  latest: 'CVEQue',
+  environment: 'Your environment - CVEQue',
+  queue: 'Fix queue - CVEQue',
+  compare: 'Compare - CVEQue',
+  list: 'Your list - CVEQue',
+};
 const PAGE_SIZE = 100;
 const MAX_FILE_BYTES = 200 * 1024 * 1024;
 const SLICE_BYTES = 8 * 1024 * 1024;
@@ -550,7 +559,15 @@ function headlineText() {
 
 function renderHeadline() {
   const s = state.summary;
-  $('headline').textContent = headlineText();
+  const h = $('headline');
+  h.replaceChildren();
+  if (s && s['P1+'] > 0) {
+    // the two tones of every view: the quiet verb, the claim in red
+    h.append(el('span', 'h-quiet', 'Attackers use '));
+    h.append(el('span', 'h-answer', fmtInt(s['P1+']) + ' of the ' + fmtInt(s.submitted) + ' CVEs'));
+  } else {
+    h.append(el('span', 'h-quiet', headlineText()));
+  }
   const ranked = s ? fmtInt(s.submitted - s.Unscored) : '';
   let sub = fmtInt(s ? s.submitted : 0) + ' submitted, ' + ranked + ' ranked, ' + fmtInt(s ? s.Unscored : 0) + ' without a score.';
   if (state.sourceLabel) sub = 'From ' + state.sourceLabel + '. ' + sub;
@@ -2007,8 +2024,8 @@ function applyView() {
     // compare.
     syncNav();
   }
-  document.title =
-    route.view === 'environment' ? 'Your environment - CVEQue' : 'CVEQue';
+  // every view names itself, so the tab and the history tell them apart
+  document.title = VIEW_TITLES[route.view] || 'CVEQue';
   if (latestPage) latestPage.route(route);
   if (route.view === 'queue' && queuePage && envPage) queuePage.render(envPage.store.state);
   if (route.view === 'compare' && comparePage && envPage) comparePage.render(envPage.store.state);

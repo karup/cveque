@@ -254,6 +254,32 @@ function stepOf(days) {
 const DUE_WORDS = ['within 3 days', 'within 14 days', 'within 60 days', 'at the next upgrade'];
 
 /**
+ * The headline of the compare in two tones: the quiet part (the subject or
+ * the count) and the answer (the claim), so the page can colour them alike in
+ * every view. The sentence is the two parts joined.
+ */
+export function headlineParts(findings, xAxis, yAxis, filter) {
+  const rows = findings || [];
+  const n = rows.length;
+  const chosen = filter && filter !== 'all' ? filter : null;
+  if (!n) return { quiet: chosen ? 'No ' + chosen + ' CVEs to compare.' : 'No CVEs to compare.', answer: '' };
+  const subject = n === 1 ? (chosen ? '1 ' + chosen + ' CVE' : '1 CVE') : n + (chosen ? ' ' + chosen + ' CVEs' : ' CVEs');
+  const stand = rows.filter((f) => f.priority === 'P1+' || f.priority === 'P1').length;
+  const isDefault = !!xAxis && xAxis.id === 'epss' && !!yAxis && yAxis.id === 'cvss';
+  if (isDefault && !chosen && stand > 0) {
+    return { quiet: String(stand), answer: ' stand out: attacked or severe and likely.' };
+  }
+  const onDeadline = (!!xAxis && xAxis.id === 'deadline') || (!!yAxis && yAxis.id === 'deadline');
+  if (onDeadline) {
+    const step = stepOf(rows[0].days);
+    if (rows.every((f) => stepOf(f.days) === step)) {
+      return { quiet: subject, answer: (n === 1 ? ' is due ' : ' are due ') + DUE_WORDS[step] + '.' };
+    }
+  }
+  return { quiet: subject, answer: ' by ' + shortOf(xAxis) + ' and ' + shortOf(yAxis) + '.' };
+}
+
+/**
  * The headline of the compare: a true sentence over the rows of the list.
  * With the default pair and no filter it is the sentence of today, but only
  * while something stands out, so "0 stand out" is never said above rows. With
@@ -262,20 +288,6 @@ const DUE_WORDS = ['within 3 days', 'within 14 days', 'within 60 days', 'at the 
  * "14 CVEs are due within 3 days."
  */
 export function headlineText(findings, xAxis, yAxis, filter) {
-  const rows = findings || [];
-  const n = rows.length;
-  const chosen = filter && filter !== 'all' ? filter : null;
-  if (!n) return chosen ? 'No ' + chosen + ' CVEs to compare.' : 'No CVEs to compare.';
-  const subject = n === 1 ? (chosen ? '1 ' + chosen + ' CVE' : '1 CVE') : n + (chosen ? ' ' + chosen + ' CVEs' : ' CVEs');
-  const stand = rows.filter((f) => f.priority === 'P1+' || f.priority === 'P1').length;
-  const isDefault = !!xAxis && xAxis.id === 'epss' && !!yAxis && yAxis.id === 'cvss';
-  if (isDefault && !chosen && stand > 0) return stand + ' stand out: attacked or severe and likely.';
-  const onDeadline = (!!xAxis && xAxis.id === 'deadline') || (!!yAxis && yAxis.id === 'deadline');
-  if (onDeadline) {
-    const step = stepOf(rows[0].days);
-    if (rows.every((f) => stepOf(f.days) === step)) {
-      return subject + (n === 1 ? ' is due ' : ' are due ') + DUE_WORDS[step] + '.';
-    }
-  }
-  return subject + ' by ' + shortOf(xAxis) + ' and ' + shortOf(yAxis) + '.';
+  const parts = headlineParts(findings, xAxis, yAxis, filter);
+  return parts.quiet + parts.answer;
 }

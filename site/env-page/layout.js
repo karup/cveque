@@ -38,12 +38,20 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 // with a fixed distance, not a heap, a floor behind each row, and each row
 // ordered by the mean x of the systems that use it (from the rows above,
 // already placed), ties by id. A row with one system stands at that mean x,
-// clamped to the box, not always in the middle.
+// clamped to the box, not always in the middle. A row of more than twelve
+// tiles goes on in further lines of twelve, so no name lies over another.
 function placeLayers(drawing, groups, width, height) {
   const bw = width - 2 * PAD;
   const bh = height - 2 * PAD - 26; // room for the name under the last row
-  const n = Math.max(1, groups.length);
-  const rh = bh / n;
+  // the lines of the rows: twelve tiles per line, the last line of a row as
+  // many as it holds
+  const rowLines = groups.map((g) => {
+    const out = [];
+    for (let i = 0; i < g.length; i += 12) out.push(g.slice(i, i + 12));
+    return out.length ? out : [[]];
+  });
+  const total = rowLines.reduce((n, lines) => n + lines.length, 0);
+  const rh = bh / Math.max(1, total);
   const scale = clamp(rh / 114, 0.52, 1.1);
   const size = TILE * scale;
   const users = new Map();
@@ -56,42 +64,50 @@ function placeLayers(drawing, groups, width, height) {
   const positions = new Map();
   const placed = new Map();
   const floors = [];
-  groups.forEach((row, r) => {
-    const y = PAD + rh * (r + 0.44);
-    const want = new Map();
-    for (const id of row) {
-      const up = (users.get(id) || []).filter((u) => placed.has(u));
-      if (up.length) want.set(id, up.reduce((sum, u) => sum + placed.get(u).x, 0) / up.length);
-    }
-    const orderedRow = [...row].sort((a, b) => {
-      const wa = want.has(a) ? want.get(a) : Infinity;
-      const wb = want.has(b) ? want.get(b) : Infinity;
-      if (wa !== wb) return wa - wb;
-      return a.localeCompare(b);
-    });
-    const gap = Math.min(bw > 900 ? 225 : 170, (bw - 2 * PAD) / Math.max(1, orderedRow.length));
-    const spread = ((orderedRow.length - 1) / 2) * gap;
-    let center = width / 2;
-    if (want.size) {
-      const mean = [...want.values()].reduce((s, v) => s + v, 0) / want.size;
-      center = mean;
-    }
-    // the whole row, spread included, stays inside the box, clear of the
-    // floor label at the left edge
-    center = clamp(center, LABEL + size / 2 + spread, width - PAD - size / 2 - spread);
-    if (orderedRow.length === 1) {
-      const id = orderedRow[0];
-      const x = want.has(id) ? clamp(want.get(id), LABEL + size / 2, width - PAD - size / 2) : center;
-      positions.set(id, { x, y });
-      placed.set(id, { x, y });
-    } else {
-      orderedRow.forEach((id, i) => {
-        const x = center + (i - (orderedRow.length - 1) / 2) * gap;
+  let lineAt = 0;
+  rowLines.forEach((lines, r) => {
+    lines.forEach((row, j) => {
+      const y = PAD + rh * (lineAt + j + 0.44);
+      const want = new Map();
+      for (const id of row) {
+        const up = (users.get(id) || []).filter((u) => placed.has(u));
+        if (up.length) want.set(id, up.reduce((sum, u) => sum + placed.get(u).x, 0) / up.length);
+      }
+      const orderedRow = [...row].sort((a, b) => {
+        const wa = want.has(a) ? want.get(a) : Infinity;
+        const wb = want.has(b) ? want.get(b) : Infinity;
+        if (wa !== wb) return wa - wb;
+        return a.localeCompare(b);
+      });
+      const gap = Math.min(bw > 900 ? 225 : 170, (bw - 2 * PAD) / Math.max(1, orderedRow.length));
+      const spread = ((orderedRow.length - 1) / 2) * gap;
+      let center = width / 2;
+      if (want.size) {
+        const mean = [...want.values()].reduce((s, v) => s + v, 0) / want.size;
+        center = mean;
+      }
+      // the whole row, spread included, stays inside the box, clear of the
+      // floor label at the left edge
+      center = clamp(center, LABEL + size / 2 + spread, width - PAD - size / 2 - spread);
+      if (orderedRow.length === 1) {
+        const id = orderedRow[0];
+        const x = want.has(id) ? clamp(want.get(id), LABEL + size / 2, width - PAD - size / 2) : center;
         positions.set(id, { x, y });
         placed.set(id, { x, y });
-      });
-    }
-    floors.push({ y, h: rh, label: r === 0 ? 'Outside' : 'Layer ' + r });
+      } else {
+        orderedRow.forEach((id, i) => {
+          const x = center + (i - (orderedRow.length - 1) / 2) * gap;
+          positions.set(id, { x, y });
+          placed.set(id, { x, y });
+        });
+      }
+    });
+    floors.push({
+      y: PAD + rh * (lineAt + 0.44),
+      h: rh * lines.length,
+      label: r === 0 ? 'Outside' : 'Layer ' + r,
+    });
+    lineAt += lines.length;
   });
   return { positions, size, floors, scale };
 }
@@ -153,7 +169,7 @@ function placeReach(drawing, width, height) {
       sizes.set(s.id, TILE * 0.75);
     });
   }
-  relax(positions, sizes, TILE * scale, width, height, 120);
+  relax(positions, sizes, TILE * scale, width, height, 120, { extra: 50, bottom: 10 });
   return { positions, size: TILE * scale, sizes, floors: [], rings, scale, unreachable: far.length ? 'Not reachable' : null };
 }
 
@@ -169,7 +185,10 @@ function placeUrgency(drawing, weights, width, height) {
   const rad = new Map();
   const pos = new Map();
   ranked.forEach((s, i) => {
-    const scale = clamp((0.36 + (1.15 * (weight.get(s.id) || 0)) / hi) * fit, 0.4, 1.7);
+    // with many systems the biggest tile would eat the room the names need,
+    // so the scale is capped and the order still shows in the size
+    const cap = all.length > 24 ? 1.15 : 1.7;
+    const scale = clamp((0.36 + (1.15 * (weight.get(s.id) || 0)) / hi) * fit, 0.4, cap);
     sizes.set(s.id, TILE * scale);
     rad.set(s.id, 26 * scale + 27);
     const a = i * 2.4;
@@ -208,7 +227,7 @@ function placeUrgency(drawing, weights, width, height) {
       p.y = clamp(p.y, r, height - r);
     }
   }
-  relax(pos, sizes, TILE, width, height, 300);
+  relax(pos, sizes, TILE, width, height, 300, { extra: 50, bottom: 10 });
   return { positions: pos, size: TILE, sizes, floors: [], rings: [], scale: 1, unreachable: null };
 }
 
@@ -237,9 +256,13 @@ export function freeAngle(tile, others, box, placed = []) {
 }
 
 // Push overlapping tiles apart a little and clamp them to the box, so no two
-// tiles or names touch. Deterministic: no randomness.
-function relax(positions, sizes, base, width, height, iters) {
-  const rad = (id) => ((sizes && sizes.get(id)) || base) / 2 + 13;
+// tiles or names touch. Deterministic: no randomness. The room is the space a
+// name hanging under a tile needs. The box ends above the dock already, so the
+// bottom reserve is small.
+function relax(positions, sizes, base, width, height, iters, opts = {}) {
+  const extra = opts.extra || 13;
+  const bottom = opts.bottom || 34;
+  const rad = (id) => ((sizes && sizes.get(id)) || base) / 2 + extra;
   for (let k = 0; k < iters; k++) {
     const ids = [...positions.keys()];
     for (let i = 0; i < ids.length; i++) {
@@ -265,7 +288,7 @@ function relax(positions, sizes, base, width, height, iters) {
       const p = positions.get(id);
       const r = rad(id);
       p.x = clamp(p.x, r + 10, width - r - 20);
-      p.y = clamp(p.y, r + 6, height - r - 34);
+      p.y = clamp(p.y, r + 6, height - r - bottom);
     }
   }
 }

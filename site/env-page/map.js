@@ -32,6 +32,17 @@ const PRIORITY_GLYPH = { 'P1+': 'p1x', P1: 'p1', P2: 'p2', P3: 'p3', P4: 'p4' };
 const FORM_KEY = 'cveque-env-form';
 const ARRANGE_KEY = 'cveque-env-arrange';
 
+// The one line under the switch of the drawing: what the arrangement means.
+// The dashed line is a link the internet cannot reach: scene.js draws it
+// dashed when one of its two ends is not exposed. The red line is an open way
+// in from the internet to a system that carries a P1+ or a P1. In urgency the
+// tiles are sized by what is left to fix, so the biggest is the first.
+const MEANING = {
+  layers: 'Red line: a way in from the internet to an urgent CVE. Dashed: a link the internet cannot reach.',
+  reach: 'Ring: how many steps from the internet.',
+  urgency: 'Bigger: more to fix first.',
+};
+
 export function createMap(ctx) {
   let form = readForm();
   let arrange = readArrangement();
@@ -260,6 +271,8 @@ export function createMap(ctx) {
     for (const btn of document.querySelectorAll('#map-bar .seg [data-arrange]')) {
       btn.setAttribute('aria-pressed', String(btn.dataset.arrange === arrange));
     }
+    const mean = document.getElementById('map-mean');
+    if (mean) mean.textContent = MEANING[arrange] || '';
   }
 
   function setForm(next) {
@@ -283,11 +296,12 @@ export function createMap(ctx) {
     document.getElementById('form-lists').setAttribute('aria-pressed', String(form ? form === 'lists' : !drawing));
     document.getElementById('env-map').hidden = !drawing;
     document.getElementById('env-cols').hidden = drawing;
-    // the whole bar goes with the drawing: on a phone the lists stand alone,
-    // and a drawing chosen on a wide window comes back when the window is wide
-    document.getElementById('map-bar').hidden = !drawing;
+    // on a phone the lists stand alone and the bar goes; on a wide window the
+    // bar stays with the lists, because it holds the way back to the drawing
+    document.getElementById('map-bar').hidden = window.innerWidth < 700;
+    document.getElementById('map-mean').hidden = !drawing;
     document.body.classList.toggle('map-open', drawing);
-    for (const el of document.querySelectorAll('#map-bar [data-arrange], #map-pause')) {
+    for (const el of document.querySelectorAll('#map-bar .seg:has([data-arrange]), #map-pause')) {
       el.hidden = !drawing;
     }
     if (drawing) scene.kick();
@@ -328,11 +342,11 @@ export function createMap(ctx) {
     const areaW = area.clientWidth || 800;
     const areaH = area.clientHeight || 500;
     scene.sizeTo(areaW, areaH);
-    // the tiles get the box without the dock (64 + 12) and, when it is open,
+    // the tiles get the box without the dock (82 + 12) and, when it is open,
     // without the card (304 + 16); without a selection they use the whole width
     const cardOpen = !!selected;
     const width = Math.max(240, areaW - (cardOpen ? 320 : 0));
-    const height = Math.max(240, areaH - 76);
+    const height = Math.max(240, areaH - 94);
     lastBox = { l: 0, t: 0, r: width, b: height };
     const rank = urgencyRank(state);
     const weights = new Map();

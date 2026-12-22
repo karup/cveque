@@ -24,14 +24,14 @@ export function otherText(v) {
   return rep ? versionName(v) + ': ' + rep : '';
 }
 
-// "all M" when the version repairs every CVE it is counted against, else
+// "repairs all M" when the version repairs every CVE it is counted against, else
 // "repairs N of M", with ", K to check by hand" when the data could not say
 // for K more. Empty when the library gave no counts, so a row then says
-// "Update to X" and nothing else. The number is always the repairs; "all"
-// only when the repairs equal the total.
+// "Update to X" and nothing else. The number is always the repairs; "repairs
+// all" only when the repairs equal the total.
 export function repairsText(v) {
   if (!v || typeof v.repairs !== 'number' || typeof v.of !== 'number') return '';
-  let s = v.repairs === v.of ? 'all ' + v.of : 'repairs ' + v.repairs + ' of ' + v.of;
+  let s = v.repairs === v.of ? 'repairs all ' + v.of : 'repairs ' + v.repairs + ' of ' + v.of;
   if (typeof v.maybe === 'number' && v.maybe > 0) s += ', ' + v.maybe + ' to check by hand';
   return s;
 }

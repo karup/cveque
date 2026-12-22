@@ -9,6 +9,14 @@ import { el, iconNode } from './dom.js';
 import { isClean, isUnknownState, tileStateText, CLEAN_TEXT } from './clean.js';
 import { INTERNET } from '../env/graph.js';
 
+// The name under a tile in the drawing, cut at 14 characters so no name lies
+// over another when the drawing holds forty systems. The whole name goes with
+// the card and the title of the tile, never only here.
+export function tileLabel(name) {
+  const s = String(name ?? '');
+  return s.length > 14 ? s.slice(0, 13) + '…' : s;
+}
+
 export function createTiles(ctx) {
   let layer = null;
 
@@ -73,8 +81,10 @@ export function createTiles(ctx) {
       const total = counts.p1plus + counts.p1 + counts.p2 + counts.p3 + counts.p4 + counts.unscored;
       if (!total) btn.classList.add('bare'); // no ring, the name sits closer
       btn.append(iconNode(system.kind, system.name, ctx.lineIcons));
-      const name = el('span', 'tile-name', system.name);
+      const name = el('span', 'tile-name', tileLabel(system.name));
       name.setAttribute('aria-hidden', 'true');
+      // the whole name with the title, so the pointer says it too
+      btn.title = system.name;
       btn.append(name);
       btn.addEventListener('pointerdown', (ev) => ctx.startDrag(ev, { id }));
       btn.addEventListener('click', () => {

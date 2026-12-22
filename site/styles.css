@@ -4,9 +4,10 @@
   color-scheme:light dark;
   --page:#f3f3f1; --panel:#fff; --sunk:#f3f3f1; --floor:#f9f9f7;
   --ink:#16171a; --ink-2:#565a62; --line:#dfdfdc;
-  --edge:#8a8d94;
-  --p1x:#b4123a; --p1:#ec6a1e; --p2:#7650c8; --p3:#1a8db3; --p4:#8b8f97;
+  --edge:#7d8088;
+  --p1x:#b4123a; --p1:#d95a10; --p2:#7650c8; --p3:#1a8db3; --p4:#7b7f87;
   --err:#b3261e;
+  --triage:#b4123a;
   --act:var(--ink); --act-ink:var(--panel); --r:14px;
 }
 @media (prefers-color-scheme:dark){
@@ -16,15 +17,17 @@
     --edge:#7a7e87;
     --p1x:#d8365a; --p1:#d9822a; --p2:#8468e6; --p3:#27a3b8; --p4:#7d828b;
     --err:#f2b8b5;
+    --triage:#e05676;
   }
 }
 :root[data-theme=light]{
   color-scheme:light;
   --page:#f3f3f1; --panel:#fff; --sunk:#f3f3f1; --floor:#f9f9f7;
   --ink:#16171a; --ink-2:#565a62; --line:#dfdfdc;
-  --edge:#8a8d94;
-  --p1x:#b4123a; --p1:#ec6a1e; --p2:#7650c8; --p3:#1a8db3; --p4:#8b8f97;
+  --edge:#7d8088;
+  --p1x:#b4123a; --p1:#d95a10; --p2:#7650c8; --p3:#1a8db3; --p4:#7b7f87;
   --err:#b3261e;
+  --triage:#b4123a;
 }
 :root[data-theme=dark]{
   color-scheme:dark;
@@ -33,6 +36,7 @@
   --edge:#7a7e87;
   --p1x:#d8365a; --p1:#d9822a; --p2:#8468e6; --p3:#27a3b8; --p4:#7d828b;
   --err:#f2b8b5;
+  --triage:#e05676;
 }
 
 @font-face{font-family:"Hanken Grotesk";src:url(fonts/hanken-grotesk-latin.woff2) format("woff2");font-weight:400 700;font-display:swap}
@@ -99,6 +103,9 @@ button,input,textarea,progress{font:inherit;color:inherit}
 .link{background:none;border:0;padding:.6rem 0;min-height:44px;color:var(--ink-2);text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--line);cursor:pointer;display:inline-flex;align-items:center}
 .btn{min-height:44px;padding:.5rem 1.1rem;border-radius:999px;border:1px solid var(--edge);background:transparent;font-weight:600;cursor:pointer;white-space:nowrap}
 .btn.main{background:var(--act);color:var(--act-ink);border-color:var(--act)}
+/* a link that looks like a button is one: no underline, no link colour */
+a.btn{display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
+a.btn:not(.main){color:var(--ink)}
 .panel{background:var(--panel);border-radius:var(--r)}
 @media(max-width:600px){.wide{display:none}}
 
@@ -307,6 +314,8 @@ body[data-view=latest] #results-screen{display:none}
 /* the empty environment: a centred panel */
 .env-empty{display:grid;place-items:center;padding-block:clamp(2rem,9vh,5.5rem)}
 .env-empty-panel{width:min(40rem,100%);display:grid;gap:1.1rem;justify-items:center;text-align:center}
+/* the queue and the compare use the same centred panel for nothing entered */
+#queue-empty-main,#compare-empty-main{display:grid;gap:1.1rem;justify-items:center}
 .env-empty-sub{color:var(--ink-2);max-width:46ch;text-wrap:balance}
 .env-empty-combo{width:min(30rem,100%)}
 .env-empty-acts{display:flex;gap:.6rem;flex-wrap:wrap;justify-content:center;margin:0}
@@ -317,18 +326,27 @@ body[data-view=latest] #results-screen{display:none}
 /* every view starts at the same outer margin: latest, environment and list pad
    their wrap to 32; the queue and compare hold their own wrap at 0 and take
    the 32 from #main, so the two wraps never add up */
-body[data-view=environment] .wrap,body[data-view=latest] .wrap,body[data-view=list] .wrap{max-width:none;padding-inline:32px}
-body[data-view=queue] .wrap,body[data-view=compare] .wrap{max-width:none;padding-inline:0}
-body[data-view=queue] #main,body[data-view=compare] #main{max-width:none;padding-inline:32px}
+/* every view starts at the same outer margin: latest, environment and list pad
+   their own wrap; the queue and the compare pad the main and the foot, and the
+   inner wrap of the view adds nothing, so the two never add up */
+body[data-view=environment] .wrap,body[data-view=latest] .wrap,body[data-view=list] .wrap,body[data-view=queue] #main,body[data-view=compare] #main,body[data-view=queue] footer,body[data-view=compare] footer{max-width:none;padding-inline:32px}
+body[data-view=queue] #queue-view .wrap,body[data-view=compare] #compare-view .wrap{max-width:none;padding-inline:0}
+/* the foot stands at the bottom of the window when the view is short */
+body[data-view=queue],body[data-view=compare]{display:flex;flex-direction:column;min-height:100dvh}
+/* the views are a flex column now: the wraps are their items, and the auto
+   margins would keep them at their content width instead of the window's */
+body[data-view=queue] .wrap,body[data-view=compare] .wrap{margin-inline:0}
+body[data-view=queue] #main,body[data-view=compare] #main{flex:1 0 auto}
+body[data-view=queue] footer,body[data-view=compare] footer{margin-top:auto}
 /* the header is the same in every view: the logo and the links never touch the
    edge, and the logo has the same x in all five. The queue and compare hold
    their wrap at 0 for the page, but the header keeps the margin. */
-body[data-view] header.bar{padding-inline:32px}
+body[data-view] header.bar{padding-inline:32px;width:100%;max-width:none}
 
 /* the work view: the headline row, then the counters, then the two columns */
 .env-head{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:.75rem 1.5rem;padding-block:clamp(1.25rem,3vw,2.25rem) 1rem}
 .env-head-main{min-width:0;flex:1 1 24rem}
-.env-head h1{font-size:clamp(2rem,1.1rem + 3.4vw,3.5rem);line-height:1.05;font-weight:700;letter-spacing:-.02em;text-wrap:balance}
+.env-head h1{font-size:clamp(1.875rem,3.7vw,3.25rem);line-height:1.06;font-weight:690;letter-spacing:-.033em;text-wrap:balance}
 .env-effect{color:var(--ink-2);margin-top:.6rem;display:flex;gap:.6rem;align-items:center;flex-wrap:wrap}
 .env-note{color:var(--ink-2);margin:.4rem 0 0;font-size:.9375rem}
 .env-head-acts{display:flex;gap:.25rem;flex-wrap:wrap;align-items:center}
@@ -381,7 +399,7 @@ body[data-view] header.bar{padding-inline:32px}
 .sys-ver{grid-area:ver;display:flex;align-items:center}
 .sys-ver-name{font-size:.9rem;font-weight:650;color:var(--ink-2);margin-right:.5rem;white-space:nowrap}
 .map-card .sys-ver{flex-basis:100%}
-.sys-ver input{min-height:40px;width:7.5rem;border:1px solid var(--edge);border-radius:10px;background:var(--panel);padding:.3rem .6rem;color:inherit;font-variant-numeric:tabular-nums}
+.sys-ver input{min-height:44px;width:7.5rem;border:1px solid var(--edge);border-radius:10px;background:var(--panel);padding:.3rem .6rem;color:inherit;font-variant-numeric:tabular-nums}
 .sys-chev{grid-area:chev;display:grid;place-items:center;color:var(--ink-2)}
 .sys-chev svg{width:18px;height:18px}
 .sys:has(.sys-open[aria-expanded=true]) .sys-chev svg{rotate:180deg}
@@ -486,13 +504,21 @@ body[data-view] header.bar{padding-inline:32px}
    the bottom and the card inside at the right. While the drawing is open the
    page does not scroll: the picture takes the rest of the height. */
 body.map-open footer{display:none}
-body.map-open{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
+/* the drawing fills the window, and the page scrolls only when the window is
+   too low for it, so the dock is never cut off */
+body.map-open{display:flex;flex-direction:column;min-height:100dvh}
 body.map-open .bar,body.map-open #main{width:100%;max-width:none;margin-inline:0;padding-inline:32px}
 body.map-open #main{display:flex;flex-direction:column;flex:1;min-height:0;overflow:hidden}
 body.map-open #env-view{flex:1;min-height:0;display:flex;flex-direction:column}
 body.map-open #env-work{flex:1;min-height:0;display:flex;flex-direction:column}
 body.map-open #env-work > .env-foot{display:none}
 body.map-open .env-head h1{font-size:2rem}
+/* the headline of a view is one sentence in two tones: the quiet part in the
+   second ink, the answer in the attacked colour, at the one size of every view */
+.h-quiet{color:var(--ink-2)}
+.h-answer{color:var(--p1x)}
+#headline,#start-title{font-size:clamp(1.875rem,3.7vw,3.25rem);line-height:1.06;font-weight:690;letter-spacing:-.033em;color:var(--ink-2)}
+
 /* the line under the headline keeps at least 12 px before the chips, even
    though the map view tightens the head's other padding */
 body.map-open .env-head{padding-block:.5rem 14px}
@@ -506,15 +532,22 @@ body.map-open .env-effect{min-height:3em}
 .map-controls .map-bar{margin-left:auto}
 @media(max-width:1199px){.map-controls .map-bar{margin-left:0}}
 .map-bar{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap}
+/* the one line under the switch of the drawing: what the arrangement means */
+.map-mean{flex-basis:100%;margin:0;color:var(--ink-2);font-size:.9375rem}
+/* on a laptop the counters fill the row: the line shares the next one with the
+   switches, so the drawing and its dock still fit a window 768 px high */
+@media(min-width:1200px) and (max-width:1439px){.map-mean{flex:1 1 20rem;order:1}.map-controls .map-bar{order:2}}
 .seg{display:inline-flex;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:3px;gap:2px}
-.seg button{border:0;background:none;border-radius:999px;min-height:36px;padding:.25rem 1rem;font-weight:600;color:var(--ink-2);cursor:pointer}
+.seg button{border:0;background:none;border-radius:999px;min-height:44px;padding:.25rem 1rem;font-weight:600;color:var(--ink-2);cursor:pointer}
 .seg button[aria-pressed=true]{background:var(--ink);color:var(--page)}
-.map{position:relative;flex:1;min-height:480px;display:block}
+.map{position:relative;flex:1;min-height:470px;display:block}
+/* a narrow window needs the height for the names of the rows */
+@media(max-width:1000px){.map{min-height:620px}}
 .map-area{position:absolute;inset:0;overflow:hidden;touch-action:none;background:transparent}
-.map-card{position:absolute;top:0;right:0;bottom:92px;width:304px;overflow-x:hidden;overflow-y:auto;border:1px solid var(--line);border-radius:16px;background:var(--panel);padding:1rem;display:flex;flex-wrap:wrap;gap:.5rem;align-content:start}
+.map-card{position:absolute;top:0;right:0;bottom:110px;width:304px;overflow-x:hidden;overflow-y:auto;border:1px solid var(--line);border-radius:14px;background:var(--panel);padding:1rem;display:flex;flex-wrap:wrap;gap:.5rem;align-content:start}
 .map-card > h2,.map-card > .map-card-line{flex-basis:100%}
 .map-card .btn{flex:0 1 auto}
-.map-dock{position:absolute;left:14px;right:14px;bottom:14px;height:64px;display:flex;gap:.5rem;align-items:center;border-radius:22px;background:var(--panel);box-shadow:0 2px 4px rgb(28 35 51 / .12),0 14px 34px rgb(28 35 51 / .12);padding:0 .8rem}
+.map-dock{position:absolute;left:14px;right:14px;bottom:14px;height:82px;display:flex;gap:.5rem;align-items:center;border-radius:22px;background:var(--panel);box-shadow:0 2px 4px rgb(28 35 51 / .12),0 14px 34px rgb(28 35 51 / .12);padding:0 .8rem}
 .map-dock .dock-items{flex:1 1 auto;min-width:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;-webkit-user-select:none;user-select:none;mask-image:linear-gradient(90deg,#000 0,#000 calc(100% - 28px),transparent)}
 .map-dock .dock-items::-webkit-scrollbar{display:none}
 .map-dock .dock-items.at-end{mask-image:none}
@@ -561,11 +594,11 @@ body.no-motion .tile,body.no-motion .tile-sugg{animation:none}
 .map-card-fix-repairs{color:var(--ink-2);font-size:.8rem}
 .dock-q{min-height:40px;border:1px solid var(--edge);border-radius:10px;background:var(--panel);padding:.3rem .7rem;color:inherit;flex:none;width:9rem}
 .dock-items{display:flex;gap:.7rem;flex:none}
-.dock-chip{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;border:0;background:transparent;padding:.2rem .3rem;min-width:64px;min-height:40px;cursor:grab;color:inherit;font:inherit}
+.dock-chip{display:inline-flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:1px;border:0;background:transparent;padding:.2rem .3rem;min-width:64px;min-height:40px;cursor:grab;color:inherit;font:inherit}
 .dock-chip svg{width:24px;height:24px}
-/* the name under each icon: small, one line, cut with dots; the full name is
-   the chip's title, so the alike icons are told apart */
-.dock-name{display:block;max-width:64px;font-size:11px;line-height:1.25;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* the name under each icon: small, up to two lines, cut with dots; the full
+   name is the chip's title, so the alike icons are told apart */
+.dock-name{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;max-width:64px;font-size:12px;line-height:1.25;color:var(--ink-2);white-space:normal;overflow:hidden;text-overflow:ellipsis}
 .drag-ghost{position:fixed;width:44px;height:44px;margin:-22px;border-radius:14px;background:var(--panel);box-shadow:0 8px 24px rgb(0 0 0 / .3);pointer-events:none;z-index:60}
 .drag-hint{position:fixed;border-radius:8px;background:var(--ink);color:var(--page);font-size:.8rem;font-weight:600;padding:.25rem .6rem;pointer-events:none;z-index:60}
 @media(max-width:1000px){
@@ -609,13 +642,18 @@ body.no-motion .tile,body.no-motion .tile-sugg{animation:none}
    the mock; the columns below hold the picture and the ranked list. The
    spacing, sizes and weights are the mock's; the colours are the tokens
    above, so every view looks like one product. */
-.latest-hero{display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);column-gap:36px;padding:12px 0 20px}
+.latest-hero{display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);column-gap:36px;padding:8px 0 12px}
 .latest-hero h1{grid-column:1;grid-row:1;align-self:end;font-size:clamp(1.875rem,3.7vw,3.25rem);line-height:1.06;font-weight:690;letter-spacing:-.033em;color:var(--ink-2);min-height:2.16em}
 .latest-hero h1 em{font-style:normal;color:var(--p1x)}
 .lt-total{font-variant-numeric:tabular-nums}
 .lt-when select{border:0;background:none;font:inherit;font-weight:inherit;letter-spacing:inherit;color:inherit;padding:0 4px;margin:0 -4px;cursor:pointer;appearance:none;text-decoration:underline;text-decoration-thickness:3px;text-underline-offset:.13em;text-decoration-color:var(--edge);field-sizing:content}
+/* the period is a choice that looks like a link: a small arrow after it */
+.lt-when{display:inline-flex;align-items:center}
+.lt-when::after{content:"";width:.26em;height:.26em;border-right:2.5px solid currentColor;border-bottom:2.5px solid currentColor;rotate:45deg;margin-left:.32em;translate:0 -.08em;flex:none}
 .lt-when option{font-size:1rem;letter-spacing:0;color:CanvasText;background:Canvas}
-.latest-lede{grid-column:1;grid-row:2;color:var(--ink-2);margin-top:.6rem}
+.latest-lede{grid-column:1;grid-row:2;color:var(--ink-2);margin-top:.4rem}
+/* the one line that says what the product ranks, under the line of the period */
+.latest-what{grid-column:1;grid-row:3;color:var(--ink-2);font-size:15px;margin-top:.3rem}
 .latest-form{grid-column:2;grid-row:1;align-self:end;position:relative;display:flex;align-items:center;background:var(--panel);border-radius:999px;box-shadow:0 0 0 1.5px var(--edge);padding:5px}
 .latest-listbox{top:calc(100% + 6px)}
 .latest-note{grid-column:2;grid-row:2;align-self:start;color:var(--ink-2);margin-top:.5rem}
@@ -638,7 +676,7 @@ body.no-motion .tile,body.no-motion .tile-sugg{animation:none}
 
 /* the tabs of the views, and the layout they arrange: tiers of places, or
    the flow of a library into a package into the app */
-.latest-lens{grid-column:1/-1;grid-row:3;display:flex;gap:6px;margin-top:18px;overflow-x:auto;scrollbar-width:none;padding:3px;margin-inline:-3px}
+.latest-lens{grid-column:1/-1;grid-row:4;display:flex;gap:6px;margin-top:10px;overflow-x:auto;scrollbar-width:none;padding:3px;margin-inline:-3px}
 .latest-lens button{flex:none;border:0;background:none;border-radius:999px;padding:8px 17px;min-height:42px;font-weight:620;color:var(--ink-2);white-space:nowrap;cursor:pointer}
 .latest-lens button:hover{background:var(--sunk);color:var(--ink)}
 .latest-lens button[aria-pressed=true]{background:var(--act);color:var(--act-ink)}
@@ -649,9 +687,9 @@ body.no-motion .tile,body.no-motion .tile-sugg{animation:none}
 .lt-tier{display:grid;gap:12px;position:relative}
 .lt-tier::before,.layout-foot::after{content:"";position:absolute;left:50%;top:-22px;height:22px;width:2px;background:var(--edge);opacity:.6}
 .layout-foot::after{display:none}
-.lt-place{border:0;text-align:left;background:var(--panel);border-radius:16px;padding:11px 14px 13px;min-height:72px;box-shadow:0 1px 2px rgb(28 35 51 / .12),0 8px 22px rgb(28 35 51 / .18);display:flex;flex-direction:column;gap:9px;cursor:pointer;color:inherit}
-.lt-place:hover{box-shadow:0 0 0 2px var(--edge),0 1px 2px rgb(28 35 51 / .12),0 8px 22px rgb(28 35 51 / .18)}
-.lt-place[aria-pressed=true]{box-shadow:0 0 0 3px var(--ink),0 1px 2px rgb(28 35 51 / .12),0 8px 22px rgb(28 35 51 / .18)}
+.lt-place{border:0;text-align:left;background:var(--panel);border-radius:14px;padding:11px 14px 13px;min-height:72px;display:flex;flex-direction:column;gap:9px;cursor:pointer;color:inherit}
+.lt-place:hover{outline:2px solid var(--edge);outline-offset:-2px}
+.lt-place[aria-pressed=true]{outline:2px solid var(--ink);outline-offset:-2px}
 .lt-place.none{background:none;box-shadow:inset 0 0 0 1.5px var(--line);color:var(--ink-2)}
 .lt-ph{display:flex;justify-content:space-between;gap:8px;font-weight:620;font-size:15px;line-height:1.25}
 .lt-ph b{font-variant-numeric:tabular-nums;font-weight:680}
@@ -664,7 +702,7 @@ body.no-motion .tile,body.no-motion .tile-sugg{animation:none}
 /* the sign of a legend entry gets its place beside its words */
 .layout-foot .lg span{display:flex;align-items:center;gap:7px}
 .layout-foot button{flex:none;border:1px solid var(--edge);background:none;border-radius:999px;min-height:40px;padding:8px 16px;color:var(--ink);font-weight:620;white-space:nowrap;cursor:pointer}
-.layout-ask{display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:var(--panel);border-radius:16px;padding:12px 14px;box-shadow:0 1px 2px rgb(28 35 51 / .12),0 8px 22px rgb(28 35 51 / .18)}
+.layout-ask{display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:var(--panel);border-radius:14px;padding:12px 14px}
 .layout-ask .q{flex:1 1 100%;margin:0 0 2px;color:var(--ink-2);font-size:14.5px}
 /* the in-page question before a view file replaces what is there, and the undo
    line after: the page's own, not a browser dialog */
@@ -687,9 +725,14 @@ body.no-motion .tile,body.no-motion .tile-sugg{animation:none}
 .lt-fp span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lt-fp small{color:var(--ink-2);font-size:12.5px}
 .lt-fp-none span{color:var(--ink-2);font-style:italic}
-.lt-fa{background:var(--panel);box-shadow:0 1px 2px rgb(28 35 51 / .12),0 8px 22px rgb(28 35 51 / .18);border-radius:18px;padding:26px 16px;font-weight:660;white-space:nowrap}
+.lt-fa{background:var(--panel);border-radius:14px;padding:26px 16px;font-weight:660;white-space:nowrap}
 .lt-mark{width:11px;height:11px;border-radius:50%;background:var(--k);flex:none}
 .lt-mark.d{rotate:45deg;border-radius:2px;width:10px;height:10px}
+/* the CVEs that are not rated yet: the dashed ring of the picture, in the key */
+.lt-mark.ring{background:transparent;border:1.5px dashed var(--k)}
+/* the two dashed lines of the picture, named once in the key */
+.latest-key .lt-line{width:16px;height:0;border-top:2px dashed var(--ink-2);flex:none}
+.latest-key .lt-line.v{width:0;height:12px;border-top:0;border-left:2px dashed var(--ink-2)}
 
 /* the ranked list: the same rows whatever the picture shows */
 .latest-list{min-width:0}
@@ -725,6 +768,11 @@ body.no-motion .tile,body.no-motion .tile-sugg{animation:none}
 .lt-acts a.btn{color:var(--ink)}
 .lt-rest{padding:16px 0 4px;color:var(--ink-2)}
 .lt-rest button{border:0;background:none;padding:6px 0;font-weight:650;color:var(--ink);text-decoration:underline;text-underline-offset:3px;min-height:40px;cursor:pointer}
+/* the loading state: the line and three grey rows, while the answer runs */
+.lt-loading{color:var(--ink-2);padding:4px 0 8px}
+.lt-skel{display:grid;grid-template-columns:44px minmax(0,1fr);gap:14px;align-items:center;padding:11px 8px 11px 0;border-top:1px solid var(--line)}
+.lt-skel span{display:block;height:12px;border-radius:6px;background:var(--line)}
+.lt-skel span:first-child{width:44px;height:44px;border-radius:14px}
 
 /* the number of urgent CVEs on the header link of the environment */
 .nav-count{margin-inline-start:.45rem;background:var(--p1x);color:#fff;border-radius:999px;padding:0 .45rem;font-size:.75rem;font-weight:650;line-height:1.25rem;min-width:1.25rem;text-align:center}
@@ -737,13 +785,15 @@ body.no-motion .tile,body.no-motion .tile-sugg{animation:none}
   /* the header keeps the same margin as the page in every view */
   body[data-view] header.bar{padding-inline:16px}
   .latest-hero{grid-template-columns:minmax(0,1fr);row-gap:14px;padding:10px 0 12px}
-  .latest-hero h1,.latest-form,.latest-lede{grid-column:1;grid-row:auto}
+  .latest-hero h1,.latest-form,.latest-lede,.latest-what{grid-column:1;grid-row:auto}
   .latest-cols{grid-template-columns:minmax(0,1fr);gap:14px}
   .latest-plot{position:static}
   .latest-plot-box{height:270px}
   #latest-labels span,.latest-key{font-size:12.5px}
   .latest-key{gap:4px 12px}
   .latest-lead{display:none}
+  /* the period choice is a touch target on the phone, like every other one */
+  .lt-when select{min-height:44px}
   .latest-form input{padding-left:16px}
   .lt-more{padding-left:0}
   .lt-row summary{gap:11px}
@@ -765,6 +815,7 @@ body.no-motion .tile,body.no-motion .tile-sugg{animation:none}
 /* The same quiet style as the first page: the large headline with the
    answer, the white panels, the same rows. The priority signs the points and
    the rows; the deadline is text and sorts inside a priority. */
+/* the card of a view: white, flat, the one radius of the tokens, in every view */
 .queue-wrap,.compare-wrap{padding-top:12px;padding-bottom:40px;padding-inline:0}
 #queue-view h1,#compare-view h1{font-size:clamp(1.875rem,3.7vw,3.25rem);line-height:1.06;font-weight:690;letter-spacing:-.033em;color:var(--ink-2);margin:0 0 .6rem}
 .queue-lede,.compare-lede{color:var(--ink-2);margin:0 0 18px;max-width:62ch}
@@ -776,7 +827,7 @@ body.no-motion .tile,body.no-motion .tile-sugg{animation:none}
 /* the systems whose attacked CVEs have no fix, as links that open the row */
 .q-nofix-link{border:0;background:none;padding:0;color:var(--ink);font:inherit;font-weight:650;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 /* the chosen rows lie in one panel; the rest below it without a panel */
-.queue-panel{background:var(--panel);border-radius:18px;padding:6px 18px;box-shadow:0 1px 2px rgb(28 35 51 / .12),0 8px 22px rgb(28 35 51 / .18)}
+.queue-panel{background:var(--panel);border-radius:14px;padding:6px 18px}
 #queue-lower{padding:0 18px}
 /* name and update stand beside each other from 1000 px; a row is about 74 px
    so the line is visible without scrolling for the example company */
@@ -794,13 +845,13 @@ body.no-motion .tile,body.no-motion .tile-sugg{animation:none}
 .q-nameline{display:flex;flex-direction:column;gap:2px;min-width:0}
 .q-name{font-weight:680;font-size:16.5px}
 .q-sub{color:var(--ink-2);font-size:13.5px;min-width:0}
-.q-triage{color:var(--p1x);font-weight:600}
+.q-triage{color:var(--triage);font-weight:600}
 .q-update{display:flex;flex-direction:column;gap:2px;min-width:0}
 .q-update-to{font-weight:650;font-size:14.5px}
 .q-repairs,.q-nofix{color:var(--ink-2);font-size:13.5px}
 .q-link{color:var(--ink);text-underline-offset:3px}
 .q-barbox{display:flex;flex-direction:column;gap:7px;min-width:0}
-.q-bar{display:flex;height:8px;border-radius:999px;overflow:hidden;background:var(--line)}
+.q-bar{display:flex;height:8px;border-radius:999px;overflow:hidden;background:var(--line);max-width:100%}
 /* every priority with at least one CVE gets a visible piece, at least 4 px, so
    a single P1+ among hundreds is still seen (GitLab: 1 of 350) */
 .q-seg{height:100%;min-width:4px}
@@ -816,7 +867,7 @@ body.no-motion .tile,body.no-motion .tile-sugg{animation:none}
 .q-cve-head{display:inline-flex;align-items:center;gap:7px;font-weight:620;font-size:14px}
 .q-cve-id{font-family:ui-monospace,monospace;font-size:13px}
 .q-cve-tip,.q-cve-kev{color:var(--ink-2);font-size:12.5px}
-.q-cve-triage{color:var(--p1x);font-size:12.5px;font-weight:600}
+.q-cve-triage{color:var(--triage);font-size:12.5px;font-weight:600}
 .q-askver{grid-column:2/-1;display:flex;gap:8px;align-items:center;padding-top:6px}
 .q-askver input{min-height:38px;border-radius:10px;border:1px solid var(--edge);background:var(--panel);color:var(--ink);padding:6px 10px}
 /* the quiet line under the lead: "or 9.2.26: all 13" in the small grey style */
@@ -832,8 +883,11 @@ body.no-motion .tile,body.no-motion .tile-sugg{animation:none}
 .q-choose-own{display:flex;gap:8px;max-width:340px}
 /* the line between the rows: a rule with a handle that can be dragged */
 .queue-line{position:relative;height:44px;margin:6px 0;display:flex;align-items:center}
+/* the native slider carries the keyboard and the screen reader, and never
+   shows: the ring of the focus is on the handle */
+#queue-range{position:absolute !important;width:1px !important;height:1px !important;margin:-1px !important;padding:0 !important;border:0 !important;overflow:hidden !important;clip-path:inset(50%) !important;opacity:0}
 .queue-rule{position:absolute;left:0;right:0;top:50%;height:2px;background:var(--ink-2);opacity:.5}
-.queue-handle{position:absolute;top:50%;transform:translate(-50%,-50%);border:0;background:var(--ink);color:var(--page);border-radius:999px;padding:8px 16px;font-weight:650;font-size:14px;cursor:grab;white-space:nowrap;touch-action:none}
+.queue-handle{position:absolute;top:50%;transform:translate(-50%,-50%);border:0;background:var(--ink);color:var(--page);border-radius:999px;padding:8px 16px;font-weight:650;font-size:14px;min-height:44px;cursor:grab;white-space:nowrap;touch-action:none}
 .queue-handle.q-focus{box-shadow:0 0 0 3px var(--act)}
 body.no-motion .queue-panel{transition:none}
 .queue-acts{display:flex;gap:10px;margin-top:18px;flex-wrap:wrap}
@@ -841,17 +895,17 @@ body.no-motion .queue-panel{transition:none}
 .compare-controls label{display:flex;gap:8px;align-items:center;color:var(--ink-2);font-weight:600}
 .compare-controls select{min-height:40px;border-radius:10px;border:1px solid var(--edge);background:var(--panel);color:var(--ink);padding:6px 10px}
 .compare-filters{display:flex;gap:6px;flex-wrap:wrap}
-.cmp-filter{border:1px solid var(--edge);background:none;border-radius:999px;min-height:36px;padding:4px 14px;font-weight:600;color:var(--ink-2);cursor:pointer}
+.cmp-filter{border:1px solid var(--edge);background:none;border-radius:999px;min-height:44px;padding:4px 14px;font-weight:600;color:var(--ink-2);cursor:pointer}
 .cmp-filter.on{background:var(--act);color:var(--act-ink);border-color:var(--act)}
 /* the picture beside the list on wide screens, the list below it on narrow */
 .compare-cols{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:16px;align-items:start}
-.compare-box{position:relative;height:clamp(360px,calc(100dvh - 380px),560px);background:var(--panel);border-radius:18px;box-shadow:0 1px 2px rgb(28 35 51 / .12),0 8px 22px rgb(28 35 51 / .18)}
+.compare-box{position:relative;height:clamp(360px,calc(100dvh - 380px),560px);background:var(--panel);border-radius:14px}
 .compare-box canvas{position:absolute;inset:0;width:100%;height:100%}
 .cmp-tip{position:absolute;background:var(--ink);color:var(--page);border-radius:10px;padding:8px 12px;font-size:13.5px;display:flex;flex-direction:column;gap:2px;pointer-events:none;z-index:2;max-width:220px}
 .cmp-tip-head{display:flex;align-items:center;gap:8px;font-weight:650}
 .cmp-tip-head svg{width:16px;height:16px}
 .compare-side{display:flex;flex-direction:column;gap:8px}
-.compare-list{margin:0;padding:8px;background:var(--panel);border-radius:12px;list-style:none;max-height:520px;overflow:auto;font-size:13.5px;color:var(--ink-2)}
+.compare-list{margin:0;padding:8px;background:var(--panel);border-radius:14px;list-style:none;max-height:520px;overflow:auto;font-size:13.5px;color:var(--ink-2)}
 .cmp-row{display:grid;grid-template-columns:32px minmax(0,1fr) auto;gap:8px;align-items:center;padding:8px 10px;border-top:1px solid var(--line);border-radius:8px;cursor:pointer}
 .cmp-row>.icon{width:32px;height:32px;border-radius:8px}
 .cmp-row>.icon svg{width:32px;height:32px}
@@ -871,7 +925,7 @@ body.no-motion .queue-panel{transition:none}
 .cmp-row-pc{font-weight:650;color:var(--ink)}
 .cmp-row-cve{white-space:nowrap}
 .cmp-all{display:none}
-.compare-detail{margin-top:14px;background:var(--panel);border-radius:16px;padding:14px 18px;display:flex;flex-direction:column;gap:6px}
+.compare-detail{margin-top:14px;background:var(--panel);border-radius:14px;padding:14px 18px;display:flex;flex-direction:column;gap:6px}
 .compare-detail p{margin:0;color:var(--ink-2);font-size:14px}
 .cmp-detail-head{font-weight:680;font-size:16px}
 /* the key: each priority with its sign and colour, the same signs as the
@@ -887,6 +941,11 @@ body.no-motion .queue-panel{transition:none}
   .q-barbox{grid-area:bar}
   .q-right{grid-area:right;align-items:flex-start}
   .q-opened,.q-askver,.q-choose{grid-column:2/-1}
+  /* on the phone the line stands at the bottom of the window, so the handle
+     is under the thumb whatever the rows above do */
+  .queue-line{position:fixed;left:0;right:0;bottom:0;z-index:6;margin:0;background:var(--page);border-top:1px solid var(--line)}
+  #queue-body{padding-bottom:60px}
+  body[data-view=queue] footer,body[data-view=compare] footer{padding-inline:16px}
   .compare-cols{grid-template-columns:minmax(0,1fr)}
   .compare-box{height:340px}
   /* on a phone the list comes first and the page scrolls it: no window of its own */

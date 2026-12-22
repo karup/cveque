@@ -218,7 +218,7 @@ test('the start budget without repaired_by is every system with an attacked CVE'
   assert.equal(startBudget(rows, 'p1plus'), 2, 'the two systems with a P1+ come first');
 });
 
-test('the number is the repairs, and "all" only when the repairs equal the total', () => {
+test('the number is the repairs, and "repairs all" only when the repairs equal the total', () => {
   // repairs of 343 of 350 must never say "all 350"
   const rows = queueRows(store([
     {
@@ -231,8 +231,8 @@ test('the number is the repairs, and "all" only when the repairs equal the total
   ]));
   const rep = repairsText(rows[0].update);
   assert.equal(rep, 'repairs 343 of 350', 'a partial repair is named, never "all"');
-  assert.equal(repairsText({ repairs: 350, of: 350 }), 'all 350', '"all" only when equal');
-  assert.equal(repairsText({ repairs: 30, of: 30, maybe: 0 }), 'all 30');
+  assert.equal(repairsText({ repairs: 350, of: 350 }), 'repairs all 350', '"repairs all" only when equal');
+  assert.equal(repairsText({ repairs: 30, of: 30, maybe: 0 }), 'repairs all 30');
   assert.equal(repairsText({ repairs: 29, of: 30 }), 'repairs 29 of 30', 'PHP: 29 of 30, not all');
   assert.equal(repairsText({ repairs: 1, of: 5 }), 'repairs 1 of 5');
   assert.equal(repairsText(null), '', 'no counts, no text');

@@ -63,3 +63,26 @@ test('quadrant sublabels keep 4.5:1 on the tinted washes in both themes', () => 
     }
   }
 });
+
+// Task 48, point 9: the priorities that carry meaning on their own, and the
+// edge of the controls, keep 3:1 on the page and on white in the light theme;
+// the triage line, small and bold, keeps 4.5:1 in the dark theme.
+test('the light p1, p4 and edge keep 3:1 on the page and on white', () => {
+  const tokens = tokensOf(':root{');
+  const page = hexToRgb(tokens.page);
+  const white = [255, 255, 255];
+  for (const name of ['p1', 'p4', 'edge']) {
+    const rgb = hexToRgb(tokens[name]);
+    assert.ok(contrast(rgb, page) >= 3, name + ' on page: ' + contrast(rgb, page).toFixed(2) + ':1');
+    assert.ok(contrast(rgb, white) >= 3, name + ' on white: ' + contrast(rgb, white).toFixed(2) + ':1');
+  }
+});
+
+test('the dark triage line keeps 4.5:1 on the page and on the panel', () => {
+  const tokens = tokensOf('@media (prefers-color-scheme:dark){');
+  const page = hexToRgb(tokens.page);
+  const panel = hexToRgb(tokens.panel);
+  const triage = hexToRgb(tokens.triage);
+  assert.ok(contrast(triage, page) >= 4.5, 'on page: ' + contrast(triage, page).toFixed(2) + ':1');
+  assert.ok(contrast(triage, panel) >= 4.5, 'on panel: ' + contrast(triage, panel).toFixed(2) + ':1');
+});

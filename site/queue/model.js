@@ -202,6 +202,14 @@ export function queueRows(st) {
     .filter((r) => r.cves.length);
 }
 
+// The length of the bar of one row: the square root of the number of CVEs of
+// the system times sixteen, and never less than 60 px, so a single CVE still
+// has a bar to look at and the lengths tell the sizes apart without a crowd.
+export function barWidth(total) {
+  const n = Number(total) || 0;
+  return Math.max(60, Math.round(Math.sqrt(n) * 16));
+}
+
 // The tier the headline counts as "attacked": P1+ when the view has any, else
 // P1. The next tier below it is what the second line names.
 export function attackedTier(rows) {

@@ -16,6 +16,7 @@ import {
   newestYear,
   latestHash,
   legendEntries,
+  KEY_LINES,
   rowModel,
   emptyText,
   placeItems,
@@ -106,14 +107,25 @@ export function startLatestPage({ api, env, search, onRunThis, onChoose, onGoLis
     $('latest-q').addEventListener('blur', () => {
       window.setTimeout(() => hideSuggest(), 150);
     });
-    // the picture answers the pointer: the row under the dot gets marked
+    // the picture answers the pointer: the row under the dot gets marked,
+    // and the hand shows where a dot answers a click
     const canvas = $('latest-c');
     canvas.addEventListener('pointermove', (event) => {
       const box = canvas.getBoundingClientRect();
       const cve = plot.hit(event.clientX - box.left, event.clientY - box.top);
       setHot(cve);
+      canvas.style.cursor = cve ? 'pointer' : '';
     });
-    canvas.addEventListener('pointerleave', () => setHot(null));
+    canvas.addEventListener('pointerleave', () => {
+      setHot(null);
+      canvas.style.cursor = '';
+    });
+    // a click on the picture opens that CVE in the list
+    canvas.addEventListener('click', (event) => {
+      const box = canvas.getBoundingClientRect();
+      const cve = plot.hit(event.clientX - box.left, event.clientY - box.top);
+      if (cve) openCve(cve);
+    });
   }
 
   // the canvas fills its box, which the CSS sizes
@@ -287,6 +299,10 @@ export function startLatestPage({ api, env, search, onRunThis, onChoose, onGoLis
       if (onSay) onSay('Nothing found for ' + trimmed + '.');
       return;
     }
+    // an empty field is not silence: it says what the field takes
+    const ask = 'Type a product, paste CVE IDs or drop a file.';
+    showNote(ask);
+    if (onSay) onSay(ask);
     $('latest-q').focus();
   }
 
@@ -450,7 +466,9 @@ export function startLatestPage({ api, env, search, onRunThis, onChoose, onGoLis
     for (const entry of legendEntries(data.counts, data.unscored)) {
       const item = document.createElement('span');
       const mark = document.createElement('i');
-      mark.className = 'lt-mark' + (entry.shape === 'diamond' ? ' d' : '');
+      // not rated yet wears the dashed ring of the picture, not a filled dot
+      mark.className =
+        'lt-mark' + (entry.shape === 'diamond' ? ' d' : '') + (entry.plain ? ' ring' : '');
       mark.style.setProperty('--k', 'var(' + entry.var + ')');
       item.append(mark);
       const b = document.createElement('b');
@@ -459,6 +477,48 @@ export function startLatestPage({ api, env, search, onRunThis, onChoose, onGoLis
       item.append(document.createTextNode(' ' + entry.name));
       key.append(item);
     }
+    // the two dashed lines of the picture are named once, here
+    for (const line of KEY_LINES) {
+      const item = document.createElement('span');
+      const mark = document.createElement('i');
+      mark.className = 'lt-line' + (line.dir === 'v' ? ' v' : '');
+      item.append(mark);
+      item.append(document.createTextNode(line.text));
+      key.append(item);
+    }
+  }
+
+  // The rows the list holds now: the whole ranked list, or what the picture
+  // shows, or the chosen place. The list and the click of the picture read it.
+  function currentFiltered() {
+    const all = rowsOf(data);
+    const layout = currentLayout();
+    const ranked = layoutId === 'rank' || (layoutId !== 'deps' && !layout);
+    if (ranked) return all;
+    const cell =
+      place && layout && layout.rows[place.line] ? layout.rows[place.line][place.cell] : null;
+    return cell
+      ? placeItems(layout, all, cell)
+      : layoutId === 'deps'
+        ? depsSplit(all).libs
+        : pictureRows(layout, all);
+  }
+
+  // A click on the picture opens that CVE in the list: the row is loaded when
+  // it stands past the shown ones, and then opened and scrolled to.
+  function openCve(cve) {
+    const idx = currentFiltered().findIndex((t) => t.cve === cve);
+    if (idx < 0) return;
+    if (idx >= shown) {
+      shown = idx + 1;
+      renderList();
+    }
+    const node = rowByCve.get(cve);
+    if (node) {
+      node.open = true;
+      node.scrollIntoView({ block: 'nearest' });
+    }
+    setHot(cve);
   }
 
   function renderList() {
@@ -468,20 +528,33 @@ export function startLatestPage({ api, env, search, onRunThis, onChoose, onGoLis
     const rows = $('latest-rows');
     rowByCve.clear();
     rows.replaceChildren();
+    if (!data && loading) {
+      // while the answer runs: what is loading, and three grey rows, never an
+      // empty page with a headline that looks finished
+      const line = document.createElement('p');
+      line.className = 'lt-loading';
+      line.textContent = "Loading today's CVEs...";
+      rows.append(line);
+      for (let i = 0; i < 3; i++) {
+        const sk = document.createElement('div');
+        sk.className = 'lt-skel';
+        sk.append(document.createElement('span'), document.createElement('span'));
+        rows.append(sk);
+      }
+      rows.setAttribute('aria-busy', 'true');
+      head.textContent = '';
+      return;
+    }
+    rows.removeAttribute('aria-busy');
     const all = rowsOf(data);
     const layout = currentLayout();
     const ranked = layoutId === 'rank' || (layoutId !== 'deps' && !layout);
     const cell =
       place && layout && layout.rows[place.line] ? layout.rows[place.line][place.cell] : null;
-    let filtered = all;
+    const filtered = currentFiltered();
     let title = 'Fix first';
     if (!ranked) {
       // the list beside a layout holds exactly what the picture shows
-      filtered = cell
-        ? placeItems(layout, all, cell)
-        : layoutId === 'deps'
-          ? depsSplit(all).libs
-          : pictureRows(layout, all);
       title = cell ? cell.name : 'In this picture';
     }
     head.textContent = data ? String(filtered.length) : '';

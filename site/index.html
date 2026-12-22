@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width">
 <meta name="color-scheme" content="light dark">
 <title>CVEQue</title>
-<meta name="description" content="Paste or drop a list of CVE IDs and see which ones to fix first: ranked by severity and by how likely attackers are to use them, with CISA KEV data.">
+<meta name="description" content="See which CVEs to fix first: this week's new CVEs ranked by known attacks, likelihood and severity, your systems with the update that repairs them, a queue of what to patch, and a compare of your systems.">
 <link rel="icon" href="cveque-tile.svg" type="image/svg+xml">
 <link rel="icon" href="cveque-tile-32.png" type="image/png" sizes="32x32">
 <link rel="icon" href="cveque-tile-512.png" type="image/png" sizes="512x512">
@@ -46,6 +46,7 @@
     <div class="latest-hero">
       <h1 id="latest-h1">Which CVEs should you fix first?</h1>
       <p class="latest-lede" id="latest-lede">Attacked ones first, then the most likely.</p>
+      <p class="latest-what" id="latest-what">CVEQue ranks CVEs by known attacks (CISA), likelihood (EPSS) and severity (CVSS).</p>
       <form class="latest-form" id="latest-form">
         <span class="latest-lead" aria-hidden="true">Only what you run</span>
         <label class="visually-hidden" for="latest-q">Product, CVE IDs, or drop a file</label>
@@ -81,13 +82,20 @@
     <div class="wrap queue-wrap">
       <h1 id="queue-h1"><span id="queue-line1"></span> <span id="queue-line2" class="q-answer"></span></h1>
       <p class="queue-lede" id="queue-subline"></p>
-      <div id="queue-empty" hidden>
-        <p id="queue-needs">
-          Add your systems to see what to patch first.
-        </p>
-        <p id="queue-offline" hidden></p>
-        <button class="btn main" id="queue-offline-retry" type="button" hidden>Try again</button>
-        <a class="btn main" href="#environment">Open your environment</a>
+      <div id="queue-empty" class="env-empty" hidden>
+        <div class="env-empty-panel">
+          <div id="queue-empty-main">
+            <h1>Nothing to patch yet</h1>
+            <p class="env-empty-sub">Add your systems and the queue lists the CVEs to fix first, with the update that repairs them.</p>
+            <p class="env-empty-acts">
+              <button class="btn main" id="queue-example" type="button">Start with an example</button>
+              <a class="btn" href="#environment" id="queue-add">Add your systems</a>
+            </p>
+          </div>
+          <p id="queue-offline" hidden></p>
+          <button class="btn main" id="queue-offline-retry" type="button" hidden>Try again</button>
+          <a class="btn main" href="#environment" id="queue-open-env" hidden>Open your environment</a>
+        </div>
       </div>
       <div id="queue-body" hidden>
         <div id="queue-panel" class="queue-panel" hidden></div>
@@ -109,13 +117,20 @@
     <div class="wrap compare-wrap">
       <h1 id="cmp-h1"></h1>
       <p class="compare-lede" id="cmp-lede"></p>
-      <div id="compare-empty" hidden>
-        <p id="compare-needs">
-          Add your systems to see how they compare.
-        </p>
-        <p id="compare-offline" hidden></p>
-        <button class="btn main" id="compare-offline-retry" type="button" hidden>Try again</button>
-        <a class="btn main" href="#environment">Open your environment</a>
+      <div id="compare-empty" class="env-empty" hidden>
+        <div class="env-empty-panel">
+          <div id="compare-empty-main">
+            <h1>Nothing to compare yet</h1>
+            <p class="env-empty-sub">Add your systems and Compare draws one point per CVE of each system, on the axes you choose.</p>
+            <p class="env-empty-acts">
+              <button class="btn main" id="compare-example" type="button">Start with an example</button>
+              <a class="btn" href="#environment" id="compare-add">Add your systems</a>
+            </p>
+          </div>
+          <p id="compare-offline" hidden></p>
+          <button class="btn main" id="compare-offline-retry" type="button" hidden>Try again</button>
+          <a class="btn main" href="#environment" id="compare-open-env" hidden>Open your environment</a>
+        </div>
       </div>
       <div id="compare-body" hidden>
         <div class="compare-controls">
@@ -204,6 +219,7 @@
           <button type="button" data-arrange="urgency" aria-pressed="false">Urgency</button>
         </div>
       </div>
+      <p class="map-mean" id="map-mean"></p>
       </div>
 
       <div class="map" id="env-map" hidden>
@@ -255,7 +271,7 @@
   <section id="start-screen" aria-labelledby="start-title">
     <div class="head">
       <div>
-        <h1 id="start-title">Which of these CVEs should you fix first?</h1>
+        <h1 id="start-title"><span class="h-quiet">Which of these CVEs</span> <span class="h-answer">should you fix first?</span></h1>
         <p>Paste a list or drop a scanner report. No account, no API key.</p>
       </div>
     </div>

@@ -868,6 +868,15 @@ async function main() {
       await sleep(300);
       const listsShown = await draw.ev(`!document.getElementById('env-cols').hidden && document.getElementById('env-map').hidden`);
       check('the switch shows the lists', listsShown);
+      const wayBack = await draw.ev(`(() => {
+        const seen = (el) => !!el && el.getBoundingClientRect().width > 0;
+        return {
+          back: seen(document.getElementById('form-drawing')),
+          mean: seen(document.getElementById('map-mean')),
+          arrange: seen(document.querySelector('[data-arrange]')?.closest('.seg')),
+        };
+      })()`);
+      check('the lists keep the way back to the drawing in sight', wayBack.back && !wayBack.mean && !wayBack.arrange, JSON.stringify(wayBack));
       await draw.ev(`document.getElementById('form-drawing').click()`);
       await sleep(300);
       const drawingShown = await draw.ev(`!document.getElementById('env-map').hidden && document.getElementById('env-cols').hidden`);
@@ -2825,6 +2834,604 @@ async function main() {
       check('File stands on the line of the headline on the phone', geo46.fileTop >= -4 && geo46.fileTop <= 30 && geo46.fileEdge <= 2, JSON.stringify(geo46));
     } finally {
       ph46.close();
+    }
+
+    // --- task 48, points 1 to 4: the page says what it is, the period is a
+    // link, the plot answers a click, and the key names its two lines --------
+    const frac48 = (v) => v - Math.floor(v);
+    const rnd48 = (i) => frac48(Math.sin(i * 127.1) * 43758.5453);
+    const seed48 = (str) => {
+      let h = 0;
+      const s = String(str);
+      for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+      return h;
+    };
+    const t48 = await open(base + '/?theme=light#latest', { w: 1440, h: 900 });
+    try {
+      await waitFor(t48, `document.querySelectorAll('#latest-rows .lt-row').length > 0`);
+      // 48-1: every view has its own title, and the description fits the
+      // whole product, not only the list
+      for (const [hash, want] of [
+        ['#latest', 'CVEQue'],
+        ['#environment', 'Your environment - CVEQue'],
+        ['#queue', 'Fix queue - CVEQue'],
+        ['#compare', 'Compare - CVEQue'],
+        ['#list', 'Your list - CVEQue'],
+      ]) {
+        await t48.ev(`window.location.hash = ${JSON.stringify(hash)}`);
+        await sleep(250);
+        const got = await t48.ev(`document.title`);
+        check('the view has its own title at ' + hash, got === want, got);
+      }
+      const desc = await t48.ev(`document.querySelector('meta[name=description]').content`);
+      check(
+        'the description in index.html fits the whole product',
+        /queue/i.test(desc) && /systems/i.test(desc) && /compare/i.test(desc) && /rank/i.test(desc),
+        desc
+      );
+      await t48.ev(`window.location.hash = '#latest'`);
+      await waitFor(t48, `document.querySelectorAll('#latest-rows .lt-row').length > 0`);
+      // 48-1b: the line under the line below the headline, 15 px in ink-2
+      const what = await t48.ev(`(() => {
+        const n = document.getElementById('latest-what');
+        if (!n) return null;
+        const cs = getComputedStyle(n);
+        const lede = document.getElementById('latest-lede').getBoundingClientRect();
+        const r = n.getBoundingClientRect();
+        return { text: n.textContent, size: cs.fontSize, color: cs.color, below: r.top >= lede.bottom - 1 };
+      })()`);
+      check(
+        'the first page says what CVEQue ranks',
+        !!what &&
+          what.text === 'CVEQue ranks CVEs by known attacks (CISA), likelihood (EPSS) and severity (CVSS).' &&
+          what.size === '15px' &&
+          what.color === 'rgb(86, 90, 98)' &&
+          what.below,
+        JSON.stringify(what)
+      );
+      // 48-2: "this week" is a choice that looks like a link, with an arrow
+      const when = await t48.ev(`(() => {
+        const s = document.getElementById('latest-when');
+        const cs = getComputedStyle(s);
+        const after = getComputedStyle(s.parentElement, '::after');
+        return { cursor: cs.cursor, underline: cs.textDecorationLine, bw: after.borderBottomWidth, rw: after.borderRightWidth };
+      })()`);
+      check(
+        'the period is a link-like choice with a small arrow',
+        when.cursor === 'pointer' && when.underline.includes('underline') && parseFloat(when.bw) > 0 && parseFloat(when.rw) > 0,
+        JSON.stringify(when)
+      );
+      const phone48 = await open(base + '/?theme=light#latest', { w: 390, h: 844 });
+      try {
+        await waitFor(phone48, `document.querySelectorAll('#latest-rows .lt-row').length > 0`);
+        const whenH = await phone48.ev(`document.getElementById('latest-when').getBoundingClientRect().height`);
+        check('the period choice is 44 px high on the phone', whenH >= 44, String(whenH));
+      } finally {
+        phone48.close();
+      }
+      // 48-3: the plot answers a click: the dot of the ninth row, which the
+      // list does not hold yet, opens that row
+      const mockWeek = JSON.parse(readFileSync(path.join(REPO, 'mock', 'overview-week.json'), 'utf8'));
+      const ninth = mockWeek.first[8];
+      const box48 = await t48.ev(`(() => { const r = document.getElementById('latest-plot-box').getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; })()`);
+      const sd48 = seed48(ninth.cve);
+      const px48 = box48.x + 6 + Math.cbrt(ninth.epss) * (box48.w - 22) + (rnd48(sd48) - 0.5) * 8;
+      const py48 = box48.y + 34 + (1 - (ninth.cvss * 10) / 100) * (box48.h - 100) + (rnd48(sd48 + 977) - 0.5) * 8;
+      await t48.mouse('mouseMoved', px48, py48);
+      await sleep(250);
+      const cursor48 = await t48.ev(`document.getElementById('latest-c').style.cursor`);
+      await t48.mouse('mousePressed', px48, py48);
+      await t48.mouse('mouseReleased', px48, py48);
+      await sleep(400);
+      const openRow = await t48.ev(`(() => {
+        const d = [...document.querySelectorAll('#latest-rows details')].find((n) => n.open);
+        return d ? { cve: d.dataset.cve, rows: document.querySelectorAll('#latest-rows .lt-row').length } : null;
+      })()`);
+      check('the pointer becomes a hand over a hit', cursor48 === 'pointer', String(cursor48));
+      check(
+        'a click on the plot opens that CVE in the list, loaded when it is past the first 8',
+        !!openRow && openRow.cve === ninth.cve && openRow.rows >= 9,
+        JSON.stringify(openRow)
+      );
+      // 48-3b: "Show mine" with an empty field says what to type
+      await t48.ev(`(() => { const i = document.getElementById('latest-q'); i.value = ''; i.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#latest-form button[type=submit]').click(); })()`);
+      await sleep(250);
+      const note48 = await t48.ev(`(() => { const n = document.getElementById('latest-note'); return { hidden: n.hidden, text: n.textContent }; })()`);
+      check(
+        'Show mine with an empty field says what to type',
+        !note48.hidden && note48.text === 'Type a product, paste CVE IDs or drop a file.',
+        JSON.stringify(note48)
+      );
+      // 48-4: the key names the two dashed lines once, and "not rated yet"
+      // wears the dashed ring of the picture
+      const key48 = await t48.ev(`(() => {
+        const items = [...document.querySelectorAll('#latest-key span')];
+        const texts = items.map((n) => n.textContent);
+        const uns = items.find((n) => n.textContent.includes('not rated yet'));
+        const mark = uns ? uns.querySelector('i') : null;
+        const cs = mark ? getComputedStyle(mark) : null;
+        return {
+          severe: texts.some((t) => t.includes('severe from 6.0')),
+          likely: texts.some((t) => t.includes('likely from 20%')),
+          style: cs ? cs.borderTopStyle + '/' + cs.borderTopWidth : null,
+          fill: cs ? cs.backgroundColor : null,
+        };
+      })()`);
+      check('the key names the two dashed lines once', key48.severe && key48.likely, JSON.stringify(key48));
+      check(
+        'not rated yet gets the dashed ring in the key',
+        key48.style.split('/')[0] === 'dashed' && parseFloat(key48.style.split('/')[1]) >= 1 && key48.fill === 'rgba(0, 0, 0, 0)',
+        JSON.stringify(key48)
+      );
+      const log48 = t48.log.filter((l) => l.startsWith('EXC') || l.startsWith('error'));
+      check('no console errors on the first page', log48.length === 0, log48.join(' | '));
+    } finally {
+      t48.close();
+    }
+
+    // --- task 48, points 5 to 8 ---------------------------------------------
+    // 48-5: one headline style in every view, and white flat cards at 14 px
+    const cards5 = (page, sels) =>
+      page.ev(
+        `(() => {
+        const out = [];
+        for (const sel of ${JSON.stringify(sels)}) {
+          const n = document.querySelector(sel);
+          if (!n) { out.push({ sel, missing: true }); continue; }
+          const cs = getComputedStyle(n);
+          out.push({ sel, r: cs.borderRadius, s: cs.boxShadow, b: cs.backgroundColor });
+        }
+        return out;
+      })()`
+      );
+    const flatCheck = (label, list) => {
+      const bad = list.filter((c) => c.missing || c.r !== '14px' || c.s !== 'none' || c.b !== 'rgb(255, 255, 255)');
+      check(label, bad.length === 0, JSON.stringify(list));
+    };
+    const h5 = await open(base + '/?theme=light#latest', { w: 1440, h: 900 });
+    try {
+      await waitFor(h5, `document.querySelectorAll('#latest-rows .lt-row').length > 0`);
+      const head5 = await h5.ev(`(() => {
+        const h = document.getElementById('latest-h1');
+        const em = h.querySelector('em');
+        return { size: getComputedStyle(h).fontSize, quiet: getComputedStyle(h).color, answer: em ? getComputedStyle(em).color : null };
+      })()`);
+      check(
+        'the first page headline is the two-tone 52 px',
+        head5.size === '52px' && head5.quiet === 'rgb(86, 90, 98)' && head5.answer === 'rgb(180, 18, 58)',
+        JSON.stringify(head5)
+      );
+      await h5.ev(`window.location.hash = '#latest/saas'`);
+      await sleep(700);
+      flatCheck('the places of a layout are white flat cards', await cards5(h5, ['.lt-place']));
+      await h5.ev(`window.location.hash = '#latest/deps'`);
+      await sleep(700);
+      flatCheck('the app box of the flow is a white flat card', await cards5(h5, ['.lt-fa']));
+      // the example, for the views that need systems
+      await h5.ev(`window.location.hash = '#environment'`);
+      await waitFor(h5, `!document.getElementById('env-empty').hidden`);
+      await h5.ev(`document.getElementById('empty-example').click()`);
+      await waitFor(h5, `document.querySelectorAll('#run-list .sys').length > 0`, 9000);
+      await sleep(600);
+      const envHead = await h5.ev(`(() => {
+        const h = document.getElementById('env-title');
+        const q = h.querySelector('.h-quiet');
+        const a = h.querySelector('.h-answer');
+        return {
+          size: getComputedStyle(h).fontSize,
+          quiet: q ? getComputedStyle(q).color : null,
+          answer: a ? getComputedStyle(a).color : null,
+          open: document.body.classList.contains('map-open'),
+        };
+      })()`);
+      check(
+        'the environment headline is 32 px while the drawing needs the room',
+        envHead.open && envHead.size === '32px',
+        JSON.stringify(envHead)
+      );
+      check(
+        'the environment headline is two-tone',
+        envHead.quiet === 'rgb(86, 90, 98)' && envHead.answer === 'rgb(180, 18, 58)',
+        JSON.stringify(envHead)
+      );
+      flatCheck('the map card is a white flat card', await cards5(h5, ['.map-card']));
+      await h5.ev(`document.getElementById('form-lists').click()`);
+      await sleep(500);
+      const listsHead = await h5.ev(`getComputedStyle(document.getElementById('env-title')).fontSize`);
+      check('the environment headline is 52 px in Lists', listsHead === '52px', listsHead);
+      // the queue and the compare
+      await h5.ev(`window.location.hash = '#queue'`);
+      await waitFor(h5, `document.querySelectorAll('.q-row').length > 0`);
+      await sleep(400);
+      const qHead = await h5.ev(`(() => {
+        const h = document.getElementById('queue-h1');
+        const a = h.querySelector('.q-answer');
+        return { size: getComputedStyle(h).fontSize, quiet: getComputedStyle(h).color, answer: a ? getComputedStyle(a).color : null };
+      })()`);
+      check(
+        'the queue headline is the two-tone 52 px',
+        qHead.size === '52px' && qHead.quiet === 'rgb(86, 90, 98)' && qHead.answer === 'rgb(180, 18, 58)',
+        JSON.stringify(qHead)
+      );
+      flatCheck('the chosen rows lie in a white flat card', await cards5(h5, ['.queue-panel']));
+      await h5.ev(`window.location.hash = '#compare'`);
+      await waitFor(h5, `document.querySelectorAll('#cmp-list li').length > 0`);
+      await sleep(400);
+      const cHead = await h5.ev(`(() => {
+        const h = document.getElementById('cmp-h1');
+        const q = h.querySelector('.h-quiet');
+        const a = h.querySelector('.h-answer');
+        return { size: getComputedStyle(h).fontSize, quiet: q ? getComputedStyle(q).color : null, answer: a ? getComputedStyle(a).color : null };
+      })()`);
+      check(
+        'the compare headline is the two-tone 52 px',
+        cHead.size === '52px' && cHead.quiet === 'rgb(86, 90, 98)' && cHead.answer === 'rgb(180, 18, 58)',
+        JSON.stringify(cHead)
+      );
+      flatCheck('the compare cards are white flat cards', await cards5(h5, ['.compare-box', '.compare-list', '.compare-detail']));
+      // Your list: the sample, then the headline and the panel
+      await h5.ev(`window.location.hash = '#list'`);
+      await sleep(400);
+      await h5.ev(`document.getElementById('sample-btn').click()`);
+      await waitFor(h5, `document.querySelectorAll('#table-body tr.row').length > 0`);
+      await sleep(400);
+      const lHead = await h5.ev(`(() => {
+        const h = document.getElementById('headline');
+        const q = h.querySelector('.h-quiet');
+        const a = h.querySelector('.h-answer');
+        return { size: getComputedStyle(h).fontSize, quiet: q ? getComputedStyle(q).color : null, answer: a ? getComputedStyle(a).color : null };
+      })()`);
+      check(
+        'Your list uses the same two-tone 52 px headline',
+        lHead.size === '52px' && lHead.quiet === 'rgb(86, 90, 98)' && lHead.answer === 'rgb(180, 18, 58)',
+        JSON.stringify(lHead)
+      );
+      flatCheck('the panels of Your list are white flat cards', await cards5(h5, ['#results-screen .panel']));
+    } finally {
+      h5.close();
+    }
+    // 48-6: the repairs wording, the bar length, the hidden slider, the phone handle
+    // two systems the mock answers with a generated lookup: one update repairs
+    // every CVE ("repairs all"), the other only some, and the bar lengths differ
+    const seed6 = async (pg) => {
+      await pg.send('Page.addScriptToEvaluateOnNewDocument', {
+        source: `localStorage.setItem('cveque-environment', JSON.stringify({
+          format: 'cveque-environment',
+          version: 1,
+          systems: [
+            { id: 'internet', kind: 'internet', name: 'Internet', version: null, products: null, uses: ['edge', 'shop'] },
+            { id: 'edge', kind: 'nginx', name: 'Nginx edge', version: '0.0.1', products: ['f5:nginx'], uses: [] },
+            { id: 'shop', kind: 'box', name: 'WordPress shop', version: '0.0.1', products: ['wordpress:wordpress'], uses: [] },
+          ],
+        }))`,
+      });
+      await pg.send('Page.reload');
+    };
+    const q6 = await open(base + '/?theme=light#queue', { w: 1440, h: 900 });
+    try {
+      await seed6(q6);
+      await waitFor(q6, `document.querySelectorAll('.q-row').length > 0`, 9000);
+      await sleep(400);
+      const bars6 = await q6.ev(`(() => {
+        const rows = [...document.querySelectorAll('.q-row')];
+        const bars = rows.map((r) => {
+          const total = [...r.querySelectorAll('.q-count b')].reduce((n, b) => n + Number(b.textContent.replace(/,/g, '')), 0);
+          return { total, w: r.querySelector('.q-bar').getBoundingClientRect().width };
+        });
+        const repairs = [...document.querySelectorAll('.q-repairs')].map((n) => n.textContent);
+        return { bars, repairs };
+      })()`);
+      check(
+        'the queue says "repairs all", never "all" alone',
+        bars6.repairs.length > 0 &&
+          bars6.repairs.some((t) => /^repairs all \d+$/.test(t)) &&
+          !bars6.repairs.some((t) => /^all /.test(t)),
+        JSON.stringify(bars6.repairs)
+      );
+      const badBars = bars6.bars.filter((b) => Math.abs(b.w - Math.max(60, Math.round(Math.sqrt(b.total) * 16))) > 3);
+      check(
+        'the bar length follows the number of CVEs, square root, at least 60 px',
+        bars6.bars.length > 0 && badBars.length === 0,
+        JSON.stringify(bars6.bars)
+      );
+      await q6.ev(`document.getElementById('queue-range').focus()`);
+      await sleep(150);
+      const slider6 = await q6.ev(`(() => {
+        const r = document.getElementById('queue-range').getBoundingClientRect();
+        const handle = document.getElementById('queue-handle');
+        return { w: r.width, h: r.height, focus: handle.classList.contains('q-focus'), ring: getComputedStyle(handle).boxShadow };
+      })()`);
+      check(
+        'the native slider stays out of sight and the ring is on the handle',
+        slider6.w <= 2 && slider6.h <= 2 && slider6.focus && slider6.ring !== 'none',
+        JSON.stringify(slider6)
+      );
+    } finally {
+      q6.close();
+    }
+    const ph6 = await open(base + '/?theme=light#queue', { w: 390, h: 844 });
+    try {
+      await seed6(ph6);
+      await waitFor(ph6, `document.querySelectorAll('.q-row').length > 0`, 9000);
+      await sleep(400);
+      const stick = [];
+      for (const y of [0, 300, 700]) {
+        await ph6.ev(`window.scrollTo(0, ${y})`);
+        await sleep(250);
+        stick.push(
+          await ph6.ev(`(() => {
+            const l = document.getElementById('queue-line').getBoundingClientRect();
+            const h = document.getElementById('queue-handle').getBoundingClientRect();
+            return { bottom: Math.round(l.bottom), ih: window.innerHeight, hh: Math.round(h.height) };
+          })()`)
+        );
+      }
+      check(
+        'on the phone the handle sticks to the bottom of the window',
+        stick.every((s) => Math.abs(s.bottom - s.ih) <= 2 && s.hh >= 44),
+        JSON.stringify(stick)
+      );
+    } finally {
+      ph6.close();
+    }
+    // 48-7: nothing entered, in the queue and in the compare
+    for (const [view, emptyId, panelSel, rowsSel] of [
+      ['queue', 'queue-empty', '#queue-empty .env-empty-panel', '.q-row'],
+      ['compare', 'compare-empty', '#compare-empty .env-empty-panel', '#cmp-list li'],
+    ]) {
+      const e7 = await open(base + '/?theme=light#' + view, { w: 1440, h: 900 });
+      try {
+        await waitFor(e7, `!document.getElementById('${emptyId}').hidden`);
+        const p7 = await e7.ev(
+          `(() => {
+          const panel = document.querySelector(${JSON.stringify(panelSel)});
+          const r = panel ? panel.getBoundingClientRect() : null;
+          const acts = panel ? [...panel.querySelectorAll('button, a')].map((b) => b.textContent.trim()) : [];
+          const add = panel ? panel.querySelector('a[href]') : null;
+          const f = document.querySelector('footer');
+          const fr = f.getBoundingClientRect();
+          const fs = getComputedStyle(f);
+          return {
+            h1: panel && panel.querySelector('h1') ? panel.querySelector('h1').textContent : null,
+            sub: panel && panel.querySelector('.env-empty-sub') ? panel.querySelector('.env-empty-sub').textContent : null,
+            acts,
+            href: add ? add.getAttribute('href') : null,
+            centred: r ? Math.abs(r.left + r.width / 2 - window.innerWidth / 2) <= 4 : false,
+            footPad: fs.paddingLeft,
+            footBottom: Math.round(fr.bottom),
+            ih: window.innerHeight,
+          };
+        })()`
+        );
+        check(
+          'the empty ' + view + ' is a centred panel that says there is nothing yet',
+          p7.h1 === (view === 'compare' ? 'Nothing to compare yet' : 'Nothing to patch yet') && !!p7.sub && p7.sub.length > 0 && p7.centred,
+          JSON.stringify(p7)
+        );
+        check(
+          'the empty ' + view + ' offers the example and the way to add',
+          p7.acts.includes('Start with an example') && p7.acts.includes('Add your systems') && p7.href === '#environment',
+          JSON.stringify(p7)
+        );
+        check(
+          'the footer keeps its side padding and stands at the bottom in ' + view,
+          p7.footPad === '32px' && Math.abs(p7.footBottom - p7.ih) <= 2,
+          JSON.stringify(p7)
+        );
+        await e7.ev(`document.querySelector(${JSON.stringify(panelSel)} + ' button').click()`);
+        await waitFor(e7, `document.querySelectorAll(${JSON.stringify(rowsSel)}).length > 0`, 9000);
+        check('Start with an example fills the ' + view, true);
+      } finally {
+        e7.close();
+      }
+    }
+    // 48-8: the loading state of the first page, on the slow mock. The state
+    // is watched from the first document, because the answer lands inside the
+    // time the page takes to open.
+    const l8 = await open('http://127.0.0.1:' + slowPort + '/?theme=light#queue', { w: 1440, h: 900 });
+    try {
+      await l8.send('Page.addScriptToEvaluateOnNewDocument', {
+        source: `window.__busyLog = [];
+          const scan8 = () => {
+            const r = document.getElementById('latest-rows');
+            if (r && r.getAttribute('aria-busy') === 'true') {
+              window.__busyLog.push({ skels: r.querySelectorAll('.lt-skel').length, text: (r.querySelector('.lt-loading') || {}).textContent || '' });
+            }
+          };
+          new MutationObserver(scan8).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-busy'] });
+          window.setInterval(scan8, 50);`,
+      });
+      // a different query, so the answer opens a new document and the script runs
+      await l8.send('Page.navigate', { url: 'http://127.0.0.1:' + slowPort + '/?theme=light&boot=1#latest' });
+      await sleep(2500);
+      const busy8 = await l8.ev(`window.__busyLog`);
+      const good8 = (busy8 || []).find((s) => s.skels === 3 && s.text.includes("Loading today's CVEs..."));
+      check('the loading state shows three grey rows and says what is loading', !!good8, JSON.stringify((busy8 || []).slice(0, 2)));
+      await waitFor(l8, `document.querySelectorAll('#latest-rows .lt-row').length > 0`);
+      const after8 = await l8.ev(`(() => {
+        const r = document.getElementById('latest-rows');
+        return { busy: r.getAttribute('aria-busy'), skels: r.querySelectorAll('.lt-skel').length };
+      })()`);
+      check('the loading state goes away when the answer lands', after8.busy === null && after8.skels === 0, JSON.stringify(after8));
+    } finally {
+      l8.close();
+    }
+
+    // --- task 48, points 9 to 11 ---------------------------------------------
+    // 48-9: the targets at 44 px, and the compare picture on the new colours
+    const g9 = await open(base + '/?theme=light#environment', { w: 1440, h: 1000 });
+    try {
+      await waitFor(g9, `!document.getElementById('env-empty').hidden`);
+      await g9.ev(`document.getElementById('empty-example').click()`);
+      await waitFor(g9, `document.querySelectorAll('#map-area .tile').length > 0`, 9000);
+      await sleep(600);
+      const segs9 = await g9.ev(`[...document.querySelectorAll('#map-bar .seg button')].map((b) => b.getBoundingClientRect().height)`);
+      check('the segments are at least 44 px high', segs9.length > 0 && segs9.every((h) => h >= 44), JSON.stringify(segs9));
+      await g9.ev(`document.getElementById('form-lists').click()`);
+      await sleep(400);
+      const vers9 = await g9.ev(`[...document.querySelectorAll('.sys-ver input')].map((i) => i.getBoundingClientRect().height)`);
+      check('the version fields in Lists are at least 44 px high', vers9.length > 0 && vers9.every((h) => h >= 44), JSON.stringify(vers9));
+      await g9.ev(`window.location.hash = '#compare'`);
+      await waitFor(g9, `document.querySelectorAll('#cmp-list li').length > 0`);
+      await sleep(400);
+      const chips9 = await g9.ev(`[...document.querySelectorAll('.cmp-filter')].map((b) => b.getBoundingClientRect().height)`);
+      check('the compare chips are at least 44 px high', chips9.length > 0 && chips9.every((h) => h >= 44), JSON.stringify(chips9));
+      // the picture reads its colours from the tokens: the new light p1 is on it
+      const paint9 = await g9.ev(`(() => {
+        const c = document.getElementById('cmp-c');
+        const ctx = c.getContext('2d');
+        const d = ctx.getImageData(0, 0, c.width, c.height).data;
+        let now = 0;
+        let old = 0;
+        for (let i = 0; i < d.length; i += 4) {
+          if (d[i] === 217 && d[i + 1] === 90 && d[i + 2] === 16) now += 1;
+          if (d[i] === 236 && d[i + 1] === 106 && d[i + 2] === 30) old += 1;
+        }
+        return { now, old };
+      })()`);
+      check('the compare picture paints the new p1 and not the old', paint9.now > 0 && paint9.old === 0, JSON.stringify(paint9));
+      await g9.ev(`window.location.hash = '#queue'`);
+      await waitFor(g9, `document.querySelectorAll('.q-row').length > 0`);
+      await sleep(300);
+      const handle9 = await g9.ev(`document.getElementById('queue-handle').getBoundingClientRect().height`);
+      check('the queue handle is at least 44 px high', handle9 >= 44, String(handle9));
+    } finally {
+      g9.close();
+    }
+    // a laptop window: the drawing and its whole dock fit without scrolling,
+    // and no chip of the dock hangs out of it
+    const lap = await open(base + '/?theme=light#environment', { w: 1366, h: 768 });
+    try {
+      await waitFor(lap, `!document.getElementById('env-empty').hidden`);
+      await lap.ev(`document.getElementById('empty-example').click()`);
+      await waitFor(lap, `document.querySelectorAll('#map-area .tile').length > 0`);
+      await sleep(600);
+      const fit = await lap.ev(`(() => {
+        const d = document.querySelector('.map-dock').getBoundingClientRect();
+        const names = [...document.querySelectorAll('.dock-name')].map((n) => n.getBoundingClientRect().bottom);
+        return { bottom: d.bottom, ih: innerHeight, sh: document.documentElement.scrollHeight, names: Math.max(...names) };
+      })()`);
+      check('at 1366x768 the whole dock is in the window', fit.bottom <= fit.ih && fit.sh <= fit.ih, JSON.stringify(fit));
+      check('every name of the dock lies inside the dock', fit.names <= fit.bottom, JSON.stringify(fit));
+    } finally {
+      lap.close();
+    }
+    // 48-10: forty systems: the lines, the cut names, the card, the dock
+    const g10 = await open(base + '/?theme=light#environment', { w: 1440, h: 1000 });
+    try {
+      await g10.send('Page.addScriptToEvaluateOnNewDocument', {
+        source: `(() => {
+          const systems = [{ id: 'internet', kind: 'internet', name: 'Internet', version: null, products: null, uses: [] }];
+          for (let i = 1; i <= 39; i++) {
+            const id = 's' + String(i).padStart(2, '0');
+            systems.push({ id, kind: 'box', name: 'Reporting warehouse east ' + String(i).padStart(2, '0'), version: '1.0', products: null, uses: ['internet'] });
+          }
+          systems[0].uses = systems.slice(1).map((s) => s.id);
+          localStorage.setItem('cveque-environment', JSON.stringify({ format: 'cveque-environment', version: 1, systems }));
+        })()`,
+      });
+      await g10.send('Page.reload');
+      await waitFor(g10, `document.querySelectorAll('#map-area .tile').length >= 40`, 12000);
+      await sleep(800);
+      const rows10 = await g10.ev(`(() => {
+        const names = [...document.querySelectorAll('#map-area .tile-name')];
+        // the tiles of one drawn line stand within a few px of the same top
+        const perLine = new Map();
+        for (const n of names) {
+          const y = Math.round(n.closest('.tile').getBoundingClientRect().top);
+          const key = [...perLine.keys()].find((k) => Math.abs(k - y) <= 8);
+          const kk = key === undefined ? y : key;
+          perLine.set(kk, (perLine.get(kk) || 0) + 1);
+        }
+        return { counts: [...perLine.values()], tiles: names.length };
+      })()`);
+      check(
+        'a row of more than 12 tiles goes on in a second line',
+        rows10.tiles >= 40 && rows10.counts.every((c) => c <= 12),
+        JSON.stringify(rows10.counts)
+      );
+      const cut10 = await g10.ev(`(() => {
+        const bad = [];
+        for (const t of document.querySelectorAll('#map-area .tile')) {
+          const full = (t.getAttribute('aria-label') || '').split(',')[0];
+          const shown = t.querySelector('.tile-name').textContent;
+          const want = full.length > 14 ? full.slice(0, 13) + '…' : full;
+          if (shown !== want) bad.push({ full, shown });
+          if (t.title !== full) bad.push({ full, title: t.title });
+        }
+        return bad.slice(0, 5);
+      })()`);
+      check('the names in the drawing are cut at 14 characters, the title whole', cut10.length === 0, JSON.stringify(cut10));
+      const over10 = await g10.ev(`(() => {
+        const rects = [...document.querySelectorAll('#map-area .tile-name')].map((n) => n.getBoundingClientRect());
+        let over = 0;
+        for (let i = 0; i < rects.length; i++) {
+          for (let j = i + 1; j < rects.length; j++) {
+            const a = rects[i];
+            const b = rects[j];
+            if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) over += 1;
+          }
+        }
+        return over;
+      })()`);
+      check('no name lies over another with 40 systems', over10 === 0, String(over10));
+      for (const mode of ['reach', 'urgency']) {
+        await g10.ev(`document.querySelector('[data-arrange=${mode}]').click()`);
+        await sleep(1200);
+        const overX = await g10.ev(`(() => {
+          const rects = [...document.querySelectorAll('#map-area .tile-name')].map((n) => n.getBoundingClientRect());
+          let over = 0;
+          for (let i = 0; i < rects.length; i++) {
+            for (let j = i + 1; j < rects.length; j++) {
+              const a = rects[i];
+              const b = rects[j];
+              if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) over += 1;
+            }
+          }
+          return over;
+        })()`);
+        check('no name lies over another in ' + mode + ' with 40 systems', overX === 0, String(overX));
+      }
+      await g10.ev(`document.querySelector('[data-arrange=layers]').click()`);
+      await sleep(600);
+      await g10.ev(`(() => {
+        const t = [...document.querySelectorAll('#map-area .tile')].find((x) => (x.getAttribute('aria-label') || '').startsWith('Reporting warehouse east 07'));
+        t.click();
+      })()`);
+      await sleep(600);
+      const card10 = await g10.ev(`(() => { const h = document.querySelector('#map-card h2'); return h ? h.textContent : null; })()`);
+      check('the card carries the whole name', card10 === 'Reporting warehouse east 07', String(card10));
+      const dock10 = await g10.ev(`(() => {
+        const n = document.querySelector('.dock-name');
+        const cs = getComputedStyle(n);
+        return { size: cs.fontSize, clamp: cs.webkitLineClamp };
+      })()`);
+      check('the dock names are 12 px in up to two lines', dock10.size === '12px' && dock10.clamp === '2', JSON.stringify(dock10));
+    } finally {
+      g10.close();
+    }
+    // 48-11: the line under the switch of the drawing says what is meant
+    const g11 = await open(base + '/?theme=light#environment', { w: 1440, h: 1000 });
+    try {
+      await waitFor(g11, `!document.getElementById('env-empty').hidden`);
+      await g11.ev(`document.getElementById('empty-example').click()`);
+      await waitFor(g11, `document.querySelectorAll('#map-area .tile').length > 0`, 9000);
+      await sleep(600);
+      const means = {};
+      for (const mode of ['layers', 'reach', 'urgency']) {
+        await g11.ev(`document.querySelector('[data-arrange=${mode}]').click()`);
+        await sleep(500);
+        means[mode] = await g11.ev(`document.getElementById('map-mean').textContent`);
+      }
+      check(
+        'the line under the switch says what the layers mean',
+        means.layers === 'Red line: a way in from the internet to an urgent CVE. Dashed: a link the internet cannot reach.',
+        means.layers
+      );
+      check('the line under the switch says what the urgency means', means.urgency === 'Bigger: more to fix first.', means.urgency);
+      check('the line under the switch says what the reach means', means.reach === 'Ring: how many steps from the internet.', means.reach);
+    } finally {
+      g11.close();
     }
   } finally {
     page.close();

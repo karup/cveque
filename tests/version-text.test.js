@@ -17,9 +17,9 @@ test('updateText never says "or later"', () => {
   assert.ok(/later than/.test(text), text);
 });
 
-test('repairsText is the number of repairs, "all" only when they equal the total', () => {
+test('repairsText is the number of repairs, "repairs all" only when they equal the total', () => {
   assert.equal(repairsText({ repairs: 343, of: 350 }), 'repairs 343 of 350');
-  assert.equal(repairsText({ repairs: 350, of: 350 }), 'all 350');
+  assert.equal(repairsText({ repairs: 350, of: 350 }), 'repairs all 350');
   assert.equal(repairsText({ repairs: 29, of: 30 }), 'repairs 29 of 30');
   assert.equal(repairsText({ repairs: 1, of: 37, maybe: 35 }), 'repairs 1 of 37, 35 to check by hand');
   assert.equal(repairsText(null), '');
