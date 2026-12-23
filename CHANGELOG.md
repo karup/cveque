@@ -58,6 +58,17 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Changed
 
+- Task 63, the browser answers like the library again: the library's version
+  rules are ported into `site/local/` (letter case in `compare_versions`,
+  `normalize_version` build and version words, `other_numbering`,
+  `answer_version`, `foreign_numbering`, `same_walk_line`, `fixed_in_line` and
+  `judge` with `_limit`), so a version in another numbering is a "maybe" and
+  never a wrong "not affected"; the joined products of the environment file
+  widen a system's products, cap a `see` to a "maybe" and never call a group
+  name unknown; `update` and `near` carry `own` and `own_urgent` and the advice
+  leaves an attacked line; the product search joins a `same` group into one hit;
+  and every answer text goes through `answerVersion`. Proven against the
+  recorded library answers of the real export, field by field with the order.
 - Task 61, no CVE is lost, and small untruths: the CVE scan reads every dash
   form, the space, the underscore and the line break for the dash, drops the
   soft hyphen and the zero width space, and lists everything that looks like an

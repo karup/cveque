@@ -20,6 +20,11 @@ import {
   versionFormFit,
   versionLineWidth,
   inVersionLine,
+  otherNumbering,
+  foreignNumbering,
+  sameWalkLine,
+  fixedInLine,
+  answerVersion,
 } from '../site/local/versions.js';
 
 const fixture = JSON.parse(
@@ -294,4 +299,179 @@ test('the version line width and membership', () => {
   // A Windows build: the first three numbers decide the line.
   assert.equal(inVersionLine('10.0.20348.1001', '10.0.20348.1000'), true);
   assert.equal(inVersionLine('10.0.20349.1', '10.0.20348.1000'), false);
+});
+
+test('letter case never decides a comparison', () => {
+  // The library lower-cases the tokens, so the two spellings are one version.
+  assert.equal(compareVersions('rc1', 'RC1'), 0);
+  assert.equal(compareVersions('A', 'a'), 0);
+  assert.equal(compareVersions('15.2(5)E', '15.2(5)e'), 0);
+  assert.equal(compareVersions('1.02C', '1.02c'), 0);
+  assert.equal(compareVersions('1.0', '1.00'), 0);
+  // The order still decides, and so does the kind.
+  assert.equal(compareVersions('RC1', 'rc2'), -1);
+  // Two different letters are not comparable, in either case.
+  assert.equal(compareVersions('A', 'B'), null);
+  assert.equal(compareVersions('1', 'a'), null);
+});
+
+test('normalizeVersion drops a leading build or version word', () => {
+  assert.equal(normalizeVersion('Build 11305'), '11305');
+  assert.equal(normalizeVersion('build11306'), '11306');
+  assert.equal(normalizeVersion('BUILD  7'), '7');
+  assert.equal(normalizeVersion('Version 1.2'), '1.2');
+  assert.equal(normalizeVersion('version1.2'), '1.2');
+  // A lone word stays, as a lone v stays; the v rule comes first.
+  assert.equal(normalizeVersion('build'), 'build');
+  assert.equal(normalizeVersion('version'), 'version');
+  assert.equal(normalizeVersion('vbuild1.2'), 'vbuild1.2');
+  assert.equal(normalizeVersion('11.3 build 11305'), '11.3 build 11305');
+});
+
+test('otherNumbering reads the two numberings', () => {
+  // A build number typed against the version it is a build of, either way.
+  assert.equal(otherNumbering('11305', '11.3'), true);
+  assert.equal(otherNumbering('11.3', '11305'), true);
+  assert.equal(otherNumbering('10509', '11.3'), true);
+  assert.equal(otherNumbering('15.1.2', '2023.0.6'), true);
+  // A year typed against an old small one is not in it: years follow small
+  // numbers, that "no" stays. The other way round, a small version typed
+  // against a year numbering is in it.
+  assert.equal(otherNumbering('2023.1', '0.77'), false);
+  assert.equal(otherNumbering('0.77', '2023.1'), true);
+  // Two builds are one numbering; the line sits at 1000.
+  assert.equal(otherNumbering('11305', '11306'), false);
+  assert.equal(otherNumbering('1000', '999.1'), true);
+  assert.equal(otherNumbering('999', '1000.0'), false); // one number only
+  assert.equal(otherNumbering('999.1', '1000'), true);
+  // Not text is never in another numbering.
+  assert.equal(otherNumbering(null, '11.3'), false);
+  assert.equal(otherNumbering('11.3', 5), false);
+});
+
+test('foreignNumbering reads another product numbering', () => {
+  // Splunk Cloud 9.2.2403.100 against Enterprise 9.0.0: the third place holds
+  // 2403 where the version holds a 0.
+  assert.equal(foreignNumbering('9.2.2403.100', '9.0.0'), true);
+  // Windows 10.0.26100.1 against 10.0.26100: the version is shorter there.
+  assert.equal(foreignNumbering('10.0.26100.1', '10.0.26100'), false);
+  // The first number is other_numbering business, not this one.
+  assert.equal(foreignNumbering('9.0.0', '9.2.2403.100'), false);
+  assert.equal(foreignNumbering('2024-10-05', '13'), false);
+  // Not text is never flagged.
+  assert.equal(foreignNumbering(null, '9.0.0'), false);
+  assert.equal(foreignNumbering('9.2.2403.100', null), false);
+});
+
+test('answerVersion cleans the CPE writing of an answer', () => {
+  assert.equal(answerVersion('12.3.2.4465.'), '12.3.2.4465');
+  assert.equal(answerVersion('15.2\\(6\\)e0a'), '15.2(6)e0a');
+  // The parentheses of the version notation stay.
+  assert.equal(answerVersion('15.2(6)'), '15.2(6)');
+  assert.equal(answerVersion('1.2.3~'), '1.2.3');
+  assert.equal(answerVersion(''), '');
+  // Anything that is not text is given back as it is.
+  assert.equal(answerVersion(null), null);
+  assert.equal(answerVersion(5), 5);
+});
+
+test('sameWalkLine reads the update walk line', () => {
+  // A version of exactly two numbers reads one number wide: PostgreSQL goes
+  // on from 14.23 to 14.24 and 14.25.
+  assert.equal(sameWalkLine('14.24', '14.23'), true);
+  assert.equal(sameWalkLine('14.2', '14.23'), true);
+  assert.equal(sameWalkLine('15.1', '14.23'), false);
+  // Every other version keeps the normal width.
+  assert.equal(sameWalkLine('9.1.0', '9'), true);
+  assert.equal(sameWalkLine('9.2.0', '9.1'), true); // two numbers: one wide
+  assert.equal(sameWalkLine('10.0.20348.1001', '10.0.20348.1000'), true);
+  assert.equal(sameWalkLine('10.0.20349.1', '10.0.20348.1000'), false);
+  // An empty line names no line.
+  assert.equal(sameWalkLine('14.24', ''), false);
+  assert.equal(sameWalkLine('', '14.23'), false);
+});
+
+test('fixedInLine reads the repair in the version own line', () => {
+  // Firefox ESR 140.12.0 against a CVE "before 140.12.0 and from 141 before
+  // 152.0": the ESR line has its repair, whatever the other lines say.
+  const end = (text, incl) => ({ end: text, end_incl: incl });
+  assert.equal(fixedInLine('140.12.0', end('140.12.0', false)), true);
+  assert.equal(fixedInLine('140.13.0', end('140.12.0', false)), true); // at or above
+  assert.equal(fixedInLine('139.0', end('140.12.0', false)), false); // below
+  assert.equal(fixedInLine('140.12.0', end('140.12.0', true)), false); // inclusive: no
+  assert.equal(fixedInLine('140.12.0', end('141.0', false)), false); // another line
+  assert.equal(fixedInLine('140.12.0', end('140.x', false)), false); // no whole first number
+  assert.equal(fixedInLine('140.12.0', {}), false); // no end at all
+  assert.equal(fixedInLine(null, end('140.12.0', false)), false);
+});
+
+test('judge keeps another numbering a maybe, never a wrong "no"', () => {
+  const base = { version: '', version_update: '', start: '', start_incl: false, end: '', end_incl: false, platform: false };
+  // The exact field in another numbering: a maybe, never a "no".
+  assert.equal(judge({ ...base, version: '11.3' }, '11305').verdict, 'maybe');
+  assert.equal(judge({ ...base, version: '11.3' }, '11305').why, 'version');
+  // The range limits in another numbering: the outside limit becomes unknown.
+  assert.equal(judge({ ...base, start: '1.2', end: '1.3' }, '11305').verdict, 'maybe');
+  assert.equal(judge({ ...base, end: '1.3' }, '11305').verdict, 'maybe');
+  // Unless this row update is exactly the text typed: then it is affected.
+  const upd = { ...base, version: '11.3', version_update: '11305' };
+  assert.equal(judge(upd, '11305').verdict, 'affected');
+  // A year numbering against an old small one stays a "no": years follow.
+  assert.equal(judge({ ...base, version: '0.77' }, '2023.1').verdict, 'no');
+});
+
+test('the more precise exception works in the line of the field', () => {
+  const exactRow = { version: '1.2', version_update: '', start: '', start_incl: false, end: '', end_incl: false, platform: false };
+  // 1.2 is only the beginning of 1.2.3: without context a maybe.
+  assert.equal(judge(exactRow, '1.2.3').verdict, 'maybe');
+  // The CVE lists the more precise 1.2.3 in the same line: outside.
+  assert.equal(judge(exactRow, '1.2.3', new Set(['1.2.3'])).verdict, 'no');
+  // A precise version in another line does not decide the beginning.
+  assert.equal(judge(exactRow, '1.2.3', new Set(['9.9'])).verdict, 'maybe');
+  // The field itself is never decided by the exception.
+  assert.equal(judge(exactRow, '1.2', new Set(['1.2.3'])).verdict, 'affected');
+});
+
+test('better keeps the smaller fix even when the reason decides', () => {
+  // The library takes the smaller fixed_in of the two when the reason does
+  // not decide, so the answer names the first fix whatever the rows; when a
+  // reason is earlier in the order that judgement wins outright, fix included.
+  const a = { verdict: 'maybe', why: 'platform', fixed_in: '1.6', last_affected: null };
+  const b = { verdict: 'maybe', why: 'update', fixed_in: '1.5', last_affected: null };
+  // platform is earlier: it wins the reason, and the fix is the smaller one.
+  assert.equal(better(a, b).why, 'platform');
+  assert.equal(better(a, b).fixed_in, '1.5');
+  // the other way round the winner keeps its own fix.
+  assert.equal(better(b, a).why, 'platform');
+  assert.equal(better(b, a).fixed_in, '1.6');
+  // A maybe without a reason gives its place to the other.
+  const bare = { verdict: 'maybe', why: null, fixed_in: null, last_affected: null };
+  const full = { verdict: 'maybe', why: 'version', fixed_in: '2.0', last_affected: null };
+  assert.equal(better(bare, full).why, 'version');
+  assert.equal(better(full, bare).why, 'version');
+});
+
+test('the two bounds of the answer read the candidate as it is', () => {
+  // The library reads fixed_in and last_affected without the "just past"
+  // reading: past moves the range limits alone.
+  const row = {
+    version: '', version_update: '', start: '8.0.0', start_incl: true,
+    end: '8.0.45', end_incl: true, platform: false,
+  };
+  // below the inclusive end the version is inside and the end is the last
+  // affected version, at the candidate and just past it alike
+  const here = judge(row, '8.0.40');
+  const past = judge(row, '8.0.40', null, true);
+  assert.equal(here.verdict, 'affected');
+  assert.equal(here.last_affected, '8.0.45');
+  assert.equal(past.verdict, 'affected');
+  assert.equal(past.last_affected, '8.0.45');
+  // at the end itself, just past it the version is outside and the bounds go
+  const atEnd = judge(row, '8.0.45', null, true);
+  assert.equal(atEnd.verdict, 'no');
+  assert.equal(atEnd.fixed_in, null);
+  assert.equal(atEnd.last_affected, null);
+  // An exact version field still reads equal at the candidate.
+  const exact = { version: '1.0', version_update: '', start: '', start_incl: false, end: '', end_incl: false, platform: false };
+  assert.equal(judge(exact, '1.0', null, true).verdict, 'affected');
 });

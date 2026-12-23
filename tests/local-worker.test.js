@@ -305,6 +305,73 @@ test('getProducts searches the product list like the backend does', async () => 
   assert.deepEqual(await worker.dispatch('getProducts', ['zzz', 20]), { products: [] });
 });
 
+test('getProducts hands the joined groups of the environment to the search', async () => {
+  // A small set: the product list with the names of one `same` group and an
+  // environment file that holds the group with its count.
+  const productsBytes = new TextEncoder().encode(
+    'sudo_project:sudo\t9\ntodd_miller:sudo\t3\nsudo:sudo\t4\nacme:widget\t2\n'
+  );
+  const environmentBytes = new TextEncoder().encode(
+    JSON.stringify({
+      products: [],
+      joined: {
+        version: 1,
+        joined: [{ id: 'sudo_project:sudo', same: ['todd_miller:sudo', 'sudo:sudo'], cves: 12 }],
+      },
+    })
+  );
+  const indexFiles = {
+    'products.5555555555555555.txt': {
+      bytes: productsBytes.length,
+      sha256: await sha256Hex(productsBytes),
+    },
+    'environment.6666666666666666.json': {
+      bytes: environmentBytes.length,
+      sha256: await sha256Hex(environmentBytes),
+    },
+  };
+  const files = new Map();
+  files.set('index.json', buildIndex(indexFiles));
+  files.set('products.5555555555555555.txt', productsBytes);
+  files.set('environment.6666666666666666.json', environmentBytes);
+  const worker = workerOn(memoryServer(files));
+  // the group is one hit, with the count of the whole group and the other names
+  const found = await worker.dispatch('getProducts', ['sudo', 20]);
+  assert.deepEqual(found.products, [
+    {
+      id: 'sudo_project:sudo',
+      vendor: 'sudo_project',
+      product: 'sudo',
+      cves: 12,
+      also: ['todd_miller:sudo', 'sudo:sudo'],
+    },
+  ]);
+  // also found by a name that is not the id
+  const byMember = await worker.dispatch('getProducts', ['todd miller', 20]);
+  assert.deepEqual(byMember.products.map((p) => p.id), ['sudo_project:sudo']);
+  // a set without the environment file searches without groups
+  const files2 = new Map();
+  files2.set('index.json', buildIndex({ 'products.5555555555555555.txt': indexFiles['products.5555555555555555.txt'] }));
+  files2.set('products.5555555555555555.txt', productsBytes);
+  const worker2 = workerOn(memoryServer(files2));
+  const plain = await worker2.dispatch('getProducts', ['sudo', 20]);
+  assert.deepEqual(plain.products.map((p) => p.id), ['sudo_project:sudo', 'sudo:sudo', 'todd_miller:sudo']);
+  // a malformed joined file is an error, like the lookup's
+  const badBytes = new TextEncoder().encode(JSON.stringify({ products: [], joined: 3 }));
+  const files3 = new Map();
+  files3.set(
+    'index.json',
+    buildIndex({
+      'products.5555555555555555.txt': indexFiles['products.5555555555555555.txt'],
+      'environment.6666666666666666.json': { bytes: badBytes.length, sha256: await sha256Hex(badBytes) },
+    })
+  );
+  files3.set('products.5555555555555555.txt', productsBytes);
+  files3.set('environment.6666666666666666.json', badBytes);
+  const worker3 = workerOn(memoryServer(files3));
+  await assert.rejects(worker3.dispatch('getProducts', ['sudo', 20]), isWorkerError(422, 'validation'));
+});
+
 test('score answers the table, in request order, with invalid and summary', async () => {
   const { server } = await makeSet();
   const worker = workerOn(server);
@@ -424,7 +491,15 @@ test('lookup answers the systems, with the index count of without_products', asy
   assert.equal(system.version_example, null);
   assert.equal(system.version_where, null);
   assert.equal(system.version_used, null);
-  assert.deepEqual(system.update, { version: '2.0', later_than: false, repairs: 1, maybe: 0, of: 1 });
+  assert.deepEqual(system.update, {
+    version: '2.0',
+    later_than: false,
+    repairs: 1,
+    maybe: 0,
+    of: 1,
+    own: 0,
+    own_urgent: 0,
+  });
   assert.equal(system.near, null);
   assert.deepEqual(system.affected, [
     {

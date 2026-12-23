@@ -1,10 +1,13 @@
 // The answer of the lookup, worked out in the browser: the systems and the
 // public files of the set to the same answer the contract names
 // (docs/api-contract.md). The version rules
-// live in versions.js and the priority rules in rules.js; this file reads the
-// product files, judges the rows, merges them per CVE, leaves the rejected
-// CVEs out, works out the update, the near and the repaired_by of every
-// affected CVE, and hands the named CVEs to scores.js for the results.
+// live in versions.js, the update advice in repairs.js (the library's
+// service.py, ported function by function) and the priority rules in rules.js;
+// this file reads the product files, widens the products by their joined
+// group (environment.joined), judges the rows, merges them per CVE, leaves
+// the rejected CVEs out, works out the update, the near and the repaired_by
+// of every affected CVE, and hands the named CVEs to scores.js for the
+// results. The version texts of the answer go through answerVersion.
 //
 // Requests are only GETs of names from index.json, through the reader of
 // files.js: no address ever holds a product, a version or a count (one test
@@ -15,16 +18,16 @@
 
 import { LocalError, ERROR_CODES } from './errors.js';
 import {
-  compareVersions,
   normalizeVersion,
+  answerVersion,
   judge,
-  better,
   bestOf,
   versionFormFit,
-  inVersionLine,
+  fixedInLine,
 } from './versions.js';
-import { openAt } from './repairs.js';
+import { repairFromRows, namedVersionTexts } from './repairs.js';
 import { scoreList } from './scores.js';
+import { prioritize } from './rules.js';
 
 // The bounds of one request. The description bounds the work: at most 30,000
 // named CVEs and 2,000,000 judged rows. docs/api-contract.md names the request shape:
@@ -53,6 +56,152 @@ function aborted() {
   return err;
 }
 
+/**
+ * parseJoined(environment) reads the joined groups of the environment file
+ * into the maps the lookup and the search use (the library's
+ * environment.joined_maps, plus the cves count the search reads out of the
+ * file): null when the set carries no joined file, else {sameOf, members,
+ * seeOf, names, cvesOf}. A malformed joined file is an error with a sentence,
+ * like the rest of that file.
+ * - sameOf: name to its group id, every name of a same group included;
+ * - members: group id to every name of the group, the id first;
+ * - seeOf: see id to its targets, one way, from the id only;
+ * - names: every id named anywhere, so an asked id the group knows is never
+ *   an unknown product even without a snapshot;
+ * - cvesOf: group id to its cves count from the file.
+ */
+export function parseJoined(environment) {
+  if (environment == null) return null;
+  const joined = environment.joined;
+  if (joined == null) return null; // a set without joined is read as one without groups
+  if (typeof joined !== 'object' || Array.isArray(joined)) {
+    fail(ERROR_CODES.VALIDATION, 'The knowledge holds a joined file that is not readable.');
+  }
+  const groups = joined.joined;
+  if (!Array.isArray(groups)) {
+    fail(ERROR_CODES.VALIDATION, 'The knowledge holds a joined file that is not readable.');
+  }
+  const sameOf = new Map();
+  const members = new Map();
+  const seeOf = new Map();
+  const names = new Set();
+  const cvesOf = new Map();
+  const seenIds = new Set();
+  for (const group of groups) {
+    if (!group || typeof group !== 'object' || Array.isArray(group)) {
+      fail(ERROR_CODES.VALIDATION, 'The knowledge holds a joined group that is not readable.');
+    }
+    const gid = group.id;
+    if (typeof gid !== 'string' || gid === '') {
+      fail(ERROR_CODES.VALIDATION, 'The knowledge holds a joined group without its id.');
+    }
+    if (seenIds.has(gid)) {
+      fail(ERROR_CODES.VALIDATION, 'The knowledge holds a joined id that is used twice.');
+    }
+    seenIds.add(gid);
+    names.add(gid);
+    if (group.cves !== undefined) {
+      if (!Number.isSafeInteger(group.cves) || group.cves < 0) {
+        fail(ERROR_CODES.VALIDATION, 'The knowledge holds a joined count that is not a number.');
+      }
+      cvesOf.set(gid, group.cves);
+    }
+    if (group.same !== undefined) {
+      if (!Array.isArray(group.same)) {
+        fail(ERROR_CODES.VALIDATION, 'The knowledge holds a joined group whose same list is not readable.');
+      }
+      const all = [gid];
+      for (const name of group.same) {
+        if (typeof name !== 'string' || name === '') {
+          fail(ERROR_CODES.VALIDATION, 'The knowledge holds a joined name that is not text.');
+        }
+        if (name === gid) {
+          fail(ERROR_CODES.VALIDATION, 'The knowledge holds a group that names itself.');
+        }
+        all.push(name);
+        names.add(name);
+      }
+      members.set(gid, all);
+      for (const name of all) {
+        if (sameOf.has(name)) {
+          fail(ERROR_CODES.VALIDATION, 'The knowledge holds a name that stands in two same groups.');
+        }
+        sameOf.set(name, gid);
+      }
+    }
+    if (group.see !== undefined) {
+      if (!Array.isArray(group.see)) {
+        fail(ERROR_CODES.VALIDATION, 'The knowledge holds a joined group whose see list is not readable.');
+      }
+      for (const name of group.see) {
+        if (typeof name !== 'string' || name === '') {
+          fail(ERROR_CODES.VALIDATION, 'The knowledge holds a joined name that is not text.');
+        }
+        if (name === gid) {
+          fail(ERROR_CODES.VALIDATION, 'The knowledge holds a group that names itself.');
+        }
+        names.add(name);
+      }
+      seeOf.set(gid, [...group.see]);
+    }
+  }
+  return { sameOf, members, seeOf, names, cvesOf };
+}
+
+/**
+ * widenProducts(productIds, sameOf, membersOf, seeOf) gives {normal, see} for
+ * one system's asked products, widened by their joined group (the library's
+ * service._widen_products). normal is judged as it is: an asked product that
+ * stands in a same group brings in every name of that group (both ways). see
+ * is the targets of the asked products that are a see id (one way, from the
+ * id only); a target that is also judged normally is not capped. The order of
+ * the asked products is kept.
+ */
+export function widenProducts(productIds, sameOf, membersOf, seeOf) {
+  const normal = [];
+  const see = [];
+  const seenNormal = new Set();
+  const seenSee = new Set();
+  for (const productId of productIds) {
+    const group = sameOf === null || sameOf === undefined ? undefined : sameOf.get(productId);
+    const groupNames =
+      group === undefined
+        ? [productId]
+        : membersOf.get(group) || [productId];
+    for (const name of groupNames) {
+      if (!seenNormal.has(name)) {
+        seenNormal.add(name);
+        normal.push(name);
+      }
+    }
+    const targets = seeOf === null || seeOf === undefined ? [] : seeOf.get(productId) || [];
+    for (const name of targets) {
+      if (!seenSee.has(name) && !seenNormal.has(name)) {
+        seenSee.add(name);
+        see.push(name);
+      }
+    }
+  }
+  return { normal, see };
+}
+
+// The update or near answer as the answer shows it: a copy with its version
+// cleaned of the CPE writing (versions.answerVersion), so the stored rows and
+// the repair counts are not touched (service.py, _advice_for_answer). None
+// stays none.
+function advice(plan) {
+  if (plan === null || plan === undefined) return null;
+  return {
+    version: answerVersion(plan.version),
+    later_than: plan.later_than,
+    repairs: plan.repairs,
+    maybe: plan.maybe,
+    of: plan.of,
+    own: plan.own,
+    own_urgent: plan.own_urgent,
+  };
+}
+
 // The exact versions each CVE names: the version field of the rows without a
 // range.
 function addExacts(exacts, rows) {
@@ -63,6 +212,12 @@ function addExacts(exacts, rows) {
     if (!exacts.has(row.cve)) exacts.set(row.cve, new Set());
     exacts.get(row.cve).add(field);
   }
+}
+
+// One pass over the rows of every CVE of a map, without building a list (the
+// kernel names hundreds of thousands of rows).
+function* rowsOfMap(rowsByCve) {
+  for (const rows of rowsByCve.values()) yield* rows;
 }
 
 function checkNotAborted(signal) {
@@ -184,6 +339,10 @@ export function createLookup(options = {}) {
     }
   }
 
+  // The joined groups of the knowledge, or null when the set carries none:
+  // the maps the widening of the products and the search of the names read.
+  const joined = parseJoined(environment);
+
   async function loadKnownProducts(index, signal) {
     if (knownProducts) return knownProducts;
     let name = null;
@@ -283,115 +442,36 @@ export function createLookup(options = {}) {
     return rows;
   }
 
-  // The update and the near of one system: the candidates are the end of every
-  // row of the affected CVEs that lies above the system's version, an
-  // excluding end is that version and an inclusive end is the version just
-  // after it. repairs.js says at which candidates a CVE stays open; the count
-  // is exact, not an estimate. The best of a set of candidates is the one with the most
-  // repairs, with equal repairs the fewest maybes, then the lowest version;
-  // null when no candidate repairs anything.
-  //
-  // The near is the same answer over the candidates in the version line only,
-  // and it is null when the best of the line is the update.
-  function planVersions(affectedCves, rowsOf, version, inLine, update) {
-    const seen = new Set();
-    const candidates = [];
-    for (const cve of affectedCves) {
-      for (const entry of rowsOf.get(cve)) {
-        const endText = typeof entry.row.end === 'string' ? entry.row.end.trim() : '';
-        if (endText === '') continue;
-        if (version !== null && compareVersions(endText, version) !== 1) continue;
-        if (inLine && !inVersionLine(endText, version)) continue;
-        const key = endText + (entry.row.end_incl ? '|T' : '|F');
-        if (seen.has(key)) continue;
-        seen.add(key);
-        candidates.push({ text: endText, laterThan: !!entry.row.end_incl, repairs: 0, maybe: 0, repairsOf: null });
-      }
-    }
-    if (candidates.length === 0) return null;
-    // The repairs of every candidate: the CVEs that are not open there.
-    const open = openAt(candidates, affectedCves.map((cve) => rowsOf.get(cve)));
-    let bestRepairs = 0;
-    candidates.forEach((cand, at) => {
-      cand.repairs = affectedCves.length - open[at];
-      if (cand.repairs > bestRepairs) bestRepairs = cand.repairs;
-    });
-    if (bestRepairs === 0) return null; // no candidate repairs anything
-    // The maybes and the repaired set of one candidate, judged again row by
-    // row; filled once and kept on the candidate.
-    function fill(cand) {
-      if (cand.repairsOf !== null) return;
-      let maybe = 0;
-      const repairsOf = new Map();
-      for (const cve of affectedCves) {
-        let best = null;
-        for (const entry of rowsOf.get(cve)) {
-          const j = judge(entry.row, cand.text, entry.exacts, cand.laterThan);
-          best = best === null ? j : better(best, j);
-        }
-        if (best.verdict === 'no') repairsOf.set(cve, true);
-        else if (best.verdict === 'maybe') maybe++;
-      }
-      cand.maybe = maybe;
-      cand.repairsOf = repairsOf;
-    }
-    // The order of the description once the repairs are equal: fewest maybes,
-    // then the lowest version, then the text, then the inclusive end last.
-    function order(a, b) {
-      if (a.maybe !== b.maybe) return a.maybe - b.maybe;
-      const byVersion = compareVersions(a.text, b.text);
-      if (byVersion !== null && byVersion !== 0) return byVersion;
-      if (a.text !== b.text) return a.text < b.text ? -1 : 1;
-      if (a.laterThan !== b.laterThan) return a.laterThan ? 1 : -1;
-      return 0;
-    }
-    // The best of the candidates that reach one repair count.
-    function bestAmong(set) {
-      for (const cand of set) fill(cand);
-      return [...set].sort(order)[0];
-    }
-    function shape(cand) {
-      return {
-        version: cand.text,
-        later_than: cand.laterThan,
-        repairs: cand.repairs,
-        maybe: cand.maybe,
-        of: affectedCves.length,
-        repairsOf: cand.repairsOf,
-      };
-    }
-    const best = bestAmong(candidates.filter((c) => c.repairs === bestRepairs));
-    if (!inLine) return shape(best);
-    // The near: null when the best of the line is the update.
-    if (update !== null && best.text === update.version && best.laterThan === update.later_than) {
-      return null;
-    }
-    return shape(best);
-  }
-
   // The update and the near of a set of rows on their own. The rows are the
   // affects rows of the affected CVEs, so every CVE the rows name is affected;
   // this is the very algorithm the lookup runs over the rows it judged, with
-  // the affected CVEs named instead of judged out of the rows. It gives the
-  // public part of the two answers, without the repaired sets.
+  // the affected CVEs named instead of judged out of the rows. There is no
+  // table of scores here, so own_urgent is null and the leave-the-line step
+  // is skipped, as in the export cases, which carry no CVE metadata to score.
+  // It gives the public part of the two answers, without the repaired sets;
+  // the version texts stay as the rows store them, as the export cases show
+  // (the lookup cleans them with answerVersion when it builds its answer).
   function updateNearFromRows(versionText, rows) {
     const version = normalizeVersion(versionText);
-    const rowsOf = new Map();
-    const exacts = new Map();
-    addExacts(exacts, rows);
+    const rowsByCve = new Map();
     for (const row of rows) {
-      if (!rowsOf.has(row.cve)) rowsOf.set(row.cve, []);
-      rowsOf.get(row.cve).push({ row, exacts: exacts.get(row.cve) || null, product: null });
+      if (!rowsByCve.has(row.cve)) rowsByCve.set(row.cve, []);
+      rowsByCve.get(row.cve).push(row);
     }
-    const affectedCves = [...rowsOf.keys()];
-    if (affectedCves.length === 0) return { update: null, near: null };
-    const upd = planVersions(affectedCves, rowsOf, version, false, null);
-    const near = version !== null ? planVersions(affectedCves, rowsOf, version, true, upd) : null;
+    const { update, near } = repairFromRows(rowsByCve, rowsByCve.size, version, null, null, null);
     const publicPart = (plan) =>
       plan === null
         ? null
-        : { version: plan.version, later_than: plan.later_than, repairs: plan.repairs, maybe: plan.maybe, of: plan.of };
-    return { update: publicPart(upd), near: publicPart(near) };
+        : {
+            version: plan.version,
+            later_than: plan.later_than,
+            repairs: plan.repairs,
+            maybe: plan.maybe,
+            of: plan.of,
+            own: plan.own,
+            own_urgent: plan.own_urgent,
+          };
+    return { update: publicPart(update), near: publicPart(near) };
   }
 
   async function lookup(systems, { facts = false, thresholds = null, signal = null } = {}) {
@@ -430,6 +510,32 @@ export function createLookup(options = {}) {
     const namedAll = [];
     const namedSeen = new Set();
 
+    // The urgent own CVEs (P1+ or P1 at the thresholds of this request) for
+    // the own_urgent count and the leave-the-line step, through the priority
+    // rules of rules.js over the rows of the table. Without a table of scores
+    // there is no scorer: own_urgent stays null and the leave-the-line step
+    // is skipped, as the library does without one.
+    const ownScorer = table
+      ? (ids) => {
+          const urgent = [];
+          for (const id of ids) {
+            const row = table.findById(id);
+            if (row === null) continue;
+            const inputs = table.inputsOf(row);
+            const named = prioritize(
+              inputs.kev,
+              inputs.attacked,
+              inputs.cvss,
+              inputs.epss,
+              limits.cvss_threshold,
+              limits.epss_threshold
+            );
+            if (named.priority === 'P1+' || named.priority === 'P1') urgent.push(id);
+          }
+          return urgent;
+        }
+      : null;
+
     for (const system of systems) {
       checkNotAborted(signal);
       if (!system || typeof system !== 'object' || Array.isArray(system)) {
@@ -450,20 +556,35 @@ export function createLookup(options = {}) {
       }
       const given = normalizeVersion(system.version);
 
-      // The version form of every product that has one: a version that fits
-      // none of its forms makes all CVEs of that product a maybe, never a
-      // "no"; a version the form completes is judged as the completed text,
-      // each product under its own form.
+      // The products are widened by their joined group before anything is
+      // judged: a same group brings its other names in (both ways, judged as
+      // they are), a see adds its targets one way from the id, judged apart
+      // and capped. The limit of products per system counts the ones asked
+      // for, checked above.
+      const { normal, see } = widenProducts(
+        products,
+        joined ? joined.sameOf : null,
+        joined ? joined.members : null,
+        joined ? joined.seeOf : null
+      );
+
+      // The version form of every widened product that has one: a version
+      // that fits none of its forms makes all CVEs of that product a maybe,
+      // never a "no"; a version the form completes is judged as the completed
+      // text, each product under its own form. The answer names the normal
+      // products, as the library does.
       let formOk = true;
       let example = null;
       let where = null;
       const usedBy = new Map(); // product to the version judged, null: no fit
       const completions = new Set();
-      for (const p of products) {
+      const normalSet = new Set(normal);
+      for (const p of normal.concat(see)) {
         const form = known.has(p) ? forms.get(p) : null;
         if (!form) continue;
         const fit = versionFormFit(given, form);
         usedBy.set(p, fit);
+        if (!normalSet.has(p)) continue;
         if (!fit.ok) {
           if (formOk) {
             formOk = false;
@@ -475,23 +596,27 @@ export function createLookup(options = {}) {
       const completed = completions.size === 1 ? [...completions][0] : null;
       const judgedVersion = completed ?? given;
 
-      // The products: the ones the snapshot does not know are named back.
+      // The products: the ones the snapshot does not know and no joined group
+      // knows are named back.
       const unknownProducts = [];
-      const asked = [];
       const seenProduct = new Set();
       for (const p of products) {
         if (seenProduct.has(p)) continue;
         seenProduct.add(p);
-        if (!known.has(p)) unknownProducts.push(p);
-        else asked.push(p);
+        if (!known.has(p) && !(joined && joined.names.has(p))) unknownProducts.push(p);
       }
 
-      // The rows of every known product, grouped by CVE; the exact versions
-      // one CVE names for the products of this system are the context of the
-      // precise-versions exception.
+      // The rows of every known normal product, grouped by CVE; the exact
+      // versions one CVE names for the products of this system are the context
+      // of the precise-versions exception. The rows of every CVE of these
+      // products are kept for the update advice: the walk, the own counts and
+      // the next real version read them, the rejected ones included there. A
+      // name of a group that has no rows in the set is skipped, not an error.
       const rowsOf = new Map();
       const exacts = new Map();
-      for (const p of asked) {
+      const allRows = new Map();
+      for (const p of normal) {
+        if (!known.has(p)) continue;
         const rows = await productRows(index, p, signal);
         judgedRowsTotal += rows.length;
         if (judgedRowsTotal > maxJudgedRows) {
@@ -501,13 +626,13 @@ export function createLookup(options = {}) {
         for (const row of rows) {
           if (!rowsOf.has(row.cve)) rowsOf.set(row.cve, []);
           rowsOf.get(row.cve).push({ row, exacts: null, product: p });
+          if (!allRows.has(row.cve)) allRows.set(row.cve, []);
+          allRows.get(row.cve).push(row);
         }
       }
       for (const [cve, names] of exacts) for (const entry of rowsOf.get(cve)) entry.exacts = names;
 
       // The verdict of every CVE the rows name, the rejected ones left out.
-      const affectedCves = [];
-      const maybeCves = [];
       const judgmentOf = new Map();
       for (const [cve, entries] of rowsOf) {
         if (rej && rej.has(cve)) continue;
@@ -520,24 +645,100 @@ export function createLookup(options = {}) {
             judged.push(judge(entry.row, fit ? fit.used : given, entry.exacts));
           }
         }
-        const best = bestOf(judged);
-        judgmentOf.set(cve, best);
+        judgmentOf.set(cve, bestOf(judged));
+      }
+
+      // The see products: judged apart and capped. A "no" counts nothing,
+      // anything else is a maybe with reason version, never an affected; a
+      // capped see judgement fills in only a CVE the normal products do not
+      // name, where the normal products say something that wins, a "no"
+      // included. A CVE that names its repair in the version's own line, at or
+      // below the version, counts nothing either (versions.fixedInLine).
+      if (see.length > 0) {
+        const seeEntries = new Map();
+        for (const p of see) {
+          if (!known.has(p)) continue;
+          const rows = await productRows(index, p, signal);
+          judgedRowsTotal += rows.length;
+          if (judgedRowsTotal > maxJudgedRows) {
+            fail(ERROR_CODES.TOO_MANY_CVES, 'That lookup judges more rows than one answer may.');
+          }
+          for (const row of rows) {
+            if (!seeEntries.has(row.cve)) seeEntries.set(row.cve, []);
+            seeEntries.get(row.cve).push({ row, product: p });
+          }
+        }
+        const seeExacts = new Map();
+        for (const entries of seeEntries.values()) {
+          addExacts(seeExacts, entries.map((entry) => entry.row));
+        }
+        const repaired = new Set();
+        for (const [cve, entries] of seeEntries) {
+          for (const { row } of entries) {
+            if (fixedInLine(given, row)) {
+              repaired.add(cve);
+              break;
+            }
+          }
+        }
+        for (const [cve, entries] of seeEntries) {
+          if (rej && rej.has(cve)) continue;
+          if (judgmentOf.has(cve)) continue; // the normal verdict wins, a "no" included
+          if (repaired.has(cve)) continue; // the repair in the version's own line counts nothing
+          const judged = [];
+          for (const { row, product } of entries) {
+            const fit = usedBy.get(product);
+            if (fit && !fit.ok) {
+              judged.push({ verdict: 'maybe', why: 'version', fixed_in: null, last_affected: null });
+            } else {
+              judged.push(judge(row, fit ? fit.used : given, seeExacts.get(cve) || null));
+            }
+          }
+          const best = bestOf(judged);
+          if (best.verdict === 'no') continue; // a see "no" counts nothing
+          judgmentOf.set(cve, {
+            verdict: 'maybe',
+            why: 'version',
+            fixed_in: best.fixed_in,
+            last_affected: best.last_affected,
+          });
+        }
+      }
+
+      const affectedCves = [];
+      const maybeCves = [];
+      for (const [cve, best] of judgmentOf) {
         if (best.verdict === 'affected') affectedCves.push(cve);
         else if (best.verdict === 'maybe') maybeCves.push(cve);
       }
       const notAffected = judgmentOf.size - affectedCves.length - maybeCves.length;
 
-      // The update and the near, and the repaired_by they fill. The near is
-      // worked out after the update, for it is null when the best of the line
-      // is the update.
-      const update =
-        affectedCves.length > 0
-          ? planVersions(affectedCves, rowsOf, judgedVersion, false, null)
-          : null;
-      const nearAnswer =
-        judgedVersion !== null && affectedCves.length > 0
-          ? planVersions(affectedCves, rowsOf, judgedVersion, true, update)
-          : null;
+      // The update and the near, and the repaired_by they fill. The rows of
+      // every CVE of the products are needed (the rejected ones left out),
+      // not only of the affected ones: the walk, the own counts and the next
+      // real version read them.
+      const rowsByCve = new Map();
+      for (const cve of affectedCves) {
+        const rows = allRows.get(cve);
+        if (rows !== undefined) rowsByCve.set(cve, rows);
+      }
+      const ownRows = new Map();
+      for (const [cve, rows] of allRows) {
+        if (rej && rej.has(cve)) continue;
+        ownRows.set(cve, rows);
+      }
+      const allTexts = namedVersionTexts(rowsOfMap(allRows));
+      const repair = repairFromRows(
+        rowsByCve,
+        affectedCves.length,
+        judgedVersion,
+        ownRows,
+        allTexts,
+        ownScorer
+      );
+      const update = repair.update;
+      const nearAnswer = repair.near;
+      const repairedBy = repair.repairedBy;
 
       // The named CVEs, for the results and the bounds.
       const named = [];
@@ -555,21 +756,23 @@ export function createLookup(options = {}) {
 
       const affectedList = affectedCves.map((cve) => {
         const j = judgmentOf.get(cve);
+        // Exactly one of the two is set: the fix when the CVE has one, else
+        // the last affected version the rows name. The texts go through
+        // answerVersion, never the compared ones.
+        const fixedIn = answerVersion(j.fixed_in);
         return {
           cve,
-          // Exactly one of the two is set: the fix when the CVE has one, else
-          // the last affected version the rows name.
-          fixed_in: j.fixed_in,
-          last_affected: j.fixed_in != null ? null : j.last_affected,
+          fixed_in: fixedIn,
+          last_affected: j.fixed_in != null ? null : answerVersion(j.last_affected),
           repaired_by: {
-            update: update !== null && update.repairsOf.get(cve) === true,
-            near: nearAnswer !== null && nearAnswer.repairsOf.get(cve) === true,
+            update: repairedBy.get(cve).update,
+            near: repairedBy.get(cve).near,
           },
         };
       });
       const maybeList = maybeCves.map((cve) => {
         const j = judgmentOf.get(cve);
-        return { cve, why: j.why, fixed_in: j.fixed_in };
+        return { cve, why: j.why, fixed_in: answerVersion(j.fixed_in) };
       });
 
       answers.push({
@@ -577,27 +780,11 @@ export function createLookup(options = {}) {
         unknown_products: unknownProducts,
         not_affected: notAffected,
         version_form: formOk ? 'ok' : 'unknown',
-        version_example: example,
+        version_example: answerVersion(example),
         version_where: where,
         version_used: completed,
-        update: update
-          ? {
-              version: update.version,
-              later_than: update.later_than,
-              repairs: update.repairs,
-              maybe: update.maybe,
-              of: update.of,
-            }
-          : null,
-        near: nearAnswer
-          ? {
-              version: nearAnswer.version,
-              later_than: nearAnswer.later_than,
-              repairs: nearAnswer.repairs,
-              maybe: nearAnswer.maybe,
-              of: nearAnswer.of,
-            }
-          : null,
+        update: advice(update),
+        near: advice(nearAnswer),
         affected: affectedList,
         maybe: maybeList,
       });

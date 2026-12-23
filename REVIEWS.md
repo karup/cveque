@@ -3,6 +3,93 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: the browser answers like the library again, task 63, 2026-12-22
+
+The browser had the library's old version rules, so it said "not affected" to people who were affected: a
+version in another numbering (a build number such as ServiceDesk Plus `11305` against a small version, a year
+against an old small one) read as a wrong "no". The new rules are ported from the Python reference into
+`site/local/`: `compare_versions` letter case, `normalize_version` build and version words, `other_numbering`,
+`answer_version`, `foreign_numbering`, `same_walk_line`, `fixed_in_line` and `judge` with `_limit`
+(`versions.js`); the joined products of the environment file, the widening, the capped `see` and the group
+names that are never unknown (`lookup.js`, `worker.js`); the update advice with `own` and `own_urgent` and the
+leave-the-line step (`repairs.js`); the joined product-name search (`product-names.js`); and
+`updateNearFromRows` follows the new rules. Every answer text goes through `answerVersion`. Proven against the
+recorded library answers of the real export (`work/oracle3`, `work/export3`): all files agree field by field,
+also the order. Developer self-review from the three seats.
+
+### Product
+
+| Severity | Finding | Result |
+|---|---|---|
+| High | The page said "not affected" to affected people: ServiceDesk Plus build `11305` and Sudo (Todd Miller) `1.8.31` (the task's two examples) read a wrong "no" under the old rules | Fixed: `judge` keeps a version in another numbering a "maybe" (reason `version`), never a wrong "no", unless the row's update is exactly the text typed. Both cases stand in `lookup-review.json` (the ServiceDesk `11305` system and three sudo `1.8.31` systems) and agree with the library field by field |
+| Low | The review oracle holds 69 systems, the task text says 80 | Reported: the file `work/oracle3/lookup-review.json` holds 69 systems in 69 parts, counted from the file; the task's "80" is the text, the file is the record. The walk file holds the 522 systems the task names |
+| Low | A version in another numbering used to be a "no" even when the data cannot decide it | Fixed: `other_numbering` in `judge` and in `_limit`; a year typed against an old small one stays a "no" (years follow small numbers), a build number typed against the version it is a build of becomes a "maybe". Hand-written rows prove both directions |
+| Low | The joined products were not read, so a `same` group's rows and a `see` group's capped "maybe" were missing | Fixed: the groups of `environment.joined` widen the products before anything is judged, the limit counts the ones asked for, a `see` row only makes a "maybe" for a CVE the other products do not name, and a group name with no rows is skipped, not unknown. A malformed file is an error with a sentence |
+| Low | `update` and `near` carried no `own` and `own_urgent`, and the advice never left an attacked line | Fixed: the repair pipeline walks the answer to the newest version of its line, counts the products' own CVEs at it, and with a score table leaves the line when the advice is attacked there (`own_urgent` above 0); without a table `own_urgent` is null and the step is skipped, as the library does |
+| Low | The answer texts carried the compared version forms | Fixed: `update`, `near`, `fixed_in`, `last_affected` and `version_example` go through `answerVersion`; `updateNearFromRows` keeps the raw stored texts, as `cases.json` records them |
+
+### Security
+
+| Severity | Finding | Result |
+|---|---|---|
+| Low | The new rules could have added a network ask | Checked: all of it is local work over the data files; the e2e request tour still shows all 89 asks are GETs of the site or of names of the set, with no typed word in any address |
+| Low | A malformed or hostile `joined` file could steer the answer | Checked: `parseJoined` validates strictly (a group without an id, an id used twice, a `same` that is not a list, a `cves` that is not a number, and eight more shapes are refused with a sentence); a set without `joined` reads as today |
+| Low | The joined `also` names and the version texts could reach the page as markup | Checked: every answer is built as text and set with textContent (the repo rule); the new code adds no markup and no logging, and no CVE list is written anywhere |
+| Low | The product search could be abused with a huge query now that groups merge | Checked: the worker's 2 to 64 character guard on the query is kept (the API's, tested in `local-worker.test.js`); the joined merge does not widen it |
+| Low | The repair pipeline could run away on a large product | Checked: the candidates come from the rows of the products; measured on the largest product (`linux:linux_kernel` 5.15) the answer runs in 449.6 ms first and 390.5 ms second, under the 3 s target, and the 13 systems in 237.9 ms, under 1 s |
+
+### Code
+
+| Severity | Finding | Result |
+|---|---|---|
+| Medium | The first `otherNumbering` test had the direction backwards (it asserted `otherNumbering('0.77', '2023.1')` false) | Fixed: re-reading the Python code showed a small version typed against a year numbering is in it (true) and a year typed against an old small one is not (false); the test now asserts both, and the code was right |
+| Medium | The old `judge` applied the "just past" (`above`) adjustment to `fixed_in` and `last_affected` | Fixed: the library reads these two from the text and the end only (the `past` reading moves the range limits alone) and drops them when the verdict is no; the adjustment only differed when a past candidate landed exactly on an inclusive end, and that case is always outside, so it was unobservable; removed to match the code |
+| Low | `better` looks asymmetric enough that a clean port would "fix" it | Kept: when a maybe reason decides, the winner keeps its own fix; otherwise the smaller `fixed_in` wins, so `better(a, b).fixed_in` can be b's while the verdict and the reason are a's. Ported as the library has it; the oracle agrees |
+| Low | `openAt` (the fast count) had to stay exact under the new rules its shortcuts know nothing of | Fixed: a candidate in another numbering than the limit is judged one by one; a random test compares `openAt` with judging every candidate by hand, with odd versions, other numberings and mixed letter case among them |
+| Low | The rejected CVEs are skipped before judging, the library judges them and leaves them out of the answer | Checked equivalent: a rejected CVE never stands in any list and the per-CVE judging is independent, so the answer is the same; `allRows` and `allTexts` keep the rejected rows, as the library's texts do |
+| Low | `ownScorer` skips a CVE with no row in the score table | Checked: the library builds an unscored result for it, which is never P1+ or P1; both never count it as urgent, and the oracle `own_urgent` counts agree field by field |
+| Low | The `same_version_line` guard inside `_named_more_precisely` looked redundant | Checked: `begins_whole(field, other)` already puts the two in the same line (the same tokenizer, and the line width never passes the field's token count), so the guard never changes the result; kept as the library has it |
+| Low | `repairs.js` ended in a CRLF against `.gitattributes` `eol=lf` | Fixed: normalized to LF (whitespace only, no behaviour) |
+
+### Checks
+
+- npm test without the variables: 489 tests, 471 pass, 0 fail, 18 skipped (the oracle- and export-gated
+  ones). Node 24, Windows.
+- npm test with `CVEQUE_ORACLE` and `CVEQUE_EXPORT` set to `work/oracle3` and `work/export3`: 489 tests,
+  489 pass, 0 fail, 0 skipped. The agreement, field by field with the order: score-default.json 4,952 rows,
+  score-custom.json 1,500 rows, lookup.json 363 systems, lookup-custom.json 103 systems and 10,104 results,
+  lookup-multi.json 400 systems, lookup-review.json 69 systems, lookup-review-custom.json, lookup-walk.json
+  522 systems, versions.json (every pair and text), fuzz-judge.json (every real row) and products.json (the
+  search with the order). No mismatch.
+- npm run e2e: "e2e: all checks passed" then "requests: all checks passed" (the last line of the run); the
+  tour made 89 asks, 27 of them of the data, all GETs, no typed word in an address, no console errors.
+- Three rules broken on purpose, one after the other, in a copy of the repo: (1) `judge`'s exact
+  `other_numbering` branch removed, 2 version tests and 7 of the 8 oracle-lookup tests fail; (2) `openAt`'s
+  other-numbering scan removed, the hand-written openAt test fails (`[1, 0, 0, 0]` against `[1, 1, 0, 0]`);
+  (3) the `see` cap removed, the hand-written see test and the two oracle review files fail. The copy was
+  removed after.
+- Speed (node, the real export3, the same script before and after): the table below; both targets met.
+
+| Measurement | Before, first / second | After, first / second | Target |
+|---|---|---|---|
+| Tomcat 9.0.80 (one system) | 60.3 / 7.6 ms | 67.0 / 9.4 ms | - |
+| Chrome 114.0.5735.110 (one system) | 54.2 / 27.9 ms | 73.7 / 49.1 ms | - |
+| linux:linux_kernel 5.15 (largest product) | 319.2 / 204.5 ms | 449.6 / 390.5 ms | under 3000 ms first: met |
+| 13 systems at once (the mock example) | 191.6 / 30.6 ms | 237.9 / 58.8 ms | under 1000 ms first: met |
+
+The new rules do more work (the other-numbering scan in the judge and in `openAt`), so the answers are a
+little slower, but every target is met with room. The kernel's "maybe" count went from 685 to 686: the new
+rule moves one kernel CVE from a wrong "no" to a "maybe", the fix for the largest product.
+
+- Not tested in Firefox or Safari.
+
+### Maintainer check
+
+- 1,300 new random systems (another seed, joined and unrelated products, altered versions, other thresholds) were
+  asked of the library and of the browser: every field of every system and the ranked results agree, 260,288 CVE
+  verdicts, no difference. The slowest request (6 large systems at once) took 1.5 seconds.
+- npm test with the real data: 489 pass, 0 fail, 0 skipped. npm run e2e: all checks passed.
+
 ## Unreleased: no CVE is lost, and small untruths, task 61, 2026-12-22
 
 An independent review tried the page with real use and found seven things; all are fixed. The CVE ID scan now

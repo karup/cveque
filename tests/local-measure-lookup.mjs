@@ -1,26 +1,25 @@
 // The lookup measurements the task asks for, on the real export, in node:
-// Tomcat 9.0.80 as one system, 13 systems at once, the largest product
-// (linux:linux_kernel) and Windows Server 2022 "20348.1000"; the time of the
-// first answer and of the second, and the memory. Run it with both folders
-// named:
+// Tomcat 9.0.80, Chrome 114.0.5735.110, linux:linux_kernel 5.15 and the 13
+// systems of the mock example at once; the time of the first answer (cold for
+// its product files) and of the second (the files are kept, so only the
+// judging runs again), and the memory. Run it with the export named:
 //
-//   CVEQUE_EXPORT=work\export `
-//   CVEQUE_ORACLE=work\oracle `
-//   node tests/local-measure-lookup.mjs
+//   CVEQUE_EXPORT=work\export3 node tests/local-measure-lookup.mjs
 //
 // It never touches the network: the fetch stand-in reads the folder, and the
-// oracle folder only supplies the 13 recorded systems to ask for as a batch.
+// 13 systems are read from mock/lookup-example.json, the page's own example.
 
 import path from 'node:path';
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { createDataFiles } from '../site/local/files.js';
 import { createLookup } from '../site/local/lookup.js';
 import { diskFetch } from './fixtures/local/bins.mjs';
 
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const EXPORT = process.env.CVEQUE_EXPORT;
-const ORACLE = process.env.CVEQUE_ORACLE;
-if (!EXPORT || !ORACLE) {
-  console.error('CVEQUE_EXPORT and CVEQUE_ORACLE must name the export and oracle folders.');
+if (!EXPORT) {
+  console.error('CVEQUE_EXPORT must name the export folder.');
   process.exit(2);
 }
 
@@ -70,20 +69,20 @@ await measure('Tomcat 9.0.80 (one system)', [
   { ref: 'tomcat', products: ['apache:tomcat'], version: '9.0.80' },
 ]);
 
-// 2. 13 systems at once: the first 13 recorded systems, a real mixed batch
-const oracle = JSON.parse(readFileSync(path.join(ORACLE, 'lookup.json'), 'utf8'));
-const batch13 = oracle[0].systems.slice(0, 13);
-const r13 = await measure('13 systems at once', batch13, { target: 1000 });
-
-// 3. the largest product: linux:linux_kernel (24 MB, 167,178 rows), version 6.1
-await measure('linux:linux_kernel 6.1 (largest product)', [
-  { ref: 'kernel', products: ['linux:linux_kernel'], version: '6.1' },
+// 2. one system: Chrome 114.0.5735.110
+await measure('Chrome 114.0.5735.110 (one system)', [
+  { ref: 'chrome', products: ['google:chrome'], version: '114.0.5735.110' },
 ]);
 
-// 4. Windows Server 2022 "20348.1000"
-await measure('Windows Server 2022 "20348.1000"', [
-  { ref: 'win2022', products: ['microsoft:windows_server_2022'], version: '20348.1000' },
-]);
+// 3. the largest product: linux:linux_kernel, version 5.15
+const rKernel = await measure('linux:linux_kernel 5.15 (largest product)', [
+  { ref: 'kernel', products: ['linux:linux_kernel'], version: '5.15' },
+], { target: 3000 });
+
+// 4. the 13 systems of the page example at once (mock/lookup-example.json)
+const example = JSON.parse(readFileSync(path.join(REPO, 'mock', 'lookup-example.json'), 'utf8'));
+const batch13 = example[0].request.systems;
+const r13 = await measure('13 systems at once (the mock example)', batch13, { target: 1000 });
 
 // The memory the whole run cost and the cap the kept files work under.
 const mem1 = process.memoryUsage();
@@ -93,4 +92,8 @@ console.log(
 );
 console.log('the kept product files work under a 64 MB cap of raw JSON text; the least recently used file is dropped past it.');
 console.log('requests made: ' + seen.length + ', all GETs of names from the index: ' + seen.every((r) => r.method === 'GET'));
-console.log('13 systems at once: first ' + r13.first.toFixed(1) + ' ms, second ' + r13.second.toFixed(1) + ' ms (target under 1000 ms after the files are loaded)');
+console.log(
+  'targets: kernel first ' + rKernel.first.toFixed(1) + ' ms, second ' + rKernel.second.toFixed(1) +
+    ' ms (under 3000 ms after its file is loaded); 13 systems first ' + r13.first.toFixed(1) +
+    ' ms, second ' + r13.second.toFixed(1) + ' ms (under 1000 ms)'
+);

@@ -11,13 +11,16 @@ import { readFileSync } from 'node:fs';
 import crypto from 'node:crypto';
 
 import { createDataFiles } from '../site/local/files.js';
-import { createLookup } from '../site/local/lookup.js';
+import { createLookup, parseJoined, widenProducts } from '../site/local/lookup.js';
 import { parseScores } from '../site/local/scores.js';
 import { LocalError, ERROR_CODES } from '../site/local/errors.js';
 import { memoryServer, buildScores, buildIndex, sha256Hex, NO_EPSS, NO_PERCENTILE } from './fixtures/local/bins.mjs';
 
 const fixture = JSON.parse(
   readFileSync(new URL('./fixtures/local/cases-versions-updates.json', import.meta.url), 'utf8')
+);
+const joinedFixture = JSON.parse(
+  readFileSync(new URL('./fixtures/local/cases-joined.json', import.meta.url), 'utf8')
 );
 
 const enc = new TextEncoder();
@@ -560,4 +563,179 @@ test('a cut or odd product file gives an error, never a wrong or empty list', as
       (err) => err instanceof LocalError && err.code === ERROR_CODES.VALIDATION
     );
   }
+});
+
+// The joined products of task 63: the widening, the capped `see`, the group
+// names that are never unknown, and the malformed file. The widen cases of
+// cases.json run over the fixture; the answers run over hand-made sets.
+
+test('every widen case of cases.json agrees', () => {
+  const joined = parseJoined({ joined: { joined: joinedFixture.groups } });
+  assert.equal(joinedFixture.joined.widen.length, 6);
+  for (const cs of joinedFixture.joined.widen) {
+    const got = widenProducts(cs.products, joined.sameOf, joined.members, joined.seeOf);
+    assert.deepEqual(got.normal, cs.normal, JSON.stringify(cs));
+    assert.deepEqual(got.see, cs.see, JSON.stringify(cs));
+  }
+});
+
+test('a same group widens the products of a system, both ways', async () => {
+  const products = new Map([
+    ['test:one', [row('CVE-2024-0001', { version: '1.5' })]],
+    ['test:two', [row('CVE-2024-0002', { version: '1.5' })]],
+  ]);
+  const environment = {
+    products: [],
+    joined: { version: 1, joined: [{ id: 'test:one', same: ['test:two'], cves: 2 }] },
+  };
+  const { files } = await makeExport(products);
+  const lookup = createLookup({ files, environment });
+  // asking one name reads the rows of the whole group
+  const one = await lookup.lookup([{ ref: 's1', products: ['test:one'], version: '1.5' }]);
+  assert.deepEqual(one.systems[0].affected.map((a) => a.cve).sort(), ['CVE-2024-0001', 'CVE-2024-0002']);
+  assert.deepEqual(one.systems[0].unknown_products, []);
+  // and the other way round: a member widens to the group
+  const two = await lookup.lookup([{ ref: 's2', products: ['test:two'], version: '1.5' }]);
+  assert.deepEqual(two.systems[0].affected.map((a) => a.cve).sort(), ['CVE-2024-0001', 'CVE-2024-0002']);
+});
+
+test('a name of a group without rows is skipped, not an unknown product', async () => {
+  const products = new Map([['test:one', [row('CVE-2024-0001', { version: '1.5' })]]]);
+  const environment = {
+    products: [],
+    joined: { version: 1, joined: [{ id: 'test:one', same: ['test:two'], cves: 1 }] },
+  };
+  // test:two has no rows in the set, but the group knows the name
+  const { files } = await makeExport(products);
+  const lookup = createLookup({ files, environment });
+  const answer = await lookup.lookup([{ ref: 's1', products: ['test:one', 'test:two', 'test:nope'], version: '1.5' }]);
+  const s = answer.systems[0];
+  assert.deepEqual(s.unknown_products, ['test:nope']); // the group knows test:two, not test:nope
+  assert.deepEqual(s.affected.map((a) => a.cve), ['CVE-2024-0001']);
+});
+
+test('a see target caps at a maybe, and a repair in the version line counts nothing', async () => {
+  const products = new Map([
+    ['test:normal', [row('CVE-2024-0001', { version: '1.5' })]],
+    ['test:see', [row('CVE-2024-0002', { version: '1.5' })]],
+    ['test:see2', [row('CVE-2024-0003', { start: '1.0', start_incl: true, end: '1.5', end_incl: false })]],
+  ]);
+  const environment = {
+    products: [],
+    joined: { version: 1, joined: [{ id: 'test:ask', see: ['test:see', 'test:see2'], cves: 2 }] },
+  };
+  const { files } = await makeExport(products);
+  const lookup = createLookup({ files, environment });
+  // test:ask is a see id with no rows of its own: the only answer is the
+  // capped see CVE; the one repaired in the version's own line counts nothing
+  const answer = await lookup.lookup([{ ref: 's1', products: ['test:ask'], version: '1.5' }]);
+  const s = answer.systems[0];
+  assert.deepEqual(s.unknown_products, []); // the group knows the see id
+  assert.deepEqual(s.affected, []);
+  assert.deepEqual(s.maybe, [{ cve: 'CVE-2024-0002', why: 'version', fixed_in: null }]);
+  assert.equal(s.not_affected, 0);
+  assert.equal(s.update, null);
+  assert.equal(s.near, null);
+  // a CVE the normal products name keeps the normal verdict, a "no" included
+  const both = await lookup.lookup([{ ref: 's2', products: ['test:normal', 'test:ask'], version: '1.5' }]);
+  const b = both.systems[0];
+  assert.deepEqual(b.affected.map((a) => a.cve), ['CVE-2024-0001']);
+  assert.deepEqual(b.maybe, [{ cve: 'CVE-2024-0002', why: 'version', fixed_in: null }]);
+});
+
+test('a malformed joined file is an error with a sentence', async () => {
+  const products = new Map([['test:web', [row('CVE-2024-0001', { version: '1.5' })]]]);
+  const { files } = await makeExport(products);
+  const wrong = [
+    [{ products: [], joined: 3 }, 'joined not an object'],
+    [{ products: [], joined: { version: 1 } }, 'joined without its list'],
+    [{ products: [], joined: { joined: 'no' } }, 'the list is not a list'],
+    [{ products: [], joined: { joined: [null] } }, 'a group that is not a group'],
+    [{ products: [], joined: { joined: [{ id: 'a:b' }, { id: 'a:b' }] } }, 'an id used twice'],
+    [{ products: [], joined: { joined: [{ id: '', same: ['a:b'] }] } }, 'a group without its id'],
+    [{ products: [], joined: { joined: [{ id: 'a:b', same: ['a:b'] }] } }, 'a group that names itself'],
+    [{ products: [], joined: { joined: [{ id: 'a:b', see: ['a:b'] }] } }, 'a see that points at itself'],
+    [
+      { products: [], joined: { joined: [{ id: 'a:b', same: ['a:b', 'c:d'] }, { id: 'e:f', same: ['c:d'] }] } },
+      'a name in two same groups',
+    ],
+    [{ products: [], joined: { joined: [{ id: 'a:b', same: 'no' }] } }, 'a same list that is not a list'],
+    [{ products: [], joined: { joined: [{ id: 'a:b', see: [''] }] } }, 'a see name that is not text'],
+    [{ products: [], joined: { joined: [{ id: 'a:b', cves: 'many' }] } }, 'a cves count that is not a number'],
+  ];
+  for (const [environment, what] of wrong) {
+    assert.throws(
+      () => createLookup({ files, environment }),
+      (err) => err instanceof LocalError && err.code === ERROR_CODES.VALIDATION,
+      'refused: ' + what
+    );
+  }
+  // a set without the joined key is read as today
+  const plain = createLookup({ files, environment: { products: [] } });
+  const answer = await plain.lookup([{ ref: 's1', products: ['test:web'], version: '1.5' }]);
+  assert.deepEqual(answer.systems[0].affected.map((a) => a.cve), ['CVE-2024-0001']);
+});
+
+test('own and own_urgent count the CVEs of the products at the advised version', async () => {
+  const table = parseScores(
+    buildScores([
+      // CVE-2024-0010 is P4 at the defaults; CVE-2024-0011 is P1.
+      { year: 2024, number: 10, priority: 4, cvss10: 30, cvssVersion: 31, epss100000: 1000, percentile10000: 1000, flags: 0 },
+      { year: 2024, number: 11, priority: 1, cvss10: 90, cvssVersion: 31, epss100000: 50000, percentile10000: 5000, flags: 0 },
+    ])
+  );
+  const products = new Map([
+    [
+      'test:own',
+      [
+        row('CVE-2024-0010', { start: '1.0', start_incl: true, end: '2.0', end_incl: false }),
+        row('CVE-2024-0011', { start: '1.0', start_incl: true }), // no end: always affected
+      ],
+    ],
+  ]);
+  const { files } = await makeExport(products);
+  // With the table: the update 2.0 leaves CVE-2024-0011 affected, and it is
+  // P1 at the defaults, so own is 1 and own_urgent is 1.
+  const lookup = createLookup({ files, table });
+  const answer = await lookup.lookup([{ ref: 's1', products: ['test:own'], version: '1.5' }]);
+  const s = answer.systems[0];
+  assert.equal(fmtU(s.update), '2.0/F/1/0/2');
+  assert.equal(s.update.own, 1);
+  assert.equal(s.update.own_urgent, 1);
+  // Other thresholds make the P1 a P4: own_urgent follows the request.
+  const other = await lookup.lookup([{ ref: 's1', products: ['test:own'], version: '1.5' }], {
+    thresholds: { cvss_threshold: 9.5, epss_threshold: 0.6 },
+  });
+  assert.equal(other.systems[0].update.own, 1);
+  assert.equal(other.systems[0].update.own_urgent, 0);
+  // Without the table there is no scorer: own_urgent is null, own still counts.
+  const bare = createLookup({ files });
+  const plain = await bare.lookup([{ ref: 's1', products: ['test:own'], version: '1.5' }]);
+  assert.equal(plain.systems[0].update.own, 1);
+  assert.equal(plain.systems[0].update.own_urgent, null);
+});
+
+test('the update walk moves the answer to the newest version of its line', async () => {
+  // A: repaired by 2.0. D: not affected at 1.5 (it starts at 2.0) but affected
+  // at 2.0, and its end 2.5 is in the same line: the walk moves the answer
+  // there, and the guard still repairs A.
+  const products = new Map([
+    [
+      'test:walk',
+      [
+        row('CVE-2024-0020', { start: '1.0', start_incl: true, end: '2.0', end_incl: false }),
+        row('CVE-2024-0021', { start: '2.0', start_incl: true, end: '2.5', end_incl: false }),
+      ],
+    ],
+  ]);
+  const { files } = await makeExport(products);
+  const lookup = createLookup({ files });
+  const answer = await lookup.lookup([{ ref: 's1', products: ['test:walk'], version: '1.5' }]);
+  const s = answer.systems[0];
+  // The search finds 2.0 (it repairs A); the walk finds D affected at 2.0 and
+  // moves to 2.5, which still repairs A and leaves nothing affected.
+  assert.equal(fmtU(s.update), '2.5/F/1/0/1');
+  assert.equal(s.update.own, 0); // nothing of the products is affected at 2.5
+  assert.deepEqual(s.affected.map((a) => a.cve), ['CVE-2024-0020']);
+  assert.deepEqual(s.affected[0].repaired_by, { update: true, near: false });
 });

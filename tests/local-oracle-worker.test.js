@@ -14,6 +14,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { createWorker } from '../site/local/worker.js';
+import { createDataFiles } from '../site/local/files.js';
+import { parseJoined } from '../site/local/lookup.js';
+import { parseProductNames, searchProductNames } from '../site/local/product-names.js';
 import { diskFetch } from './fixtures/local/bins.mjs';
 
 const ORACLE = process.env.CVEQUE_ORACLE;
@@ -166,11 +169,21 @@ for (const name of ['lookup.json', 'lookup-custom.json', 'lookup-multi.json']) {
   });
 }
 
+// The product search answers as the library, with the order, on the real
+// products.txt and the real joined groups. The search logic of the worker
+// (product-names.js over the parsed names and the joined maps of the
+// environment file) is compared entry for entry; the worker's own guard on the
+// query length is the API's, tested in local-worker.test.js, and one recorded
+// query is a single character, so the logic is asked here directly.
 test('the product search answers as the library, with the order', SKIP, async () => {
   const seen = [];
-  const worker = workerOnExport(seen);
+  const files = createDataFiles({ fetch: diskFetch(EXPORT, { seen }), baseUrl: BASE });
+  const index = await files.loadIndex();
+  const names = (start, end) => Object.keys(index.files).find((n) => n.startsWith(start) && n.endsWith(end));
+  const rows = parseProductNames(await files.getText(names('products.', '.txt')));
+  const joined = parseJoined(await files.getJson(names('environment.', '.json')));
   for (const { q, limit, products } of recorded('products.json')) {
-    assert.deepEqual(await worker.dispatch('getProducts', [q, limit]), { products }, q + ' / ' + limit);
+    assert.deepEqual(searchProductNames(rows, q, limit, joined), products, q + ' / ' + limit);
   }
   watchRequests(seen);
 });

@@ -1,10 +1,22 @@
-// The version rules of the data files, exactly as tasks/data-40/data-files.md
-// describes them ("Version comparison", "The version the user gave", "The
-// verdict of one row", "Merging the rows of one CVE", the version form and the
-// version line), proven with the 2,000 version cases of cases.json. Pure
-// functions: no data, no DOM, no network. Nothing here invents a rule; where
-// the description is silent the cases and the recorded answers are the
-// authority and the tests say so.
+// The version rules of the data files, exactly as tasks/data-63/data-files.md
+// describes them ("Version comparison", "The version the user gave", "Another
+// numbering", "The verdict of one row", "Merging the rows of one CVE", the
+// version form and the version line), proven with the version cases of
+// cases.json. The reference is the library code itself (versions.py): where
+// the description and the code differ, the code is right. Pure functions: no
+// data, no DOM, no network. Nothing here invents a rule; where the description
+// is silent the cases and the recorded answers are the authority and the tests
+// say so.
+
+// A version text an answer gives out is cleaned of the CPE writing: every
+// backslash and a separator run the text ends in. The parentheses of the
+// version notation stay, so only `. _ + - ~` and the backslash are stripped
+// at the end.
+const TRAILING_SEPARATORS = /[._+\-~\\]+$/;
+
+// A leading word "build" or "version" before a digit is the same kind of
+// prefix as the leading v ("Build 11305", "version 1.2").
+const LEADING_WORD_RE = /^(?:build|version)\s*(?=\d)/i;
 
 // The separators of a version text: one or more of [._+-~()], and stray
 // backslashes. A plain character class split, linear in the text length, so no
@@ -163,11 +175,13 @@ function compareDigits(a, b) {
 
 /**
  * compareVersions(a, b) gives -1, 0 or 1, or null when the two texts cannot be
- * compared safely. It never raises. The rules, in order, are the ones the
- * description gives: not text null; trim; ""/"*"/"-" null; equal texts 0;
- * split on the separators and pad the shorter token list with "0"; walk the
- * tokens, equal texts go on, n/nl compare numbers then letter parts (an empty
- * letter part is smaller), ln/ln need equal letter parts then compare numbers,
+ * compared safely. It never raises. Letter case never decides: the tokens are
+ * compared in lower case, so "15.2(5)E" and "15.2(5)e" are the same version.
+ * The rules, in order, are the ones the description gives: not text null;
+ * trim; ""/"*"/"-" null; equal texts 0; split on the separators, lower case
+ * every token, and pad the shorter token list with "0"; walk the tokens,
+ * equal texts go on, n/nl compare numbers then letter parts (an empty letter
+ * part is smaller), ln/ln need equal letter parts then compare numbers,
  * anything else null.
  */
 export function compareVersions(a, b) {
@@ -182,8 +196,9 @@ export function compareVersions(a, b) {
   if (tokensA.length === 0 || tokensB.length === 0) return null;
   const len = Math.max(tokensA.length, tokensB.length);
   for (let i = 0; i < len; i++) {
-    const x = i < tokensA.length ? tokensA[i] : '0';
-    const y = i < tokensB.length ? tokensB[i] : '0';
+    // the tokens in lower case, the padding "0" too: letter case never decides
+    const x = (i < tokensA.length ? tokensA[i] : '0').toLowerCase();
+    const y = (i < tokensB.length ? tokensB[i] : '0').toLowerCase();
     if (x === y) continue;
     const ix = tokenInfo(x);
     const iy = tokenInfo(y);
@@ -213,7 +228,9 @@ export function compareVersions(a, b) {
 /**
  * normalizeVersion(value) gives the text a user typed, or null: not text null;
  * trimmed, empty after trimming null; a leading v or V before a digit removed
- * ("v1.25.3" is "1.25.3"); a lone v stays v.
+ * ("v1.25.3" is "1.25.3"); a leading word "build" or "version" before a digit
+ * removed, in any case ("Build 11305" is "11305", "version 1.2" is "1.2"); a
+ * lone v stays v.
  */
 export function normalizeVersion(value) {
   if (typeof value !== 'string') return null;
@@ -222,7 +239,9 @@ export function normalizeVersion(value) {
   if ((text[0] === 'v' || text[0] === 'V') && text.length > 1 && /\d/.test(text[1])) {
     text = text.slice(1);
   }
-  return text;
+  const word = LEADING_WORD_RE.exec(text);
+  if (word !== null) text = text.slice(word[0].length);
+  return text === '' ? null : text;
 }
 
 /**
@@ -241,14 +260,88 @@ export function isBeginning(a, b) {
 
 // The exception for more precise versions: the same CVE lists, for this
 // product, exact versions more precise than the row's field (its tokens are a
-// text prefix of another exact version's tokens), so the CVE has said
-// precisely which versions it means and a beginning that is not one of them is
-// outside. precise is the set of the exact version texts of the same CVE for
-// the same product, or null when the caller holds no such set.
+// text prefix of another exact version's tokens) in the same version line, so
+// the CVE has said precisely which versions it means and a beginning that is
+// not one of them is outside. precise is the set of the exact version texts of
+// the same CVE for the same product, or null when the caller holds no such set.
 export function morePreciseListed(precise, field) {
   if (!precise) return false;
   for (const other of precise) {
-    if (other !== field && isBeginning(field, other)) return true;
+    if (other !== field && isBeginning(field, other) && inVersionLine(other, field)) return true;
+  }
+  return false;
+}
+
+// One token as a whole number: its canonical digit string, or null when the
+// token is no whole number (a digit run longer than Python's int() takes is
+// no number we can place, as _leading_number in the library).
+function wholeNumber(token) {
+  const info = tokenInfo(token);
+  return info.kind === KIND_N ? info.digits : null;
+}
+
+// The first whole-number token of a version's tokens as its canonical digit
+// string, or null. A canonical string reads the size without a big integer:
+// three digits or fewer is below 1000 (and below 100 at two digits or fewer),
+// four or more is 1000 or more.
+function firstWhole(tokens) {
+  return tokens.length === 0 ? null : wholeNumber(tokens[0]);
+}
+
+// How many tokens of a version are whole numbers, as the library counts them
+// with str.isdigit().
+function wholeCount(tokens) {
+  let count = 0;
+  for (const token of tokens) if (allDigits(token)) count++;
+  return count;
+}
+
+/**
+ * otherNumbering(text, limit) is true when text and limit are in another
+ * numbering, so comparing them says nothing about the version. It is true
+ * when text has a first number below 1000 and at least two numbers ("11.3",
+ * "15.1.2") and limit has a first number of 1000 or more ("10509",
+ * "2023.0.6"); or when text is one whole number of 1000 or more ("11305") and
+ * limit has a first number below 1000 and at least two numbers. A year
+ * numbering against an old small one ("2023.1" typed, "0.77" in the data) is
+ * not in it: years follow small numbers, that "no" stays. Not text is false.
+ */
+export function otherNumbering(text, limit) {
+  if (typeof text !== 'string' || typeof limit !== 'string') return false;
+  const tTokens = tokenize(text);
+  const lTokens = tokenize(limit);
+  const tFirst = firstWhole(tTokens);
+  const lFirst = firstWhole(lTokens);
+  if (tFirst === null || lFirst === null) return false;
+  const tCount = wholeCount(tTokens);
+  const lCount = wholeCount(lTokens);
+  // a small-numbered version against a numbering of 1000 or more
+  if (tFirst.length <= 3 && tCount >= 2 && lFirst.length >= 4) return true;
+  // one whole number of 1000 or more against a small-numbered version
+  if (tTokens.length === 1 && tFirst.length >= 4 && lFirst.length <= 3 && lCount >= 2) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * foreignNumbering(candidate, version) is true when candidate is numbered
+ * like another product: from the second place on it carries a whole number of
+ * 1000 or more where version carries a whole number below 100. The first
+ * number is not looked at (a large first number is otherNumbering's
+ * business), and a place the version does not hold counts for none. Not text
+ * is never flagged.
+ */
+export function foreignNumbering(candidate, version) {
+  if (typeof candidate !== 'string' || typeof version !== 'string') return false;
+  const cTokens = tokenize(candidate);
+  const vTokens = tokenize(version);
+  for (let i = 1; i < cTokens.length; i++) {
+    if (i >= vTokens.length) break;
+    const number = wholeNumber(cTokens[i]);
+    if (number === null || number.length <= 3) continue; // below 1000, or not whole
+    const own = wholeNumber(vTokens[i]);
+    if (own !== null && own.length <= 2) return true; // the version holds a number below 100
   }
   return false;
 }
@@ -261,7 +354,8 @@ function boundOf(text, incl) {
 
 // What one limit says of the version: "in", "out" or "unknown". A limit that
 // puts the version outside is unknown when the version is only the beginning
-// of that limit and that is what decides it (rule 7 of the verdict).
+// of that limit or is in another numbering with it, and that is what decides
+// it (rule 7 of the verdict, and the other_numbering rule).
 function boundState(version, bound, lower, above) {
   let c = compareVersions(version, bound.text);
   if (c === null) return 'unknown';
@@ -269,12 +363,16 @@ function boundState(version, bound, lower, above) {
   if (lower) {
     if (c > 0) return 'in';
     if (c === 0 && bound.incl) return 'in';
-    return isBeginning(version, bound.text) ? 'unknown' : 'out';
+    return isBeginning(version, bound.text) || otherNumbering(version, bound.text)
+      ? 'unknown'
+      : 'out';
   }
   if (c < 0 || (c === 0 && bound.incl)) return 'in';
   // equal is outside an excluding end, but "1.2" against "before 1.2.0" may
   // be the whole 1.2 line: the beginning decides here too
-  return isBeginning(version, bound.text) ? 'unknown' : 'out';
+  return isBeginning(version, bound.text) || otherNumbering(version, bound.text)
+    ? 'unknown'
+    : 'out';
 }
 
 const VERDICT_RANK = Object.freeze({ affected: 2, maybe: 1, no: 0 });
@@ -286,11 +384,12 @@ const WHY_ORDER = Object.freeze({ platform: 0, update: 1, version: 2 });
  * maybe (with why: platform, update or version) or no; why is null except for
  * a maybe. version is the text the user gave, already normalised, or null; it
  * is trimmed here again and empty is none. precise is the optional set of the
- * exact version texts the same CVE names for the products of the system, for the exception
- * above. above is for a candidate that is "the version just after" its text:
- * a range limit the candidate text lands exactly on reads as above it, so an
- * inclusive end is outside and an exact version field still reads equal (the
- * recorded answers judge it so). Never raises.
+ * exact version texts the same CVE names for the products of the system, for
+ * the exception above. above is for a candidate that is "the version just
+ * after" its text: a range limit the candidate text lands exactly on reads as
+ * above it, so an inclusive end is outside; the exact version field and the
+ * two bounds of the answer (fixed_in, last_affected) read the candidate as it
+ * is, as the library's judge does. Never raises.
  */
 export function judge(row, version, precise = null, above = false) {
   if (!row || typeof row !== 'object') {
@@ -331,9 +430,14 @@ export function judge(row, version, precise = null, above = false) {
         inside = 'unknown';
       } else if (isBeginning(text, field) || isBeginning(field, text)) {
         // one of the two is only the beginning of the other, unless the CVE
-        // lists more precise exact versions, when it has said precisely which
-        // versions it means and this is outside.
+        // lists more precise exact versions in the same line, when it has
+        // said precisely which versions it means and this is outside.
         inside = morePreciseListed(precise, field) ? 'out' : 'unknown';
+      } else if (otherNumbering(text, field)) {
+        // a version in another numbering is a maybe, never a wrong "no";
+        // unless this row's update is exactly the text typed, which names
+        // the version and fits the update: affected
+        inside = update !== null && text === update ? 'in' : 'unknown';
       } else {
         inside = 'out';
       }
@@ -342,12 +446,13 @@ export function judge(row, version, precise = null, above = false) {
 
   // The fix candidate and the last affected version: the row's upper limit,
   // exclusive and above the version (the fix), or inclusive and at or above
-  // the version (the last version the row names as affected).
+  // the version (the last version the row names as affected). The library
+  // reads these two without the "just past" reading: past moves the range
+  // limits alone (the _limit rule), never these.
   let fixedIn = null;
   let lastAffected = null;
   if (end && hasVersion) {
-    let c = compareVersions(text, end.text);
-    if (above && c === 0) c = 1;
+    const c = compareVersions(text, end.text);
     if (!end.incl && c === -1) fixedIn = end.text;
     else if (end.incl && (c === -1 || c === 0)) lastAffected = end.text;
   }
@@ -379,17 +484,32 @@ export function judge(row, version, precise = null, above = false) {
 /**
  * better(a, b) picks the better judgement of two for one CVE: affected beats
  * maybe, maybe beats no; of two maybes the earlier reason in platform, update,
- * version. The winner keeps its verdict, reason and fix; between equals the
- * fix is the smaller one there is. The last affected version is the larger one
- * there is, whoever wins. Texts that cannot be compared keep the first.
+ * version wins outright, reason and fix. When the reason does not decide (or
+ * the verdict is not a maybe) the verdict and the reason stay and the fix is
+ * the smaller of the two by compare_versions, or the only one there is, so the
+ * answer names the first fix whatever the order of the rows. The last affected
+ * version is the larger one there is, whoever wins. Texts that cannot be
+ * compared keep the candidate they already have.
  */
 export function better(a, b) {
   const last = pick(a.last_affected, b.last_affected, 1);
-  let order = VERDICT_RANK[b.verdict] - VERDICT_RANK[a.verdict];
-  if (order === 0 && a.verdict === 'maybe') order = WHY_ORDER[a.why] - WHY_ORDER[b.why];
-  const wins = order > 0 ? b : a;
-  const fix = order === 0 ? pick(a.fixed_in, b.fixed_in, -1) : wins.fixed_in;
-  return { verdict: wins.verdict, why: wins.why, fixed_in: fix, last_affected: last };
+  const order = VERDICT_RANK[b.verdict] - VERDICT_RANK[a.verdict];
+  if (order !== 0) {
+    const wins = order > 0 ? b : a;
+    return { verdict: wins.verdict, why: wins.why, fixed_in: wins.fixed_in, last_affected: last };
+  }
+  if (a.verdict === 'maybe') {
+    if (a.why == null) {
+      return { verdict: b.verdict, why: b.why, fixed_in: b.fixed_in, last_affected: last };
+    }
+    if (b.why != null && WHY_ORDER[b.why] < WHY_ORDER[a.why]) {
+      return { verdict: b.verdict, why: b.why, fixed_in: b.fixed_in, last_affected: last };
+    }
+  }
+  if (b.fixed_in && (!a.fixed_in || compareVersions(b.fixed_in, a.fixed_in) === -1)) {
+    return { verdict: a.verdict, why: a.why, fixed_in: b.fixed_in, last_affected: last };
+  }
+  return { verdict: a.verdict, why: a.why, fixed_in: a.fixed_in, last_affected: last };
 }
 
 // The one of two version texts that lies in the wanted direction; the other
@@ -446,4 +566,71 @@ export function inVersionLine(candidate, version) {
   const width = versionLineWidth(version);
   const line = (text) => tokenize(text).slice(0, width).join('.');
   return compareVersions(line(candidate), line(version)) === 0;
+}
+
+// The first `width` tokens of a version text joined with dots, or null when
+// the text has no tokens (the library's version_line).
+function versionLineOf(text, width) {
+  const tokens = tokenize(text);
+  if (tokens.length === 0) return null;
+  return tokens.slice(0, width).join('.');
+}
+
+/**
+ * sameWalkLine(version, lineVersion) says whether version is in the version
+ * line the update walk uses. The walk of the update reads a version with
+ * exactly two numbers (14.23, 2.588) one number wide, so its line is the
+ * first number and PostgreSQL goes on from 14.23 to 14.24 and 14.25; every
+ * other version keeps the normal line width. Only the update walk uses this;
+ * inVersionLine itself and the near stay as they are.
+ */
+export function sameWalkLine(version, lineVersion) {
+  if (typeof version !== 'string' || typeof lineVersion !== 'string') return false;
+  const lineTokens = tokenize(lineVersion);
+  if (lineTokens.length === 0) return false;
+  const width = lineTokens.length === 2 ? 1 : versionLineWidth(lineVersion);
+  const a = versionLineOf(version, width);
+  const b = versionLineOf(lineVersion, width);
+  if (a === null || b === null) return false;
+  return compareVersions(a, b) === 0;
+}
+
+// A stored text field trimmed, or null when it names nothing (the library's
+// _text).
+function storedText(value) {
+  if (typeof value !== 'string') return null;
+  const text = value.trim();
+  return text === '' ? null : text;
+}
+
+/**
+ * fixedInLine(version, row) is true when this row names a repaired version (an
+ * exclusive end) in the line of version's first number, and version is at it
+ * or above it. Firefox ESR 140.12.0 against a CVE "before 140.12.0 and from
+ * 141 before 152.0": the ESR line has its repair, whatever the other lines
+ * say. Used for the near relatives (`see`) of a joined product only.
+ */
+export function fixedInLine(version, row) {
+  if (!row || typeof row !== 'object' || typeof version !== 'string') return false;
+  const end = storedText(row.end);
+  if (end === null || row.end_incl) return false;
+  const a = tokenize(version);
+  const b = tokenize(end);
+  if (a.length === 0 || b.length === 0 || a[0] !== b[0] || !allDigits(a[0])) return false;
+  const c = compareVersions(version, end);
+  return c === 0 || c === 1;
+}
+
+/**
+ * answerVersion(text) gives a version text as an answer shows it, not as the
+ * row stores it: no backslashes of the CPE writing and no dangling separator
+ * it ends in. "12.3.2.4465." becomes "12.3.2.4465"; "15.2\\(6\\)e0a" becomes
+ * "15.2(6)e0a". The parentheses of the version notation stay, so a version
+ * ending in ")" is not cut. Comparing is not changed by it (a separator is a
+ * separator already), so this is only how the answer reads. Anything that is
+ * not text is given back as it is.
+ */
+export function answerVersion(text) {
+  if (typeof text !== 'string') return text;
+  return text.replace(/\\/g, '').replace(TRAILING_SEPARATORS, '');
 }

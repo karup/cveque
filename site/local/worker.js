@@ -26,7 +26,7 @@ import {
   parseNamesText,
   scoreList,
 } from './scores.js';
-import { createLookup } from './lookup.js';
+import { createLookup, parseJoined } from './lookup.js';
 import { getDetails } from './details.js';
 import { parseProductNames, searchProductNames } from './product-names.js';
 
@@ -547,14 +547,24 @@ export function createWorker(options = {}) {
   }
 
   // The product search of the add box: the NVD product names of products.txt,
-  // in the order of the library (product-names.js).
+  // in the order of the library (product-names.js). The joined groups of the
+  // environment file are handed to it: the names of one `same` group are one
+  // hit, with the group's own count.
   async function handleGetProducts(q, limit) {
     const text = typeof q === 'string' ? q.trim() : '';
     if (text.length < 2 || text.length > 64) {
       throw new WorkerError(422, 'validation', "'q' must be 2 to 64 characters");
     }
     const max = Number.isInteger(limit) && limit >= 1 ? Math.min(limit, 50) : 20;
-    return { products: searchProductNames(await productNames(), text, max) };
+    let joined = null;
+    try {
+      joined = parseJoined(await environmentData());
+    } catch (err) {
+      // A set without the environment file searches without groups; every
+      // other error, the wrong joined file included, stands.
+      if (!(err instanceof LocalError) || err.code !== ERROR_CODES.NOT_FOUND) throw err;
+    }
+    return { products: searchProductNames(await productNames(), text, max, joined) };
   }
 
   async function handleScore(ids, thresholds) {
