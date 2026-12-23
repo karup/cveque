@@ -11,7 +11,7 @@ import { el, svgEl, iconNode, sign, plural } from './dom.js';
 import { createCombobox } from './combobox.js';
 import { INTERNET, changeKind, rename, setProducts, setTags, usersOf } from '../env/graph.js';
 import { judge, influence } from '../env/brain.js';
-import { kindName, reachText, versionField, chipGroup, helpNode, addGuard, removeButton } from './details.js';
+import { kindName, productField, notLookedUp, reachText, versionField, chipGroup, helpNode, addGuard, removeButton } from './details.js';
 import { isClean, CLEAN_TEXT } from './clean.js';
 
 // What the state of a system says, in words.
@@ -22,15 +22,6 @@ const STATE_WORDS = {
   too_many: 'Too many CVEs at once',
   failed: 'The lookup failed',
 };
-
-// A product the knowledge knows but the library cannot look up, because the
-// knowledge gives it no NVD name (no CPE). The page says so, instead of
-// asking which product it is.
-function notLookedUp(knowledge, system) {
-  if (!knowledge || system.products !== null) return false;
-  const entry = knowledge.get(system.kind);
-  return !!(entry && entry.product && !(entry.cpe && entry.cpe.length));
-}
 
 function chevron() {
   const svg = svgEl('svg', {
@@ -130,12 +121,21 @@ export function createSystems(ctx) {
       );
     }
     // the systems in the order of their first CVE in inOrder (st.findings is
-    // already sorted that way), so the most urgent system leads; systems
-    // without findings keep their name order at the end
+    // already sorted that way), so the most urgent system leads; then the ones
+    // with CVEs to check by hand, then the ones the world list could be about;
+    // the rest keep their name order at the end
     const firstIndex = new Map();
     let seq = 0;
     for (const row of st.findings) {
       if (!firstIndex.has(row.system)) firstIndex.set(row.system, seq++);
+    }
+    for (const row of st.unsure || []) {
+      if (!firstIndex.has(row.system)) firstIndex.set(row.system, seq++);
+    }
+    const could = ctx.could();
+    const place = new Map(could.rows.map((r, i) => [r.cve, i]));
+    for (const [id, rows] of could.bySystem) {
+      if (!firstIndex.has(id)) firstIndex.set(id, seq + place.get(rows[0].cve));
     }
     real.sort((a, b) => {
       const ra = firstIndex.has(a.id) ? firstIndex.get(a.id) : Infinity;
@@ -167,7 +167,7 @@ export function createSystems(ctx) {
     }
     list.replaceChildren(...items);
     if (askFocus) {
-      const target = list.querySelector('[data-focus-key="ask-' + askFocus + '"]');
+      const target = list.querySelector('[data-focus-key="askfield-' + askFocus + '"]');
       askFocus = null;
       if (target) target.focus({ preventScroll: true });
     }
@@ -212,7 +212,10 @@ export function createSystems(ctx) {
     rowLine.append(countsNode(counts));
 
     // the version field, the same one the card carries
-    rowLine.append(versionField(ctx, st, system));
+    // a system without a product has no version to look up yet: its question
+    // stands under the row
+    const asks = info.state === 'no_product' && !notLookedUp(knowledge, system);
+    rowLine.append(asks ? el('span', 'sys-ver') : versionField(ctx, st, system));
 
     // the chevron, an indicator of the open state
     const chev = el('span', 'sys-chev');
@@ -233,6 +236,7 @@ export function createSystems(ctx) {
 
   function fillState(st, knowledge, system, info, counts, node) {
     const state = info.state;
+    const could = (ctx.could().bySystem.get(system.id) || []).length;
     // a product the library cannot look up: say so, do not ask
     if (state === 'no_product' && notLookedUp(knowledge, system)) {
       node.textContent = 'Not looked up: the library has no NVD name for this product.';
@@ -284,6 +288,7 @@ export function createSystems(ctx) {
         ctx.render();
       });
       node.append(ask);
+      if (could) node.append(document.createTextNode(' ' + plural(could, 'CVE') + ' to fix first could be yours.'));
       if (state === 'unknown_product' && info.unknown_products && info.unknown_products.length) {
         node.append(document.createTextNode(' (' + info.unknown_products.join(', ') + ')'));
       }
@@ -429,42 +434,7 @@ export function createSystems(ctx) {
     } else if (!asks && info.products && info.products.length) {
       dd.textContent = info.products.join(', ');
     } else if (asks) {
-      // the question field: the knowledge first, then the NVD products
-      const combo = el('div', 'combo');
-      const input = el('input');
-      input.type = 'text';
-      input.placeholder = 'Which product is this?';
-      input.setAttribute('role', 'combobox');
-      input.setAttribute('aria-expanded', 'false');
-      input.setAttribute('aria-autocomplete', 'list');
-      input.autocomplete = 'off';
-      input.dataset.focusKey = 'askfield-' + system.id;
-      const box = el('ul');
-      box.setAttribute('role', 'listbox');
-      box.hidden = true;
-      box.id = 'asklist-' + system.id;
-      input.setAttribute('aria-controls', box.id);
-      combo.append(input, box);
-      dd.append(combo);
-      createCombobox({
-        input,
-        listbox: box,
-        search: (text) => ctx.searchProducts(text),
-        minChars: 1,
-        pick: (option) => {
-          const data = option.data || {};
-          if (!data.kind) return;
-          ctx.setDrawing(
-            (drawing) => {
-              let next = changeKind(drawing, system.id, data.kind === 'box' ? 'box' : data.kind);
-              next = setProducts(next, system.id, data.kind === 'box' ? data.products || null : null);
-              return next;
-            },
-            system.name + ' runs ' + option.label,
-            { focusVersion: true }
-          );
-        },
-      });
+      dd.append(productField(ctx, system));
     } else {
       dd.textContent = 'None known';
     }

@@ -60,7 +60,7 @@ function randomDrawing(count, seed) {
 }
 
 test('the example has no overlapping tiles in any mode', () => {
-  for (const mode of ['layers', 'reach', 'urgency']) {
+  for (const mode of ['layers', 'urgency']) {
     const { positions, size, sizes } = computeLayout(example, { mode, width: 1440, height: 900 });
     noOverlap(positions, size, mode, sizes);
     inBounds(positions, size, 1440, 900, mode);
@@ -70,7 +70,7 @@ test('the example has no overlapping tiles in any mode', () => {
 test('forty random drawings have no overlapping tiles', () => {
   for (let seed = 1; seed <= 40; seed++) {
     const drawing = randomDrawing(40, seed * 7919);
-    for (const mode of ['layers', 'reach', 'urgency']) {
+    for (const mode of ['layers', 'urgency']) {
       const { positions, size, sizes } = computeLayout(drawing, { mode, width: 1440, height: 900 });
       assert.equal(positions.size, drawing.systems.length, 'seed ' + seed + ' ' + mode);
       noOverlap(positions, size, 'seed ' + seed + ' ' + mode, sizes);
@@ -87,7 +87,7 @@ test('forty systems fit at 1440 x 900 without scrolling', () => {
 
 test('one system sits in the middle', () => {
   const drawing = addSystem(emptyDrawing(), 'internet');
-  const { positions, size } = computeLayout(drawing, { mode: 'reach', width: 1440, height: 900 });
+  const { positions, size } = computeLayout(drawing, { mode: 'urgency', width: 1440, height: 900 });
   assert.equal(positions.size, 1);
   const [p] = [...positions.values()];
   assert.ok(Math.abs(p.x - 720) < 1 && Math.abs(p.y - 450) < 1);
@@ -102,14 +102,14 @@ test('only guards keep their rings apart', () => {
     drawing = added;
     drawing = connect(drawing, id, drawing.systems[drawing.systems.length - 1].id).drawing;
   }
-  const { positions, size, sizes } = computeLayout(drawing, { mode: 'reach', width: 1024, height: 768 });
+  const { positions, size, sizes } = computeLayout(drawing, { mode: 'layers', width: 1024, height: 768 });
   noOverlap(positions, size, 'guards', sizes);
   inBounds(positions, size, 1024, 768, 'guards');
 });
 
 test('the same drawing always gives the same picture', () => {
   const drawing = randomDrawing(12, 99);
-  for (const mode of ['layers', 'reach', 'urgency']) {
+  for (const mode of ['layers', 'urgency']) {
     const a = computeLayout(drawing, { mode, width: 1200, height: 800 });
     const b = computeLayout(drawing, { mode, width: 1200, height: 800 });
     assert.deepEqual([...a.positions.entries()], [...b.positions.entries()], mode);

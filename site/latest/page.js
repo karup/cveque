@@ -18,6 +18,7 @@ import {
   legendEntries,
   KEY_LINES,
   rowModel,
+  exportRow,
   emptyText,
   placeItems,
   pictureRows,
@@ -30,14 +31,14 @@ import {
 const $ = (id) => document.getElementById(id);
 
 /**
- * startLatestPage({api, env, search, onRunThis, onChoose, onGoList, onError,
+ * startLatestPage({api, env, search, onOpenCve, onChoose, onGoList, onError,
  * onSuccess, onSay}) starts the page. route({view, layout, period}) is called
  * by the router on every hash change; it loads the period when it changes and
  * renders the view. env is the environment page, for the product logos, the
  * line icons; search(text) gives the suggestions of the field. The returned
  * object carries reload() for the Retry of the error banner.
  */
-export function startLatestPage({ api, env, search, onRunThis, onChoose, onGoList, onRunLayout, onLayoutAsk, onError, onSuccess, onSay }) {
+export function startLatestPage({ api, env, search, onOpenCve, onChoose, onGoList, onRunLayout, onLayoutAsk, onError, onSuccess, onSay }) {
   let data = null;
   let dataYear = null; // the year of the data, so a day outside it is told
   let period = 'week';
@@ -354,15 +355,24 @@ export function startLatestPage({ api, env, search, onRunThis, onChoose, onGoLis
     };
   }
 
-  function rowNode(model, t) {
-    const details = document.createElement('details');
-    details.className = 'lt-row';
-    details.dataset.cve = model.cve;
-    const summary = document.createElement('summary');
+  // `rank` is the place of the row in the list it stands in, from 1: the list
+  // is an order of work, and the number says so.
+  function rowNode(model, t, rank) {
+    const node = document.createElement('div');
+    node.className = 'lt-row';
+    node.dataset.cve = model.cve;
+    const summary = document.createElement('button');
+    summary.type = 'button';
+    summary.className = 'lt-open';
+    summary.setAttribute('aria-haspopup', 'dialog');
+    summary.dataset.focusKey = 'lt-' + model.cve;
+    const place = document.createElement('span');
+    place.className = 'lt-rank';
+    place.textContent = String(rank);
     const box = rowIconNode(model.name, model.kind, iconSources());
     const mid = document.createElement('span');
     mid.className = 'lt-mid';
-    const nm = document.createElement('div');
+    const nm = document.createElement('span');
     nm.className = 'lt-nm';
     const tag = document.createElement('span');
     tag.className = 'lt-tag lt-tag-' + (model.priority === 'P1+' ? 'p1x' : 'p1');
@@ -376,7 +386,7 @@ export function startLatestPage({ api, env, search, onRunThis, onChoose, onGoLis
     product.className = 'lt-product';
     product.textContent = model.name;
     nm.append(id, product, tag);
-    const doLine = document.createElement('div');
+    const doLine = document.createElement('span');
     doLine.className = 'lt-do';
     // what attackers can do and, when CISA listed an old CVE inside the
     // period, when it was attacked; both together, on a phone in two lines
@@ -389,60 +399,16 @@ export function startLatestPage({ api, env, search, onRunThis, onChoose, onGoLis
     const likely = document.createElement('small');
     likely.textContent = 'likely';
     pc.append(likely);
-    summary.append(box, mid, pc);
+    summary.append(place, box, mid, pc);
     summary.addEventListener('pointerenter', () => setHot(model.cve));
     summary.addEventListener('pointerleave', () => setHot(null));
     summary.addEventListener('focusin', () => setHot(model.cve));
     summary.addEventListener('focusout', () => setHot(null));
-
-    const more = document.createElement('div');
-    more.className = 'lt-more';
-    const p1 = document.createElement('p');
-    const strong = document.createElement('strong');
-    strong.textContent = model.cve + '. ';
-    p1.append(strong, document.createTextNode(model.descText));
-    const p2 = document.createElement('p');
-    const why = document.createElement('strong');
-    why.textContent = 'Why here: ';
-    p2.append(why, document.createTextNode(model.whyText));
-    const p3 = document.createElement('p');
-    const way = document.createElement('strong');
-    way.textContent = 'The way in: ';
-    p3.append(way, document.createTextNode(model.wayText + '.'));
-    more.append(p1, p2, p3);
-    if (model.isLib) {
-      const p4 = document.createElement('p');
-      const where = document.createElement('strong');
-      where.textContent = 'Where it sits: ';
-      const pk = model.packagesText ? ' It is published as ' + model.packagesText + '.' : '';
-      p4.append(
-        where,
-        document.createTextNode(
-          'inside an application. It is a ' + model.kindText + '.' + pk +
-          ' The CVE cannot say which of your applications use it, so we count it as reachable as the application itself until you tell us.'
-        )
-      );
-      more.append(p4);
-    }
-    const acts = document.createElement('div');
-    acts.className = 'lt-acts';
-    const run = document.createElement('button');
-    run.type = 'button';
-    run.className = 'btn main';
-    run.textContent = 'I run this';
-    run.addEventListener('click', () => {
-      if (onRunThis) onRunThis(t);
+    summary.addEventListener('click', () => {
+      if (onOpenCve) onOpenCve(t);
     });
-    const nvd = document.createElement('a');
-    nvd.className = 'btn';
-    nvd.href = 'https://nvd.nist.gov/vuln/detail/' + encodeURIComponent(model.cve);
-    nvd.target = '_blank';
-    nvd.rel = 'noopener';
-    nvd.textContent = 'See it at NVD';
-    acts.append(run, nvd);
-    more.append(acts);
-    details.append(summary, more);
-    return details;
+    node.append(summary);
+    return node;
   }
 
   // --- the render -------------------------------------------------------------
@@ -528,21 +494,15 @@ export function startLatestPage({ api, env, search, onRunThis, onChoose, onGoLis
         : pictureRows(layout, all);
   }
 
-  // A click on the picture opens that CVE in the list: the row is loaded when
-  // it stands past the shown ones, and then opened and scrolled to.
+  // A click on the picture opens that CVE, and marks its row when it stands in
+  // the list.
   function openCve(cve) {
-    const idx = currentFiltered().findIndex((t) => t.cve === cve);
-    if (idx < 0) return;
-    if (idx >= shown) {
-      shown = idx + 1;
-      renderList();
-    }
+    const t = currentFiltered().find((row) => row.cve === cve);
+    if (!t) return;
     const node = rowByCve.get(cve);
-    if (node) {
-      node.open = true;
-      node.scrollIntoView({ block: 'nearest' });
-    }
+    if (node) node.scrollIntoView({ block: 'nearest' });
     setHot(cve);
+    if (onOpenCve) onOpenCve(t);
   }
 
   function renderList() {
@@ -576,12 +536,13 @@ export function startLatestPage({ api, env, search, onRunThis, onChoose, onGoLis
     const cell =
       place && layout && layout.rows[place.line] ? layout.rows[place.line][place.cell] : null;
     const filtered = currentFiltered();
-    let title = 'Fix first';
-    if (!ranked) {
-      // the list beside a layout holds exactly what the picture shows
-      title = cell ? cell.name : 'In this picture';
-    }
-    head.textContent = data ? String(filtered.length) : '';
+    // the list is always the same thing, the order to fix in; a place only
+    // narrows it, and a picture that cannot place every CVE says how many
+    const title = cell ? 'Fix first: ' + cell.name : 'Fix first';
+    const part = !ranked && !cell && filtered.length < all.length;
+    head.textContent = data
+      ? filtered.length.toLocaleString('en-US') + (part ? ' of ' + all.length.toLocaleString('en-US') : '')
+      : '';
     clear.hidden = !cell;
     clear.textContent = 'Show all places';
     // the rest of the list stays readable at the button of the head
@@ -590,9 +551,12 @@ export function startLatestPage({ api, env, search, onRunThis, onChoose, onGoLis
     if (!data) return;
     // the list paginates in every view; the head button of a layout carries
     // the whole list, the bottom button the rest of the picture
-    for (const t of filtered.slice(0, shown)) {
+    const visible = filtered.slice(0, shown);
+    // every number gets the room of the longest one, so the rows stay in line
+    rows.style.setProperty('--rank-w', String(visible.length).length + 'ch');
+    for (const [i, t] of visible.entries()) {
       const model = modelOf(t);
-      const node = rowNode(model, t);
+      const node = rowNode(model, t, i + 1);
       rowByCve.set(model.cve, node);
       rows.append(node);
     }
@@ -732,7 +696,8 @@ export function startLatestPage({ api, env, search, onRunThis, onChoose, onGoLis
         button.setAttribute('aria-pressed', String(!!place && place.line === li && place.cell === ci));
         button.setAttribute(
           'aria-label',
-          cell.name + ', ' + items.length + ' to fix first, ' + seen + ' attacked'
+          cell.name + ', ' + items.length + ' to fix first, ' + seen + ' attacked' +
+            (items.length ? ', first ' + items[0].cve : '')
         );
         const ph = document.createElement('span');
         ph.className = 'lt-ph';
@@ -744,12 +709,30 @@ export function startLatestPage({ api, env, search, onRunThis, onChoose, onGoLis
         marks.className = 'lt-marks';
         for (const t of items) marks.append(markNode(t));
         button.append(ph, marks);
+        const cellBox = document.createElement('div');
+        cellBox.className = 'lt-cell' + (items.length ? '' : ' none');
+        cellBox.append(button);
+        // the CVE to start with in this place, by name: the marks show how
+        // many and how bad, this line says which one is first and opens it
+        if (items.length) {
+          const top = document.createElement('button');
+          top.type = 'button';
+          top.className = 'lt-top';
+          top.setAttribute('aria-haspopup', 'dialog');
+          top.addEventListener('click', () => {
+            if (onOpenCve) onOpenCve(items[0]);
+          });
+          const id = document.createElement('b');
+          id.textContent = items[0].cve;
+          top.append(document.createTextNode('First: '), id);
+          cellBox.append(top);
+        }
         button.addEventListener('click', () => {
           place = place && place.line === li && place.cell === ci ? null : { line: li, cell: ci };
           shown = 8;
           render();
         });
-        tier.append(button);
+        tier.append(cellBox);
       });
       box.append(tier);
     });
@@ -774,6 +757,10 @@ export function startLatestPage({ api, env, search, onRunThis, onChoose, onGoLis
       s.append(m, document.createTextNode(' ' + entry[0] + ' ' + entry[1]));
       lg.append(s);
     }
+    // the picture leaves the rest out, so it says so
+    const less = document.createElement('span');
+    less.textContent = 'Less urgent CVEs are not drawn';
+    lg.append(less);
     foot.append(lg);
     if (layout.start) {
       const button = document.createElement('button');
@@ -960,15 +947,28 @@ export function startLatestPage({ api, env, search, onRunThis, onChoose, onGoLis
     render();
   });
 
+  // The first rows of the world, for a view that has no systems yet: the same
+  // rows as here, most urgent first, in any list element.
+  function fillWorld(host, answer, n) {
+    const list = rowsOf(answer).slice(0, n);
+    const year = newestYear(rowsOf(answer));
+    host.style.setProperty('--rank-w', String(list.length).length + 'ch');
+    host.replaceChildren(
+      ...list.map((t, i) => rowNode(rowModel(t, answer.since, year), t, i + 1))
+    );
+  }
+
   return {
     route,
     reload,
+    fillWorld,
+    iconOf: (name, kind) => rowIconNode(name, kind, iconSources()),
     fit,
     mount,
     // the layouts arrive with the environment, after the first page has
     // already drawn its tabs: this re-draws them when they land
     refresh,
-    exportRows: () => (data ? rowsOf(data) : []),
+    exportRows: () => (data ? rowsOf(data).map(exportRow) : []),
     askLayout: (layout) => {
       pendingAsk = layout;
       renderLayoutView();

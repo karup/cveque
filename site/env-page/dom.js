@@ -317,7 +317,7 @@ export function restoreFocus() {
 
 // CSS.escape is not in every browser this page must run in; this covers the
 // keys used here (plain words, dashes and colons).
-function cssEscape(value) {
+export function cssEscape(value) {
   return String(value).replace(/(["\\])/g, '\\$1');
 }
 

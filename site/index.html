@@ -83,6 +83,10 @@
     <div class="wrap compare-wrap">
       <h1 id="cmp-h1"></h1>
       <p class="compare-lede" id="cmp-lede"></p>
+      <p class="compare-start" id="cmp-start" hidden>
+        <button class="btn main" id="cmp-example" type="button">Start with an example</button>
+        <a class="btn" href="#environment" id="cmp-add">Add your systems</a>
+      </p>
       <div id="compare-empty" class="env-empty" hidden>
         <div class="env-empty-panel">
           <div id="compare-empty-main">
@@ -110,12 +114,11 @@
             <div class="cmp-tip" id="cmp-tip" hidden></div>
           </div>
           <div class="compare-side">
-            <ul class="compare-list" id="cmp-list" tabindex="0" aria-label="The points of the picture, arrow keys to walk"></ul>
+            <ul class="compare-list" id="cmp-list" role="list" aria-label="The points of the picture, arrow keys to walk"></ul>
             <button class="btn cmp-all" id="cmp-all" type="button" hidden></button>
           </div>
         </div>
         <div class="cmp-key" id="cmp-key" aria-label="The sign of each priority"></div>
-        <div class="compare-detail" id="cmp-detail" hidden></div>
       </div>
     </div>
   </section>
@@ -132,7 +135,7 @@
     <div id="env-empty" class="env-empty">
       <div class="env-empty-panel">
         <h1>What do you run?</h1>
-        <p class="env-empty-sub">Add your systems and see which CVEs matter there, and how soon.</p>
+        <p class="env-empty-sub">Add your systems and see which of the world's CVEs hit them, and how soon.</p>
         <div class="combo env-empty-combo">
           <label class="visually-hidden" for="empty-q">Add a system</label>
           <input id="empty-q" type="text" role="combobox" aria-expanded="false" aria-controls="empty-listbox" aria-autocomplete="list" autocomplete="off" placeholder="Add a system" />
@@ -140,11 +143,20 @@
         </div>
         <p class="env-empty-acts">
           <button class="btn main" id="empty-example" type="button">Start with an example</button>
+          <button class="btn" id="empty-blank" type="button">Start empty</button>
           <button class="btn" id="empty-open" type="button">Open a file</button>
         </p>
         <p class="env-note" id="env-empty-note" hidden></p>
         <p class="env-priv">Your systems stay in this browser.</p>
       </div>
+      <section class="env-world" id="env-world" aria-labelledby="env-world-title" hidden>
+        <div class="latest-lh">
+          <h2 id="env-world-title">Fix first, worldwide this week</h2>
+          <span class="latest-count" id="env-world-count"></span>
+        </div>
+        <div id="env-world-rows"></div>
+        <p class="lt-rest"><a href="#latest" id="env-world-all">See all</a></p>
+      </section>
     </div>
 
     <div id="env-work" hidden>
@@ -181,7 +193,6 @@
         <button type="button" class="quiet" id="map-pause" aria-pressed="false">Pause motion</button>
         <div class="seg" role="group" aria-label="Arrangement">
           <button type="button" data-arrange="layers" aria-pressed="true">Layers</button>
-          <button type="button" data-arrange="reach" aria-pressed="false">Reach</button>
           <button type="button" data-arrange="urgency" aria-pressed="false">Urgency</button>
         </div>
       </div>
@@ -192,9 +203,15 @@
         <div class="map-area" id="map-area"></div>
         <button type="button" class="map-bin" id="map-bin" hidden>Remove</button>
         <aside class="map-card" id="map-card" hidden></aside>
+        <aside class="map-card map-first" id="map-first" aria-labelledby="map-first-title" hidden></aside>
       </div>
 
       <div class="env-cols" id="env-cols">
+        <section class="fix" aria-labelledby="fix-title">
+          <h2 id="fix-title">What to fix first</h2>
+          <div id="fix-list"></div>
+        </section>
+
         <section class="run" aria-labelledby="run-title">
           <div class="col-head">
             <h2 id="run-title">What you run</h2>
@@ -209,11 +226,6 @@
             </div>
           </div>
           <ul class="sys-list" id="run-list"></ul>
-        </section>
-
-        <section class="fix" aria-labelledby="fix-title">
-          <h2 id="fix-title">What to fix first</h2>
-          <div id="fix-list"></div>
         </section>
       </div>
 

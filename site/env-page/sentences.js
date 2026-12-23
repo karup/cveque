@@ -134,6 +134,30 @@ export function handLine(sum) {
 }
 
 /**
+ * The headline while nothing is certain yet: the question that narrows the
+ * list ("Which of these 283 CVEs are yours?").
+ */
+export function whichHeadline(n) {
+  return n === 1 ? 'Is this 1 CVE yours?' : 'Which of these ' + fmtInt(n) + ' CVEs are yours?';
+}
+
+/**
+ * The CVEs that could be about systems whose product nobody has named: alone
+ * when nothing else is known, or as a sentence after the numbers of the
+ * systems that are named.
+ */
+export function couldLine(n, attacked, alone) {
+  if (!n) return '';
+  if (alone) {
+    return (
+      (attacked ? fmtInt(attacked) + (attacked === 1 ? ' is' : ' are') + ' attacked now. ' : '') +
+      'Press a box and name its product: the list narrows to what you run.'
+    );
+  }
+  return ' ' + fmtInt(n) + ' more could be yours: name the product of the boxes marked "?".';
+}
+
+/**
  * The tail of the effect line, after the first line: what the last change did.
  * The clause of an added system without a version leads when the lookup has
  * already named CVEs for it ("Tomcat added. Give its version to see which of
@@ -148,7 +172,11 @@ export function effectTail(text, parts, opts = {}) {
     if (opts.addClause === 1) return ' ' + text + '. Give its version to see if its 1 CVE applies.';
     return ' ' + text + '. Give its version to see which of ' + fmtInt(opts.addClause) + ' CVEs apply.';
   }
-  if (moved) return ' ' + text + ': ' + parts.join(', ');
+  // everything there is came with this change: the first line has the number
+  if (opts.allNew) return ' ' + text + '.';
+  if (moved) return ' ' + text + ': ' + parts.join(', ') + '.';
   if (opts.kind === 'undo') return ' Undone.';
+  // before anything is looked up there is nothing that could have moved
+  if (opts.nothingYet) return ' ' + text + '.';
   return ' ' + text + '. No CVE moved.';
 }

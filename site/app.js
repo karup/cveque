@@ -11,6 +11,8 @@ import { toast } from './env-page/dom.js';
 import { startEnvPage } from './env-page/page.js';
 import { startLatestPage } from './latest/page.js';
 import { startComparePage } from './compare/page.js';
+import { createCvePanel, partLine } from './cve-panel.js';
+import { openWorldCve } from './env-page/about.js';
 import { parseHash, pct } from './latest/model.js';
 import { INTERNET, addSystem } from './env/graph.js';
 import { readStored, writeStored } from './keys.js';
@@ -55,6 +57,8 @@ const loadBar = startLoadBar({ api });
 let envPage = null;
 let latestPage = null;
 let comparePage = null;
+// what a CVE is, in one panel for every view
+const cvePanel = createCvePanel({ api });
 const $ = (id) => document.getElementById(id);
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -104,8 +108,6 @@ const state = {
   text: '',
   sort: { column: 'priority', direction: 'asc' },
   page: 0,
-  expanded: new Set(),
-  detailCache: new Map(),
   rescoring: false,
   sourceLabel: null,
   malformed: [],
@@ -137,14 +139,6 @@ function svgEl(tag, attrs) {
   return node;
 }
 
-// The word before a KEV due date: a date that has passed is named as a
-// memory, "was due".
-function dueWord(iso) {
-  const d = new Date(iso);
-  if (!iso || Number.isNaN(d.getTime())) return 'due ';
-  return d < new Date() ? 'was due ' : 'due ';
-}
-
 function fmtDate(iso) {
   if (!iso) return '';
   const date = new Date(iso.length === 10 ? iso + 'T00:00:00Z' : iso);
@@ -158,13 +152,6 @@ function fmtDate(iso) {
 }
 
 // EPSS as people read it: two decimals below 0.1%, one above, ">99.9%" at the top.
-function fmtEpss(score) {
-  if (score == null) return '–';
-  if (score >= 0.9995) return '>99.9%';
-  if (score >= 0.1) return (score * 100).toFixed(1) + '%';
-  return (score * 100).toFixed(2) + '%';
-}
-
 // The vendor column is built from vendorCell in logic.js.
 
 function glyph(priority) {
@@ -198,7 +185,7 @@ function chevron() {
     'stroke-width': 2,
     'aria-hidden': 'true',
   });
-  svg.append(svgEl('path', { d: 'm3 6 5 5 5-5' }));
+  svg.append(svgEl('path', { d: 'm6 3 5 5-5 5' }));
   return svg;
 }
 
@@ -567,7 +554,6 @@ function runScore(options = {}) {
       state.invalid = answer.invalid;
       state.summary = answer.summary;
       state.page = 0;
-      state.expanded = new Set();
       state.rescoring = false;
       markDimmed();
       hideBanner();
@@ -1353,10 +1339,7 @@ function renderTable() {
     tr.append(td);
     body.append(tr);
   }
-  for (const row of slice) {
-    body.append(buildRow(row));
-    if (state.expanded.has(row.cve)) body.append(buildDetailShell(row));
-  }
+  for (const row of slice) body.append(buildRow(row));
 
   const from = sorted.length === 0 ? 0 : state.page * PAGE_SIZE + 1;
   const to = Math.min(sorted.length, (state.page + 1) * PAGE_SIZE);
@@ -1404,162 +1387,35 @@ function buildRow(row) {
   const button = el('button', 'x');
   button.type = 'button';
   button.setAttribute('aria-label', 'Details for ' + row.cve);
-  const detailId = 'detail-' + row.cve;
-  if (state.expanded.has(row.cve)) button.setAttribute('aria-controls', detailId);
-  button.setAttribute('aria-expanded', state.expanded.has(row.cve) ? 'true' : 'false');
+  button.setAttribute('aria-haspopup', 'dialog');
+  button.dataset.focusKey = 'row-' + row.cve;
   button.append(chevron());
-  button.addEventListener('click', () => toggleDetail(row, button, detailId));
   cell.append(button);
   tr.append(cell);
+  // the whole row opens it; the button carries the keyboard and the name
+  tr.addEventListener('click', () => {
+    if (String(window.getSelection())) return; // text was marked, to copy it
+    button.focus({ preventScroll: true });
+    openRow(row);
+  });
   return tr;
 }
 
-function toggleDetail(row, button, detailId) {
-  const open = state.expanded.has(row.cve);
-  if (open) {
-    state.expanded.delete(row.cve);
-    button.setAttribute('aria-expanded', 'false');
-    button.removeAttribute('aria-controls');
-    const shell = $('table-body').querySelector('#' + cssEscape(detailId));
-    if (shell) shell.remove();
-    return;
-  }
-  state.expanded.add(row.cve);
-  button.setAttribute('aria-expanded', 'true');
-  button.setAttribute('aria-controls', detailId);
-  const shell = buildDetailShell(row, detailId);
-  button.closest('tr').after(shell);
-}
-
-function cssEscape(value) {
-  return window.CSS.escape(value);
-}
-
-function buildDetailShell(row, detailId) {
-  const tr = el('tr', 'detail');
-  tr.id = detailId ?? 'detail-' + row.cve;
-  const td = el('td');
-  td.colSpan = 7;
-  const box = el('div', 'box');
-  const reason = el('p', null, row.reason || '');
-  box.append(reason);
-  const dl = el('dl');
-  // The CVSS row: score, severity and version come from the row. The source
-  // is not in the list, so loadDetail adds it when the detail arrives.
-  const cvssHolder = el('div');
-  const cvssDd = el('dd');
-  cvssDd.textContent = detailCvss(row, null);
-  cvssHolder.append(el('dt', null, 'CVSS'), cvssDd);
-  dl.append(cvssHolder);
-  addPair(dl, 'EPSS', detailEpss(row));
-  if (row.kev) {
-    addPair(dl, 'KEV entry', row.kev.name ?? '');
-    addPair(dl, 'Added to KEV', fmtDate(row.kev.added) + ', ' + dueWord(row.kev.due) + fmtDate(row.kev.due));
-    addPair(dl, 'Ransomware use', row.kev.ransomware ? 'Known' : 'None known');
-  }
-  if (row.status !== 'ok') addPair(dl, 'Status', sentenceCase(row.status));
-  box.append(dl);
-  const extra = el('div', 'detail-extra');
-  const extraNote = el('p');
-  const extraList = el('dl');
-  extra.append(extraNote, extraList);
-  box.append(extra);
-  const link = el('a', 'link nvd-link', 'Open in NVD');
-  link.href = 'https://nvd.nist.gov/vuln/detail/' + encodeURIComponent(row.cve);
-  box.append(link);
-  td.append(box);
-  tr.append(td);
-  // nothing more to fetch for a CVE the snapshot does not hold
-  if (row.status !== 'not found') loadDetail(row, extraNote, extraList, cvssDd);
-  return tr;
-}
-
-// The CVSS row. The source is not in the list; it is given when the detail
-// arrives, so the row reads "10.0 Critical, version 3.1, scored by NVD" only
-// once the detail is there, and never shows an empty label or a null.
-function detailCvss(row, source) {
-  if (!row.cvss) return 'No CVSS score.';
-  let text =
-    row.cvss.score.toFixed(1) +
-    ' ' +
-    sentenceCase(row.cvss.severity) +
-    ', version ' +
-    (row.cvss.version ?? '?');
-  if (source) text += ', scored by ' + fmtSource(source);
-  return text;
-}
-
-function fmtSource(source) {
-  if (!source) return 'the snapshot';
-  if (/nvd@nist\.gov/i.test(source)) return 'NVD';
-  return source;
-}
-
-function detailEpss(row) {
-  if (!row.epss) return 'No EPSS score.';
-  // two plain sentences: "More than 99.9% chance of attack in the next 30
-  // days. Higher than 99.9% of all CVEs." The ">" becomes "More than" once,
-  // at the front, so neither number carries a symbol
-  const score = fmtEpss(row.epss.score);
-  const pct = fmtEpss(row.epss.percentile ?? row.epss.score);
-  const lead = score.startsWith('>') ? 'More than ' : '';
-  return (
-    lead +
-    score.replace('>', '') +
-    ' chance of attack in the next 30 days. Higher than ' +
-    pct.replace('>', '') +
-    ' of all CVEs.'
-  );
-}
-
-function addPair(dl, term, value) {
-  const holder = el('div');
-  holder.append(el('dt', null, term));
-  holder.append(el('dd', null, value));
-  dl.append(holder);
-}
-
-function loadDetail(row, note, list, cvssDd) {
-  const cacheKey = row.cve + '|' + state.thresholds.cvss_threshold + '|' + state.thresholds.epss_threshold;
-  // the source is not in the list, so the CVSS row is finished here, when the
-  // detail is there
-  const apply = (detail) => {
-    if (cvssDd && row.cvss) cvssDd.textContent = detailCvss(row, detail.cvss && detail.cvss.source);
-    fillDetail(list, detail);
-  };
-  if (state.detailCache.has(cacheKey)) {
-    apply(state.detailCache.get(cacheKey));
-    return;
-  }
-  note.textContent = 'Loading details…';
-  api
-    .getDetail(row.cve, currentThresholds())
-    .then((detail) => {
-      state.detailCache.set(cacheKey, detail);
-      apply(detail);
-      note.textContent = '';
-    })
-    .catch((err) => {
-      note.textContent =
-        'Details could not be loaded' + (err && err.message ? ': ' + finishSentence(err.message) + '.' : '.');
-    });
-}
-
-function fillDetail(list, detail) {
-  list.replaceChildren();
-  // Published sits above the description, which takes the full width of the
-  // box with the text capped near 75 characters. Modified is gone: the files
-  // do not hold it, so its label goes too.
-  const dates = el('div', 'dates');
-  if (detail.published) addPair(dates, 'Published', fmtDate(detail.published));
-  if (dates.childElementCount) list.append(dates);
-  // The vector is not in the list; it comes with the detail.
-  if (detail.cvss && detail.cvss.vector) addPair(list, 'Vector', detail.cvss.vector);
-  if (detail.description) {
-    const desc = el('div', 'desc');
-    addPair(desc, 'Description', detail.description);
-    list.append(desc);
-  }
+// A row of the reader's list in the panel: the reason the ranking gave, and why
+// a CVE without an answer has none.
+function openRow(row) {
+  const missing = row.status === 'not found';
+  const parts = [];
+  if (row.reason) parts.push(partLine('Why here', row.reason.replace(/\.?$/, '.')));
+  if (row.status !== 'ok') parts.push(partLine('Status', sentenceCase(row.status) + '.'));
+  cvePanel.open(row.cve, {
+    priority: row.priority,
+    name: missing ? '' : [row.vendor, row.product].filter(Boolean).join(' '),
+    parts,
+    // leaving a limit field draws the table again, and the row with it
+    from: 'row-' + row.cve,
+    missing: missing ? 'The data does not hold this CVE. It may be new, or the number may be wrong.' : null,
+  });
 }
 
 // Paging: show the new page, bring its start into view, announce it once, and
@@ -1670,6 +1526,11 @@ function exportData() {
   if (view === 'latest' && latestPage) {
     const rows = latestPage.exportRows();
     return { view, csv: toCsv(rows), text: tableText(LIST_HEADER, rows.map(listRow)), count: rows.length, noun: 'CVEs' };
+  }
+  // the compare without systems shows the world's CVEs, so its file holds them
+  const world = view === 'compare' && comparePage ? comparePage.worldRows() : null;
+  if (world) {
+    return { view: 'latest', csv: toCsv(world), text: tableText(LIST_HEADER, world.map(listRow)), count: world.length, noun: 'CVEs' };
   }
   if ((view === 'environment' || view === 'compare') && st) {
     const { rows, hand } =
@@ -2069,6 +1930,8 @@ function applyView() {
   document.title = VIEW_TITLES[route.view] || 'CVEQue';
   if (latestPage) latestPage.route(route);
   if (route.view === 'compare' && comparePage && envPage) comparePage.render(envPage.store.state);
+  // the environment asks for the world's CVEs only once someone opens it
+  if (route.view === 'environment' && envPage) envPage.render();
 }
 
 // The row of links: the current link whole in view, and the fade at the right
@@ -2123,12 +1986,33 @@ function updateEnvNav(st) {
   }
 }
 
-// "I run this" on a row of the first page: the product joins the environment
-// and the cursor lands in its version field.
+// A CVE of the world, opened from any view. A box of the drawing that could be
+// it gives its own button; everywhere else the button is "I run this".
+function openWorld(t, opts = {}) {
+  openWorldCve(cvePanel, t, {
+    icon: latestPage ? latestPage.iconOf(t.name, t.kind) : null,
+    note: opts.note,
+    actions: opts.actions || [{ text: 'I run this', main: true, run: () => runThisInEnv(t) }],
+  });
+}
+
+// "I run this": the product joins the environment and the cursor lands in its
+// version field. The knowledge's own product when it knows this one (its logo,
+// its version forms), otherwise the product as the data names it.
 function runThisInEnv(t) {
+  const ctx = envPage && envPage.ctx;
+  const knowledge = ctx && ctx.knowledge();
+  // a row whose product the data does not name may still be one we know by name
+  const byName = () =>
+    knowledge &&
+    knowledge.kinds().find((kind) => {
+      const entry = knowledge.get(kind);
+      return entry && entry.cpe && entry.cpe.length && entry.name === t.name;
+    });
+  const known = (t.product && ctx ? ctx.nvdKind.get(t.product) : byName()) || null;
   runOptionInEnv({
     label: t.name,
-    data: { kind: t.kind || 'box', name: t.name, products: null },
+    data: { kind: known || 'box', name: t.name, products: !known && t.product ? [t.product] : null },
   });
 }
 
@@ -2214,7 +2098,8 @@ function applyLayoutStart(layout, mode) {
 function runLayoutInEnv(layout) {
   if (!envPage || !envPage.ctx || !layout.start) return;
   const st = envPage.store.state;
-  const has = !!(st && st.drawing && st.drawing.systems.length > 0);
+  // the empty drawing holds only the internet: nothing there to keep
+  const has = !!(st && st.drawing && st.drawing.systems.some((s) => s.kind !== INTERNET));
   if (has) {
     if (latestPage) latestPage.askLayout(layout);
     return;
@@ -2247,13 +2132,27 @@ function init() {
   // the one privacy sentence, from the one constant
   const note = $('privacy-note');
   if (note) note.textContent = PRIVACY_NOTE;
-  envPage = startEnvPage({ api, onState: updateEnvNav, save: saveEnvironment });
-  comparePage = startComparePage({ env: envPage, lineIcons: envPage.ctx.lineIcons, onSay: announce });
+  envPage = startEnvPage({
+    api,
+    onState: updateEnvNav,
+    save: saveEnvironment,
+    // the rows of the first page, for the environment without systems
+    fillWorld: (host, world, n) => latestPage && latestPage.fillWorld(host, world, n),
+    panel: cvePanel,
+    openWorld,
+  });
+  comparePage = startComparePage({
+    env: envPage,
+    lineIcons: envPage.ctx.lineIcons,
+    onSay: announce,
+    getWorld: () => api.getOverview('week'),
+    worldIcon: (name, kind) => latestPage.iconOf(name, kind),
+  });
   latestPage = startLatestPage({
     api,
     env: envPage,
     search: (text) => envPage.ctx.searchProducts(text),
-    onRunThis: runThisInEnv,
+    onOpenCve: openWorld,
     onChoose: runOptionInEnv,
     onRunLayout: runLayoutInEnv,
     onLayoutAsk: layoutAsk,

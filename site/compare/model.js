@@ -204,6 +204,8 @@ export function comparePoints(findings, xId, yId, axes) {
     reason: f.reason || '',
     // the rows to check by hand, drawn hollow (task 60)
     hand: !!f.hand,
+    // a row of the world that could be about a system without a product
+    could: !!f.could,
     x: axisValue(xAxis, f.result, f.extra),
     y: axisValue(yAxis, f.result, f.extra),
   }));
@@ -271,15 +273,17 @@ export function headlineParts(findings, xAxis, yAxis, filter) {
   const stand = rows.filter((f) => !f.hand && (f.priority === 'P1+' || f.priority === 'P1')).length;
   const isDefault = !!xAxis && xAxis.id === 'epss' && !!yAxis && yAxis.id === 'cvss';
   if (isDefault && !chosen && stand > 0) {
-    return { quiet: String(stand), answer: (stand === 1 ? ' stands' : ' stand') + ' out: attacked or severe and likely.' };
+    return { quiet: String(stand), answer: ' to fix first: attacked, or severe and likely.' };
   }
   if (isDefault && !chosen && stand === 0 && rows.every((f) => f.hand)) {
+    // boxes without a product: the world's rows that could be theirs
+    if (rows.some((f) => f.could)) return { quiet: 'Which of these ' + n + ' CVEs are yours?', answer: '' };
     // nothing certain at all: the urgent ones to check by hand are the story
     const urgent = rows.filter((f) => f.priority === 'P1+' || f.priority === 'P1').length;
     if (!urgent) return { quiet: subject + ' to check by hand.', answer: '' };
     return {
       quiet: urgent + ' to check by hand',
-      answer: urgent === 1 ? ' stands out.' : ' stand out.',
+      answer: ' first.',
     };
   }
   const onDeadline = (!!xAxis && xAxis.id === 'deadline') || (!!yAxis && yAxis.id === 'deadline');
@@ -295,7 +299,7 @@ export function headlineParts(findings, xAxis, yAxis, filter) {
 /**
  * The headline of the compare: a true sentence over the rows of the list.
  * With the default pair and no filter it is the sentence of today, but only
- * while something stands out, so "0 stand out" is never said above rows. With
+ * while something stands out, so "0 to fix first" is never said above rows. With
  * other axes it names them; with a filter it names the filter; with the
  * deadline axis and every finding at one step it says the deadline, as in
  * "14 CVEs are due within 3 days."

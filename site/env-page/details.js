@@ -5,7 +5,8 @@
 // and influence; the card adds its own head and its CVEs.
 
 import { el, plural } from './dom.js';
-import { INTERNET, connect, disconnect, putInFront, addSystem, removeSystem, setVersion } from '../env/graph.js';
+import { INTERNET, connect, disconnect, putInFront, addSystem, removeSystem, setVersion, changeKind, setProducts } from '../env/graph.js';
+import { createCombobox } from './combobox.js';
 import { whatWouldHelp } from '../env/brain.js';
 
 // The plain name of a kind, for sentences.
@@ -23,6 +24,15 @@ export function reachText(reach, byId) {
     return 'through ' + (sys ? sys.name : reach.via);
   }
   return 'reachable from the internet';
+}
+
+// A product the knowledge knows but the library cannot look up, because the
+// knowledge gives it no NVD name (no CPE). The page says so, instead of
+// asking which product it is.
+export function notLookedUp(knowledge, system) {
+  if (!knowledge || system.products !== null) return false;
+  const entry = knowledge.get(system.kind);
+  return !!(entry && entry.product && !(entry.cpe && entry.cpe.length));
 }
 
 // The version field: the same input the list row carries, shared with the
@@ -68,6 +78,47 @@ export function versionField(ctx, st, system, opts = {}) {
   if (opts.label) label.append(el('span', 'sys-ver-name', 'Version'));
   label.append(ver);
   return label;
+}
+
+// The field that asks which product a system is: the knowledge first, then the
+// NVD products. Choosing one looks it up and puts the cursor on the version.
+export function productField(ctx, system, opts = {}) {
+  const combo = el('div', 'combo');
+  const input = el('input');
+  input.type = 'text';
+  input.placeholder = opts.placeholder || 'Which product is this?';
+  input.setAttribute('role', 'combobox');
+  input.setAttribute('aria-label', 'Which product is ' + system.name + '?');
+  input.setAttribute('aria-expanded', 'false');
+  input.setAttribute('aria-autocomplete', 'list');
+  input.autocomplete = 'off';
+  input.dataset.focusKey = (opts.key || '') + 'askfield-' + system.id;
+  const box = el('ul');
+  box.setAttribute('role', 'listbox');
+  box.hidden = true;
+  box.id = (opts.key || '') + 'asklist-' + system.id;
+  input.setAttribute('aria-controls', box.id);
+  combo.append(input, box);
+  createCombobox({
+    input,
+    listbox: box,
+    search: (text) => ctx.searchProducts(text),
+    minChars: 1,
+    pick: (option) => {
+      const data = option.data || {};
+      if (!data.kind) return;
+      if (data.kind === 'box' && data.products) {
+        ctx.setProduct(system, { id: data.products[0], name: data.name || option.label });
+        return;
+      }
+      ctx.setDrawing(
+        (drawing) => setProducts(changeKind(drawing, system.id, data.kind), system.id, null),
+        system.name + ' runs ' + option.label,
+        { focusVersion: true, systemId: system.id }
+      );
+    },
+  });
+  return combo;
 }
 
 // Uses and Used by, as chips with a remove; the select to add one sits with

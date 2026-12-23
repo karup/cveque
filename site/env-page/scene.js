@@ -154,6 +154,11 @@ export function createScene(ctx) {
       if (!dotData.has(row.system)) dotData.set(row.system, []);
       dotData.get(row.system).push({ cve: row.cve, priority: row.priority });
     }
+    // what could be about a system without a product stands around it hollow,
+    // most urgent first; such a system has no finding of its own
+    for (const [id, rows] of state.could || []) {
+      if (!dotData.has(id)) dotData.set(id, rows.map((r) => ({ cve: r.cve, priority: r.priority, maybe: true })));
+    }
     changes = new Map();
     if (prevDots) {
       const old = new Map();
@@ -189,29 +194,6 @@ export function createScene(ctx) {
     const width = canvas.clientWidth;
     const height = canvas.clientHeight;
     g.clearRect(0, 0, width, height);
-    // the reach ellipses, filled and labelled, before everything
-    if (lastLayout.rings && lastLayout.rings.length) {
-      g.save();
-      g.globalAlpha = 0.34;
-      g.fillStyle = colors.floor;
-      g.strokeStyle = colors.line;
-      g.lineWidth = 1;
-      for (const ring of lastLayout.rings) {
-        g.beginPath();
-        g.ellipse(ring.cx, ring.cy, ring.rx, ring.ry, 0, 0, 2 * Math.PI);
-        g.fill();
-        g.stroke();
-      }
-      g.restore();
-      g.fillStyle = colors.ink2;
-      g.font = '12.5px system-ui';
-      for (const ring of lastLayout.rings) {
-        g.fillText(ring.label, ring.cx + ring.rx * 0.72, ring.cy - ring.ry * 0.72);
-      }
-      if (lastLayout.unreachable) {
-        g.fillText(lastLayout.unreachable, width - 100, 30);
-      }
-    }
     // the floors, before the lines, one per row (layers)
     if (lastLayout.floors && lastLayout.floors.length) {
       const left = 0;
@@ -325,7 +307,8 @@ export function createScene(ctx) {
         // signs for P1+ and P1, then one thin ring cut by the rest
         const signs = rows.filter((r) => r.priority === 'P1+' || r.priority === 'P1');
         signs.slice(0, MAX_SIGNS).forEach((row, i) => {
-          const a = (2 * Math.PI * i) / Math.max(signs.length, 1) - Math.PI / 2 + rot;
+          // the shown ones share the whole circle; the rest is the number
+          const a = (2 * Math.PI * i) / Math.max(Math.min(signs.length, MAX_SIGNS), 1) - Math.PI / 2 + rot;
           const x = p.x + rr * Math.cos(a);
           const y = p.y + rr * Math.sin(a);
           drawSign(row, row.priority, x, y, flow, now);
@@ -366,6 +349,10 @@ export function createScene(ctx) {
     } else {
       g.fillStyle = colors[pr] || colors.p4;
     }
+    if (row.maybe) {
+      g.strokeStyle = colors[pr] || colors.p4;
+      g.lineWidth = 1.5;
+    }
     g.beginPath();
     if (pr === 'P1+') {
       g.moveTo(x, y - 5);
@@ -376,7 +363,8 @@ export function createScene(ctx) {
     } else {
       g.arc(x, y, 4, 0, 2 * Math.PI);
     }
-    g.fill();
+    if (row.maybe) g.stroke();
+    else g.fill();
     if (ch && t < 1) {
       g.globalAlpha = 0.55 * (1 - t);
       g.strokeStyle = colors[pr] || colors.p4;

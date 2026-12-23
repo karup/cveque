@@ -10,16 +10,18 @@
 import { createStore, BROKEN_KEY } from '../env/store.js';
 import { knowledgeOptions, freeOption } from './options.js';
 import { prettyName, joinedNamesText } from './names.js';
-import { INTERNET, addSystem, connect } from '../env/graph.js';
+import { INTERNET, addSystem, connect, changeKind, setProducts, rename } from '../env/graph.js';
 import { removeStored } from '../keys.js';
 import { OFFLINE_LINE } from '../words.js';
-import { checkLine, handLine, numbersHeadline, effectParts, effectTail } from './sentences.js';
+import { checkLine, handLine, couldLine, whichHeadline, numbersHeadline, effectParts, effectTail } from './sentences.js';
 import { captureFocus, restoreFocus, makeAnnouncer, el, glyph, fmtInt, fmtDate } from './dom.js';
 import { createEmpty } from './empty.js';
 import { createSystems } from './systems.js';
 import { createFixes } from './fixes.js';
 import { createFiles } from './files.js';
 import { createMap } from './map.js';
+import { openOwnCve } from './about.js';
+import { couldBeYours, awaited } from './could.js';
 
 // The counters, in the order the task lists them, with the sign of each. The
 // priority leads; P1+ always shows, the rest only when there is something.
@@ -32,7 +34,7 @@ const COUNTERS = [
   { key: 'hand', label: 'check by hand', glyph: 'none' },
 ];
 
-export function startEnvPage({ api, onState, save } = {}) {
+export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld } = {}) {
   const $ = (id) => document.getElementById(id);
   const say = makeAnnouncer($('env-status')).say;
 
@@ -45,6 +47,13 @@ export function startEnvPage({ api, onState, save } = {}) {
   let filter = null; // 'p1plus' | 'p1' | 'p2' | 'p3' | 'p4' | 'hand' | null
   let noteBanner = null; // {text} after a file or the example was loaded
   let mapsBuilt = false;
+  let blank = false; // the empty drawing was asked for: only the internet in it
+  let world = null; // the CVEs to fix first in the world this week
+  let worldAsked = false;
+  let worldFailed = false; // one of the two lists of the world could not be loaded
+  let year = null; // the CVEs to fix first of the year, for boxes without a product
+  let yearAsked = false;
+  let could = couldBeYours(null, null); // which of them could be about the drawing
   const iconOf = new Map(); // kind -> the entity's icon path, as delivered
   const lineIcons = new Map(); // kind -> a line icon, a product's role as fallback
   const nvdKind = new Map(); // NVD name -> the knowledge kind that carries it
@@ -78,6 +87,27 @@ export function startEnvPage({ api, onState, save } = {}) {
     loadExample: () => files.loadExample(),
     openFile: () => files.openFile(),
     startAgain: () => files.startAgain(),
+    startBlank,
+    leaveBlank: () => {
+      blank = false;
+    },
+    fillWorld: fillWorld || null,
+    world: () => world,
+    could: () => could,
+    // a CVE opens in the one panel of the page: one of the reader's systems,
+    // or one of the world that could be about a system
+    openCve: (row, actions) => openOwnCve(panel, store.state, row, { lineIcons, actions }),
+    openWorldCve: (t, system) =>
+      openWorld(
+        t,
+        system
+          ? {
+              note: 'could be yours',
+              actions: t.product ? [{ text: 'Set as my ' + system.name, main: true, run: () => setProduct(system, { id: t.product, name: t.name }) }] : [],
+            }
+          : {}
+      ),
+    setProduct,
   };
 
   const empty = createEmpty(ctx);
@@ -178,6 +208,80 @@ export function startEnvPage({ api, onState, save } = {}) {
     );
   }
 
+  // The drawing with nothing but the internet in it, for a person who wants to
+  // draw from nothing. It is no system, so a reload asks "What do you run?"
+  // again.
+  function startBlank() {
+    blank = true;
+    setDrawing(
+      (drawing) =>
+        drawing.systems.some((s) => s.kind === INTERNET) ? drawing : addSystem(drawing, INTERNET, { name: 'Internet' }),
+      ''
+    );
+    const field = document.querySelector('[data-focus-key="dock-q"]');
+    if (field && field.offsetParent) field.focus({ preventScroll: true });
+  }
+
+  // The world's CVEs, asked once and only while there are no systems: the
+  // empty page and the empty drawing show them.
+  function askWorld() {
+    if (worldAsked || !api.getOverview) return;
+    worldAsked = true;
+    api
+      .getOverview('week')
+      .then((answer) => {
+        world = answer;
+        worldFailed = false;
+        render();
+      })
+      .catch(() => {
+        worldAsked = false;
+        worldFailed = true;
+        renderBanner(store.state);
+      });
+  }
+
+  // The year's CVEs, asked once and only when a system has no product yet:
+  // they stand with it as "could be yours" (could.js).
+  function askYear() {
+    if (yearAsked || !api.getOverview) return;
+    yearAsked = true;
+    api
+      .getOverview('year')
+      .then((answer) => {
+        year = answer;
+        worldFailed = false;
+        render();
+        if (onState) onState(store.state); // the compare draws them too
+      })
+      .catch(() => {
+        yearAsked = false;
+        worldFailed = true; // never an empty "could be yours" without a word
+        renderBanner(store.state);
+      });
+  }
+
+  // Say which product a system is, chosen from the CVEs that could be about
+  // it. A name nobody changed ("Firewall") becomes the product's; the cursor
+  // goes to the version, the next thing to know.
+  function setProduct(system, product) {
+    const knowledge = store.state.knowledge;
+    const known = nvdKind.get(product.id) || null;
+    const entry = knowledge && knowledge.get(system.kind);
+    const plain = !!entry && entry.name === system.name;
+    setDrawing(
+      (drawing) => {
+        // a box the knowledge knows keeps its kind, so its rules stay (a
+        // firewall is still in front); its product is set beside it
+        let next = known ? changeKind(drawing, system.id, known) : drawing;
+        next = setProducts(next, system.id, known ? null : [product.id]);
+        return plain ? rename(next, system.id, product.name) : next;
+      },
+      system.name + ' runs ' + product.name,
+      { focusVersion: true, kind: 'add', systemId: system.id }
+    );
+  }
+
   // Change the drawing through the store, remember what the change was for
   // the effect line, and optionally put the cursor in the version field of
   // the system it names.
@@ -252,9 +356,14 @@ export function startEnvPage({ api, onState, save } = {}) {
     renderBanner(st);
     renderNote();
     const has = st.drawing.systems.some((s) => s.kind !== INTERNET);
-    $('env-empty').hidden = has;
-    $('env-work').hidden = !has;
-    if (has) renderWork(st);
+    if (has) blank = false;
+    else if (st.ready && document.body.dataset.view === 'environment') askWorld();
+    if (has && awaited(st).length) askYear();
+    could = couldBeYours(st, year);
+    const work = has || (blank && st.drawing.systems.length > 0);
+    $('env-empty').hidden = work;
+    $('env-work').hidden = !work;
+    if (work) renderWork(st);
     else empty.render(st);
     restoreFocus();
     // the focus of a change goes after the restore, so it is not put back on
@@ -308,12 +417,15 @@ export function startEnvPage({ api, onState, save } = {}) {
             ? OFFLINE_LINE
             : st.error.message;
       canRetry = true;
+    } else if (worldFailed) {
+      msg = 'The list of the world’s CVEs could not be loaded.';
+      canRetry = true;
     } else if (st.broken) {
       msg = 'Your saved systems could not be read, so they were kept aside and the page starts empty.';
       canDismiss = true;
     }
     retry.hidden = !canRetry;
-    retry.textContent = canRetry && hasSystems && st.error.code !== 'no_data' ? 'Try again' : 'Retry';
+    retry.textContent = canRetry && hasSystems && !(st.error && st.error.code === 'no_data') ? 'Try again' : 'Retry';
     dismiss.hidden = !canDismiss;
     if (!msg) {
       banner.hidden = true;
@@ -379,8 +491,18 @@ export function startEnvPage({ api, onState, save } = {}) {
       setHeadline('Your systems are here, the data is not.');
       return;
     }
+    if (!real.length) {
+      setHeadline('Add what you run.');
+      return;
+    }
+    if (!lookedUp(st).length && could.rows.length) {
+      setHeadline(whichHeadline(could.rows.length));
+      return;
+    }
     if (!anyVersion && lookedUp(st).length) {
-      setHeadline('Which versions do you run?');
+      // every CVE is a maybe until a version is there: the question names them
+      const maybe = new Set([...could.rows, ...(st.unsure || [])].map((r) => r.cve)).size;
+      setHeadline(maybe ? whichHeadline(maybe) : 'Which versions do you run?');
       return;
     }
     // the numbers tell the headline (sentences.js, pure for the tests): the
@@ -407,10 +529,18 @@ export function startEnvPage({ api, onState, save } = {}) {
     const undo = $('env-undo');
     const sum = st.summary || { cves: 0, days3: 0, unsure: 0 };
     const missingVersion = lookedUp(st).some((s) => !s.version);
-    let sentence = checkLine(sum, missingVersion);
+    const real = st.drawing.systems.some((s) => s.kind !== INTERNET);
+    // an empty drawing has no zero to report: it says how to begin
+    const maybe = could.rows.length;
+    let sentence = real
+      ? !lookedUp(st).length && maybe
+        ? couldLine(maybe, could.attacked, true)
+        : checkLine(sum, missingVersion)
+      : 'Drag a system in, or type its name.';
     if (sum.days3) sentence += ' ' + fmtInt(sum.days3) + (sum.days3 === 1 ? ' is' : ' are') + ' due within 3 days by CISA’s rule.';
     // the attacked ones that need a check by hand are never silent (task 60)
     sentence += handLine(sum);
+    if (real && maybe && lookedUp(st).length) sentence += couldLine(maybe, could.attacked, false);
     const eff = st.lastEffect;
     const showEffect = !!eff && !!lastChange;
     if (showEffect) {
@@ -428,7 +558,12 @@ export function startEnvPage({ api, onState, save } = {}) {
             (st.unsure || []).filter((r) => r.system === sys.id).length;
         }
       }
-      sentence += effectTail(lastChange.text, parts, { kind: lastChange.kind, addClause });
+      sentence += effectTail(lastChange.text, parts, {
+        kind: lastChange.kind,
+        allNew: !!eff.new && eff.new === sum.cves && parts.length === 1,
+        addClause,
+        nothingYet: !lookedUp(st).length && maybe > 0,
+      });
     }
     line.hidden = false;
     text.textContent = sentence;
@@ -451,7 +586,8 @@ export function startEnvPage({ api, onState, save } = {}) {
       p4: sum.p4,
       hand: sum.unsure,
     };
-    const buttons = COUNTERS.filter((counter) => counter.always || countFor[counter.key] > 0).map((counter) => {
+    const real = st.drawing.systems.some((s) => s.kind !== INTERNET);
+    const buttons = COUNTERS.filter((counter) => (counter.always && real && lookedUp(st).length > 0) || countFor[counter.key] > 0).map((counter) => {
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'counter';
@@ -514,7 +650,9 @@ export function startEnvPage({ api, onState, save } = {}) {
 
   $('env-banner-retry').addEventListener('click', () => {
     noteBanner = null;
+    worldFailed = false;
     store.start();
+    render();
   });
   $('env-banner-dismiss').addEventListener('click', () => {
     noteBanner = null;

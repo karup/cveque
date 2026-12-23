@@ -7,7 +7,7 @@
 import { el, iconNode, glyph, fmtDate, fmtInt } from '../env-page/dom.js';
 import { builtInAxes, comparePoints, offeredAxes, tickMarks, axisScale, headlineParts, DEADLINE_WORDS, PRIORITY_ORDER } from './model.js';
 import { specialReason, OFFLINE_LINE } from '../words.js';
-import { pct, LEGEND } from '../latest/model.js';
+import { pct, LEGEND, exportRow } from '../latest/model.js';
 import { canSentence } from '../env/does.js';
 
 const PRIORITY_SIGN = { 'P1+': ['p1x', true], P1: ['p1', false], P2: ['p2', false], P3: ['p3', false], P4: ['p4', false] };
@@ -22,7 +22,7 @@ function capFirst(text) {
   return s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
 }
 
-export function startComparePage({ env, lineIcons, onSay }) {
+export function startComparePage({ env, lineIcons, onSay, getWorld, worldIcon }) {
   const $ = (id) => document.getElementById(id);
   let axes = builtInAxes();
   let xId = 'epss';
@@ -32,7 +32,10 @@ export function startComparePage({ env, lineIcons, onSay }) {
   let showAll = false; // the phone's list in full
   let findings = [];
   let points = null;
-  let detailKey = null;
+  let world = null; // the CVEs of the world this week, while there are no systems
+  let onWorld = false; // the picture shows them now
+  let asked = false;
+  const worldKind = new Map(); // product name -> what it is, for its icon
   let hit = []; // the drawn points, for the pointer and the keyboard
 
   function valueText(axis, v) {
@@ -56,7 +59,8 @@ export function startComparePage({ env, lineIcons, onSay }) {
   // give a value for, so an axis of pure unknowns is never a choice. Each
   // field lists every offered axis once.
   function fillAxes() {
-    const list = offeredAxes(findings, axes);
+    // a CVE of the world has no system, so no deadline and no count of one
+    const list = offeredAxes(findings, onWorld ? axes.filter((a) => a.id !== 'deadline' && a.id !== 'value') : axes);
     if (!list.some((a) => a.id === xId)) xId = (list.find((a) => a.id !== yId) || list[0] || { id: xId }).id;
     if (!list.some((a) => a.id === yId)) yId = (list.find((a) => a.id !== xId) || list[0] || { id: yId }).id;
     for (const [which, sel] of [['x', $('cmp-x')], ['y', $('cmp-y')]]) {
@@ -81,6 +85,58 @@ export function startComparePage({ env, lineIcons, onSay }) {
     const st = env.store.state;
     const s = st.drawing.systems.find((x) => x.id === id);
     return s ? s.kind : id;
+  }
+
+  // Without systems the compare still has something to say: the CVEs to fix
+  // first in the world, each with the product it is in. They carry no version
+  // and no way in, so there is no deadline and nothing to check by hand.
+  function collectWorld() {
+    findings = worldRows(world.first || [], false);
+  }
+
+  // Rows of the world as points. `could` marks the ones that could be about a
+  // system without a product: hollow, like every maybe.
+  function worldRows(rows, could) {
+    return rows
+      .filter((t) => filter === 'all' || t.priority === filter)
+      .map((t) => ({
+        could,
+        key: t.name + ' ' + t.cve,
+        cve: t.cve,
+        system: t.name,
+        priority: t.priority,
+        days: null,
+        triage: false,
+        reason: t.kev_added ? 'attackers use it' : '',
+        can: t.can ? 'Attackers can ' + t.can : '',
+        hand: could,
+        result: {
+          epss: { score: t.epss },
+          cvss: t.cvss == null ? null : { score: t.cvss },
+          kev: t.kev_added ? { added: t.kev_added } : null,
+          published: null,
+          priority: t.priority,
+        },
+        extra: {},
+      }));
+  }
+
+  function askWorld() {
+    if (asked || !getWorld) return;
+    asked = true;
+    getWorld()
+      .then((answer) => {
+        world = answer;
+        for (const t of answer.first || []) worldKind.set(t.name, t.kind);
+        if (document.body.dataset.view === 'compare') render(env.store.state);
+      })
+      .catch(() => {
+        asked = false; // the next visit asks again; the two ways to start stay
+      });
+  }
+
+  function iconOfPoint(p) {
+    return (onWorld || p.could) && worldIcon ? worldIcon(p.system, worldKind.get(p.system)) : iconNode(systemKind(p.system), systemName(p.system), lineIcons);
   }
 
   function collect(st) {
@@ -119,6 +175,15 @@ export function startComparePage({ env, lineIcons, onSay }) {
     for (const r of st.unsure || []) {
       if (keeps(r)) findings.push(mapRow(r, true));
     }
+    const could = env.ctx.could().rows;
+    for (const t of could) worldKind.set(t.name, t.kind);
+    findings.push(...worldRows(could, true));
+    // the most urgent leads, whichever of the two lists it came from; inside a
+    // priority the certain ones stand before the maybes
+    if (could.length) {
+      const order = { 'P1+': 0, P1: 1, P2: 2, P3: 3, P4: 4 };
+      findings.sort((a, b) => (order[a.priority] ?? 5) - (order[b.priority] ?? 5));
+    }
   }
 
   // The place of every finding on the two chosen axes.
@@ -135,10 +200,17 @@ export function startComparePage({ env, lineIcons, onSay }) {
     h.replaceChildren();
     if (parts.quiet) h.append(el('span', 'h-quiet', parts.quiet));
     if (parts.answer) h.append(el('span', 'h-answer', parts.answer));
-    $('cmp-lede').textContent = 'Each dot is one CVE in one of your systems.';
+    $('cmp-lede').textContent = onWorld
+      ? 'Each dot is one CVE to fix first, worldwide this week. Add your systems to see only yours.'
+      : findings.some((f) => f.could)
+        ? 'Each dot is one CVE. The hollow ones could be yours: name the product or the version to know.'
+        : 'Each dot is one CVE in one of your systems.';
   }
 
-  function draw() {
+  // The picture alone. What only moves the mark (a pointer or the focus on a
+  // row) draws this and leaves the list: a list built again under the pointer
+  // would take the row away between the press and its release.
+  function drawPlot() {
     const canvas = $('cmp-c');
     const box = $('cmp-box');
     const r = box.getBoundingClientRect();
@@ -272,8 +344,11 @@ export function startComparePage({ env, lineIcons, onSay }) {
       }
       hit.push({ x, y, p });
     }
-    renderList();
-    renderDetail();
+  }
+
+  function draw() {
+    drawPlot();
+    if (points) renderList();
   }
 
   // The rows of the list: the CVE first in bold, then the system it was found
@@ -293,16 +368,20 @@ export function startComparePage({ env, lineIcons, onSay }) {
     // "Show more" button beside a scroll bar
     const slice = points.points;
     slice.forEach((p, i) => {
-      const li = el('li', 'cmp-row');
-      li.tabIndex = -1;
-      li.dataset.index = String(i);
-      li.append(iconNode(systemKind(p.system), systemName(p.system), lineIcons));
-      const mid = el('div', 'cmp-row-mid');
+      const item = el('li');
+      // one row takes the Tab, the arrow keys walk from it
+      const li = el('button', 'cmp-row');
+      li.type = 'button';
+      li.tabIndex = i === Math.max(active, 0) ? 0 : -1;
+      li.setAttribute('aria-haspopup', 'dialog');
+      li.dataset.focusKey = 'cmp-' + p.key;
+      li.append(iconOfPoint(p));
+      const mid = el('span', 'cmp-row-mid');
       // the CVE and the system and the priority chip on one line, as on the
       // first page: the sign of the priority with its colour
-      const nameLine = el('div', 'cmp-row-nameline');
+      const nameLine = el('span', 'cmp-row-nameline');
       nameLine.append(el('b', 'cmp-row-cve', p.cve));
-      nameLine.append(el('span', 'cmp-row-name', 'in ' + systemName(p.system)));
+      nameLine.append(el('span', 'cmp-row-name', (onWorld || p.could ? '' : 'in ') + systemName(p.system)));
       const chip = el('span', 'cmp-chip');
       chip.append(glyph(PRIORITY_SIGN[p.priority] ? PRIORITY_SIGN[p.priority][0] : 'none'));
       chip.append(el('b', null, p.priority || 'not rated yet'));
@@ -317,28 +396,39 @@ export function startComparePage({ env, lineIcons, onSay }) {
         'cmp-row-what',
         p.hand
           ? p.can
-            ? 'Check by hand: ' + capFirst(p.can)
-            : 'Check by hand'
+            ? (p.could ? 'Could be yours: ' : 'Check by hand: ') + capFirst(p.can)
+            : p.could
+              ? 'Could be yours'
+              : 'Check by hand'
           : capFirst(p.can || p.reason || '')
       );
       if (what.textContent) mid.append(what);
       li.append(mid);
-      const right = el('div', 'cmp-row-right');
+      const right = el('span', 'cmp-row-right');
       // the chance through the one shared function, so a CVE never says 100%
       // here and 99% on the first page, with the word likely beside it
       right.append(
         el('span', 'cmp-row-pc', points.xAxis.id === 'epss' ? pct(p.x) + ' likely' : valueText(points.xAxis, p.x))
       );
       li.append(right);
+      li.dataset.key = p.key;
+      li.addEventListener('click', () => {
+        active = i;
+        drawPlot();
+        openPoint(p);
+      });
       li.addEventListener('mouseenter', () => {
-        active = points.points.indexOf(p);
-        draw();
+        active = i;
+        drawPlot();
       });
       li.addEventListener('focus', () => {
-        active = points.points.indexOf(p);
-        draw();
+        for (const row of list.querySelectorAll('.cmp-row[tabindex="0"]')) row.tabIndex = -1;
+        li.tabIndex = 0;
+        active = i;
+        drawPlot();
       });
-      list.append(li);
+      item.append(li);
+      list.append(item);
     });
   }
 
@@ -365,35 +455,28 @@ export function startComparePage({ env, lineIcons, onSay }) {
     }
   }
 
-  function renderDetail() {
-    const box = $('cmp-detail');
-    box.replaceChildren();
-    const p = points && points.points.find((x) => x.key === detailKey);
-    if (!p) {
-      box.hidden = true;
+  // Open a CVE in the panel of the page: its own finding, or the row of the
+  // world while there are no systems.
+  function openPoint(p) {
+    if (onWorld || p.could) {
+      const t = (onWorld ? world.first || [] : env.ctx.could().rows).find((row) => row.cve === p.cve);
+      if (t) env.ctx.openWorldCve(t);
       return;
     }
-    box.hidden = false;
-    box.append(el('span', 'cmp-detail-head', systemName(p.system) + ' · ' + p.cve));
-    box.append(el('p', null, 'Priority ' + p.priority + (p.reason ? ': ' + p.reason : '')));
-    box.append(el('p', null, 'CISA deadline: ' + (p.days === 3 ? '3 days' : p.days === 14 ? '14 days' : p.days === 60 ? 'two months' : 'at the next upgrade') + '.'));
-    if (p.triage) box.append(el('p', null, 'Look for signs of compromise first, and save evidence'));
-    const link = el('a', 'nvd-link', 'Open in NVD');
-    link.href = 'https://nvd.nist.gov/vuln/detail/' + encodeURIComponent(p.cve);
-    link.target = '_blank';
-    link.rel = 'noopener';
-    box.append(link);
+    const st = env.store.state;
+    const row = (p.hand ? st.unsure : st.findings).find((r) => r.system === p.system && r.cve === p.cve);
+    if (row) env.ctx.openCve(row);
   }
 
   function tip(p, x, y) {
     const box = $('cmp-tip');
     box.replaceChildren();
     const head = el('span', 'cmp-tip-head');
-    head.append(iconNode(systemKind(p.system), systemName(p.system), lineIcons));
+    head.append(iconOfPoint(p));
     head.append(document.createTextNode(' ' + systemName(p.system)));
     box.append(head);
     box.append(el('span', null, p.cve));
-    if (p.hand) box.append(el('span', null, 'check by hand'));
+    if (p.hand) box.append(el('span', null, p.could ? 'could be yours' : 'check by hand'));
     box.append(el('span', null, points.xAxis.label + ': ' + valueText(points.xAxis, p.x)));
     box.append(el('span', null, points.yAxis.label + ': ' + valueText(points.yAxis, p.y)));
     box.hidden = false;
@@ -413,14 +496,25 @@ export function startComparePage({ env, lineIcons, onSay }) {
     $('compare-offline-retry').hidden = !offline;
     $('compare-open-env').hidden = !offline;
     if (offline) $('compare-offline').textContent = OFFLINE_LINE;
-    if (!systems.length || offline) {
+    onWorld = !systems.length && !!world;
+    if (!systems.length && !world) askWorld();
+    $('cmp-start').hidden = !onWorld;
+    // the world list holds only what to fix first, so the other filters go
+    if (onWorld && !['all', 'P1+', 'P1'].includes(filter)) filter = 'all';
+    for (const b of document.querySelectorAll('.cmp-filter')) {
+      const f = b.dataset.filter;
+      b.hidden = onWorld && !['all', 'P1+', 'P1'].includes(f);
+      b.classList.toggle('on', f === filter);
+    }
+    if ((!systems.length && !onWorld) || offline) {
       empty.hidden = false;
       body.hidden = true;
       return;
     }
     empty.hidden = true;
     body.hidden = false;
-    collect(st);
+    if (onWorld) collectWorld();
+    else collect(st);
     fillAxes();
     place();
     renderHeadline();
@@ -431,8 +525,9 @@ export function startComparePage({ env, lineIcons, onSay }) {
   $('cmp-all').addEventListener('click', () => {
     showAll = true;
     renderList();
-    // the button is gone: the focus goes on to the list it opened
-    $('cmp-list').focus({ preventScroll: true });
+    // the button is gone: the focus goes on to the first row it opened
+    const rows = $('cmp-list').querySelectorAll('.cmp-row');
+    (rows[SHORT_ROWS] || rows[0]).focus({ preventScroll: true });
   });
   $('cmp-x').addEventListener('change', () => {
     xId = $('cmp-x').value;
@@ -453,6 +548,7 @@ export function startComparePage({ env, lineIcons, onSay }) {
   for (const f of FILTERS) {
     const b = el('button', 'cmp-filter' + (f === filter ? ' on' : ''), f === 'all' ? 'All' : f);
     b.type = 'button';
+    b.dataset.filter = f;
     b.addEventListener('click', () => {
       filter = f;
       for (const other of document.querySelectorAll('.cmp-filter')) other.classList.remove('on');
@@ -496,24 +592,24 @@ export function startComparePage({ env, lineIcons, onSay }) {
       }
     }
     if (best) {
-      detailKey = best.p.key;
       active = points.points.indexOf(best.p);
-      draw();
+      drawPlot();
+      openPoint(best.p);
     }
   });
   $('cmp-list').addEventListener('keydown', (ev) => {
     const n = points ? points.points.length : 0;
     if (!n) return;
-    if (ev.key === 'ArrowRight' || ev.key === 'ArrowDown') active = (active + 1) % n;
-    else if (ev.key === 'ArrowLeft' || ev.key === 'ArrowUp') active = active <= 0 ? n - 1 : active - 1;
-    else if (ev.key === 'Home') active = 0;
-    else if (ev.key === 'End') active = n - 1;
-    else if (ev.key === 'Enter' || ev.key === ' ') {
-      if (active >= 0) detailKey = points.points[active].key;
-      ev.preventDefault();
-    } else return;
+    const rows = [...$('cmp-list').querySelectorAll('.cmp-row')].filter((row) => row.offsetParent);
+    const at = rows.indexOf(document.activeElement);
+    let to;
+    if (ev.key === 'ArrowRight' || ev.key === 'ArrowDown') to = (at + 1) % rows.length;
+    else if (ev.key === 'ArrowLeft' || ev.key === 'ArrowUp') to = at <= 0 ? rows.length - 1 : at - 1;
+    else if (ev.key === 'Home') to = 0;
+    else if (ev.key === 'End') to = rows.length - 1;
+    else return;
     ev.preventDefault();
-    draw();
+    rows[to].focus();
   });
   window.addEventListener('resize', () => {
     if (points) draw();
@@ -523,15 +619,19 @@ export function startComparePage({ env, lineIcons, onSay }) {
     env.store.start();
   });
   // the two ways to start, the same as in the empty environment
-  $('compare-example').addEventListener('click', () => {
-    if (env && env.ctx && env.ctx.loadExample) env.ctx.loadExample();
-  });
-  $('compare-add').addEventListener('click', () => {
-    window.setTimeout(() => {
-      const field = $('empty-q');
-      if (field) field.focus({ preventScroll: true });
-    }, 0);
-  });
+  for (const id of ['compare-example', 'cmp-example']) {
+    $(id).addEventListener('click', () => {
+      if (env && env.ctx && env.ctx.loadExample) env.ctx.loadExample();
+    });
+  }
+  for (const id of ['compare-add', 'cmp-add']) {
+    $(id).addEventListener('click', () => {
+      window.setTimeout(() => {
+        const field = $('empty-q');
+        if (field) field.focus({ preventScroll: true });
+      }, 0);
+    });
+  }
 
   // The export is the store's own findings, the same rows the environment
   // export builds from (task 61): the compare shows them, and its CSV says
@@ -540,6 +640,11 @@ export function startComparePage({ env, lineIcons, onSay }) {
   // in the picture.
   return {
     render,
+    // the rows of the world while they are what the picture shows, else null
+    worldRows: () => {
+      const rows = onWorld ? world.first || [] : findings.length && findings.every((f) => f.could) ? env.ctx.could().rows : null;
+      return rows && rows.filter((t) => filter === 'all' || t.priority === filter).map(exportRow);
+    },
     exportRows: () => {
       const st = env.store.state;
       const shown = (r) => filter === 'all' || r.priority === filter;

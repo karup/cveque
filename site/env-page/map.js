@@ -1,7 +1,7 @@
 // The drawing view: the tiles over the canvas, the dock to drag from, the
 // suggestions around the selected tile and the card at the side. It owns the
 // switch between the drawing and the lists (remembered, drawing from 700 px),
-// the arrangement (Layers, Reach, Urgency) and the pause of the motion. Every
+// the arrangement (Layers, Urgency) and the pause of the motion. Every
 // change goes through the store, so each drop can be undone.
 
 import { computeLayout, freeAngle } from './layout.js';
@@ -9,9 +9,11 @@ import { createScene, springStep } from './scene.js';
 import { createTiles } from './tiles.js';
 import { createDock } from './dock.js';
 import { createDrag } from './drag.js';
-import { el, iconNode, glyph, ownSentence } from './dom.js';
+import { el, iconNode, glyph, ownSentence, fmtInt } from './dom.js';
+import { pct } from '../latest/model.js';
+import { productsOf } from './could.js';
 import { sourceOf } from './options.js';
-import { reachText, versionField, chipGroup, helpNode, removeButton, kindName } from './details.js';
+import { reachText, versionField, chipGroup, helpNode, removeButton, kindName, productField, notLookedUp } from './details.js';
 import { judge, whatWouldHelp } from '../env/brain.js';
 import {
   INTERNET,
@@ -24,6 +26,7 @@ import {
   usersOf,
 } from '../env/graph.js';
 import { readStored, writeStored } from '../keys.js';
+import { specialReason } from '../words.js';
 import { updateText, repairsText } from '../version-text.js';
 import { versionChoice } from '../version-choice.js';
 
@@ -40,7 +43,6 @@ const ARRANGE_KEY = 'cveque-env-arrange';
 // tiles are sized by what is left to fix, so the biggest is the first.
 const MEANING = {
   layers: 'Red line: a way in from the internet to an urgent CVE. Dashed: a link the internet cannot reach.',
-  reach: 'Ring: how many steps from the internet.',
   urgency: 'Bigger: more to fix first.',
 };
 
@@ -48,7 +50,7 @@ export function createMap(ctx) {
   let form = readForm();
   let arrange = readArrangement();
   let selected = null;
-  let cardAll = false; // the card shows all its CVEs after "Show all"
+  const shownAll = new Set(); // the lists of this page that are shown in full
   let paused = false;
   let mounted = false;
 
@@ -114,7 +116,6 @@ export function createMap(ctx) {
 
   ctx.select = (id) => {
     selected = id;
-    cardAll = false;
     // the selection changes the box (the card shrinks it), so the layout is
     // recomputed; the tiles glide to their new places
     refresh();
@@ -135,7 +136,6 @@ export function createMap(ctx) {
   ctx.afterRemove = (id) => {
     if (selected === id) {
       selected = null;
-      cardAll = false;
     }
   };
 
@@ -225,6 +225,13 @@ export function createMap(ctx) {
         refresh();
       });
     }
+    // a click on the empty part of the drawing lets the selection go, as a
+    // drawing does everywhere; the click a drop leaves behind does not count
+    area.addEventListener('click', (event) => {
+      if (!selected || event.target.closest('button')) return;
+      if (ctx.justDropped && ctx.justDropped()) return;
+      ctx.select(null);
+    });
     document.getElementById('form-drawing').addEventListener('click', () => setForm('drawing'));
     document.getElementById('form-lists').addEventListener('click', () => setForm('lists'));
     // the keyboard on the picture: arrows walk the tiles, Delete removes the
@@ -247,7 +254,8 @@ export function createMap(ctx) {
         ctx.removeTile(active.dataset.id);
         return;
       }
-      if (event.key === 'Escape' && selected) {
+      // an open panel takes the Escape; the card behind it stays
+      if (event.key === 'Escape' && selected && !document.querySelector('dialog[open]')) {
         const id = selected;
         ctx.select(null);
         const btn = document.querySelector('.tile[data-id="' + id + '"]');
@@ -338,6 +346,7 @@ export function createMap(ctx) {
     return reach;
   }
 
+
   let lastLayout = null;
   let lastBox = null; // {l,t,r,b} the box the tiles were laid out in
   let lastView = null; // {state, layout}, kept so selecting need not recompute
@@ -354,7 +363,8 @@ export function createMap(ctx) {
     scene.sizeTo(areaW, areaH);
     // the tiles get the box without the dock (82 + 12) and, when it is open,
     // without the card (304 + 16); without a selection they use the whole width
-    const cardOpen = !!selected;
+    const cardOpen =
+      !!selected || (areaW >= FIRST_MIN_WIDTH && (firstRows(state).length > 0 || ctx.could().rows.length > 0));
     const width = Math.max(240, areaW - (cardOpen ? 320 : 0));
     const height = Math.max(240, areaH - 94);
     lastBox = { l: 0, t: 0, r: width, b: height };
@@ -365,7 +375,7 @@ export function createMap(ctx) {
       weights.set(row.system, w);
     }
     const layout = computeLayout(state.drawing, { mode: arrange, width, height, rank, weights });
-    const withReach = Object.assign({}, state, { reach: reachOf(state) });
+    const withReach = Object.assign({}, state, { reach: reachOf(state), could: ctx.could().bySystem });
     const prevPositions = lastLayout ? lastLayout.positions : null;
     lastLayout = layout;
     lastView = { state: withReach, layout };
@@ -489,6 +499,7 @@ export function createMap(ctx) {
     });
     renderSuggestions(state, layout);
     renderCard(state);
+    renderFirst(state);
     scene.setSelection(selected);
   }
 
@@ -581,6 +592,163 @@ export function createMap(ctx) {
     }
   }
 
+  // The list beside the drawing while no system is selected: the CVEs by name,
+  // most urgent first. The dots of the drawing say where and how many; this
+  // says which. A pressed counter narrows it to its CVEs, and a drawing
+  // without systems shows the ones of the world. A narrow window has no room
+  // for both, and there the Lists carry the names.
+  const FIRST_MIN_WIDTH = 940;
+  const FIRST_SHORT = 20;
+
+  function firstRows(state) {
+    const real = state.drawing.systems.some((s) => s.kind !== INTERNET);
+    if (!real) return (ctx.world() && ctx.world().first) || [];
+    const filter = ctx.currentFilter ? ctx.currentFilter() : null;
+    if (filter === 'hand') return state.unsure || [];
+    const want = { p1plus: 'P1+', p1: 'P1', p2: 'P2', p3: 'P3', p4: 'P4' }[filter];
+    if (want) return state.findings.filter((r) => r.priority === want);
+    const urgent = state.findings.filter((r) => r.priority === 'P1+' || r.priority === 'P1');
+    return urgent.length ? urgent : state.findings;
+  }
+
+  // One CVE of a list on this page: its place, its sign, the id, one quiet line
+  // and the chance. A press opens the panel. opts: {rank, where, note, open}.
+  function cveRowNode(row, opts) {
+    const li = el('li');
+    const btn = el('button', 'map-first-row');
+    btn.type = 'button';
+    btn.setAttribute('aria-haspopup', 'dialog');
+    btn.dataset.focusKey = opts.key;
+    btn.append(el('span', 'lt-rank', String(opts.rank)));
+    const sign = el('span', 'sign');
+    sign.setAttribute('aria-hidden', 'true');
+    sign.append(glyph(PRIORITY_GLYPH[row.priority] || 'none'));
+    const mid = el('span', 'map-first-mid');
+    mid.append(el('b', null, row.cve));
+    if (opts.where) mid.append(el('span', null, opts.where));
+    btn.append(sign, el('span', 'visually-hidden', row.priority || 'not rated yet'), mid);
+    const pc = el('span', 'map-first-pc', pct(row.epss));
+    pc.append(el('small', null, 'likely'));
+    btn.append(pc);
+    btn.addEventListener('click', opts.open);
+    li.append(btn);
+    return li;
+  }
+
+  // A list with its head, its one line of why, the first 20 and "Show all".
+  function cveList(box, { title, id, why, rows, node, key, again }) {
+    const head = el('div', 'map-first-head');
+    const h = el('h2', null, title);
+    if (id) h.id = id;
+    head.append(h, el('span', 'latest-count', fmtInt(rows.length)));
+    box.append(head);
+    if (why) box.append(el('p', 'map-first-why', why));
+    // an order of work, so an ordered list; the role keeps it a list in
+    // browsers that drop it with the list style
+    const list = el('ol', 'map-first-list');
+    list.setAttribute('role', 'list');
+    const all = shownAll.has(key);
+    const shown = all ? rows : rows.slice(0, FIRST_SHORT);
+    list.style.setProperty('--rank-w', String(shown.length).length + 'ch');
+    shown.forEach((row, i) => list.append(node(row, i + 1)));
+    box.append(list);
+    if (rows.length > FIRST_SHORT) {
+      const more = el('button', 'link', all ? 'Show less' : 'Show all ' + fmtInt(rows.length));
+      more.type = 'button';
+      more.dataset.focusKey = 'more-' + key;
+      more.addEventListener('click', () => {
+        if (all) shownAll.delete(key);
+        else shownAll.add(key);
+        again();
+        const next = document.querySelector('[data-focus-key="more-' + key + '"]');
+        if (next) next.focus({ preventScroll: true });
+      });
+      box.append(more);
+    }
+  }
+
+  // The CVEs of the world that could be about one system, or about all of
+  // them: never counted as the reader's own.
+  function couldNode(system) {
+    return (row, rank) =>
+      cveRowNode(row, {
+        rank,
+        key: 'could-' + (system ? system.id : '') + '-' + row.cve,
+        where: row.name,
+        open: () => ctx.openWorldCve(row, system),
+      });
+  }
+
+  function renderFirst(state) {
+    const box = document.getElementById('map-first');
+    const wide = (document.getElementById('map-area').clientWidth || 0) >= FIRST_MIN_WIDTH;
+    const open = !selected && wide;
+    const rows = open ? firstRows(state) : [];
+    const could = open && !(ctx.currentFilter && ctx.currentFilter()) ? ctx.could().rows : [];
+    box.replaceChildren();
+    box.hidden = !rows.length && !could.length;
+    const again = () => renderFirst(state);
+    if (rows.length) {
+      const byId = new Map(state.drawing.systems.map((s) => [s.id, s]));
+      const world = !state.drawing.systems.some((s) => s.kind !== INTERNET);
+      const filter = ctx.currentFilter ? ctx.currentFilter() : null;
+      const urgent = rows[0].priority === 'P1+' || rows[0].priority === 'P1';
+      cveList(box, {
+        title: world
+          ? 'Worldwide this week'
+          : filter === 'hand'
+            ? 'Check by hand'
+            : filter
+              ? rows[0].priority
+              : urgent
+                ? 'Fix first'
+                : 'Nothing urgent, the rest',
+        id: 'map-first-title',
+        // why a row stands where it stands, so a lower chance above a higher
+        // one is no riddle: in a drawing the deadline and the dependents lead
+        why: world
+          ? 'Attacked ones first, then the most likely.'
+          : 'Attacked ones first, then the shortest deadline, then what most systems depend on.',
+        rows,
+        key: 'first',
+        again,
+        node: (row, rank) => {
+          if (world) return couldNode(null)(row, rank);
+          const system = byId.get(row.system);
+          const due = { 3: '3 days', 14: '14 days', 60: '60 days' }[row.days] || '';
+          const li = cveRowNode(row, {
+            rank,
+            key: 'first-' + row.system + '-' + row.cve,
+            where: (system ? system.name : '') + (due ? ' · ' + due : ''),
+            open: () =>
+              ctx.openCve(row, system ? [{ text: 'Open ' + system.name, main: false, run: () => ctx.select(row.system) }] : []),
+          });
+          const btn = li.firstChild;
+          const mark = (on) => {
+            const tile = document.querySelector('.tile[data-id="' + row.system + '"]');
+            if (tile) tile.classList.toggle('hot', on);
+          };
+          btn.addEventListener('pointerenter', () => mark(true));
+          btn.addEventListener('pointerleave', () => mark(false));
+          btn.addEventListener('focus', () => mark(true));
+          btn.addEventListener('blur', () => mark(false));
+          return li;
+        },
+      });
+    }
+    if (could.length) {
+      cveList(box, {
+        title: 'Could be yours',
+        id: rows.length ? null : 'map-first-title',
+        why: 'From the world list, for the boxes marked “?”. Press a box and name its product to know.',
+        rows: could,
+        key: 'could',
+        again,
+        node: couldNode(null),
+      });
+    }
+  }
+
   // The card at the side: the details of the selected system, the same parts
   // the list carries (details.js), with its own head, its CVEs and the things
   // dragging can do as buttons too.
@@ -627,7 +795,27 @@ export function createMap(ctx) {
     card.append(
       line('Reachable', reach ? reachText(reach, byId) || 'unknown' : 'unknown until the knowledge is loaded')
     );
-    card.append(versionField(ctx, state, system, { label: true, key: 'card-' }));
+    const info = state.systemInfo && state.systemInfo.get(selected);
+    const could = ctx.could().bySystem.get(selected) || [];
+    const unnamed = !!info && (info.state === 'no_product' || info.state === 'unknown_product') && !notLookedUp(state.knowledge, system);
+    // without a product nothing can be looked up, so that is the question; the
+    // version is the next one
+    if (unnamed) card.append(whichProduct(system, could));
+    if (!unnamed || info.state === 'unknown_product') {
+      card.append(versionField(ctx, state, system, { label: true, key: 'card-' }));
+    }
+    if (could.length) {
+      const box = el('div', 'map-card-could');
+      cveList(box, {
+        title: 'Could be yours',
+        why: 'From the world list: what a ' + kindName(state.knowledge, system.kind) + ' can have. Name the product to see only yours.',
+        rows: could,
+        key: 'could-' + selected,
+        again: () => renderCard(state),
+        node: couldNode(system),
+      });
+      card.append(box);
+    }
 
     // what would help, the priority change first
     const help = helpNode(ctx, state, state.knowledge, system, (offer) =>
@@ -635,50 +823,38 @@ export function createMap(ctx) {
     );
     if (help) card.append(help);
 
-    // its CVEs, in order of priority, the first 20 and "Show all". The ones
-    // to check by hand stand in the same list, with the sign of their real
-    // priority and the words "check by hand" (task 60).
+    // its CVEs, in order of priority, the certain ones before the ones to check
+    // by hand: the same rows as the list beside the drawing
     const rows = state.findings.filter((r) => r.system === selected);
     const handRows = (state.unsure || []).filter((r) => r.system === selected);
     if (rows.length || handRows.length) {
-      card.append(el('p', 'map-card-label', 'Its CVEs'));
-      const shown = cardAll ? rows : rows.slice(0, 20);
-      for (const row of shown) {
-        const li = el('div', 'map-card-cve');
-        const s = el('span', 'sign');
-        s.setAttribute('aria-hidden', 'true');
-        s.append(glyph(PRIORITY_GLYPH[row.priority] || 'none'));
-        li.append(s);
-        li.append(el('span', null, row.cve || 'unnamed'));
-        if (row.base && row.base !== row.priority) {
-          const why = (row.reasons || []).find((r) => r.code === 'lowered');
-          // the reason already says "was P1. …", so it stands as it is
-          li.append(el('span', 'map-card-was', why ? why.text : 'was ' + row.base));
-        }
-        card.append(li);
-      }
-      const room = cardAll ? handRows.length : Math.max(0, 20 - shown.length);
-      for (const row of handRows.slice(0, room)) {
-        const li = el('div', 'map-card-cve');
-        const s = el('span', 'sign');
-        s.setAttribute('aria-hidden', 'true');
-        s.append(glyph(PRIORITY_GLYPH[row.priority] || 'none'));
-        li.append(s);
-        li.append(el('span', null, row.cve || 'unnamed'));
-        li.append(el('span', 'map-card-hand', 'check by hand'));
-        card.append(li);
-      }
-      const all = rows.length + handRows.length;
-      if (all > 20) {
-        const more = el('button', 'link', cardAll ? 'Show less' : 'Show all ' + all);
-        more.type = 'button';
-        more.dataset.focusKey = 'card-more';
-        more.addEventListener('click', () => {
-          cardAll = !cardAll;
-          renderCard(state);
-        });
-        card.append(more);
-      }
+      const box = el('div', 'map-card-could');
+      const settled = !!system.version || rows.length > 0;
+      cveList(box, {
+        title: settled ? 'Its CVEs' : 'Could be yours',
+        why: settled ? '' : 'Every CVE of ' + system.name + '. Give the version to see only yours.',
+        rows: [...rows, ...handRows],
+        key: 'own-' + selected,
+        again: () => renderCard(state),
+        node: (row, rank) => {
+          const lowered = (row.reasons || []).find((r) => r.code === 'lowered');
+          return cveRowNode(row, {
+            rank,
+            key: 'card-cve-' + row.cve,
+            // the reason already says "was P1. …", so it stands as it is
+            where:
+              row.sure === false
+                ? 'check by hand'
+                : lowered
+                  ? lowered.text
+                  : row.base && row.base !== row.priority
+                    ? 'was ' + row.base
+                    : specialReason(row),
+            open: () => ctx.openCve(row),
+          });
+        },
+      });
+      card.append(box);
     }
 
     // uses, used by and often used with
@@ -703,7 +879,6 @@ export function createMap(ctx) {
     // fix is above a version), the repairsText line beside it, and one action:
     // set the version, or, when it is a "later than" and there is no version to
     // set, open the small choice that asks which version runs now.
-    const info = state.systemInfo && state.systemInfo.get(selected);
     if (info && info.update && info.update.version && rows.length) {
       const upd = info.update;
       const later = !!upd.later_than;
@@ -754,6 +929,27 @@ export function createMap(ctx) {
     card.append(removeButton(ctx, state, state.knowledge, system, { class: 'map-card-remove' }));
   }
 
+  // The question of a box without a product: the products of the CVEs that
+  // could be about it, the most urgent first, and a field for any other.
+  function whichProduct(system, could) {
+    const box = el('div', 'map-card-which');
+    box.append(el('p', 'map-card-label', 'Which product is it?'));
+    const choices = productsOf(could).slice(0, 5);
+    if (choices.length) {
+      const wrap = el('div', 'map-card-choices');
+      for (const product of choices) {
+        const btn = el('button', 'btn', product.name);
+        btn.type = 'button';
+        btn.dataset.focusKey = 'which-' + system.id + '-' + product.id;
+        btn.addEventListener('click', () => ctx.setProduct(system, product));
+        wrap.append(btn);
+      }
+      box.append(wrap);
+    }
+    box.append(productField(ctx, system, { key: 'card-', placeholder: choices.length ? 'Another product' : 'Name the product' }));
+    return box;
+  }
+
   function line(dt, dd) {
     const wrap = document.createElement('p');
     wrap.className = 'map-card-line';
@@ -776,7 +972,7 @@ function readForm() {
 }
 function readArrangement() {
   const v = readStored(window.localStorage, ARRANGE_KEY);
-  return ['layers', 'reach', 'urgency'].includes(v) ? v : 'layers';
+  return ['layers', 'urgency'].includes(v) ? v : 'layers';
 }
 function write(key, value) {
   writeStored(window.localStorage, key, value);

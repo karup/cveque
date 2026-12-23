@@ -16,10 +16,10 @@ test('the layers curve runs down from the upper into the lower', () => {
   assert.equal(p2.y, a.y + 0.45 * dy);
 });
 
-test('the reach and urgency curves bow to the side', () => {
+test('the curves of the urgency bow to the side', () => {
   const a = { x: 0, y: 0 };
   const b = { x: 100, y: 100 };
-  for (const mode of ['reach', 'urgency']) {
+  for (const mode of ['urgency']) {
     const [, p1, p2] = curve(a, b, mode);
     const cx = (a.x + b.x) / 2 + 0.12 * (b.y - a.y);
     const cy = (a.y + b.y) / 2 - 0.12 * (b.x - a.x);

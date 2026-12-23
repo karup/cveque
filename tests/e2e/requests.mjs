@@ -123,7 +123,8 @@ async function main() {
     await happened('the file is read', async () => (await page.ev(`document.getElementById('file-note').textContent`)).includes('scan.txt'));
     await sleep(400);
     await page.ev(`document.querySelector('#table-body .x').click()`);
-    await happened('the detail of a CVE opens', async () => await page.ev(`document.querySelector('#table-body tr.detail .box .desc') !== null`));
+    await happened('the detail of a CVE opens', async () => await page.ev(`document.querySelector('#cve-panel .cp-facts') !== null`));
+    await page.ev(`document.querySelector('.cp-close').click()`);
     await sleep(400);
     await page.ev(`document.getElementById('export-btn').click()`);
     await sleep(200);

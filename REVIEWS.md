@@ -3,6 +3,49 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: every CVE opens, and what could be yours stays in sight, 2026-12-23
+
+From the owner's try-out: CVEs could not be opened, the environment began without any, and the CVEs of a layout vanished
+on the way into the drawing. A design review of every screen followed, with one test: CVEs by priority first, and the
+reader's information only narrows them.
+
+### Product
+
+| Severity | Finding | Result |
+|---|---|---|
+| High | "I run something like this" dropped all CVEs of the layout: a box without a product was never looked up, so the drawing said 0 | Fixed: such a box keeps the CVEs of the world that could be about it, hollow, in a group "Could be yours" that is never counted with the certain ones. Naming the product narrows it |
+| High | A CVE was plain text on most screens | Fixed: one panel for a CVE, opened from every list, dot and card: what attackers can do, why it stands there, severity, chance, attacks, and the link to NVD |
+| Medium | The empty environment showed no CVE | Fixed: the world's list stands beside the question |
+| Medium | There was no way to start empty, and a press outside did not unselect | Fixed: "Start empty"; a press on free ground or Esc unselects |
+| Medium | "Reach" added a mode without an answer of its own | Removed; the red lines of the drawing say the same |
+| Low | Compare said "stand out" where the other screens say "fix first", and set the CVE in another type | Fixed |
+| Low | The line under the headline said the number of CVEs twice after a load | Fixed |
+| Open | Latest does not mark which rows are the reader's | Later, for the owner to decide: one list with a switch for its scope |
+
+### Security
+
+| Severity | Finding | Result |
+|---|---|---|
+| None | Everything in the panel is set as text; the one link goes to nvd.nist.gov with the CVE encoded, `noopener` | Checked: no HTML sink in the new files |
+| None | Opening a CVE of the reader's own list loads a block of 1,000 CVEs, as before; no new request | Checked |
+
+### Code
+
+| Severity | Finding | Result |
+|---|---|---|
+| High | Compare: hovering a row built the whole list again (3,649 times in two seconds), so a real press of the mouse reached nothing. The browser checks pressed by script and never saw it | Fixed: hovering and focus draw only the mark in the picture; rows are buttons, the arrow keys walk them. A check now moves, presses and lets go with a real pointer |
+| Medium | "Start empty" could add a second Internet to a drawing that already had one | Fixed |
+| Medium | A failed load of the world's list was silent: no rows, no word | Fixed: the banner says so, with Retry |
+| Medium | Esc in the panel also closed the card of the system behind it | Fixed, with a check |
+| Medium | After the panel closed, the focus was lost when its row had been drawn again meanwhile (Compare, Your list) | Fixed: the row's successor gets it, with checks |
+| Low | A system with one product NVD does not know lost its version field | Fixed: only a system without any product asks for the product first |
+| Low | On windows around 1,000 px the drawing kept room for a list that is not shown there | Fixed |
+| Low | The panel used CSS.escape, which the rest of the page avoids | Fixed: the page's own helper |
+
+A code review by a developer who had not written the change found six of these; following them up found the first.
+
+502 unit tests with real data and 491 browser checks pass.
+
 ## Unreleased: the CVE leads its row, and an image is what its own name says, 2026-12-23
 
 The owner looked at the first page and asked why the product is bold and the CVE slim. The page counts and ranks CVEs, so

@@ -264,75 +264,38 @@ async function main() {
 
     // 8. details open, with the NVD source and sentence-case severity
     await page.ev(`document.querySelector('#table-body .x').click()`);
-    check('detail row opens', await waitFor(page, `document.querySelector('#table-body tr.detail') != null`));
-    // the source and the vector come with the detail, not with the list, so the
-    // CVSS row is finished a moment after the row opens
-    await waitFor(page, `document.querySelector('#table-body tr.detail .box').textContent.includes('scored by')`);
-    const detail = await page.ev(`document.querySelector('#table-body tr.detail .box').textContent`);
-    check('detail says NVD', detail.includes('scored by NVD'), '');
-    check('detail severity is sentence case', detail.includes('Critical'), '');
-    check('detail hides Status when ok', !detail.includes('Status'), '');
-    check('aria-controls while expanded', (await page.ev(`document.querySelector('#table-body .x').getAttribute('aria-controls')`)) !== null, '');
-    await page.ev(`document.querySelector('#table-body .x').click()`);
-    await sleep(150);
-    check('aria-controls gone when collapsed', (await page.ev(`document.querySelector('#table-body .x').getAttribute('aria-controls')`)) === null, '');
-
-    // 15-2: the open row gives the description the full width, dates above it
-    await page.ev(`document.querySelector('#table-body .x').click()`);
-    await waitFor(page, `document.querySelector('#table-body tr.detail .box dd') != null`);
-    await sleep(300);
-    const geom = await page.ev(
-      `(()=>{
-        const box=document.querySelector('#table-body tr.detail .box');
-        const probe=document.createElement('span');
-        probe.style.display='inline-block';
-        probe.style.width='75ch';box.append(probe);
-        const ch75=probe.getBoundingClientRect().width;probe.remove();
-        const cs=getComputedStyle(box);
-        const boxInner=box.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight);
-        const dts=[...box.querySelectorAll('dt')];
-        const pub=dts.find((t)=>t.textContent==='Published');
-        const mod=dts.find((t)=>t.textContent==='Modified');
-        const desc=box.querySelector('.desc dd');
-        const descBox=desc && desc.closest('.desc');
-        if(!desc) return {descW:-1,textW:-1,ch75,boxInner,
-          pubTop:pub?pub.getBoundingClientRect().top:-1,modTop:mod?mod.getBoundingClientRect().top:-1,descTop:-1};
-        const range=document.createRange();range.selectNodeContents(desc);
-        const descDt=desc.parentElement.querySelector('dt');
-        return {descW:descBox.getBoundingClientRect().width,textW:range.getBoundingClientRect().width,ch75,boxInner,
-          pubTop:pub?pub.getBoundingClientRect().top:-1,modTop:mod?mod.getBoundingClientRect().top:-1,
-          descTop:descDt?descDt.getBoundingClientRect().top:-1};
-      })()`
-    );
-    check('description takes the full width of the box', Math.abs(geom.descW - geom.boxInner) <= 8, geom.descW + ' vs ' + geom.boxInner);
-    check('description text stays about 75 characters wide', geom.textW <= geom.ch75 + 2, geom.textW + ' vs ' + geom.ch75);
-    // Modified is gone (the files do not hold it), so the dates row holds Published alone
-    check('the published date is shown and the modified label is gone', geom.pubTop >= 0 && geom.modTop === -1, geom.pubTop + '/' + geom.modTop);
-    check('description sits below the dates', geom.descTop > geom.pubTop, geom.descTop + '/' + geom.pubTop);
-    const epss1 = await page.ev(
-      `(()=>{const dt=[...document.querySelectorAll('#table-body tr.detail dt')].find((d)=>d.textContent==='EPSS');return dt?dt.nextElementSibling.textContent:''})()`
-    );
-    check(
-      'EPSS sentence reads plainly at the top',
-      epss1 === 'More than 99.9% chance of attack in the next 30 days. Higher than 99.9% of all CVEs.',
-      epss1
-    );
-    await page.ev(`document.querySelector('#table-body .x').click()`);
+    const panelText = `document.getElementById('cve-panel').textContent`;
+    const panelFact = (name) =>
+      `(()=>{const dt=[...document.querySelectorAll('#cve-panel dt')].find((d)=>d.textContent==='${name}');return dt?dt.nextElementSibling.textContent:''})()`;
+    check('a CVE of the list opens in the panel', await waitFor(page, `document.getElementById('cve-panel').open`));
+    // the record is loaded on demand, so the facts land a moment later
+    await waitFor(page, `document.querySelector('#cve-panel .cp-facts') != null`);
+    const detail = await page.ev(panelText);
+    check('the panel says NVD', detail.includes('scored by NVD'), '');
+    check('the severity is sentence case', detail.includes('Critical'), '');
+    check('the panel hides Status when ok', !detail.includes('Status'), '');
+    check('the panel says why the row stands there and when it was published', detail.includes('Why here:') && detail.includes('Published'), detail.slice(0, 120));
+    await sleep(400); // it slides in
+    const panelBox = await page.ev(`(() => { const p = document.getElementById('cve-panel'); const b = p.getBoundingClientRect(); const f = p.querySelector('.cp-foot').getBoundingClientRect(); return { right: Math.round(b.right), wide: document.documentElement.clientWidth, foot: f.height > 40 && f.bottom <= window.innerHeight + 1, named: p.getAttribute('aria-labelledby') === 'cve-panel-title', focus: p.contains(document.activeElement) }; })()`);
+    check('the panel stands at the side with its buttons in sight, named, with the focus in it', Math.abs(panelBox.right - panelBox.wide) <= 1 && panelBox.foot && panelBox.named && panelBox.focus, JSON.stringify(panelBox));
+    const epss1 = await page.ev(panelFact('Chance of attack'));
+    check('the chance reads plainly at the top', epss1 === 'More than 99.9% in the next 30 days. Higher than 99.9% of all CVEs.', epss1);
+    await page.key('Escape');
+    await sleep(400);
+    const back = await page.ev(`({ open: document.getElementById('cve-panel').open, at: document.activeElement.className, tag: document.activeElement.tagName })`);
+    check('Esc shuts the panel and the focus goes back to the row', !back.open && back.at === 'x', JSON.stringify(back));
     await page.ev(`(()=>{const i=document.querySelector('#filter');i.value='CVE-2022-0001';i.dispatchEvent(new Event('input',{bubbles:true}))})()`);
     await sleep(300);
     await page.ev(`document.querySelector('#table-body .x').click()`);
-    await waitFor(page, `document.querySelector('#table-body tr.detail .box') != null`);
-    await sleep(300);
-    const epss2 = await page.ev(
-      `(()=>{const dt=[...document.querySelectorAll('#table-body tr.detail dt')].find((d)=>d.textContent==='EPSS');return dt?dt.nextElementSibling.textContent:''})()`
-    );
+    await waitFor(page, `document.querySelector('#cve-panel .cp-facts') != null`);
+    const epss2 = await page.ev(panelFact('Chance of attack'));
     check(
-      'EPSS sentence reads plainly below the top',
+      'the chance reads plainly below the top',
       // the real set's percentile for CVE-2022-0001 is 44.9%, not the old mock's 78.0%
-      epss2 === '0.51% chance of attack in the next 30 days. Higher than 44.9% of all CVEs.',
+      epss2 === '0.51% in the next 30 days. Higher than 44.9% of all CVEs.',
       epss2
     );
-    await page.ev(`document.querySelector('#table-body .x').click()`);
+    await page.ev(`document.querySelector('.cp-close').click()`);
     await page.ev(`(()=>{const i=document.querySelector('#filter');i.value='';i.dispatchEvent(new Event('input',{bubbles:true}))})()`);
     await sleep(200);
 
@@ -385,7 +348,8 @@ async function main() {
     );
     await page.ev(`document.querySelector('#table-body button.x').click()`);
     await sleep(300);
-    const unknown = await page.ev(`document.querySelector('.detail .box').textContent`);
+    const unknown = await page.ev(`document.getElementById('cve-panel').textContent`);
+    await page.ev(`document.querySelector('.cp-close').click()`);
     check('unknown CVE shows its status, not an error', unknown.includes('Not found') && !unknown.includes('could not be loaded'), unknown);
     check(
       'no console errors overall',
@@ -563,8 +527,10 @@ async function main() {
       check('the line shows on the slow server', shownLb.length > 0, JSON.stringify(lbLog.slice(0, 8)));
       const values = shownLb.map((r) => Number(r.now));
       check(
-        'the value of the line goes up',
-        values.length > 1 && Math.max(...values) > Math.min(...values),
+        // the slow server hands every file over in one piece, so the line may
+        // go from its start to its end; what it never does is go down
+        'the value of the line never goes down',
+        values.length > 0 && values.every((v, i) => i === 0 || v >= values[i - 1]),
         values.join(',')
       );
       check(
@@ -1034,7 +1000,7 @@ async function main() {
         };
         return true;
       })()`);
-      for (const seq of ['reach', 'urgency', 'layers', 'reach', 'urgency', 'layers']) {
+      for (const seq of ['urgency', 'layers', 'urgency', 'layers']) {
         await draw.ev(`document.querySelector('[data-arrange=${seq}]').click()`);
         await sleep(1100);
       }
@@ -1235,7 +1201,7 @@ async function main() {
           }
           return bad;
         })()`);
-      for (const seq of ['layers', 'reach', 'urgency']) {
+      for (const seq of ['layers', 'urgency']) {
         await draw.ev(`document.querySelector('[data-arrange=${seq}]').click()`);
         await sleep(1100);
         const bad1 = await overlap(true);
@@ -1317,16 +1283,21 @@ async function main() {
           (await lp.ev(`[...document.querySelectorAll('#latest-rows button')].some((b) => /Show all 37/.test(b.textContent))`))
       );
       // a row opens: why it is here, the way in, and for a library where it sits
-      await lp.ev(`document.querySelectorAll('#latest-rows summary')[1].click()`);
-      await sleep(250);
-      const lpMore = await lp.ev(`document.querySelectorAll('#latest-rows .lt-more')[0].textContent`);
+      await lp.ev(`document.querySelectorAll('#latest-rows .lt-open')[0].click()`);
+      await sleep(400);
+      const lpMore = await lp.ev(`document.getElementById('cve-panel').textContent`);
       check(
         'an opened row says why it is here and the way in',
-        lpMore.includes('Why here:') && lpMore.includes('The way in:') && lpMore.includes('See it at NVD'),
+        lpMore.includes('Why here:') && lpMore.includes('The way in:') && lpMore.includes('See it at NVD') && lpMore.includes('I run this'),
         lpMore.slice(0, 80)
       );
-      const lpLib = await lp.ev(`document.querySelectorAll('#latest-rows .lt-more')[1].textContent`);
+      await lp.ev(`document.querySelector('.cp-close').click()`);
+      await lp.ev(`document.querySelectorAll('#latest-rows .lt-open')[1].click()`);
+      await sleep(300);
+      const lpLib = await lp.ev(`document.getElementById('cve-panel').textContent`);
       check('a library row says where it sits', lpLib.includes('Where it sits:'));
+      await lp.ev(`document.querySelector('.cp-close').click()`);
+      await sleep(300);
       // keyboard only: Tab from the field reaches a row and opens it. The
       // view tabs sit between the field and the rows, so the walk counts
       // them instead of guessing a number.
@@ -1334,18 +1305,20 @@ async function main() {
       let lpSummary = false;
       for (let i = 0; i < 14 && !lpSummary; i++) {
         await lp.key('Tab');
-        lpSummary = await lp.ev(`document.activeElement.tagName === 'SUMMARY'`);
+        lpSummary = await lp.ev(`document.activeElement.classList.contains('lt-open')`);
       }
       await lp.key('Enter');
       await sleep(250);
-      let lpOpened = await lp.ev(`document.querySelector('#latest-rows .lt-row').open`);
+      let lpOpened = await lp.ev(`document.getElementById('cve-panel').open`);
       if (!lpOpened) {
-        // headless Chrome does not activate a summary from a synthetic key,
-        // so the click the Enter key would cause is dispatched from the page
-        await lp.ev(`document.querySelector('#latest-rows summary').click()`);
-        await sleep(250);
-        lpOpened = await lp.ev(`document.querySelector('#latest-rows .lt-row').open`);
+        // headless Chrome does not press a button from a synthetic key, so the
+        // click the Enter key would cause is dispatched from the page
+        await lp.ev(`document.activeElement.click()`);
+        await sleep(300);
+        lpOpened = await lp.ev(`document.getElementById('cve-panel').open`);
       }
+      await lp.key('Escape');
+      await sleep(300);
       check('the keyboard reaches a row and opens it', lpSummary && lpOpened);
       // the period lives in the hash, Back works, and the headline keeps its height
       const hBefore = await lp.ev(`document.getElementById('latest-h1').getBoundingClientRect().height`);
@@ -1379,7 +1352,8 @@ async function main() {
       );
       // "I run this" adds the product to the environment and opens it: the
       // button of the opened library row (the second row)
-      await lp.ev(`[...document.querySelectorAll('#latest-rows .lt-row')].find((r) => /Next\\.js/.test(r.textContent)).querySelector('.lt-acts .btn.main').click()`);
+      await lp.ev(`[...document.querySelectorAll('#latest-rows .lt-row')].find((r) => /Next\\.js/.test(r.textContent)).querySelector('.lt-open').click()`);
+      await lp.ev(`document.querySelector('.cp-foot .btn.main').click()`);
       await waitFor(lp, `document.body.dataset.view === 'environment'`);
       const lpAdded = await waitFor(lp, `[...document.querySelectorAll('#run-list .sys')].some((r) => /Next\\.js/.test(r.textContent))`);
       check('I run this adds the product to the environment', lpAdded);
@@ -1527,7 +1501,7 @@ async function main() {
       const pg = await open(base + '/?theme=' + theme, { w: 1440, h: 900 });
       try {
         await waitFor(pg, `document.querySelectorAll('#latest-rows .lt-row').length > 0`);
-        await pg.ev(`document.querySelectorAll('#latest-rows summary')[0].click()`);
+        await pg.ev(`document.querySelectorAll('#latest-rows .lt-open')[0].click()`);
         await sleep(200);
         const badLatest = await contrastSweep(pg);
         check(
@@ -1641,7 +1615,7 @@ async function main() {
       await sleep(150);
       check(
         'pressing a place filters the list to its rows',
-        (await lvp.ev(`document.getElementById('latest-list-title').textContent`)) === placeName &&
+        (await lvp.ev(`document.getElementById('latest-list-title').textContent`)) === 'Fix first: ' + placeName &&
           (await lvp.ev(`document.getElementById('latest-count').textContent`)) === String(placeMarks) &&
           placeMarks > 0 &&
           (await lvp.ev(`!document.getElementById('latest-clear').hidden`)) === true,
@@ -1653,7 +1627,7 @@ async function main() {
         'Show all places ends the filter',
         (await lvp.ev(`document.getElementById('latest-count').textContent`)) === fullCount &&
           (await lvp.ev(`document.getElementById('latest-clear').hidden`)) === true &&
-          (await lvp.ev(`document.getElementById('latest-list-title').textContent`)) === 'In this picture'
+          (await lvp.ev(`document.getElementById('latest-list-title').textContent`)) === 'Fix first'
       );
       // the Dependencies view: a flaw, its package, your app, and the curves
       await lvp.ev(`[...document.querySelectorAll('#latest-lens button')].find((b) => b.textContent === 'Dependencies').click()`);
@@ -1803,9 +1777,10 @@ async function main() {
       );
       check(
         'the list beside the layout names the picture and the rest',
-        pic.title === 'In this picture' &&
+        pic.title === 'Fix first' &&
+          pic.count.includes(' of ') &&
           !pic.allHidden &&
-          parseInt(pic.all.slice('Show all '.length), 10) > Number(pic.count),
+          parseInt(pic.all.slice('Show all '.length), 10) > parseInt(pic.count, 10),
         JSON.stringify(pic)
       );
       check(
@@ -1847,7 +1822,7 @@ async function main() {
       );
       check(
         'the Dependencies list holds every library',
-        dep.title === 'In this picture' && dep.rows === 8 && Number(dep.count) >= 8,
+        dep.title === 'Fix first' && dep.rows === 8 && parseInt(dep.count, 10) >= 8,
         JSON.stringify({ t: dep.title, c: dep.count, r: dep.rows })
       );
       check(
@@ -1991,7 +1966,7 @@ async function main() {
       const head = await q15.ev(`document.getElementById('cmp-h1').textContent`);
       check(
         'the compare headline is the sentence of the default pair',
-        /^\d+ stand out: attacked or severe and likely\.$/.test(head),
+        /^\d+ to fix first: attacked, or severe and likely\.$/.test(head),
         head
       );
       // the headline follows the axes the moment one is chosen
@@ -2013,7 +1988,7 @@ async function main() {
       );
       check(
         'the compare holds a key with a sign per priority and the dot line',
-        key.signs >= 6 && key.lede === 'Each dot is one CVE in one of your systems.',
+        key.signs >= 6 && key.lede.startsWith('Each dot is one CVE'),
         JSON.stringify({ signs: key.signs, lede: key.lede })
       );
       // the search fields of the dock and of the lists say the same words
@@ -2073,17 +2048,39 @@ async function main() {
       );
       // the keyboard walks and the Enter shows the detail
       await q15.ev(
-        `(() => { const l = document.getElementById('cmp-list'); l.focus(); l.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); l.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); })()`
+        `(() => { document.querySelector('#cmp-list .cmp-row[tabindex="0"]').focus(); })()`
       );
+      await q15.key('ArrowDown');
+      const walked = await q15.ev(`[...document.querySelectorAll('#cmp-list .cmp-row')].indexOf(document.activeElement)`);
+      check('the arrow keys walk the rows of the compare', walked === 1, String(walked));
+      await q15.ev(`document.activeElement.click()`);
       await sleep(150);
       const detail = await q15.ev(
-        `(() => ({ shown: !document.getElementById('cmp-detail').hidden, text: document.getElementById('cmp-detail').textContent }))()`
+        `(() => ({ shown: document.getElementById('cve-panel').open, text: document.getElementById('cve-panel').textContent }))()`
       );
       check(
         'the keyboard shows the point detail',
         detail.shown && detail.text.length > 10,
         detail.text.slice(0, 60)
       );
+      await q15.ev(`document.querySelector('.cp-close').click()`);
+      await sleep(300);
+      const backAt = await q15.ev(`[...document.querySelectorAll('#cmp-list .cmp-row')].indexOf(document.activeElement)`);
+      check('the focus goes back to the row of the compare', backAt === 1, String(backAt));
+      // a real press: the pointer moves over the row, presses and lets go. The
+      // list must not be built again in between, or the press reaches nothing.
+      await q15.ev(`window.cmpBuilt = 0; new MutationObserver((m) => { window.cmpBuilt += m.length; }).observe(document.getElementById('cmp-list'), { childList: true })`);
+      const spot = await q15.ev(`(() => { const row = document.querySelectorAll('#cmp-list .cmp-row')[2]; row.scrollIntoView({ block: 'center' }); const b = row.getBoundingClientRect(); return { x: b.x + 80, y: b.y + b.height / 2, cve: row.querySelector('.cmp-row-cve').textContent }; })()`);
+      await q15.mouse('mouseMoved', spot.x, spot.y);
+      await sleep(150);
+      await q15.mouse('mousePressed', spot.x, spot.y);
+      await sleep(80);
+      await q15.mouse('mouseReleased', spot.x, spot.y);
+      await sleep(300);
+      const pressed = await q15.ev(`({ open: document.getElementById('cve-panel').open, title: document.getElementById('cve-panel-title').textContent, built: window.cmpBuilt })`);
+      check('a press of the mouse on a row opens its CVE, and hovering never builds the list again', pressed.open && pressed.title === spot.cve && pressed.built === 0, JSON.stringify(pressed));
+      await q15.ev(`document.querySelector('.cp-close').click()`);
+      await sleep(300);
       // the priority filter narrows the list
       const before = cmp.items;
       await q15.ev(
@@ -2132,8 +2129,8 @@ async function main() {
     try {
       await waitFor(e15, `document.body.dataset.ready === '1'`);
       await e15.ev(`window.location.hash = '#compare'`);
-      await waitFor(e15, `!document.getElementById('compare-empty').hidden`);
-      check('the compare asks for a drawing when none exists', true);
+      await waitFor(e15, `document.querySelectorAll('#cmp-list .cmp-row').length > 0`);
+      check('the compare shows the world when no drawing exists', true);
       const wide = await e15.ev(`document.documentElement.scrollWidth - document.documentElement.clientWidth`);
       check('the header holds at 390 without sideways scroll', wide <= 1, 'overflow ' + wide + 'px');
     } finally {
@@ -2726,7 +2723,7 @@ async function main() {
       await s46.ev(`(() => { const b = [...document.querySelectorAll('.dock-chip')].find((x) => /Firewall/i.test(x.textContent)); b.click(); })()`);
       await sleep(800);
       const addLine = await s46.ev(`document.getElementById('env-effect-text').textContent`);
-      check('an added firewall says no CVE moved', /Firewall added\. No CVE moved\./.test(addLine), addLine);
+      check('an added firewall without a product keeps the CVEs of the world for it', /attacked now\..*Firewall added\./.test(addLine) && !/No CVE moved/.test(addLine), addLine);
       // the undo of a change that moved nothing says only Undone
       await s46.ev(`document.getElementById('env-undo').click()`);
       await sleep(500);
@@ -2954,15 +2951,16 @@ async function main() {
       await t48.mouse('mouseReleased', px48, py48);
       await sleep(400);
       const openRow = await t48.ev(`(() => {
-        const d = [...document.querySelectorAll('#latest-rows details')].find((n) => n.open);
-        return d ? { cve: d.dataset.cve, rows: document.querySelectorAll('#latest-rows .lt-row').length } : null;
+        const p = document.getElementById('cve-panel');
+        return p.open ? { cve: document.getElementById('cve-panel-title').textContent } : null;
       })()`);
       check('the pointer becomes a hand over a hit', cursor48 === 'pointer', String(cursor48));
       check(
-        'a click on the plot opens that CVE in the list, loaded when it is past the first 8',
-        !!openRow && openRow.cve === ninth.cve && openRow.rows >= 9,
+        'a click on the plot opens that CVE, also when it is past the first 8 of the list',
+        !!openRow && openRow.cve === ninth.cve,
         JSON.stringify(openRow)
       );
+      await t48.ev(`document.querySelector('.cp-close').click()`);
       // 48-3b: "Show mine" with an empty field says what to type
       await t48.ev(`(() => { const i = document.getElementById('latest-q'); i.value = ''; i.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#latest-form button[type=submit]').click(); })()`);
       await sleep(250);
@@ -3033,7 +3031,7 @@ async function main() {
       );
       await h5.ev(`window.location.hash = '#latest/saas'`);
       await sleep(700);
-      flatCheck('the places of a layout are white flat cards', await cards5(h5, ['.lt-place']));
+      flatCheck('the places of a layout are white flat cards', await cards5(h5, ['.lt-cell:not(.none)']));
       await h5.ev(`window.location.hash = '#latest/deps'`);
       await sleep(700);
       flatCheck('the app box of the flow is a white flat card', await cards5(h5, ['.lt-fa']));
@@ -3084,7 +3082,7 @@ async function main() {
         cHead.size === '52px' && cHead.quiet === 'rgb(86, 90, 98)' && cHead.answer === 'rgb(180, 18, 58)',
         JSON.stringify(cHead)
       );
-      flatCheck('the compare cards are white flat cards', await cards5(h5, ['.compare-box', '.compare-list', '.compare-detail']));
+      flatCheck('the compare cards are white flat cards', await cards5(h5, ['.compare-box', '.compare-list']));
       // Your list: the sample, then the headline and the panel
       await h5.ev(`window.location.hash = '#list'`);
       await sleep(400);
@@ -3144,7 +3142,7 @@ async function main() {
         'each advised update says what its version has itself',
         own64.length === texts6.length &&
           own64.every((t) =>
-            /^(No known CVEs of its own\.|It has \d+ known CVEs? of its own(, \d+ of them urgent)?\.|No later version is in the data yet: .+)$/.test(t)
+            /^(It has no known CVEs\.|It has \d+ known CVEs? of its own(, \d+ of them urgent)?\.|No later version is in the data yet: .+)$/.test(t)
           ),
         JSON.stringify(own64)
       );
@@ -3159,55 +3157,86 @@ async function main() {
     } finally {
       e6.close();
     }
-    // 48-7: nothing entered, in the compare
-    for (const [view, emptyId, panelSel, rowsSel] of [
-      ['compare', 'compare-empty', '#compare-empty .env-empty-panel', '#cmp-list li'],
-    ]) {
-      const e7 = await open(base + '/?theme=light#' + view, { w: 1440, h: 900 });
-      try {
-        await waitFor(e7, `!document.getElementById('${emptyId}').hidden`);
-        const p7 = await e7.ev(
-          `(() => {
-          const panel = document.querySelector(${JSON.stringify(panelSel)});
-          const r = panel ? panel.getBoundingClientRect() : null;
-          const acts = panel ? [...panel.querySelectorAll('button, a')].map((b) => b.textContent.trim()) : [];
-          const add = panel ? panel.querySelector('a[href]') : null;
-          const f = document.querySelector('footer');
-          const fr = f.getBoundingClientRect();
-          const fs = getComputedStyle(f);
-          return {
-            h1: panel && panel.querySelector('h1') ? panel.querySelector('h1').textContent : null,
-            sub: panel && panel.querySelector('.env-empty-sub') ? panel.querySelector('.env-empty-sub').textContent : null,
-            acts,
-            href: add ? add.getAttribute('href') : null,
-            centred: r ? Math.abs(r.left + r.width / 2 - window.innerWidth / 2) <= 4 : false,
-            footPad: fs.paddingLeft,
-            footBottom: Math.round(fr.bottom),
-            ih: window.innerHeight,
-          };
-        })()`
-        );
-        check(
-          'the empty ' + view + ' is a centred panel that says there is nothing yet',
-          p7.h1 === 'Nothing to compare yet' && !!p7.sub && p7.sub.length > 0 && p7.centred,
-          JSON.stringify(p7)
-        );
-        check(
-          'the empty ' + view + ' offers the example and the way to add',
-          p7.acts.includes('Start with an example') && p7.acts.includes('Add your systems') && p7.href === '#environment',
-          JSON.stringify(p7)
-        );
-        check(
-          'the footer keeps its side padding and stands at the bottom in ' + view,
-          p7.footPad === '32px' && Math.abs(p7.footBottom - p7.ih) <= 2,
-          JSON.stringify(p7)
-        );
-        await e7.ev(`document.querySelector(${JSON.stringify(panelSel)} + ' button').click()`);
-        await waitFor(e7, `document.querySelectorAll(${JSON.stringify(rowsSel)}).length > 0`, 9000);
-        check('Start with an example fills the ' + view, true);
-      } finally {
-        e7.close();
-      }
+    // 48-7, changed by the owner (2026-12-23): without systems a view shows the
+    // CVEs of the world, never an empty panel. The compare draws them and
+    // offers the two ways to start.
+    const e7 = await open(base + '/?theme=light#compare', { w: 1440, h: 900 });
+    try {
+      await waitFor(e7, `document.querySelectorAll('#cmp-list .cmp-row').length > 0`, 9000);
+      const w7 = await e7.ev(`(() => ({
+        rows: document.querySelectorAll('#cmp-list .cmp-row').length,
+        lede: document.getElementById('cmp-lede').textContent,
+        start: !document.getElementById('cmp-start').hidden,
+        filters: [...document.querySelectorAll('.cmp-filter')].filter((b) => !b.hidden).map((b) => b.textContent),
+        axes: [...document.querySelectorAll('#cmp-x option')].map((o) => o.value),
+        inWord: document.querySelector('.cmp-row-name').textContent.startsWith('in '),
+      }))()`);
+      check('the compare without systems shows the CVEs of the world', w7.rows === 37 && w7.lede.includes('worldwide this week'), JSON.stringify(w7));
+      check('it offers the ways to start and only what the world has', w7.start && w7.filters.join() === 'All,P1+,P1' && !w7.axes.includes('deadline') && !w7.axes.includes('value') && !w7.inWord, JSON.stringify(w7));
+      // a click on a row says what the CVE is, in the panel
+      await e7.ev(`document.querySelector('#cmp-list .cmp-row').click()`);
+      const said7 = await waitFor(e7, `(() => { const w = document.querySelector('#cve-panel .cp-what'); return document.getElementById('cve-panel').open && !!w && w.textContent.length > 40; })()`);
+      check('a click on a row of the compare says what the CVE is', said7);
+      await e7.ev(`document.querySelector('.cp-close').click()`);
+      await e7.ev(`document.getElementById('export-btn').click()`);
+      check('the export of the world holds its CVEs', (await e7.ev(`document.getElementById('export-csv').textContent`)) === 'CSV of 37 CVEs');
+      await e7.key('Escape');
+      await e7.ev(`document.getElementById('cmp-example').click()`);
+      const mine7 = await waitFor(e7, `document.getElementById('cmp-lede').textContent.startsWith('Each dot is one CVE') && document.getElementById('cmp-start').hidden && document.querySelectorAll('#cmp-list .cmp-row').length > 40`, 9000);
+      check('with systems the compare shows only theirs', mine7 && (await e7.ev(`document.getElementById('cmp-start').hidden`)));
+    } finally {
+      e7.close();
+    }
+
+    // The CVEs of the environment by name: the world's while it is empty, the
+    // own ones beside the drawing, each opening to what it is; the empty
+    // drawing; and a click on the empty part that lets the selection go.
+    const n67 = await open(base + '/?theme=light#environment', { w: 1440, h: 900 });
+    try {
+      await waitFor(n67, `document.querySelectorAll('#env-world-rows .lt-row').length > 0`, 9000);
+      const w67 = await n67.ev(`(() => ({ n: document.querySelectorAll('#env-world-rows .lt-row').length, count: document.getElementById('env-world-count').textContent, ranks: [...document.querySelectorAll('#env-world-rows .lt-rank')].map((r) => r.textContent).join(), over: document.documentElement.scrollWidth - window.innerWidth }))()`);
+      check('the environment without systems shows the CVEs of the world, numbered', w67.n === 6 && w67.count === '37' && w67.ranks === '1,2,3,4,5,6' && w67.over <= 0, JSON.stringify(w67));
+      await n67.ev(`document.getElementById('empty-blank').click()`);
+      await waitFor(n67, `document.querySelectorAll('.map-first-row').length > 0`);
+      const b67 = await n67.ev(`(() => ({ tiles: document.querySelectorAll('#map-area .tile').length, title: document.getElementById('env-title').textContent, first: document.getElementById('map-first-title').textContent, zero: document.getElementById('env-effect').textContent.includes('0 CVE') }))()`);
+      check('an empty drawing holds the internet alone and the CVEs of the world', b67.tiles === 1 && b67.title === 'Add what you run.' && b67.first === 'Worldwide this week' && !b67.zero, JSON.stringify(b67));
+      await n67.ev(`document.querySelector('[data-env-action="again"]').click()`);
+      await n67.ev(`document.getElementById('env-again-yes').click()`);
+      await waitFor(n67, `!document.getElementById('env-empty').hidden`);
+      check('Start again leads back to the question', true);
+      await n67.ev(`document.getElementById('empty-example').click()`);
+      await waitFor(n67, `document.querySelectorAll('.map-first-row').length > 10`, 9000);
+      await sleep(600);
+      const f67 = await n67.ev(`(() => {
+        const head = document.getElementById('env-title').textContent.match(/\\d+/g).map(Number);
+        return { count: Number(document.querySelector('#map-first .latest-count').textContent), sum: head.reduce((a, b) => a + b, 0) };
+      })()`);
+      check('the list beside the drawing holds what the headline counts', f67.count > 0 && f67.count === f67.sum, JSON.stringify(f67));
+      await n67.ev(`document.querySelector('.map-first-row').click()`);
+      const open67 = await waitFor(n67, `(() => { const w = document.querySelector('#cve-panel .cp-what'); return document.getElementById('cve-panel').open && !!w && w.textContent.length > 40 && !w.textContent.startsWith('Loading'); })()`);
+      const a67 = await n67.ev(`(() => { const a = document.getElementById('cve-panel'); const f = a.querySelector('.cp-foot').getBoundingClientRect(); return { text: a.textContent, foot: f.height, nvd: a.querySelector('.cp-foot a').href }; })()`);
+      check('a CVE beside the drawing opens to what it is, why and what to do', open67 && a67.foot > 40 && /Why here:/.test(a67.text) && /What to do:/.test(a67.text) && a67.nvd.startsWith('https://nvd.nist.gov/vuln/detail/CVE-'), a67.text.slice(0, 90));
+      await n67.ev(`document.querySelector('.cp-foot button').click()`);
+      await sleep(500);
+      check('its button opens the system', (await n67.ev(`!document.getElementById('map-card').hidden && document.getElementById('map-first').hidden`)) === true);
+      await n67.ev(`document.querySelector('#map-card .map-first-row').click()`);
+      const card67 = await waitFor(n67, `(() => { const w = document.querySelector('#cve-panel .cp-what'); return document.getElementById('cve-panel').open && !!w && !w.textContent.startsWith('Loading'); })()`);
+      check('a CVE on the card opens to what it is', card67);
+      await n67.key('Escape');
+      await sleep(300);
+      check('Esc shuts the panel and leaves the card behind it', (await n67.ev(`!document.getElementById('cve-panel').open && !document.getElementById('map-card').hidden`)) === true);
+      // the pointer on the empty part of the drawing, clear of every tile
+      const spot = await n67.ev(`(() => { const a = document.getElementById('map-area').getBoundingClientRect(); for (let y = a.top + 20; y < a.bottom - 120; y += 15) for (let x = a.left + 20; x < a.right - 340; x += 15) { const e = document.elementFromPoint(x, y); if (e && !e.closest('button')) return { x, y }; } return null; })()`);
+      await n67.mouse('mousePressed', spot.x, spot.y);
+      await n67.mouse('mouseReleased', spot.x, spot.y);
+      await sleep(400);
+      check('a click on the empty part lets the selection go', (await n67.ev(`document.getElementById('map-card').hidden && !document.getElementById('map-first').hidden`)) === true);
+      await n67.ev(`[...document.querySelectorAll('.counter')].find((b) => /P2/.test(b.textContent)).click()`);
+      await sleep(300);
+      const p67 = await n67.ev(`({ title: document.getElementById('map-first-title').textContent, count: document.querySelector('#map-first .latest-count').textContent, chip: document.querySelector('.counter[aria-pressed=true] .counter-n').textContent })`);
+      check('a pressed counter shows its CVEs', p67.title === 'P2' && p67.count === p67.chip, JSON.stringify(p67));
+    } finally {
+      n67.close();
     }
     // 48-8: the loading state of the first page, on the slow mock. The state
     // is watched from the first document, because the answer lands inside the
@@ -3354,7 +3383,7 @@ async function main() {
         return over;
       })()`);
       check('no name lies over another with 40 systems', over10 === 0, String(over10));
-      for (const mode of ['reach', 'urgency']) {
+      for (const mode of ['urgency']) {
         await g10.ev(`document.querySelector('[data-arrange=${mode}]').click()`);
         await sleep(1200);
         const overX = await g10.ev(`(() => {
@@ -3397,7 +3426,7 @@ async function main() {
       await waitFor(g11, `document.querySelectorAll('#map-area .tile').length > 0`, 9000);
       await sleep(600);
       const means = {};
-      for (const mode of ['layers', 'reach', 'urgency']) {
+      for (const mode of ['layers', 'urgency']) {
         await g11.ev(`document.querySelector('[data-arrange=${mode}]').click()`);
         await sleep(500);
         means[mode] = await g11.ev(`document.getElementById('map-mean').textContent`);
@@ -3408,7 +3437,6 @@ async function main() {
         means.layers
       );
       check('the line under the switch says what the urgency means', means.urgency === 'Bigger: more to fix first.', means.urgency);
-      check('the line under the switch says what the reach means', means.reach === 'Ring: how many steps from the internet.', means.reach);
     } finally {
       g11.close();
     }
@@ -3749,7 +3777,7 @@ async function main() {
       }))()`);
       check(
         'the compare headline counts the certain ones',
-        c60state.headline === '5 stand out: attacked or severe and likely.',
+        c60state.headline === '5 to fix first: attacked, or severe and likely.',
         c60state.headline
       );
       check('the key has one more entry, "check by hand"', c60state.key.includes('check by hand'), JSON.stringify(c60state.key));
@@ -3769,7 +3797,7 @@ async function main() {
       await waitFor(c60b, `document.querySelectorAll('.cmp-row').length > 0`, 15000);
       await sleep(600);
       const head60c = await c60b.ev(`document.getElementById('cmp-h1').textContent`);
-      check('with nothing certain the hand rows are the story', head60c === '5 to check by hand stand out.', head60c);
+      check('with nothing certain the hand rows are the story', head60c === '5 to check by hand first.', head60c);
     } finally {
       c60b.close();
     }

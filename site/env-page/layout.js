@@ -1,12 +1,11 @@
 // The arrangement of the drawing, with no DOM: positions from the drawing
-// alone, so the same drawing always gives the same picture. Three modes:
+// alone, so the same drawing always gives the same picture. Two modes:
 // "Layers" (the internet at the top, then by depth, spread out with a floor
-// behind each row), "Reach" (ellipses by how many steps from the internet) and
-// "Urgency" (the most urgent in the middle, packed without overlap). No two
+// behind each row) and "Urgency" (the most urgent in the middle, packed without overlap). No two
 // tiles or names overlap; up to forty systems fit without scrolling by getting
 // smaller. The formulas follow the prototype's layout, rewritten readable.
 
-import { depths, hops, INTERNET } from '../env/graph.js';
+import { depths, INTERNET } from '../env/graph.js';
 
 const PAD = 34; // the margin around the picture, in px
 const LABEL = 96; // room at the left edge for the floor label ("Layer 4")
@@ -112,67 +111,6 @@ function placeLayers(drawing, groups, width, height) {
   return { positions, size, floors, scale };
 }
 
-// Reach: ellipses by the number of steps from the internet. Each system sits
-// near the angle of the one that uses it, as a tree; the ellipses are filled
-// and labelled; the unreachable ones stand in a column at the right.
-function placeReach(drawing, width, height) {
-  const hop = hops(drawing);
-  const all = ordered(drawing);
-  const far = all.filter((s) => hop.get(s.id) === null || hop.get(s.id) === undefined);
-  const side = far.length ? 104 : 0;
-  const cx = (width - side) / 2;
-  const cy = height / 2;
-  const max = Math.max(1, ...all.map((s) => (hop.get(s.id) ?? 0)));
-  const rxBox = (width - side) / 2 - 46;
-  const ry = height / 2 - 42;
-  const at2 = (h) => (max === 1 ? 0.8 : 0.4 + (0.6 * (h - 1)) / (max - 1));
-  const positions = new Map();
-  const sizes = new Map();
-  const rings = [];
-  const scale = clamp(Math.min(width / 900, height / 520), 0.5, 0.95);
-  // the tree: each system belongs to one user a step closer
-  const kids = new Map(all.map((s) => [s.id, []]));
-  for (const s of all) {
-    const h = hop.get(s.id);
-    if (h == null || h === 0) continue;
-    const parents = drawing.systems.filter((u) => u.uses.includes(s.id) && (hop.get(u.id) ?? 9) === h - 1);
-    if (parents.length) kids.get(parents[0].id).push(s.id);
-  }
-  const wide = (id) => Math.max(1, kids.get(id).reduce((sum, k) => sum + wide(k), 0));
-  const fan = (id, a0, a1) => {
-    const list = kids.get(id);
-    const sum = list.reduce((s2, k) => s2 + wide(k), 0);
-    let a = a0;
-    for (const k of list) {
-      const w = ((a1 - a0) * wide(k)) / sum;
-      const ang = a + w / 2;
-      const h = hop.get(k);
-      positions.set(k, { x: cx + Math.cos(ang) * rxBox * at2(h), y: cy + Math.sin(ang) * ry * at2(h) });
-      sizes.set(k, TILE * scale);
-      fan(k, a, a + w);
-      a += w;
-    }
-  };
-  for (const s of all.filter((t) => hop.get(t.id) === 0)) {
-    positions.set(s.id, { x: cx, y: cy });
-    sizes.set(s.id, TILE * scale);
-    fan(s.id, -2.6, -2.6 + 2 * Math.PI);
-  }
-  for (let h = 1; h <= max; h++) {
-    rings.push({ cx, cy, rx: rxBox * at2(h), ry: ry * at2(h), label: h === 1 ? '1 step' : h + ' steps' });
-  }
-  // the unreachable column at the right
-  if (far.length) {
-    const x = width - 70;
-    far.forEach((s, i) => {
-      positions.set(s.id, { x, y: 62 + (i + 0.5) * Math.min(120, (height - 62) / far.length) });
-      sizes.set(s.id, TILE * 0.75);
-    });
-  }
-  relax(positions, sizes, TILE * scale, width, height, 120, { extra: 50, bottom: 10 });
-  return { positions, size: TILE * scale, sizes, floors: [], rings, scale, unreachable: far.length ? 'Not reachable' : null };
-}
-
 // Urgency: the largest (most P1+ and P1) in the middle, packed without
 // overlap, on a spiral then relaxed, no randomness.
 function placeUrgency(drawing, weights, width, height) {
@@ -228,7 +166,7 @@ function placeUrgency(drawing, weights, width, height) {
     }
   }
   relax(pos, sizes, TILE, width, height, 300, { extra: 50, bottom: 10 });
-  return { positions: pos, size: TILE, sizes, floors: [], rings: [], scale: 1, unreachable: null };
+  return { positions: pos, size: TILE, sizes, floors: [], scale: 1 };
 }
 
 /**
@@ -322,6 +260,5 @@ export function computeLayout(drawing, { mode = 'layers', width, height, rank, w
     }
     return { ...res, size: MIN_SIZE, mode };
   }
-  if (mode === 'reach') return { ...placeReach(drawing, width, height), mode };
   return { ...placeUrgency(drawing, weights, width, height), mode };
 }

@@ -173,7 +173,7 @@ test('the headline follows the axes and the filter, and never says zero stand ou
   const f = (over) => Object.assign({ priority: 'P2', days: 14 }, over);
   const rows = [f(), f(), f({ priority: 'P1+' }), f({ priority: 'P1' })];
   // the default pair and no filter: the sentence of today
-  assert.equal(headlineText(rows, at('epss'), at('cvss'), 'all'), '2 stand out: attacked or severe and likely.');
+  assert.equal(headlineText(rows, at('epss'), at('cvss'), 'all'), '2 to fix first: attacked, or severe and likely.');
   // the same pair with nothing standing out: the true sentence of the axes
   assert.equal(headlineText([f(), f()], at('epss'), at('cvss'), 'all'), '2 CVEs by attack likelihood and CVSS score.');
   // another pair: the two axes named
@@ -202,10 +202,10 @@ test('the compare headline counts the certain ones, and with none the hand is th
   );
   // a certain P1+ stands out, with hand rows beside it
   const both = [f({ priority: 'P1+' }), f({ hand: true })];
-  assert.equal(headlineText(both, at('epss'), at('cvss'), 'all'), '1 stands out: attacked or severe and likely.');
+  assert.equal(headlineText(both, at('epss'), at('cvss'), 'all'), '1 to fix first: attacked, or severe and likely.');
   // nothing certain at all: the ones to check by hand are the story (task 60)
   const handOnly = [f({ priority: 'P1+', hand: true }), f({ hand: true }), f({ hand: true })];
-  assert.equal(headlineText(handOnly, at('epss'), at('cvss'), 'all'), '1 to check by hand stands out.');
+  assert.equal(headlineText(handOnly, at('epss'), at('cvss'), 'all'), '1 to check by hand first.');
   assert.equal(headlineText([f({ hand: true })], at('epss'), at('cvss'), 'all'), '1 CVE to check by hand.');
   // and the points carry the hand flag to the picture
   const out = comparePoints(

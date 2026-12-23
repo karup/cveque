@@ -9,6 +9,13 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- A CVE opens in one panel at the side, from every list, dot and card of the page.
+- "Could be yours": a system without a product or a version keeps the CVEs of the
+  world that could be about it, hollow and never counted with the certain ones.
+- The environment starts with the world's CVEs in order of priority, a numbered
+  list stands beside the drawing, and "Start empty" gives an empty drawing.
+- Compare says "to fix first", as the other screens do. "Reach" is gone from the
+  drawing.
 - The CVE leads every row of the first page in bold, the product stands beside it.
 - An image of a compose file is the program its own name says: `gitlab-runner` is no
   longer taken for GitLab, nor `postgres-exporter` for PostgreSQL.

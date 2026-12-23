@@ -485,7 +485,7 @@ export function toCsv(rows) {
         row.epss ? row.epss.percentile ?? '' : '',
         row.kev ? row.kev.added ?? '' : '',
         row.kev ? row.kev.due ?? '' : '',
-        row.kev ? (row.kev.ransomware ? 'yes' : 'no') : '',
+        row.kev && row.kev.ransomware !== null ? (row.kev.ransomware ? 'yes' : 'no') : '',
         row.status ?? '',
         row.reason ?? '',
       ]

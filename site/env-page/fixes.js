@@ -10,42 +10,23 @@
 // name, ten rows at first, then "Show N more". They are never mixed into the
 // sure counts.
 //
-// The open rows are kept between renders, so an answer arriving does not shut
-// what the reader has open.
+// A row opens its CVE in the panel of the page (site/cve-panel.js).
 
-import { el, glyph, iconNode, plural, fmtDate, ownSentence } from './dom.js';
+import { el, glyph, iconNode, plural, ownSentence } from './dom.js';
 import { judge, inOrder } from '../env/brain.js';
 import { INTERNET } from '../env/graph.js';
-import { canSentence } from '../env/does.js';
 import { updateText, repairsText } from '../version-text.js';
 import { specialReason } from '../words.js';
+import { WHY_WORDS } from './about.js';
+import { pct } from '../latest/model.js';
 
 // The sign of each priority, as on the list page.
 const PRIORITY_GLYPH = { 'P1+': 'p1x', P1: 'p1', P2: 'p2', P3: 'p3', P4: 'p4' };
 const FILTER_PRIORITY = { p1: 'P1', p2: 'P2', p3: 'P3', p4: 'P4' };
 
-// What each doubt of a maybe finding says, in words. The "update" doubt is
-// about the exact update or patch level the CVE names, which the version you
-// run may or may not carry: "A later update may fix it" was wrong for someone
-// who runs the old one (task 60).
-const WHY_WORDS = {
-  platform: 'Applies only together with other software',
-  update: 'Depends on the exact update or patch level',
-  version: 'Depends on your exact version',
-};
-
 // The rows of the "Check by hand" list at a time, then "Show N more", as the
 // sure groups do; a system can hold more than a thousand of them.
 const HAND_STEP = 10;
-
-// What each estimated fact means, for the line that explains it.
-const ESTIMATED_WORDS = {
-  kev: 'whether attackers use it',
-  automatable: 'whether the attack can be automated (assumed no)',
-  impact: 'how much control it gives (assumed full)',
-  network: 'whether it works over the network',
-  weakness: 'the type of weakness',
-};
 
 // The sign of one priority, without a number (the row's id and reason carry
 // the rest of the line).
@@ -68,24 +49,14 @@ function deadlineSmall(days) {
   return 'at the next upgrade';
 }
 
-// The detail id of one CVE row: ids are letters, digits and dashes, so the
-// system id and the CVE id are safe to join.
-function detailId(systemId, cve) {
-  return 'cvedet-' + systemId + '-' + cve;
-}
-
 export function createFixes(ctx) {
   const $ = (id) => document.getElementById(id);
   const list = $('fix-list');
-  const openCves = new Set(); // system id + CVE
   const shownMore = new Set(); // system ids whose CVE list is fully shown
   let showAllGroups = false; // the five-groups-at-first switch
+  let couldShownAll = false; // the "Could be yours" list in full
   let handShownAll = false; // the "Check by hand" list in full
   let pendingFocus = null; // a focus key to put the cursor on after a render
-
-  function cveKey(systemId, cve) {
-    return systemId + '\u0000' + cve;
-  }
 
   function matchesFilter(row, filter) {
     if (!filter || filter === 'hand') return true;
@@ -162,6 +133,10 @@ export function createFixes(ctx) {
       const rows = st.unsure.filter((r) => (showHand ? true : matchesFilter(r, filter)));
       if (rows.length) sections.push(handGroup(st, rows));
     }
+
+    // what could be about the systems without a product, from the world list
+    const could = filter ? [] : ctx.could().rows;
+    if (could.length) sections.push(couldGroup(could));
 
     if (!sections.length) {
       list.replaceChildren(emptyNote(st, filter));
@@ -250,16 +225,51 @@ export function createFixes(ctx) {
     return section;
   }
 
+  // The CVEs of the world that could be about a system whose product nobody has
+  // named: the same rows, never counted with the certain ones.
+  function couldGroup(rows) {
+    const section = el('section', 'fix-group fix-could');
+    const head = el('div', 'fix-group-head');
+    const text = el('div', 'fix-head-text');
+    text.append(
+      el('span', 'fix-head-name', 'Could be yours'),
+      el('span', 'fix-head-update', 'From the world list. Name the product of a system to see only yours.')
+    );
+    head.append(text, el('span', 'fix-head-deadline', plural(rows.length, 'CVE')));
+    section.append(head);
+    const ul = el('ul', 'fix-cves');
+    for (const row of couldShownAll ? rows : rows.slice(0, HAND_STEP)) {
+      const li = el('li', 'fix-cve');
+      const btn = el('button', 'fix-cve-row');
+      btn.type = 'button';
+      btn.setAttribute('aria-haspopup', 'dialog');
+      btn.dataset.focusKey = 'could-list-' + row.cve;
+      btn.append(prioritySign(row.priority), el('span', 'fix-cve-id', row.cve), el('span', 'fix-cve-reason', row.name));
+      btn.append(el('span', 'fix-cve-days', pct(row.epss) + ' likely'), el('span', 'fix-cve-pr', row.priority));
+      btn.addEventListener('click', () => ctx.openWorldCve(row));
+      li.append(btn);
+      ul.append(li);
+    }
+    section.append(ul);
+    if (!couldShownAll && rows.length > HAND_STEP) {
+      const more = el('button', 'fix-more', 'Show ' + (rows.length - HAND_STEP) + ' more');
+      more.type = 'button';
+      more.dataset.focusKey = 'more-could';
+      more.addEventListener('click', () => {
+        couldShownAll = true;
+        ctx.render();
+      });
+      section.append(more);
+    }
+    return section;
+  }
+
   function cveRow(st, row, hand) {
     const li = el('li', 'fix-cve');
-    const key = cveKey(row.system, row.cve);
-    const isOpen = openCves.has(key);
-    const result = st.byCve.get(row.cve);
 
     const btn = el('button', 'fix-cve-row');
     btn.type = 'button';
-    btn.setAttribute('aria-expanded', String(isOpen));
-    btn.setAttribute('aria-controls', detailId(row.system, row.cve));
+    btn.setAttribute('aria-haspopup', 'dialog');
     btn.dataset.focusKey = 'cve-' + row.system + '-' + row.cve;
     btn.append(prioritySign(row.priority));
     btn.append(el('span', 'fix-cve-id', row.cve));
@@ -280,73 +290,9 @@ export function createFixes(ctx) {
     if (row.priority && row.base && row.priority !== row.base) {
       btn.append(el('span', 'fix-cve-was', 'was ' + row.base));
     }
-    btn.addEventListener('click', () => {
-      if (openCves.has(key)) openCves.delete(key);
-      else openCves.add(key);
-      ctx.render();
-    });
+    btn.addEventListener('click', () => ctx.openCve(row));
     li.append(btn);
-
-    if (isOpen) li.append(cveDetail(st, row, result, hand));
     return li;
-  }
-
-  function cveDetail(st, row, result, hand) {
-    const box = el('div', 'fix-cve-detail');
-    box.id = detailId(row.system, row.cve);
-
-    // the priority the lookup gave, with the reason it gave
-    const why = result && (result.priority_reason || result.reason);
-    if (row.priority) {
-      box.append(
-        el('p', 'fix-prio', 'Priority ' + row.priority + (why ? ': ' + why : ''))
-      );
-    }
-    // what attackers can do, from the library's words for its first CWE
-    const can = result ? canSentence(result.facts, st.does) : '';
-    if (can) box.append(el('p', 'fix-can', can));
-    // what changed here, and why, when the environment lowered it
-    const lowered = (row.reasons || []).find((r) => r.code === 'lowered');
-    if (lowered) box.append(el('p', 'fix-lowered', lowered.text));
-    // CISA's deadline is extra information, with the reasons that drive it
-    box.append(el('p', 'fix-deadline', 'CISA’s deadline: ' + deadlineText(row.days) + '.'));
-
-    const ul = el('ul', 'fix-reasons');
-    for (const r of row.reasons || []) ul.append(el('li', null, r.text));
-    box.append(ul);
-
-    if (hand) {
-      const why = WHY_WORDS[row.why] || row.why;
-      if (why) box.append(el('p', 'fix-why', why));
-    }
-    if (row.triage) {
-      box.append(el('p', 'fix-triage', 'Look for signs of compromise first, and save evidence'));
-    }
-    const fixed = st.fixedIn.get(cveKey(row.system, row.cve));
-    box.append(el('p', 'fix-fixed', fixed ? 'Fixed in ' + fixed : 'No fixed version yet'));
-    if (result && result.kev) {
-      const kev = result.kev;
-      const bits = [];
-      if (kev.added) bits.push('added ' + fmtDate(kev.added));
-      // a date that has passed is named as a memory: "was due 24 Dec 2021"
-      const dueDate = kev.due ? new Date(kev.due) : null;
-      const passed = !!dueDate && !Number.isNaN(dueDate.getTime()) && dueDate < new Date();
-      if (kev.due) bits.push((passed ? 'was due ' : 'due ') + fmtDate(kev.due));
-      let text = 'CISA lists it as attacked';
-      if (bits.length) text += ' (' + bits.join(', ') + ')';
-      if (kev.ransomware) text += ', ransomware';
-      box.append(el('p', 'fix-kev', text + '.'));
-    }
-    if (row.estimated && row.estimated.length) {
-      const words = row.estimated.map((e) => ESTIMATED_WORDS[e] || e);
-      box.append(el('p', 'fix-estimated', 'Worked out instead of known: ' + words.join(', ') + '.'));
-    }
-    const link = el('a', 'nvd-link', 'Open in NVD');
-    link.href = 'https://nvd.nist.gov/vuln/detail/' + encodeURIComponent(row.cve);
-    link.target = '_blank';
-    link.rel = 'noopener';
-    box.append(link);
-    return box;
   }
 
   function emptyNote(st, filter) {

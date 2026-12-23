@@ -34,8 +34,10 @@ export function createTiles(ctx) {
     if (system.kind === INTERNET) return system.name;
     const info = state.systemInfo && state.systemInfo.get(system.id);
     const fix = tileStateText(info, counts);
+    const could = (ctx.could().bySystem.get(system.id) || []).length;
+    const maybe = could ? ', ' + could + ' CVEs could be yours' : '';
     const reachText = reach ? reach.text : '';
-    return system.name + ', ' + fix + (reachText ? ', ' + reachText : '');
+    return system.name + ', ' + fix + maybe + (reachText ? ', ' + reachText : '');
   }
 
   function render(state, layout, opts) {
@@ -82,7 +84,7 @@ export function createTiles(ctx) {
       // the tile is not clean, and the attacked CVEs are real but not certain
       if (!isInternet && (counts.handP1plus || 0) > 0) btn.classList.add('hand1x');
       const total = counts.p1plus + counts.p1 + counts.p2 + counts.p3 + counts.p4 + counts.unscored;
-      if (!total) btn.classList.add('bare'); // no ring, the name sits closer
+      if (!total && !ctx.could().bySystem.has(id)) btn.classList.add('bare'); // no ring, the name sits closer
       btn.append(iconNode(system.kind, system.name, ctx.lineIcons));
       const name = el('span', 'tile-name', tileLabel(system.name));
       name.setAttribute('aria-hidden', 'true');

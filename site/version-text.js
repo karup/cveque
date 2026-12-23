@@ -51,7 +51,7 @@ export function ownText(v) {
       ? "No later version is in the data yet: look at the vendor's page."
       : '';
   }
-  if (v.own === 0) return 'No known CVEs of its own.';
+  if (v.own === 0) return 'It has no known CVEs.';
   const base =
     'It has ' + v.own + (v.own === 1 ? ' known CVE of its own' : ' known CVEs of its own');
   if (typeof v.own_urgent === 'number' && v.own_urgent > 0) {

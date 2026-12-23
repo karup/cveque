@@ -63,6 +63,7 @@ export function startLoadBar({ api } = {}) {
   let active = false;
   let saved = ''; // the text of the date slot before the words
   let lastPct = 0; // the whole percent the line shows now
+  let soFar = null; // {loaded, total} of the last message, for the moment the line appears
   let showTimer = 0;
   let hideTimer = 0;
 
@@ -90,6 +91,8 @@ export function startLoadBar({ api } = {}) {
     saved = dateSlot.textContent === WORDS ? saved : dateSlot.textContent;
     dateSlot.textContent = WORDS;
     status.textContent = SAY_LOADING;
+    // what was loaded during the wait counts: the line never starts at 0 then
+    if (soFar) paint(soFar.loaded, soFar.total);
     line.hidden = false;
   }
 
@@ -118,6 +121,7 @@ export function startLoadBar({ api } = {}) {
     if (!Number.isFinite(loaded) || loaded < 0) return;
     if (!Number.isFinite(total) || total < 0) return;
     active = true;
+    soFar = { loaded, total };
     if (state === 'idle') {
       // the wait runs from the first load of the visit, whatever the loads
       // in between do: the line shows only if one still runs at its end

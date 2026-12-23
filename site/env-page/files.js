@@ -170,6 +170,7 @@ export function createFiles(ctx) {
   const dialog = $('env-start-again');
   $('env-again-yes').addEventListener('click', () => {
     if (dialog) dialog.close();
+    ctx.leaveBlank();
     ctx.setDrawing(() => emptyDrawing(), '');
     // the note stands after the change it belongs to, with its Undo (task 61)
     ctx.showNote({ text: 'Started again.', undo: true });

@@ -195,11 +195,35 @@ const CUT_AT = 329;
 const TERMINAL = /[.!?…"'`]$/;
 
 function description(t) {
-  const s = String(t.description ?? '');
+  return descriptionText(t.description);
+}
+
+/** The text of a record, cut at a word when the data cut it. */
+export function descriptionText(text) {
+  const s = String(text ?? '');
   const trimmed = s.trimEnd();
   if (s.length < CUT_AT || TERMINAL.test(trimmed)) return trimmed;
   const cut = trimmed.slice(0, trimmed.lastIndexOf(' '));
   return (cut.trim() ? cut : trimmed) + ' …';
+}
+
+/**
+ * One row of the overview in the shape the list export writes (logic.js,
+ * toCsv): the score and the chance as objects, the readable product name, the
+ * day CISA listed it. The overview does not say more, so the rest stays empty.
+ */
+export function exportRow(t) {
+  return {
+    priority: t.priority,
+    cve: t.cve,
+    vendor: '',
+    product: t.name || '',
+    cvss: t.cvss == null ? null : { score: t.cvss },
+    epss: t.epss == null ? null : { score: t.epss },
+    kev: t.kev_added ? { added: t.kev_added, due: null, ransomware: null } : null,
+    status: 'ok',
+    reason: '',
+  };
 }
 
 /**

@@ -183,9 +183,6 @@ async function main() {
       await loadMap(pg);
       const tag = theme + '-1440';
       await pg.shot(path.join(SHOTS, 'map-start-' + tag + '.webp'), true);
-      await pg.ev(`document.querySelector('[data-arrange=reach]').click()`);
-      await sleep(900); // let the tiles glide to their new places
-      await pg.shot(path.join(SHOTS, 'map-reach-' + tag + '.webp'), true);
       await pg.ev(`document.querySelector('[data-arrange=urgency]').click()`);
       await sleep(900);
       await pg.shot(path.join(SHOTS, 'map-urgency-' + tag + '.webp'), true);
