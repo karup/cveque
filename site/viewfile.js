@@ -159,9 +159,11 @@ export function isViewFile(text) {
 }
 
 // The file name a view saves under, with the day: cveque-view-2026-12-22.json.
+// The day is the reader's own local day, not the UTC one: in the evening the
+// file must not carry tomorrow's date (task 61).
 export function viewFileName(date = new Date()) {
-  const y = date.getUTCFullYear();
-  const m = String(date.getUTCMonth() + 1).padStart(2, '0');
-  const d = String(date.getUTCDate()).padStart(2, '0');
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
   return `cveque-view-${y}-${m}-${d}.json`;
 }

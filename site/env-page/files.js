@@ -9,7 +9,7 @@
 
 import { fromFile, readCompose } from '../env/files.js';
 import { emptyDrawing } from '../env/graph.js';
-import { extractCves } from '../logic.js';
+import { extractCves, looksLikePackageList, PACKAGE_LIST_NOTE } from '../logic.js';
 import { isViewFile } from '../viewfile.js';
 
 // The same limit the saved files carry: over it, a compose or saved file is
@@ -63,8 +63,12 @@ export function createFiles(ctx) {
       try {
         const text = await file.text();
         const loaded = readCompose(text, knowledge);
-        if (loaded.notes.length) ctx.showNote(loaded.notes.join(' '));
         ctx.setDrawing(() => loaded.drawing, file.name + ' opened');
+        // the notes of the file stand after the change they came with (task 61)
+        if (loaded.notes.length) {
+          ctx.showNote(loaded.notes.join(' '));
+          ctx.render();
+        }
       } catch (err) {
         ctx.showNote((err && err.message) || 'That file could not be read');
         ctx.render();
@@ -80,8 +84,12 @@ export function createFiles(ctx) {
       if (isSavedEnv(text)) {
         try {
           const loaded = fromFile(text);
-          if (loaded.notes.length) ctx.showNote(loaded.notes.join(' '));
           ctx.setDrawing(() => loaded.drawing, file.name + ' opened');
+          // the notes of the file stand after the change they came with (task 61)
+          if (loaded.notes.length) {
+            ctx.showNote(loaded.notes.join(' '));
+            ctx.render();
+          }
         } catch (err) {
           ctx.showNote((err && err.message) || 'That file could not be read');
           ctx.render();
@@ -91,7 +99,7 @@ export function createFiles(ctx) {
         // the undo; a JSON report of CVE IDs is a list, and goes there too
         forwardToList(file);
       } else {
-        notAViewOrList(file);
+        notAViewOrList(file, text);
       }
       return;
     }
@@ -106,13 +114,18 @@ export function createFiles(ctx) {
       forwardToList(file);
       return;
     }
-    notAViewOrList(file);
+    notAViewOrList(file, text);
   }
 
   // Neither a saved view nor a list of CVEs: the reader stays where they are,
-  // and the quiet line under the headline says what the file is not.
-  function notAViewOrList(file) {
-    ctx.showNote(file.name + ' is not a saved view or a list of CVEs.');
+  // and the quiet line under the headline says what the file is. A package
+  // list gets its own answer (task 61).
+  function notAViewOrList(file, text) {
+    ctx.showNote(
+      looksLikePackageList(file.name, text)
+        ? PACKAGE_LIST_NOTE
+        : file.name + ' is not a saved view or a list of CVEs.'
+    );
     ctx.render();
   }
 
@@ -127,8 +140,12 @@ export function createFiles(ctx) {
       if (!res.ok) throw new Error('The example could not be loaded');
       const text = await res.text();
       const loaded = fromFile(text);
-      if (loaded.notes.length) ctx.showNote(loaded.notes.join(' '));
       ctx.setDrawing(() => loaded.drawing, 'Example company loaded');
+      // the notes of the example stand after the change they came with (task 61)
+      if (loaded.notes.length) {
+        ctx.showNote(loaded.notes.join(' '));
+        ctx.render();
+      }
     } catch (err) {
       ctx.showNote((err && err.message) || 'The example could not be loaded');
       ctx.render();
@@ -151,8 +168,10 @@ export function createFiles(ctx) {
   const dialog = $('env-start-again');
   $('env-again-yes').addEventListener('click', () => {
     if (dialog) dialog.close();
-    ctx.showNote({ text: 'Started again.', undo: true });
     ctx.setDrawing(() => emptyDrawing(), '');
+    // the note stands after the change it belongs to, with its Undo (task 61)
+    ctx.showNote({ text: 'Started again.', undo: true });
+    ctx.render();
   });
   $('env-again-no').addEventListener('click', () => {
     if (dialog) dialog.close();

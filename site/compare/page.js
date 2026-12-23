@@ -533,8 +533,17 @@ export function startComparePage({ env, lineIcons, onSay }) {
     }, 0);
   });
 
-  // The export keeps the certain rows: the environment's export carries the
-  // rows to check by hand with their certainty (site/app.js), and the rows
-  // of the compare hold no facts for those columns.
-  return { render, exportRows: () => findings.filter((f) => !f.hand) };
+  // The export is the store's own findings, the same rows the environment
+  // export builds from (task 61): the compare shows them, and its CSV says
+  // what the environment CSV says, row by row. The picture draws the rows to
+  // check by hand too, so the file holds them; the priority filter holds, as
+  // in the picture.
+  return {
+    render,
+    exportRows: () => {
+      const st = env.store.state;
+      const shown = (r) => filter === 'all' || r.priority === filter;
+      return { rows: (st.findings || []).filter(shown), hand: (st.unsure || []).filter(shown) };
+    },
+  };
 }

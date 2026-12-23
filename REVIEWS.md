@@ -3,6 +3,69 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: no CVE is lost, and small untruths, task 61, 2026-12-22
+
+An independent review tried the page with real use and found seven things; all are fixed. The CVE ID scan now
+reads every dash form (U+2010 to U+2015, the minus sign, the small em dash, the small hyphen, the fullwidth
+hyphen), drops the soft hyphen and the zero width space, and reads a space, an underscore or a line break for
+the dash alike ("CVE-2021-45046", "CVE 2021 45046", "CVE_2021_45046", "CVE-2021-" with a line break before the
+digits), so no CVE a user gives is lost. Everything that starts with "CVE" and has a digit near it but is no
+valid id goes into "not recognised", so the numbers add up; the scan is one pass with bounded separators, and
+10 MB of text is read in about a tenth of a second. A file without IDs now shows its message and clears the
+old result (the task's first choice), and a package list (a lock file, a CycloneDX or SPDX SBOM, told by its
+name or its marks) gets its own answer on both the list page and the environment. The Compare CSV builds its
+rows from the same store findings as the environment export, through one pure module (`site/export.js`), and
+both files are equal row by row for the same drawing. The number sentences follow the number ("1 CVE can wait
+longer", "1 is not rated yet", "1 new CVE"), the saved file names carry the reader's local day, and the note
+belongs to the last change only: `setDrawing` clears the note banner and the note-bearing call sites set the
+drawing before they show a note. Developer self-review from the three seats.
+
+### Product
+
+| Severity | Finding | Result |
+|---|---|---|
+| Low | Item 2 gives two choices ("show the message and clear the old result" or name the old one); the task says choose the first | The first is built: `noIdsAnswer` clears the rows, summary, invalid and source label, re-renders and shows the message on the start screen; the e2e check 61-2 reads the old headline gone and the row count 0 after a plain file is dropped |
+| Low | Item 6 says "Save" (the environment) and "Save view" write "the same name", then names two different names; the two buttons save different things | Interpretation, noted as a departure: the environment's Save writes the saved environment file (`cveque-environment-<local day>.json`, the new `saveEnvironment`), "Save view" keeps the view file (`cveque-view-<local day>.json`); both carry the local day |
+| Low | Item 5: "1 of 2 attacked CVEs are gone" and "N of the M are in libraries" stay plural at 1 | Kept: the counted group reads as plural (notional agreement), and the constructions are pinned by the queue-model and latest-model tests; the task's own examples ("1 CVE are gone", "added to your systems..") are fixed |
+| Low | The range rule of "CVE-2021-44228/45046": what counts as "the rest" | The digit run that follows a valid id behind an immediate "-" or "/" is listed as not recognised ("45046"); a space after the id breaks the link, so table columns do not raise false "not recognised" |
+| Low | The package check must not pre-empt a file that holds IDs | Fixed before the review: the package answer stands only when the scan finds no CVE IDs; a list with IDs is always ranked, and the e2e request tour's `scan.txt` still ranks |
+
+### Security
+
+| Severity | Finding | Result |
+|---|---|---|
+| Low | The new scan and the package check could have added a network ask or a quadratic pass | Checked: both are local work, one pass with bounded separators and a lookahead start regex; the e2e request tour still shows all 89 asks are GETs of the site or of names of the set, with no typed word in any address |
+| Low | The file answers and the package note could have carried file content as markup | Checked: every answer is a constant or built with textContent, the package note is one constant string (`PACKAGE_LIST_NOTE`), and the package check reads only the first 8192 characters; no file text reaches innerHTML |
+| Low | The saved file names could have carried user data | Checked: the name is a constant prefix and the reader's local date parts only; no file content and no system name goes into it |
+| Low | `noIdsAnswer` could have left the old result standing beside the message | Checked: the rows, summary, invalid and source label are cleared before `renderAll`, and the e2e check reads the headline and the row count after the drop |
+
+### Code
+
+| Severity | Finding | Result |
+|---|---|---|
+| Medium | The first implementation looked for "C" and "c" with `indexOf` per chunk: O(n^2) on long runs, and a 10 MB perf test hung (the process was killed) | Fixed: `CVE_START_RE` (`/C(?=[Vv][Ee])/g`) finds the starts natively; measured after the fix: 10 MB of "CVE-" runs in about 100 ms, 10 M en dashes in about 426 ms, 10 MB of ids in about 101 ms, malformed text in about 116 ms |
+| Medium | The malformed hold-back first used the trimmed end of the run, so a "CVE 2021 " at a chunk end was dropped instead of held (the next chunk completes it into an id) | Fixed: the hold-back uses the untrimmed run end; the unit test pins the case ("CVE-21-12" + "34 done") |
+| Low | `findingsTable` lived in `app.js` (DOM-bound), so the item 4 row-equality test could not import it | Fixed: `FINDINGS_HEADER`, `deadlineReason`, `certainText` and `findingsTable` moved to the new pure `site/export.js`; `tests/export-rows.test.js` compares both exports row by row for the same drawing, and the hand rows stay out and the priority filter holds, as before |
+| Low | The note banner was set before `store.change` at four call sites, so an old note could stand after a new change (item 7) | Fixed: `setDrawing` clears the note banner; compose, the saved environment, the example and start again set the drawing first, then show the note and render; `env-undo` clears it too; the e2e check 61-7 reads the old note gone after a saved file is opened |
+| Low | `noIdsAnswer` kept an unused `file` parameter after the package check moved into `scanReportFile` | Fixed: removed; the callers pass the note and the malformed list only |
+
+### Checks
+
+- npm test: 461 tests, 447 pass, 0 fail, 14 skipped (the export- and oracle-gated ones) without the
+  environment; the 14 need data from another repo and were not run. Node 24, Windows.
+- npm run e2e: "e2e: all checks passed" then "requests: all checks passed" (the last line of the run).
+- The scan speed was measured on 10 MB inputs, as the task asks (the numbers are in the Code table).
+- Not tested in Firefox or Safari.
+
+### Maintainer check
+
+- Fixed (Medium): "CVE:2021-44228" and an id with fullwidth digits were in no list at all, and "CVE2021-44228"
+  was only "not recognised". All three are read as ids now; "CVE202144228" stays in "not recognised".
+- Fixed (Medium): the Compare draws the rows to check by hand, but its CSV left them out without a word. The
+  file now holds every row the picture shows, with the reason in the "Certain" column, as in the environment.
+- 35 spellings tried by hand. npm test with the real data: 462 pass, 0 fail, 0 skipped. npm run e2e: 493 checks
+  pass, and the request proof.
+
 ## Unreleased: a CVE to check by hand keeps its priority, task 60, 2026-12-22
 
 A maybe (a CVE whose affected status the data cannot settle) used to lose everything at the "check by hand" list:

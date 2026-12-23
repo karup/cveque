@@ -83,6 +83,14 @@ test('isViewFile tells a view file from the rest', () => {
   assert.equal(isViewFile('not json'), false);
 });
 
-test('the file name carries the day', () => {
-  assert.equal(viewFileName(new Date(Date.UTC(2026, 11, 22))), 'cveque-view-2026-12-22.json');
+test('the file name carries the local day (task 61)', () => {
+  // late in the local evening: the UTC date can be the next day, and the old
+  // name carried it; the name carries the reader's own day. A date built from
+  // local parts has that local day in every timezone, so the check holds
+  // wherever the tests run.
+  const evening = new Date(2026, 11, 22, 23, 30);
+  assert.equal(viewFileName(evening), 'cveque-view-2026-12-22.json');
+  // the month and the day are padded
+  assert.equal(viewFileName(new Date(2026, 0, 5, 8, 0)), 'cveque-view-2026-01-05.json');
+  assert.equal(viewFileName(new Date(2026, 9, 31, 12, 0)), 'cveque-view-2026-10-31.json');
 });

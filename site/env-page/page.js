@@ -42,7 +42,7 @@ const NAME_WORDS = new Map(
     .map((w) => [w.toLowerCase(), w])
 );
 
-export function startEnvPage({ api, onState, saveView } = {}) {
+export function startEnvPage({ api, onState, save } = {}) {
   const $ = (id) => document.getElementById(id);
   const say = makeAnnouncer($('env-status')).say;
 
@@ -190,7 +190,7 @@ export function startEnvPage({ api, onState, saveView } = {}) {
         const linked = connect(next, netId, id);
         return linked.drawing || next;
       },
-      name + (opts.firstPage ? ' added to your systems.' : ' added'),
+      name + (opts.firstPage ? ' added to your systems' : ' added'),
       { focusVersion: true, kind: 'add', systemId: addedId }
     );
   }
@@ -209,6 +209,10 @@ export function startEnvPage({ api, onState, saveView } = {}) {
         : null;
     pendingFocusVersion = !!options.focusVersion;
     pendingFocusSystem = options.systemId || null;
+    // a note belongs to the change it came with: a new change clears the old
+    // one, so "Started again. Undo" never stands beside a later change (task
+    // 61). The note of this change is set after the change, by the caller.
+    noteBanner = null;
     store.change(fn);
   }
 
@@ -506,7 +510,10 @@ export function startEnvPage({ api, onState, saveView } = {}) {
     if (without > 0) {
       count.hidden = false;
       count.textContent =
-        fmtInt(without) + ' CVEs have no product data in NVD. A lookup cannot find them.';
+        fmtInt(without) +
+        ' CVE' +
+        (without === 1 ? ' has' : 's have') +
+        ' no product data in NVD. A lookup cannot find them.';
     } else {
       count.hidden = true;
     }
@@ -536,17 +543,20 @@ export function startEnvPage({ api, onState, saveView } = {}) {
     render();
   });
   $('env-undo').addEventListener('click', () => {
+    // an undo is a change of its own: the note of the last change goes (task 61)
+    noteBanner = null;
     lastChange = { text: 'Undone', kind: 'undo', systemId: null };
     store.undo();
   });
   // the file actions, both as the quiet buttons and in the phone File menu.
-  // "Save" is the Export menu's "Save view": the same action and warning.
+  // "Save" is the environment's own save: the drawing as a saved environment
+  // file (task 61); the Export menu's "Save view" is the view file.
   for (const button of document.querySelectorAll('[data-env-action]')) {
     const action = button.dataset.envAction;
     button.addEventListener('click', () => {
       if (action === 'open') files.openFile();
       else if (action === 'save') {
-        if (saveView) saveView();
+        if (save) save();
       } else if (action === 'again') files.startAgain();
     });
   }

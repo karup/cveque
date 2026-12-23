@@ -331,12 +331,14 @@ test('fmtInt adds thousands separators', () => {
 });
 
 test('findMalformed reports broken-looking ids and leaves ordinary words alone', () => {
+  // "CVE 2021 44228" is an id since task 61 (a space stands for the dash),
+  // so it leaves the list of the broken ones
   assert.deepEqual(
     findMalformed(
       'CVE-2021-44228 cve-21-1234 CVE 2021 44228 CVE-2021-44228123456789012345 ' +
         'see the CVE list and the save-the-CVE note, CVE-2021-44228 again'
     ),
-    ['CVE-21-1234', 'CVE 2021 44228', 'CVE-2021-44228123456789012345']
+    ['CVE-21-1234', 'CVE-2021-44228123456789012345']
   );
   assert.deepEqual(findMalformed('no identifiers here'), []);
   assert.deepEqual(findMalformed(''), []);
@@ -368,11 +370,15 @@ test('malformed candidates survive a chunk boundary with the carry trick', () =>
 });
 
 test('malformedInChunk carries across a slice boundary', () => {
-  const first = 'x'.repeat(70) + ' CVE 2014 01';
+  // a candidate at the chunk end is held back, and the carry completes it;
+  // "CVE 2014 0160" would be an id since task 61, so the broken one here is
+  // a short year split across the boundary
+  const first = 'x'.repeat(70) + ' CVE-21-12';
   const a = malformedInChunk('', first, { final: false });
   assert.equal(a.carry, first.slice(-DEFAULT_OVERLAP));
-  const b = malformedInChunk(a.carry, '60 done', { final: true });
-  assert.ok(b.candidates.includes('CVE 2014 0160'), b.candidates.join(','));
+  assert.deepEqual(a.candidates, [], 'a candidate at the chunk end is held back');
+  const b = malformedInChunk(a.carry, '34 done', { final: true });
+  assert.ok(b.candidates.includes('CVE-21-1234'), b.candidates.join(','));
   // a whole chunk finds the same malformed ids as one pass over the text
   const whole = 'ok CVE-2021-44228 CVE-21-1234';
   const c = malformedInChunk('', whole, { final: true });

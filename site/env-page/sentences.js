@@ -43,10 +43,11 @@ export function numbersHeadline(sum) {
   const total = p2 + p3 + p4 + unscored;
   if (total || hand.rest) {
     const parts = [];
-    if (p2) parts.push(fmtInt(p2) + ' severe ones have no known attacks');
-    if (p3) parts.push(fmtInt(p3) + ' likely ones are less severe');
-    if (p4) parts.push(fmtInt(p4) + ' are below your limits');
-    if (unscored) parts.push(fmtInt(unscored) + ' are not rated yet');
+    // the verb follows the number: "1 severe one has", "3 severe ones have"
+    if (p2) parts.push(p2 === 1 ? '1 severe one has no known attacks' : fmtInt(p2) + ' severe ones have no known attacks');
+    if (p3) parts.push(p3 === 1 ? '1 likely one is less severe' : fmtInt(p3) + ' likely ones are less severe');
+    if (p4) parts.push(p4 === 1 ? '1 is below your limits' : fmtInt(p4) + ' are below your limits');
+    if (unscored) parts.push(unscored === 1 ? '1 is not rated yet' : fmtInt(unscored) + ' are not rated yet');
     if (hand.rest) {
       parts.push(fmtInt(hand.rest) + ' CVE' + (hand.rest === 1 ? '' : 's') + ' to check by hand');
     }
@@ -72,22 +73,25 @@ export function numbersHeadline(sum) {
  * drops and rises, the deadlines that grew or shrank, the CVEs gone and new,
  * and the CVEs that need a check by hand now. A CVE that left the sure
  * findings for the hand is not gone; it is told as what it is now (task 60).
+ * The verb follows the number: "1 CVE is gone", "2 CVEs are gone" (task 61).
  */
 export function effectParts(eff) {
   const parts = [];
   if (!eff) return parts;
+  const one = (n) => n === 1;
   if (eff.lowered) {
+    const verb = one(eff.lowered) ? 'drops' : 'drop';
     parts.push(
       eff.lowFrom && eff.lowTo
-        ? plural(eff.lowered, 'CVE') + ' drop from ' + eff.lowFrom + ' to ' + eff.lowTo
-        : plural(eff.lowered, 'CVE') + ' drop a priority'
+        ? plural(eff.lowered, 'CVE') + ' ' + verb + ' from ' + eff.lowFrom + ' to ' + eff.lowTo
+        : plural(eff.lowered, 'CVE') + ' ' + verb + ' a priority'
     );
   }
-  if (eff.raised) parts.push(plural(eff.raised, 'CVE') + ' rise a priority');
+  if (eff.raised) parts.push(plural(eff.raised, 'CVE') + (one(eff.raised) ? ' rises' : ' rise') + ' a priority');
   if (eff.later) parts.push(plural(eff.later, 'CVE') + ' can wait longer');
-  if (eff.sooner) parts.push(plural(eff.sooner, 'CVE') + ' are more urgent');
-  if (eff.gone) parts.push(plural(eff.gone, 'CVE') + ' are gone');
-  if (eff.new) parts.push(plural(eff.new, 'CVE') + ' are new');
+  if (eff.sooner) parts.push(plural(eff.sooner, 'CVE') + (one(eff.sooner) ? ' is' : ' are') + ' more urgent');
+  if (eff.gone) parts.push(plural(eff.gone, 'CVE') + (one(eff.gone) ? ' is' : ' are') + ' gone');
+  if (eff.new) parts.push(plural(eff.new, 'CVE') + (one(eff.new) ? ' is' : ' are') + ' new');
   if (eff.toHand) {
     parts.push(
       eff.toHand === 1

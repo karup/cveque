@@ -274,7 +274,7 @@ export function createSystems(ctx) {
         node.textContent = isClean(info, counts)
           ? CLEAN_TEXT
           : info.not_affected
-            ? plural(info.not_affected, 'CVE') + ' do not affect this version'
+            ? plural(info.not_affected, 'CVE') + (info.not_affected === 1 ? ' does not affect' : ' do not affect') + ' this version'
             : 'No CVEs found for this version';
         return;
       }
@@ -348,11 +348,12 @@ export function createSystems(ctx) {
       if (help) box.append(help);
       const inf = influence(st.drawing, system.id, st.rawFindings, knowledge);
       const parts = [];
-      if (inf.lowered) parts.push(plural(inf.lowered, 'CVE') + ' drop a priority');
-      if (inf.raised) parts.push(plural(inf.raised, 'CVE') + ' rise a priority');
+      // the verb follows the number, as in the effect line (task 61)
+      if (inf.lowered) parts.push(plural(inf.lowered, 'CVE') + (inf.lowered === 1 ? ' drops' : ' drop') + ' a priority');
+      if (inf.raised) parts.push(plural(inf.raised, 'CVE') + (inf.raised === 1 ? ' rises' : ' rise') + ' a priority');
       if (inf.later) parts.push(plural(inf.later, 'CVE') + ' can wait longer');
-      if (inf.sooner) parts.push(plural(inf.sooner, 'CVE') + ' are more urgent');
-      if (inf.moved) parts.push(plural(inf.moved, 'CVE') + ' change order');
+      if (inf.sooner) parts.push(plural(inf.sooner, 'CVE') + (inf.sooner === 1 ? ' is' : ' are') + ' more urgent');
+      if (inf.moved) parts.push(plural(inf.moved, 'CVE') + (inf.moved === 1 ? ' changes' : ' change') + ' order');
       if (parts.length) {
         box.append(
           el('p', 'sys-influence', 'Because of ' + system.name + ', ' + parts.join(', ') + '.')

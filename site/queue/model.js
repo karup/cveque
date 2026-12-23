@@ -377,7 +377,8 @@ export function queueHeadline(rows, budget) {
   if (next) {
     const nextTotal = rows.reduce((n, r) => n + r.counts[next], 0);
     const left = nextTotal - nextRepaired;
-    if (left > 0) out.subline += ' ' + left + ' ' + PRIORITY_LABEL[next] + ' are left after these.';
+    // the verb follows the number: "1 P2 is left", "3 P2 are left" (task 61)
+    if (left > 0) out.subline += ' ' + left + ' ' + PRIORITY_LABEL[next] + (left === 1 ? ' is' : ' are') + ' left after these.';
   }
   if (totals.noFix > 0) {
     out.subline += ' ' + totals.noFix + ' ' + word + (totals.noFix === 1 ? ' CVE has' : ' CVEs have') + ' no fix yet: ';

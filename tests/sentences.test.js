@@ -37,7 +37,7 @@ test('the headline follows the numbers, the hand after the certain (task 60)', (
     numbersHeadline({ p2: 5, hand: { p1plus: 0, p1: 0, rest: 77 } }),
     'Nothing urgent. 5 severe ones have no known attacks, 77 CVEs to check by hand.'
   );
-  assert.equal(numbersHeadline({ p3: 2, p4: 3, unscored: 1 }), 'Nothing urgent. 2 likely ones are less severe, 3 are below your limits, 1 are not rated yet.');
+  assert.equal(numbersHeadline({ p3: 2, p4: 3, unscored: 1 }), 'Nothing urgent. 2 likely ones are less severe, 3 are below your limits, 1 is not rated yet.');
   // the reassurance only when nothing is left to check and nothing unchecked
   assert.equal(
     numbersHeadline({ not_affected: 12, systems: { ok: 1 } }),
@@ -91,6 +91,70 @@ test('the effect parts tell a CVE that moved to the hand as what it is', () => {
   assert.deepEqual(effectParts({ gone: 2, new: 3 }), ['2 CVEs are gone', '3 CVEs are new']);
   assert.deepEqual(effectParts({}), []);
   assert.deepEqual(effectParts(null), []);
+});
+
+test('the effect parts say one and two right (task 61)', () => {
+  // "1 CVE are gone" was the finding: the verb follows the number
+  assert.deepEqual(effectParts({ gone: 1 }), ['1 CVE is gone']);
+  assert.deepEqual(effectParts({ gone: 2 }), ['2 CVEs are gone']);
+  assert.deepEqual(effectParts({ new: 1 }), ['1 CVE is new']);
+  assert.deepEqual(effectParts({ new: 2 }), ['2 CVEs are new']);
+  assert.deepEqual(effectParts({ raised: 1 }), ['1 CVE rises a priority']);
+  assert.deepEqual(effectParts({ raised: 2 }), ['2 CVEs rise a priority']);
+  assert.deepEqual(effectParts({ later: 1 }), ['1 CVE can wait longer']);
+  assert.deepEqual(effectParts({ later: 2 }), ['2 CVEs can wait longer']);
+  assert.deepEqual(effectParts({ sooner: 1 }), ['1 CVE is more urgent']);
+  assert.deepEqual(effectParts({ sooner: 2 }), ['2 CVEs are more urgent']);
+  assert.deepEqual(
+    effectParts({ lowered: 1, lowFrom: 'P1', lowTo: 'P2' }),
+    ['1 CVE drops from P1 to P2']
+  );
+  assert.deepEqual(
+    effectParts({ lowered: 2, lowFrom: 'P1', lowTo: 'P2' }),
+    ['2 CVEs drop from P1 to P2']
+  );
+  assert.deepEqual(effectParts({ lowered: 1 }), ['1 CVE drops a priority']);
+  assert.deepEqual(effectParts({ lowered: 3 }), ['3 CVEs drop a priority']);
+  // zero is never said: a part of 0 does not stand
+  assert.deepEqual(effectParts({ gone: 0, new: 0, raised: 0, later: 0, sooner: 0, lowered: 0 }), []);
+  // all parts together, at one and at two
+  assert.deepEqual(effectParts({ lowered: 1, raised: 1, later: 1, sooner: 1, gone: 1, new: 1, toHand: 1 }), [
+    '1 CVE drops a priority',
+    '1 CVE rises a priority',
+    '1 CVE can wait longer',
+    '1 CVE is more urgent',
+    '1 CVE is gone',
+    '1 CVE is new',
+    '1 CVE needs a check by hand now',
+  ]);
+  assert.deepEqual(effectParts({ lowered: 2, raised: 2, later: 2, sooner: 2, gone: 2, new: 2, toHand: 2 }), [
+    '2 CVEs drop a priority',
+    '2 CVEs rise a priority',
+    '2 CVEs can wait longer',
+    '2 CVEs are more urgent',
+    '2 CVEs are gone',
+    '2 CVEs are new',
+    '2 CVEs need a check by hand now',
+  ]);
+});
+
+test('the quiet headline says one and two right (task 61)', () => {
+  assert.equal(
+    numbersHeadline({ p2: 1 }),
+    'Nothing urgent. 1 severe one has no known attacks.'
+  );
+  assert.equal(
+    numbersHeadline({ p2: 2 }),
+    'Nothing urgent. 2 severe ones have no known attacks.'
+  );
+  assert.equal(numbersHeadline({ p3: 1 }), 'Nothing urgent. 1 likely one is less severe.');
+  assert.equal(numbersHeadline({ p3: 2 }), 'Nothing urgent. 2 likely ones are less severe.');
+  assert.equal(numbersHeadline({ p4: 1 }), 'Nothing urgent. 1 is below your limits.');
+  assert.equal(numbersHeadline({ p4: 2 }), 'Nothing urgent. 2 are below your limits.');
+  assert.equal(numbersHeadline({ unscored: 1 }), 'Nothing urgent. 1 is not rated yet.');
+  assert.equal(numbersHeadline({ unscored: 2 }), 'Nothing urgent. 2 are not rated yet.');
+  // and zero of each: nothing is said about it
+  assert.equal(numbersHeadline({ p2: 0, p3: 0, p4: 0, unscored: 0 }), 'Nothing to fix yet.');
 });
 
 test('the tail of the line says what the action did', () => {

@@ -5,6 +5,7 @@ import {
   MAX_FILE_LENGTH,
   MAX_NAME,
   MAX_SYSTEMS,
+  environmentFileName,
   fromFile,
   readCompose,
   toFile,
@@ -456,4 +457,12 @@ test('readCompose keeps two versions of a distribution apart', () => {
   const { drawing } = readCompose(text, knowledge);
   const alpine = drawing.systems.filter((s) => s.kind === 'alpine');
   assert.deepEqual(alpine.map((s) => s.version), ['3.19', '3.20']);
+});
+
+test('the saved environment name carries the local day (task 61)', () => {
+  // the same local-evening date as the view name test: the UTC date can be
+  // the next day, and the name carries the reader's own day
+  const evening = new Date(2026, 11, 22, 23, 30);
+  assert.equal(environmentFileName(evening), 'cveque-environment-2026-12-22.json');
+  assert.equal(environmentFileName(new Date(2026, 0, 5, 8, 0)), 'cveque-environment-2026-01-05.json');
 });

@@ -138,6 +138,17 @@ export function toFile(drawing) {
   return JSON.stringify(file, null, 2) + '\n';
 }
 
+// The file name a drawing saves under, with the local day:
+// cveque-environment-2026-12-22.json. The day is the reader's own local day,
+// not the UTC one: in the evening the file must not carry tomorrow's date
+// (task 61).
+export function environmentFileName(date = new Date()) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `cveque-environment-${y}-${m}-${d}.json`;
+}
+
 /**
  * Read a saved drawing back. Nothing is trusted: the limits give a short
  * Error, unknown fields are ignored, unknown kinds are kept, and loops and

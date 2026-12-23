@@ -351,22 +351,26 @@ async function main() {
     // palo alto networks/pan-os; the split is what this checks, the values are the set's
     check('vendor cell splits vendor and product', cells === 'plain:moodle|sub:moodle', cells);
 
-    // 9. a UTF-16 file with malformed IDs ranks straight away
+    // 9. a UTF-16 file with a dashed id, a broken id and a space-shaped id
+    // ranks straight away (task 61: the en dash and the space are read)
     const dir = mkdtempSync(path.join(os.tmpdir(), 'e2e-file-'));
     const file = path.join(dir, 'scan.txt');
-    writeFileSync(file, Buffer.from('\uFEFFCVE-2021-44228\nCVE-21-1234\nCVE 2021 44228\n', 'utf16le'));
+    writeFileSync(
+      file,
+      Buffer.from('\uFEFFCVE-2021-44228\nCVE\u20132021\u201344228\nCVE-21-1234\nCVE 2024 3094\n', 'utf16le')
+    );
     await page.send('Page.reload');
     await waitFor(page, `!document.getElementById('start-screen').hidden && document.getElementById('results-screen').hidden`);
     await sleep(400);
     await page.file('#file-input', file);
     check('file ranks without another click', await waitFor(page, `!document.querySelector('#results-screen').hidden`));
     s = await page.ev(state);
-    check('UTF-16 file found its one CVE', s.note.startsWith('Found 1 CVE in scan.txt.'), s.note);
-    check('malformed IDs are listed with the count', s.note.includes('2 not recognised: CVE-21-1234, CVE 2021 44228.'), s.note);
-    check('only the valid id was ranked', s.rows.length === 1 && s.rows[0] === 'CVE-2021-44228', s.rows.join(','));
+    check('UTF-16 file found its two CVEs', s.note.startsWith('Found 2 CVEs in scan.txt.'), s.note);
+    check('the broken ID is listed with the count', s.note.includes('1 not recognised: CVE-21-1234.'), s.note);
+    check('the valid ids were ranked, the en dash and the space forms too', s.rows.length === 2 && s.rows[0] === 'CVE-2021-44228' && s.rows[1] === 'CVE-2024-3094', s.rows.join(','));
     check(
-      'malformed listed under the headline',
-      s.invalid.includes('2 not recognised: CVE-21-1234, CVE 2021 44228.'),
+      'broken listed under the headline',
+      s.invalid.includes('1 not recognised: CVE-21-1234.'),
       s.invalid
     );
     // many broken IDs stay one short line; an unknown CVE opens without a failing request
@@ -2864,7 +2868,8 @@ async function main() {
       await v46.ev(`document.querySelector('.env-head-acts [data-env-action="save"]').click()`);
       await sleep(300);
       const toast1 = await v46.ev(`(() => { const t = document.getElementById('cpv-toast'); return t ? { hidden: t.hidden, text: t.textContent } : null; })()`);
-      check('the save shows its confirmation where one looks', !!toast1 && !toast1.hidden && /view was saved/.test(toast1.text), JSON.stringify(toast1));
+      // task 61: the environment's Save saves the environment, not the view
+      check('the save shows its confirmation where one looks', !!toast1 && !toast1.hidden && /environment was saved/.test(toast1.text), JSON.stringify(toast1));
       await v46.ev(`(() => { navigator.clipboard.writeText = (t) => { window.__clip = t; return Promise.resolve(); }; })()`);
       await v46.ev(`document.getElementById('export-btn').click()`);
       await sleep(200);
@@ -4023,6 +4028,142 @@ async function main() {
       check('the phone has no sideways scroll with the hand list', wide60 <= 1, 'overflow ' + wide60 + 'px');
     } finally {
       ph60.close();
+    }
+
+    // --- task 61: the findings of the independent review ------------------
+
+    // 61-2: a file without IDs does not leave the old headline standing next
+    // to the new message: the message stands, the old result is cleared, and
+    // the page shows where the message is.
+    const t61dir = mkdtempSync(path.join(os.tmpdir(), 'e2e-61-'));
+    const plainFile = path.join(t61dir, 'notes.txt');
+    writeFileSync(plainFile, 'just some text, no CVE ids here\n');
+    const n2 = await open(base + '/?theme=light#list', { w: 1360, h: 1000 });
+    try {
+      await waitFor(n2, `!document.getElementById('start-screen').hidden`);
+      await n2.ev(`document.querySelector('#sample-btn').click()`);
+      await waitFor(n2, `!document.querySelector('#results-screen').hidden && document.querySelectorAll('#table-body tr.row').length > 0`);
+      const before2 = await n2.ev(`document.querySelector('#headline').textContent`);
+      check('the sample ranks before the plain file', before2.includes('of the 9 CVEs'), before2);
+      await n2.file('#file-input', plainFile);
+      check(
+        'the message of the file without IDs stands',
+        await waitFor(n2, `document.getElementById('file-note').textContent.includes('No CVE IDs found in notes.txt.')`),
+        await n2.ev(`document.getElementById('file-note').textContent`)
+      );
+      const after2 = await n2.ev(`({
+        headline: document.querySelector('#headline').textContent,
+        rows: document.querySelectorAll('#table-body tr.row').length,
+        resultsHidden: document.getElementById('results-screen').hidden,
+        startShown: !document.getElementById('start-screen').hidden,
+        note: document.getElementById('file-note').textContent,
+      })`);
+      check('the old headline and the old table are gone', after2.headline === '' && after2.rows === 0, JSON.stringify(after2));
+      check('the page shows the start screen where the message is', after2.resultsHidden === true && after2.startShown === true, JSON.stringify(after2));
+    } finally {
+      n2.close();
+    }
+
+    // 61-3: a package list is neither a saved view nor a list of CVEs: the
+    // environment answers that the page cannot read package lists yet, and
+    // the list page answers the same for a package list dropped or opened
+    // there. A plain file still says what it is not.
+    const reqFile = path.join(t61dir, 'requirements.txt');
+    writeFileSync(reqFile, 'flask==2.0.1\nrequests==2.28.1\n');
+    const cdxFile = path.join(t61dir, 'sbom.json');
+    writeFileSync(
+      cdxFile,
+      JSON.stringify({ bomFormat: 'CycloneDX', specVersion: '1.5', version: 1, components: [] })
+    );
+    const pkgNotes = path.join(t61dir, 'plain-notes.txt');
+    writeFileSync(pkgNotes, 'a plain note, no ids and no packages\n');
+    const pkgNote = 'CVEQue cannot read package lists yet. A CVE list from your scanner works.';
+    const n3 = await open(base + '/?theme=light#environment', { w: 1360, h: 1000 });
+    try {
+      await waitFor(n3, `!document.getElementById('env-empty').hidden`);
+      const envNote = `document.getElementById('env-empty-note').textContent`;
+      await n3.file('#env-file-input', reqFile);
+      check(
+        'a requirements file gets the package-list answer',
+        await waitFor(n3, `${envNote}.includes(${JSON.stringify(pkgNote)})`),
+        await n3.ev(envNote)
+      );
+      await n3.file('#env-file-input', pkgNotes);
+      check(
+        'a plain file still says what it is not',
+        await waitFor(n3, `${envNote}.includes('plain-notes.txt is not a saved view or a list of CVEs.')`),
+        await n3.ev(envNote)
+      );
+      await n3.file('#env-file-input', cdxFile);
+      check(
+        'a CycloneDX file, told by its marks, gets the same answer',
+        await waitFor(n3, `${envNote}.includes(${JSON.stringify(pkgNote)})`),
+        await n3.ev(envNote)
+      );
+    } finally {
+      n3.close();
+    }
+    const n3b = await open(base + '/?theme=light#list', { w: 1360, h: 1000 });
+    try {
+      await waitFor(n3b, `!document.getElementById('start-screen').hidden`);
+      await n3b.file('#file-input', reqFile);
+      check(
+        'the list page answers a package list the same way',
+        await waitFor(n3b, `document.getElementById('file-note').textContent.includes(${JSON.stringify(pkgNote)})`),
+        await n3b.ev(`document.getElementById('file-note').textContent`)
+      );
+    } finally {
+      n3b.close();
+    }
+
+    // 61-7: the note belongs to the last change only: "Started again. Undo"
+    // stands after "Start again", and a saved file opened after it takes the
+    // note away, so the old note never stands beside the new change.
+    const savedFile = path.join(t61dir, 'saved.json');
+    writeFileSync(
+      savedFile,
+      JSON.stringify({
+        format: 'cveque-environment',
+        version: 1,
+        systems: [
+          { id: 't1', kind: 'internet', name: 'Internet', version: null, products: null, uses: ['t2'] },
+          { id: 't2', kind: 'box', name: 'Saved system', version: '1.0', products: null, uses: [] },
+        ],
+      })
+    );
+    const n7 = await open(base + '/?theme=light#environment', { w: 1360, h: 1000 });
+    try {
+      await waitFor(n7, `!document.getElementById('env-empty').hidden`);
+      await n7.ev(`document.getElementById('empty-example').click()`);
+      await waitFor(n7, `document.querySelectorAll('#run-list .sys').length > 0`);
+      await n7.ev(`document.querySelector('.env-head-acts [data-env-action="again"]').click()`);
+      await waitFor(n7, `document.getElementById('env-start-again').open === true`);
+      await n7.ev(`document.getElementById('env-again-yes').click()`);
+      check(
+        'the start-again note stands with its Undo',
+        await waitFor(n7, `(() => {
+          const note = document.getElementById('env-empty-note');
+          return !note.hidden && note.textContent.includes('Started again.') && !!note.querySelector('button');
+        })()`),
+        await n7.ev(`document.getElementById('env-empty-note').textContent`)
+      );
+      await n7.file('#env-file-input', savedFile);
+      check(
+        'the old note does not stay after a saved file is opened',
+        await waitFor(n7, `(() => {
+          const work = document.getElementById('env-note');
+          const empty = document.getElementById('env-empty-note');
+          return (work.hidden || !work.textContent.includes('Started again.')) &&
+            (empty.hidden || !empty.textContent.includes('Started again.'));
+        })()`)
+      );
+      const saved = await n7.ev(`({
+        names: [...document.querySelectorAll('#run-list .sys-name')].map((x) => x.textContent),
+        effect: document.getElementById('env-effect-text').textContent,
+      })`);
+      check('the saved file is the drawing now', saved.names.includes('Saved system'), JSON.stringify(saved));
+    } finally {
+      n7.close();
     }
   } finally {
     page.close();

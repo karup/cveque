@@ -17,9 +17,9 @@ import { INTERNET, addSystem } from './env/graph.js';
 import { readStored, writeStored } from './keys.js';
 import { PRIVACY_NOTE } from './privacy.js';
 import { queueRows, queueCsv, queueText } from './queue/model.js';
-import { updateText } from './version-text.js';
-import { toFile, fromFile } from './env/files.js';
+import { toFile, fromFile, environmentFileName } from './env/files.js';
 import { buildViewFile, readViewFile, isViewFile, viewFileName } from './viewfile.js';
+import { findingsTable } from './export.js';
 import {
   extractCves,
   createCveScanner,
@@ -39,6 +39,8 @@ import {
   malformedInChunk,
   epssPosition,
   fmtInt,
+  looksLikePackageList,
+  PACKAGE_LIST_NOTE,
   PRIORITY_ORDER,
 } from './logic.js';
 
@@ -318,7 +320,8 @@ function renderNote() {
 }
 
 // A file that is dropped or opened: a view file is small JSON and is
-// restored; anything else is a report for the list.
+// restored; anything else is a report for the list, which tells a package
+// list from a plain file without IDs when it finds no CVE IDs (task 61).
 function readFile(file) {
   if (/\.json$/i.test(file.name) && file.size <= 1024 * 1024) {
     file
@@ -331,6 +334,28 @@ function readFile(file) {
     return;
   }
   scanReportFile(file);
+}
+
+// The answer of a file that holds no CVE IDs (task 61): the message stands,
+// and the old result is cleared, so no old headline stands next to the new
+// message. The message lives on the start screen, so the page comes there;
+// from the first page a report belongs to the list either way. The broken
+// ids the file holds are still listed, so the numbers add up.
+function noIdsAnswer(note, malformed) {
+  state.sourceLabel = null;
+  state.fileNote = note;
+  state.malformed = malformed || [];
+  state.rows = [];
+  state.summary = null;
+  state.invalid = [];
+  state.page = 0;
+  renderAll();
+  if (document.body.dataset.view === 'latest') window.location.hash = '#list';
+  $('results-screen').hidden = true;
+  $('start-screen').hidden = false;
+  renderNote();
+  announce(note);
+  $('cve-text').focus();
 }
 
 function scanReportFile(file) {
@@ -352,6 +377,8 @@ function scanReportFile(file) {
   let readPos = 0;
   let skip = 0;
   let carry = '';
+  // the head of the file, for telling a package list when no id is found
+  let headText = '';
   const malformedFound = [];
   const malformedSeen = new Set();
 
@@ -369,6 +396,7 @@ function scanReportFile(file) {
         }
         const final = readPos + SLICE_BYTES >= file.size;
         const chunkText = decoder.decode(bytes.subarray(skip), { stream: !final });
+        if (!headText) headText = chunkText.slice(0, 8192);
         scanner.push(chunkText, { final });
         // malformed candidates get the same carry treatment as the ids
         const chunk = malformedInChunk(carry, chunkText, { final });
@@ -403,9 +431,15 @@ function scanReportFile(file) {
     progress.hidden = true;
     state.malformed = malformedFound;
     if (ids.length === 0) {
-      state.fileNote = 'No CVE IDs found in ' + file.name + '.';
-      renderNote();
-      announce(state.fileNote);
+      // a package list is not a report of CVEs: it gets its own answer
+      // (task 61); any other file without IDs says so, and the old result
+      // is cleared, so no old headline stands next to the message
+      noIdsAnswer(
+        looksLikePackageList(file.name, headText)
+          ? PACKAGE_LIST_NOTE
+          : 'No CVE IDs found in ' + file.name + '.',
+        malformedFound
+      );
       return;
     }
     state.sourceLabel = file.name;
@@ -515,7 +549,7 @@ function runScore(options = {}) {
   }
   state.rescoring = true;
   markDimmed();
-  if (options.first) showBanner('Ranking ' + fmtInt(ids.length) + ' CVEs…');
+  if (options.first) showBanner('Ranking ' + fmtInt(ids.length) + (ids.length === 1 ? ' CVE…' : ' CVEs…'));
 
   api
     .score(ids, currentThresholds(), { maxPerRequest: max, signal: scoreController.signal })
@@ -1253,7 +1287,7 @@ function renderTable() {
 
   $('list-title').textContent = 'All ' + fmtInt(sorted.length) + ' CVE' + (sorted.length === 1 ? '' : 's');
   $('table-cap').textContent =
-    'All ' + fmtInt(sorted.length) + ' CVEs, sorted by ' + columnLabel(state.sort.column);
+    'All ' + fmtInt(sorted.length) + ' CVE' + (sorted.length === 1 ? '' : 's') + ', sorted by ' + columnLabel(state.sort.column);
 
   const body = $('table-body');
   body.replaceChildren();
@@ -1572,95 +1606,6 @@ function tableText(header, rows) {
 }
 
 const LIST_HEADER = ['Priority', 'CVE', 'Vendor', 'Product', 'CVSS', 'EPSS', 'Status'];
-// The environment's columns, as the task lists them. "Check by hand" rows are
-// in it with certain = the reason; they are never left out.
-const FINDINGS_HEADER = [
-  'System',
-  'Version',
-  'CVE',
-  'Priority here',
-  'Priority general',
-  'Reason',
-  'Fix within days',
-  'Deadline reason',
-  'CVSS',
-  'EPSS',
-  'KEV added',
-  'Reachable',
-  'Fixed in',
-  'Update to',
-  'Certain',
-  'Estimated',
-  'Data date',
-];
-
-// The deadline reason in a few words, from the four answers the table asks:
-// whether the internet reaches it, whether attackers use it, whether the attack
-// can be automated, and how much control the flaw gives.
-function deadlineReason(f) {
-  const bits = [];
-  if (f.exposed) bits.push('reachable from the internet');
-  else bits.push('not reachable from the internet');
-  if (f.attacked) bits.push('attackers use it');
-  const auto = f.reasons && f.reasons.some((r) => r.code === 'automation_yes');
-  if (auto) bits.push('the attack can be automated');
-  const full = f.reasons && f.reasons.some((r) => r.code === 'impact_total');
-  if (full) bits.push('gives full control');
-  return bits.join('; ');
-}
-
-// Whether the data for this row is certain, or why not: the names of what was
-// worked out instead of known. "Yes" when nothing was estimated.
-function certainText(f) {
-  const est = (f && f.estimated) || [];
-  if (!est.length) return 'Yes';
-  return 'No: ' + est.join(', ');
-}
-
-// The environment's rows as the task's columns. The judged findings first, then
-// (for the environment view) the "check by hand" rows with certain = the
-// reason, never left out.
-function findingsTable(st, rows, withHand) {
-  const byId = new Map((st.drawing.systems || []).map((s) => [s.id, s]));
-  const date = (st.meta && st.meta.built_at) || '';
-  const cellFor = (f, hand) => {
-    const sys = byId.get(f.system);
-    const info = (st.systemInfo && st.systemInfo.get(f.system)) || {};
-    const r = (st.byCve && st.byCve.get(f.cve)) || {};
-    const upd = info.update;
-    const reasons = (f.reasons || []).map((x) => x.text).join('; ');
-    return [
-      sys ? sys.name : f.system,
-      (sys && sys.version) || info.version || '',
-      f.cve,
-      f.priority || '',
-      f.base || '',
-      reasons,
-      f.days == null ? '' : f.days,
-      deadlineReason(f),
-      r.cvss ? r.cvss.score : '',
-      r.epss ? r.epss.score : '',
-      r.kev ? r.kev.added : '',
-      f.exposed ? 'Yes' : 'No',
-      (st.fixedIn && st.fixedIn.get(f.system + '\u0000' + f.cve)) || '',
-      upd ? updateText(upd) : '',
-      hand ? f.why || 'check by hand' : certainText(f),
-      ((f.estimated || []).join(', ')) || '',
-      date,
-    ];
-  };
-  const body = rows.map((f) => cellFor(f, false));
-  // the check-by-hand rows, with certain = the reason, never left out
-  if (withHand) {
-    const seen = new Set(rows.map((f) => f.system + '\u0000' + f.cve));
-    for (const u of st.unsure || []) {
-      const key = u.system + '\u0000' + u.cve;
-      if (seen.has(key)) continue; // already in the sure rows
-      body.push(cellFor(u, true));
-    }
-  }
-  return { header: FINDINGS_HEADER, body };
-}
 
 // The rows and the text of "what you see" in the current view. The noun tells
 // what the number counts: "rows" where the export holds one row per finding
@@ -1691,8 +1636,11 @@ function exportData() {
     return { view, csv: toCsv(rows), text: tableText(LIST_HEADER, rows.map(listRow)), count: rows.length, noun: 'CVEs' };
   }
   if ((view === 'environment' || view === 'compare') && st) {
-    const rows = view === 'compare' && comparePage ? comparePage.exportRows() : st.findings || [];
-    const { header, body } = findingsTable(st, rows, view === 'environment');
+    const { rows, hand } =
+      view === 'compare' && comparePage
+        ? comparePage.exportRows()
+        : { rows: st.findings || [], hand: st.unsure || [] };
+    const { header, body } = findingsTable(st, rows, hand);
     return { view, csv: tableCsv(header, body), text: tableText(header, body), count: body.length, noun: 'rows' };
   }
   return { view, csv: '', text: '', count: 0, noun: 'CVEs' };
@@ -1849,6 +1797,22 @@ function saveView() {
   download(viewFileName(), text, 'application/json');
   // the warning in the sentence, told twice: to the reader and where one looks
   const msg = 'The view was saved. It holds your input and the view, not the results.';
+  announce(msg);
+  toast(msg);
+}
+
+// The environment's own "Save": the drawing as a saved environment file, with
+// the local day in its name (task 61). "Save view" in the Export menu keeps
+// the view file; this is the drawing alone.
+function saveEnvironment() {
+  const st = envPage && envPage.store ? envPage.store.state : null;
+  const drawing = st ? st.drawing : null;
+  if (!drawing || !drawing.systems.some((s) => s.kind !== INTERNET)) {
+    announce('There is nothing to save in the environment yet.');
+    return;
+  }
+  download(environmentFileName(), toFile(drawing), 'application/json');
+  const msg = 'The environment was saved. It holds your systems and versions, not the results.';
   announce(msg);
   toast(msg);
 }
@@ -2235,7 +2199,7 @@ function init() {
   // the one privacy sentence, from the one constant
   const note = $('privacy-note');
   if (note) note.textContent = PRIVACY_NOTE;
-  envPage = startEnvPage({ api, onState: updateEnvNav, saveView });
+  envPage = startEnvPage({ api, onState: updateEnvNav, save: saveEnvironment });
   queuePage = startQueuePage({ env: envPage, lineIcons: envPage.ctx.lineIcons, onSay: announce });
   comparePage = startComparePage({ env: envPage, lineIcons: envPage.ctx.lineIcons, onSay: announce });
   latestPage = startLatestPage({

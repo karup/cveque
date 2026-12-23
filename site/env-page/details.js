@@ -137,6 +137,7 @@ export function helpNode(ctx, st, knowledge, system, onAdd) {
     const name = kindName(knowledge, offer.kind);
     const where = offer.kind === 'backup' ? 'behind' : 'in front';
     let text;
+    // the verb follows the number, as in the effect line (task 61)
     if (offer.lowered) {
       text =
         name +
@@ -144,14 +145,15 @@ export function helpNode(ctx, st, knowledge, system, onAdd) {
         where +
         ': ' +
         plural(offer.lowered, 'CVE') +
+        (offer.lowered === 1 ? ' moves' : ' move') +
         (offer.lowFrom && offer.lowTo
-          ? ' move from ' + offer.lowFrom + ' to ' + offer.lowTo
-          : ' move down a priority');
+          ? ' from ' + offer.lowFrom + ' to ' + offer.lowTo
+          : ' down a priority');
       if (offer.later) text += ', ' + plural(offer.later, 'CVE') + ' can wait longer';
     } else if (offer.later) {
       text = name + ' ' + where + ': ' + plural(offer.later, 'CVE') + ' can wait longer';
     } else {
-      text = name + ' ' + where + ': ' + plural(offer.moved, 'CVE') + ' change order';
+      text = name + ' ' + where + ': ' + plural(offer.moved, 'CVE') + (offer.moved === 1 ? ' changes' : ' change') + ' order';
     }
     const button = el('button', 'btn', text);
     button.type = 'button';

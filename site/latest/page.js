@@ -169,9 +169,14 @@ export function startLatestPage({ api, env, search, onRunThis, onChoose, onGoLis
     render();
     if (onSuccess) onSuccess();
     if (onSay) {
+      const said = data.total || 0;
       onSay(
-        (data.total || 0).toLocaleString('en-US') + ' new CVEs ' +
-          (PERIOD_WORDS[data.period] || PERIOD_WORDS[period]) + '. ' +
+        said.toLocaleString('en-US') +
+          ' new CVE' +
+          (said === 1 ? '' : 's') +
+          ' ' +
+          (PERIOD_WORDS[data.period] || PERIOD_WORDS[period]) +
+          '. ' +
           headlineFew(data.first_total)
       );
     }
@@ -447,10 +452,11 @@ export function startLatestPage({ api, env, search, onRunThis, onChoose, onGoLis
     // the line under the headline names the period and the order
     $('latest-lede').textContent = ledeText(data.since, dataYear);
     h1.replaceChildren();
-    const total = document.createElement('span');
-    total.className = 'lt-total';
-    total.textContent = (data.total || 0).toLocaleString('en-US');
-    h1.append(total, document.createTextNode(' new CVEs '));
+    const total = data.total || 0;
+    const totalNode = document.createElement('span');
+    totalNode.className = 'lt-total';
+    totalNode.textContent = total.toLocaleString('en-US');
+    h1.append(totalNode, document.createTextNode(' new CVE' + (total === 1 ? '' : 's') + ' '));
     const when = document.createElement('span');
     when.className = 'lt-when';
     const select = document.createElement('select');
@@ -919,12 +925,16 @@ export function startLatestPage({ api, env, search, onRunThis, onChoose, onGoLis
     const foot = document.createElement('div');
     foot.className = 'layout-foot';
     const few = (data && data.first_total) || 0;
+    // task 61: a lock file or an SBOM is refused, so the foot does not offer
+    // one; it says where the libraries really come from and what shows which
+    // of them are yours
     foot.append(
       document.createTextNode(
         split.libs.length +
           ' of the ' +
           few.toLocaleString('en-US') +
-          ' are in libraries. You rarely choose them: they arrive with something else. Drop a lock file or SBOM to see which are yours.'
+          ' are in libraries. You rarely choose them: they arrive with something else you use. ' +
+          "A scanner's CVE list shows which are yours."
       )
     );
     box.append(foot);

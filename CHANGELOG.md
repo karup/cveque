@@ -58,6 +58,16 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Changed
 
+- Task 61, no CVE is lost, and small untruths: the CVE scan reads every dash
+  form, the space, the underscore and the line break for the dash, drops the
+  soft hyphen and the zero width space, and lists everything that looks like an
+  id but is none as "not recognised", so the numbers add up and no CVE a user
+  gives is lost; a file without IDs shows its message and clears the old
+  result; a package list (a lock file, a CycloneDX or SPDX SBOM) gets the
+  answer "CVEQue cannot read package lists yet."; the Compare CSV builds its
+  rows from the same findings as the environment export, one pure module for
+  both, and holds the rows to check by hand it draws; the number sentences follow the number; the saved file names carry the
+  reader's local day; and the note belongs to the last change only.
 - Task 60, a CVE to check by hand keeps its priority: the maybe findings keep
   their real priority, deadline and attacked state everywhere (headline, line,
   counters, drawing, lists, queue, compare and exports), are never counted

@@ -2,7 +2,37 @@
 // Priority and reason always come from the data, worked out in the local
 // worker; this file only orders, filters and formats what it received.
 
-const CVE_RE = /CVE-\d{4}-\d{4,19}(?!\d)/gi;
+// --- CVE IDs in text -------------------------------------------------------
+//
+// A CVE ID is "CVE-" + a 4 digit year + "-" + 4 to 19 digits. Word and PDFs
+// write the dash in many forms, some write a space or an underscore for it,
+// and a PDF wraps the id after the dash. The scan reads them all: every dash
+// below is read as "-", a soft hyphen or a zero width space inside an id is
+// dropped, and a space, an underscore or a line break stands for the dash, so
+// "CVE-2021-45046", "CVE 2021 45046", "CVE_2021_45046" and "CVE-2021-" with
+// a line break before "45046" are found alike.
+
+// The dashes that read as the plain hyphen: U+2010 to U+2015 (the hyphen to
+// the horizontal bar), the minus sign U+2212, the small em dash U+FE58, the
+// small hyphen U+FE63 and the fullwidth hyphen U+FF0D. They are written as
+// escapes here, never as the marks themselves.
+const DASH_RE = /[\u2010-\u2015\u2212\ufe58\ufe63\uff0d]/g;
+// The soft hyphen U+00AD and the zero width space U+200B are dropped, not
+// read as a dash.
+const DROP_RE = /[\u00ad\u200b]/g;
+// The fullwidth digits U+FF10 to U+FF19 read as the plain ones.
+const WIDE_DIGIT_RE = /[\uff10-\uff19]/g;
+
+// The characters that stand for a dash inside an id, once the dashes above
+// are read as "-": the hyphen, the underscore, the space, the tab and the
+// line breaks a PDF puts after a dash.
+// A colon too: "CVE:2021-44228" and "CVE: 2021-44228".
+const ID_SEPS = '-_: \t\r\n';
+// At most this many of them stand between two parts of an id. The bound keeps
+// a match at most 3 + 3 + 4 + 3 + 19 = 32 characters long, inside the overlap
+// of the scanner below, and keeps the scan linear on long runs of dashes or
+// of "CVE-": no unbounded quantifier, so no slow regular expression.
+const MAX_SEPS = 3;
 
 // Order groups appear in the UI. Anything else sorts after them.
 export const PRIORITY_ORDER = ['P1+', 'P1', 'P2', 'P3', 'P4', 'Unscored'];
@@ -14,15 +44,161 @@ export const MAX_ID_LENGTH = 29;
 // neither lost nor cut short. Must be >= MAX_ID_LENGTH.
 export const DEFAULT_OVERLAP = 64;
 
+// One pass of the two replaces above: the text as the scan reads it. A dash
+// never spans a chunk boundary (each character is decoded whole), so this
+// runs per chunk as well as over a whole text.
+function normalizeForScan(text) {
+  return String(text ?? '')
+    .replace(DASH_RE, '-')
+    .replace(DROP_RE, '')
+    .replace(WIDE_DIGIT_RE, (d) => String.fromCharCode(d.charCodeAt(0) - 0xfee0));
+}
+
+function isDigitCode(code) {
+  return code >= 48 && code <= 57;
+}
+
+// The digits from position at on, and where they end.
+function readDigits(text, at) {
+  let j = at;
+  const n = text.length;
+  while (j < n && isDigitCode(text.charCodeAt(j))) j++;
+  return j;
+}
+
+// Up to max separators from position at on: where they end and how many.
+function skipSeps(text, at, max) {
+  let j = at;
+  let count = 0;
+  const n = text.length;
+  while (j < n && count < max && ID_SEPS.includes(text[j])) {
+    j++;
+    count++;
+  }
+  return { at: j, count };
+}
+
+// The next start of "CVE" in any case at or after `from`. The lookahead makes
+// the engine skip a lone C or c in one native scan, so a long run of them
+// costs one pass, and every match found is a real start of the word.
+const CVE_START_RE = /C(?=[Vv][Ee])|c(?=[Vv][Ee])/g;
+
+/**
+ * Parse one CVE ID at position at, where "CVE" stands in any case. Gives
+ * {id, end} or null. The separators stand for the dash: at most MAX_SEPS of
+ * them between "CVE" and the year (none at all in "CVE2021-44228"), and one to
+ * MAX_SEPS between the year and the serial. The year is exactly 4 digits, the serial 4 to 19, and the scan
+ * stops at the end of the serial, so a longer digit run fails the length and
+ * the id is not taken.
+ */
+function parseCveAt(text, at) {
+  const afterCve = skipSeps(text, at + 3, MAX_SEPS);
+  const yearEnd = readDigits(text, afterCve.at);
+  if (yearEnd - afterCve.at !== 4) return null;
+  const afterYear = skipSeps(text, yearEnd, MAX_SEPS);
+  if (afterYear.count < 1) return null;
+  const serialEnd = readDigits(text, afterYear.at);
+  const serial = serialEnd - afterYear.at;
+  if (serial < 4 || serial > 19) return null;
+  const id =
+    'CVE-' +
+    text.slice(afterCve.at, yearEnd) +
+    '-' +
+    text.slice(afterYear.at, serialEnd);
+  return { id, end: serialEnd };
+}
+
+/**
+ * One pass over the normalized text. Every "CVE" is parsed: a valid id is
+ * taken and the scan goes on after it; a dash or a slash at once after the
+ * id and digits after that are the rest of a range ("CVE-2021-44228/45046"
+ * gives the first id and lists the rest as not recognised); everything else
+ * that starts with "CVE" and has a digit within MAX_SEPS separators after it
+ * is a broken candidate, cut at the end of its token and trimmed of the stops
+ * and spaces of a sentence ("CVE-1999-0001." is one id and is not listed,
+ * "CVE-21-1234." is a broken one). A plain word is neither: "CVEs" and
+ * "CVE list" have no digit after them.
+ */
+function scanText(text) {
+  const ids = [];
+  const malformed = [];
+  let lastIdEnd = -1;
+  let lastMalformedEnd = -1;
+  const n = text.length;
+  let i = 0;
+  for (;;) {
+    // the next start of the word, in any case; the regex finds it in one
+    // native scan, so no slow step on long runs of letters or dashes
+    CVE_START_RE.lastIndex = i;
+    const found = CVE_START_RE.exec(text);
+    if (!found) break;
+    const at = found.index;
+    const parsed = parseCveAt(text, at);
+    if (parsed) {
+      ids.push(parsed.id);
+      lastIdEnd = parsed.end;
+      i = parsed.end;
+      // the rest of a range: a dash or a slash at once after the id, then
+      // digits: no part of an id, listed as not recognised
+      const next = text[parsed.end];
+      if (next === '-' || next === '/') {
+        const restEnd = readDigits(text, parsed.end + 1);
+        if (restEnd > parsed.end + 1) {
+          malformed.push(text.slice(parsed.end + 1, restEnd));
+          lastMalformedEnd = restEnd;
+          i = restEnd;
+        }
+      }
+      continue;
+    }
+    // no id here: a digit after the word, with or without up to MAX_SEPS
+    // separators, makes a broken candidate; a plain word (no digit near, like
+    // "CVEs" or "CVE list") is left alone
+    const seps = skipSeps(text, at + 3, MAX_SEPS);
+    if (!isDigitCode(text.charCodeAt(seps.at))) {
+      i = at + 1;
+      continue;
+    }
+    // the candidate runs to the end of its token: digits, separators, dots
+    // and slashes; the stops and spaces of a sentence are trimmed off
+    let j = seps.at;
+    while (j < n) {
+      const ch = text[j];
+      if (isDigitCode(ch.charCodeAt(0)) || ID_SEPS.includes(ch) || ch === '.' || ch === '/') j++;
+      else break;
+    }
+    let end = j;
+    while (
+      end > seps.at &&
+      (text[end - 1] === '.' ||
+        text[end - 1] === ':' ||
+        text[end - 1] === ' ' ||
+        text[end - 1] === '\t' ||
+        text[end - 1] === '\r' ||
+        text[end - 1] === '\n')
+    ) {
+      end--;
+    }
+    malformed.push(text.slice(at, end).toUpperCase());
+    // the hold-back looks at the untrimmed end of the run: a candidate whose
+    // run reached the chunk end may be completed by the next chunk, and then
+    // it is not broken at all ("CVE 2021 " at the end is "CVE 2021 44228")
+    lastMalformedEnd = j;
+    i = end;
+  }
+  return { ids, malformed, lastIdEnd, lastMalformedEnd };
+}
+
 /**
  * Find every CVE ID in text: uppercase, unique, first-seen order.
- * Works on typed lists, CSV and scanner XML alike.
+ * Works on typed lists, CSV and scanner XML alike, and on the dashes Word
+ * and PDFs write, the spaces and underscores and the line breaks of a PDF
+ * wrap: see the comment at the top of this section.
  */
 export function extractCves(text) {
   const out = [];
   const seen = new Set();
-  for (const m of String(text ?? '').matchAll(CVE_RE)) {
-    const id = m[0].toUpperCase();
+  for (const id of scanText(normalizeForScan(text)).ids) {
     if (!seen.has(id)) {
       seen.add(id);
       out.push(id);
@@ -52,14 +228,15 @@ export function createCveScanner(overlap = DEFAULT_OVERLAP) {
   let carry = '';
   return {
     push(text, { final = false } = {}) {
-      const combined = carry + String(text ?? '');
-      const matches = [...combined.matchAll(CVE_RE)];
-      if (!final && matches.length > 0) {
-        const last = matches[matches.length - 1];
-        if (last.index + last[0].length === combined.length) matches.pop();
+      const combined = carry + normalizeForScan(text);
+      const scan = scanText(combined);
+      let ids = scan.ids;
+      if (!final && ids.length > 0 && scan.lastIdEnd === combined.length) {
+        // a match that ends exactly at the chunk end may be cut short by the
+        // slice boundary: hold it back, the overlap re-finds it whole
+        ids = ids.slice(0, -1);
       }
-      for (const m of matches) {
-        const id = m[0].toUpperCase();
+      for (const id of ids) {
         if (!seen.has(id)) {
           seen.add(id);
           out.push(id);
@@ -370,25 +547,24 @@ export function listWithMore(items, max = 10) {
 }
 
 // Something that looks like a CVE ID but is broken: a short year, a short
-// serial, spaces instead of hyphens, too many digits. Ordinary words that
-// merely contain "CVE" are not reported.
-const MALFORMED_RE = /CVE[-\s._/]*\d[-\s._/\d]*/gi;
-
-const CVE_RE_FULL = /^CVE-\d{4}-\d{4,19}$/;
+// serial, too many digits, the rest of a range. Ordinary words that merely
+// contain "CVE" ("CVEs", "CVE list") are not reported: the scan above tells
+// them from a broken id by the digits that stand after the word.
 
 /**
- * The broken-looking CVE ids in one chunk of text. For a chunk that is not
- * the last, a candidate ending exactly at the chunk end may be cut by the
- * slice boundary and is held back; the caller re-finds it whole next time.
+ * The broken-looking CVE ids in one chunk of text, uppercase, with the stops
+ * and spaces of a sentence trimmed off. For a chunk that is not the last, a
+ * candidate ending exactly at the chunk end may be cut by the slice boundary
+ * and is held back; the caller re-finds it whole next time.
  */
 export function malformedCandidates(text, { final = true } = {}) {
-  const str = String(text ?? '');
-  const pairs = [...str.matchAll(MALFORMED_RE)].map((m) => [m, m[0].trim().toUpperCase()]);
-  if (!final && pairs.length > 0) {
-    const [last] = pairs[pairs.length - 1];
-    if (last.index + last[0].length === str.length) pairs.pop();
+  const normalized = normalizeForScan(text);
+  const scan = scanText(normalized);
+  let candidates = scan.malformed;
+  if (!final && candidates.length > 0 && scan.lastMalformedEnd === normalized.length) {
+    candidates = candidates.slice(0, -1);
   }
-  return pairs.map(([, candidate]) => candidate).filter((c) => c && !CVE_RE_FULL.test(c));
+  return candidates;
 }
 
 /**
@@ -397,7 +573,7 @@ export function malformedCandidates(text, { final = true } = {}) {
  * chunk saw, so it is still reported whole. Pass the previous carry back in.
  */
 export function malformedInChunk(carry, chunkText, options = {}) {
-  const combined = carry + chunkText;
+  const combined = normalizeForScan(carry) + normalizeForScan(chunkText);
   return {
     candidates: malformedCandidates(combined, options),
     carry: combined.slice(-DEFAULT_OVERLAP),
@@ -431,6 +607,53 @@ export function findMalformed(text) {
     }
   }
   return out;
+}
+
+// The file names that are package lists, not CVE lists: they name the
+// packages of a build, not its flaws. The page cannot read them yet.
+const PACKAGE_FILE_NAMES = [
+  'package-lock.json',
+  'yarn.lock',
+  'poetry.lock',
+  'requirements.txt',
+  'go.sum',
+  'cargo.lock',
+  'pom.xml',
+];
+
+// The file name endings of a CycloneDX or SPDX bill of materials.
+const PACKAGE_FILE_ENDINGS = ['.cdx.json', '.cdx.xml', '.spdx.json', '.spdx'];
+
+// The answer of the page for a package list: it cannot read package lists
+// yet, and a scanner's CVE list is what shows which of the packages are
+// yours (task 61). One sentence, read by the environment view and the list.
+export const PACKAGE_LIST_NOTE =
+  'CVEQue cannot read package lists yet. A CVE list from your scanner works.';
+
+/**
+ * Is this a package list (a CycloneDX or SPDX bill of materials, a lock file
+ * or a requirements file) rather than a list of CVEs? The name says it for
+ * the known ones; the text says it for the marks of the two formats, read
+ * from the head of the file, so a long file costs little. A file with CVE
+ * ids in it is never a package list here: the callers ask only of files the
+ * scan found no ids in.
+ */
+export function looksLikePackageList(name, text) {
+  const lower = String(name ?? '').toLowerCase();
+  if (PACKAGE_FILE_NAMES.includes(lower)) return true;
+  if (PACKAGE_FILE_ENDINGS.some((ending) => lower.endsWith(ending))) return true;
+  const head = String(text ?? '').slice(0, 8192);
+  if (!head) return false;
+  return (
+    // the JSON mark of CycloneDX, and the XML namespace of its schema
+    head.includes('CycloneDX') ||
+    head.includes('cyclonedx.org/schema/bom') ||
+    // the three shapes of SPDX: JSON, tag-value and the head of the tag
+    head.includes('"spdxVersion"') ||
+    head.includes('SPDXVersion:') ||
+    head.includes('SPDXID:') ||
+    /^SPDX-2\./.test(head)
+  );
 }
 
 /**
