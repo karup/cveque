@@ -1072,7 +1072,7 @@ async function main() {
       );
 
       // E10c: real mouse events: a tile on a tile, a tile on the bin, a chip
-      // dropped outside, the firewall on Jenkins, the same by touch, Enter on
+      // dropped outside, a VPN on Jenkins, the same by touch, Enter on
       // a chip
       const countTiles = `document.querySelectorAll('#map-area .tile').length`;
       const tileAt = (id) =>
@@ -1121,20 +1121,36 @@ async function main() {
 
       const jenkins = await tileAt('t4');
       const countersBefore = await counters();
-      await draw.mouse('mousePressed', chipFire.x, chipFire.y);
+      // Jenkins answers on the web, and a firewall lets web traffic through:
+      // the numbers stay. A VPN in front of it does change them.
+      const chipVpn = await chipAt('/^VPN/i');
+      await draw.mouse('mousePressed', chipVpn.x, chipVpn.y);
       await draw.mouse('mouseMoved', jenkins.x, jenkins.y);
       await draw.mouse('mouseReleased', jenkins.x, jenkins.y);
       await sleep(700);
       const countersAfter = await counters();
-      check('the firewall on Jenkins changes the numbers', countersBefore !== countersAfter, countersBefore + ' -> ' + countersAfter);
+      check('a VPN on Jenkins changes the numbers', countersBefore !== countersAfter, countersBefore + ' -> ' + countersAfter);
       await undo();
       check('undo brings the numbers back', (await counters()) === countersBefore);
+
+      const chipWall = await chipAt('/Firewall/i');
+      const beforeWall = await draw.ev(countTiles);
+      await draw.mouse('mousePressed', chipWall.x, chipWall.y);
+      await draw.mouse('mouseMoved', jenkins.x, jenkins.y);
+      await draw.mouse('mouseReleased', jenkins.x, jenkins.y);
+      await sleep(700);
+      check(
+        'a firewall on Jenkins is added and its web pages stay reachable',
+        (await draw.ev(countTiles)) === beforeWall + 1 && (await counters()) === countersBefore,
+        countersBefore + ' -> ' + (await counters())
+      );
+      await undo();
 
       // the same by touch: headless Chrome does not deliver CDP touch events,
       // so the pointer path a touch takes (pointerType "touch") is driven with
       // real PointerEvents from the page
       await draw.ev(`(() => {
-        const chip = [...document.querySelectorAll('.dock-chip')].find((x) => /Firewall/i.test(x.textContent));
+        const chip = [...document.querySelectorAll('.dock-chip')].find((x) => /^VPN/i.test(x.textContent));
         const tile = document.querySelector('.tile[data-id="t4"]');
         const cr = chip.getBoundingClientRect();
         const tr = tile.getBoundingClientRect();
