@@ -350,7 +350,7 @@ export function createWorker(options = {}) {
       await ensureIndex();
     } catch (err) {
       // No server or no files: the same network error the page client throws
-      // today (site/api.js).
+      // (site/local.js).
       if (
         (err instanceof WorkerError && err.code === 'no_data') ||
         (err instanceof LocalError &&

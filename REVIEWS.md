@@ -3,6 +3,71 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: the page works out everything itself, task 43, 2026-12-22
+
+The page reads its data in the module worker now: `site/app.js` builds
+`createLocalApi({baseUrl: 'data/'})`, `site/api.js` is gone and `ApiError`
+lives in `site/local/errors.js`. The dev server serves the packed set at
+`/data/<name>` (index.json no-cache, the hashed names immutable, unknown 404,
+GET and HEAD only, POST 405) or the folder of `CVEQUE_EXPORT`, answers 404 for
+`/api/`, and keeps the slow, error and no_data modes for `/data/`. The CVSS
+v3/v4 switch is removed from the list, its state and its words; a saved setting
+or view file with 4 opens without an error and works with what the files hold.
+The values a list does not carry (the vector, the source, the publication date)
+come from the detail when a CVE is opened, and `modified` is gone. A request
+recording (`tests/e2e/requests.mjs`) proves every ask. The checks move to the
+real set. No module of `site/local/` was changed; none was found wrong. Developer
+self-review from the three seats.
+
+### Product
+
+| Severity | Finding | Result |
+|---|---|---|
+| Medium | The "first data download is running" state cannot be reached: the worker's getHealth folds a missing index into the network error, so a set that is not there shows "Could not reach the server." with Retry | Named: this is the accepted task 42 behaviour of getHealth; the end-to-end check now expects that sentence and the Retry as the way back |
+| Low | The compare loses its "Date published" axis: the files hold no publication date in a list or lookup answer, so the axis is never offered | Named: the offered axes are the six the data can fill (likelihood, score, priority, deadline, CISA list, count); the check expects them |
+| Low | The privacy note and the README still describe the old server model ("sent to the server of this page", "/api/* from mock/") | Noted for the next task: texts, README and the loading bar are the next task, not this one |
+| Low | The CVSS version switch is gone, so a person can no longer ask for version 4 | Accepted: the files hold one selection per CVE (version 3 first, else what there is); a saved 4 opens and works with what the files hold |
+
+### Security
+
+| Severity | Finding | Result |
+|---|---|---|
+| Low | The dev server could keep a log of every ask, which would hold a session's URLs | Accepted with a guard: the log is opt-in (CVEQUE_DEV_RECORD=1) and loopback only; an ordinary dev server keeps none |
+| Low | A hostile Host header or a path trick could reach files outside the set | Checked: the server answers loopback hosts only, refuses path escapes plain and encoded, and serves only names index.json holds (unit-tested) |
+| Low | The request proof had to show a real refusal, not just a clean run | Checked: after the tour every ask is a GET of the site or of a name of the set with no query but the worker's ?base=, no typed word stands in an address, and a put-back POST is refused by the same rule |
+| Low | The worker fetches only its own data address | Accepted: the address is the deployer's setting; the worker fetches only that address and the names of index.json, and files.js refuses path tricks, queries and fragments |
+
+### Code
+
+| Severity | Finding | Result |
+|---|---|---|
+| Medium | The first page drew its tabs before the environment landed and never re-drew them, so the SaaS, App, Company and Way in tabs were missing until a period change | Fixed: `latestPage.refresh()` runs on the store's change while the latest view is open, so the tabs and the picture follow the layouts; the end-to-end check covers the six tabs |
+| Low | `createDevServer` read `CVEQUE_EXPORT` from the shell, so a unit test could be broken by the environment it runs in | Fixed: the server stays pure (options only); `CVEQUE_EXPORT` and `CVEQUE_DEV_RECORD` are read only at the command line |
+| Low | The pager and the big-list shots used the synthetic `mock/dense.json`, whose 620 ids are not in the real set | Fixed: both read the first 620 real ids from the packed set; `mock/dense.json`, which nothing reads any more, is removed |
+| Low | A very tall full-page shot (the 620-row list on a phone, 17,513 px) cannot be encoded as webp by Chrome and the run crashed | Fixed: `shot()` falls back to png when webp fails, so the shot is never lost to the encoder |
+| Low | `refresh()` re-draws the first page on every store change, not only when the layouts land | Accepted: the tabs re-draw to the same answer, there is no loop, and the first page is idle while lookups run |
+
+### Checks
+
+- npm test with CVEQUE_EXPORT and CVEQUE_ORACLE: 401 tests, 401 pass, 0 fail, 0 skipped. Node 24, Windows.
+- npm run e2e: all checks passed (407 checks). The numbers are the real set's: the earliest sample KEV due 24 Dec 2021, the EPSS sentence at 44.9%, CVE-2024-34000 as moodle/moodle, the SaaS year at 124,803, the 620-id pager at 7 pages and the P4 group at 236, HTTP Server (Apache) at 351 CVEs.
+- npm run shots: written to docs/screens/; the two big-phone shots go out as png (the page is too tall for webp).
+- The request proof (tests/e2e/requests.mjs): the tour made 86 asks, 27 of them of the data, all allowed, no typed word in an address, and the rule refuses a POST put back.
+- Not tested in Firefox or Safari.
+
+### Maintainer check
+
+| Severity | Finding | Result |
+|---|---|---|
+| Medium | The request proof was not part of `npm run e2e`, and a step of its tour that did nothing passed in silence: adding a product typed into a hidden box | Fixed: every step is a check, the tour goes through Lists as a person does, no ask to another address is a check too, and `npm run e2e` runs the proof |
+| Medium | The search of the drawing knows the built-in things only; another product leaves the dock empty, and Enter does nothing | Open: next task (54). It was there before this change |
+| Low | `refresh()` drew the first page again on every lookup and took the keyboard focus with it | Fixed: it draws only when the layouts change |
+| Low | The two big-phone shots grew from 0.2 MB webp to 1.2 MB png | Fixed: the first 6,000 px of a page too tall for webp are kept, as webp |
+
+Checked with the full export (721 files, 342,000 CVEs): every view in light, dark and phone, 2,768 asks, all
+GET, no console errors. npm test 401 pass with real data (387 pass, 14 skipped without). npm run e2e: 407
+checks and the 18 of the request proof.
+
 ## Unreleased: one object that answers like the server, without the server, task 42, 2026-12-22
 
 The local API joins the finished parts of `site/local/` into one object:

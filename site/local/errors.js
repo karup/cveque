@@ -1,7 +1,23 @@
 // One error for everything the local reader meets. It carries the code the
-// page already knows from site/api.js and the API contract (docs/api-contract.md)
-// and a plain sentence for the screen: no path, no file name, no data, never
-// exception text.
+// page already knows from the API contract (docs/api-contract.md) and a plain
+// sentence for the screen: no path, no file name, no data, never exception text.
+
+/**
+ * ApiError is the error the page client (site/local.js) raises: the same class
+ * the old site/api.js carried, so every catch in the page keeps working. It
+ * lives here now that site/api.js is gone.
+ * - status: the HTTP-like status (0 for a worker or network failure).
+ * - code: one of ERROR_CODES below.
+ * - message: a plain sentence, safe to show.
+ */
+export class ApiError extends Error {
+  constructor(status, code, message) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code;
+  }
+}
 
 /**
  * LocalError is the one error class of the local reader.
@@ -17,9 +33,9 @@ export class LocalError extends Error {
 }
 
 /**
- * The codes the page already has: api.js raises "network" and "internal", and
- * the contract (docs/api-contract.md) names the rest. The local reader uses
- * these and no others.
+ * The codes the page already has: the local client raises "network" and
+ * "internal", and the contract (docs/api-contract.md) names the rest. The
+ * local reader uses these and no others.
  */
 export const ERROR_CODES = Object.freeze({
   NETWORK: 'network',

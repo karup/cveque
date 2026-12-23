@@ -8,7 +8,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createLocalApi } from '../site/local.js';
-import { ApiError } from '../site/api.js';
+import { ApiError } from '../site/local/errors.js';
 import { FUNCTIONS } from '../site/local/worker.js';
 
 // A worker stand-in: it records every message and the test answers it.

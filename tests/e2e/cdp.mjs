@@ -140,6 +140,24 @@ export async function open(url, { w = 1360, h = 1000, dark = false } = {}) {
   await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
   await send('Page.navigate', { url });
   await sleep(1200);
+  // The page's asks of the data are now messages to its worker, not calls to a
+  // server. Count them, so a check can tell that a score went to the worker and
+  // that a bad value sent none. The hook lives on the prototype, so a worker
+  // made before it is counted too.
+  await send('Runtime.evaluate', {
+    expression: `(() => {
+      try {
+        if (window.__cpvHooked) return;
+        window.__cpvHooked = true;
+        window.__cpvMsgs = [];
+        const orig = Worker.prototype.postMessage;
+        Worker.prototype.postMessage = function (message) {
+          try { window.__cpvMsgs.push(message && message.fn); } catch (e) {}
+          return orig.apply(this, arguments);
+        };
+      } catch (e) {}
+    })()`,
+  });
 
   const ev = async (expression) => {
     const res = await send('Runtime.evaluate', {
@@ -156,7 +174,16 @@ export async function open(url, { w = 1360, h = 1000, dark = false } = {}) {
     ev,
     log,
     requests,
-    scoreRequests: () => requests.filter((r) => r.url.includes('/api/v1/score')).length,
+    // the new meaning of a "score request": a score message to the worker. It
+    // reads the page's message log, so it is async.
+    scoreRequests: async () => {
+      const res = await send('Runtime.evaluate', {
+        expression: `Array.isArray(window.__cpvMsgs) ? window.__cpvMsgs.filter((fn) => fn === 'score').length : 0`,
+        returnByValue: true,
+      });
+      const value = res.result && res.result.result && res.result.result.value;
+      return typeof value === 'number' ? value : 0;
+    },
     shot: async (file, full) => {
       // .webp files come out smaller, which keeps docs/screens/ lean
       const webp = file.endsWith('.webp');
@@ -165,7 +192,22 @@ export async function open(url, { w = 1360, h = 1000, dark = false } = {}) {
         quality: webp ? 85 : undefined,
         captureBeyondViewport: !!full,
       });
-      writeFileSync(file, Buffer.from(res.result.data, 'base64'));
+      let data = res.result && res.result.data;
+      // webp ends at 16,383 px: of a taller page (the 620-row list on a
+      // phone, for one) the first 6,000 px are kept
+      if (!data && webp) {
+        const top = await send('Page.captureScreenshot', {
+          format: 'webp',
+          quality: 85,
+          captureBeyondViewport: true,
+          clip: { x: 0, y: 0, width: w, height: 6000, scale: 1 },
+        });
+        data = top.result && top.result.data;
+      }
+      if (!data) {
+        throw new Error('the screenshot could not be taken: ' + JSON.stringify(res.error || {}));
+      }
+      writeFileSync(file, Buffer.from(data, 'base64'));
     },
     mouse: (type, x, y) =>
       send('Input.dispatchMouseEvent', {

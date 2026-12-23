@@ -1,7 +1,8 @@
-// The perf harness: the drawing with 40 systems and a thousand findings, and
-// the frames per second it holds while the motion runs. Run it with
-// `node tests/e2e/perf.mjs`; it starts its own dev server in the perf mock
-// mode and closes it again.
+// The perf harness: the drawing with 40 systems and the frames per second the
+// motion holds. Run it with `node tests/e2e/perf.mjs`; it starts its own dev
+// server and closes it again. The synthetic perf expansion of the old mock is
+// gone with the server API: the set is the real one now, so the findings come
+// from the real products of the drawing.
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -9,11 +10,11 @@ import { open, sleep } from './cdp.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const port = 8900 + Math.floor(Math.random() * 90);
-const child = spawn(process.execPath, [path.join(REPO, 'dev.mjs'), '--port=' + port, '--mock=perf'], { stdio: 'ignore' });
+const child = spawn(process.execPath, [path.join(REPO, 'dev.mjs'), '--port=' + port, '--mock'], { stdio: 'ignore' });
 let up = false;
 for (let i = 0; i < 60; i++) {
   try {
-    await fetch('http://127.0.0.1:' + port + '/api/v1/health');
+    await fetch('http://127.0.0.1:' + port + '/data/index.json');
     up = true;
     break;
   } catch {

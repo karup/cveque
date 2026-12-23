@@ -1,13 +1,13 @@
-// The local API: the same functions, parameters, answers and errors as
-// createApi in site/api.js, worked out in a module worker from the export
-// files of the site. This file only sends messages: no fetch, no parsing of
-// the data, no rules. The worker is site/local/worker.js, which starts from a
-// file of the site (script-src 'self', no blob, no eval).
+// The local API: the same functions, parameters, answers and errors as the
+// old server client, worked out in a module worker from the export files of
+// the site. This file only sends messages: no fetch, no parsing of the data,
+// no rules. The worker is site/local/worker.js, which starts from a file of
+// the site (script-src 'self', no blob, no eval).
 //
 // getSources and the metrics of lookup are not here: the page does not use
 // them any more.
 
-import { ApiError } from './api.js';
+import { ApiError } from './local/errors.js';
 import { chunk } from './logic.js';
 
 const EMPTY_SUMMARY = Object.freeze({
@@ -235,7 +235,8 @@ export function createLocalApi({ baseUrl, makeWorker } = {}) {
     /**
      * Score ids. Above maxPerRequest the ids are sent as several messages and
      * the answers are merged in request order. thresholds carries
-     * cvss_threshold, epss_threshold and cvss_version.
+     * cvss_threshold and epss_threshold; the CVSS version is the one the files
+     * hold per CVE, so it is not asked for.
      */
     async score(ids, thresholds, { maxPerRequest = 10000, signal } = {}) {
       const chunks = chunk(ids, maxPerRequest);

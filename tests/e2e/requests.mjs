@@ -1,0 +1,201 @@
+// The request proof of task 43, point 5: a browser check that records every
+// request the page and its worker make while it goes through all views, and
+// says what is allowed. It starts its own dev server with the request log on
+// (CVEQUE_DEV_RECORD=1), so the worker's asks of /data/ are recorded too, and
+// it reads the log at /__recorded.
+//
+//   node tests/e2e/requests.mjs
+//
+// Allowed: GET, the site's own files, and /data/ names of index.json, no query
+// except the worker's own ?base=. Nothing typed may stand in an address or a
+// body. At the end the check puts one POST back (the old server call) and shows
+// that the very same rule now refuses it.
+import { spawn } from 'node:child_process';
+import { writeFileSync, mkdtempSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { open, sleep, findChrome } from './cdp.mjs';
+
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+let failures = 0;
+function check(name, ok, detail = '') {
+  console.log((ok ? 'PASS ' : 'FAIL ') + name + (detail ? ' - ' + detail : ''));
+  if (!ok) failures += 1;
+}
+
+const chrome = findChrome();
+if (!chrome) {
+  console.error('No Chrome found. Set CHROME_PATH or install Chrome.');
+  process.exit(1);
+}
+
+const port = 8950 + Math.floor(Math.random() * 40);
+const child = spawn(process.execPath, [path.join(REPO, 'dev.mjs'), '--mock', '--port=' + port], {
+  stdio: 'ignore',
+  env: { ...process.env, CVEQUE_DEV_RECORD: '1', CVEQUE_EXPORT: '' },
+});
+let base = null;
+for (let i = 0; i < 60; i++) {
+  try {
+    const res = await fetch('http://127.0.0.1:' + port + '/data/index.json');
+    if (res.ok) {
+      base = 'http://127.0.0.1:' + port;
+      break;
+    }
+  } catch {
+    // not up yet
+  }
+  await sleep(120);
+}
+if (!base) {
+  child.kill();
+  throw new Error('dev server did not start on port ' + port);
+}
+
+// The names the set holds: index.json and every file it names. A /data/ ask
+// outside this list is an address that holds something it should not.
+const index = await (await fetch(base + '/data/index.json')).json();
+const allowedData = new Set(['index.json', ...Object.keys(index.files)]);
+
+// The rule: every ask is a GET of a site file or of a name of the set, with no
+// query but the worker's own ?base=. Returns the list of refusals.
+function refusals(requests) {
+  const bad = [];
+  for (const r of requests) {
+    if (r.method !== 'GET' && r.method !== 'HEAD') {
+      bad.push(r.method + ' ' + r.url);
+      continue;
+    }
+    const u = new URL(r.url, 'http://127.0.0.1');
+    const pathname = u.pathname;
+    if (pathname.startsWith('/data/')) {
+      const name = decodeURIComponent(pathname.slice('/data/'.length));
+      if (!allowedData.has(name)) bad.push('a data ask that is not a name of the set: ' + name);
+      if (u.search) bad.push('a data ask with a query: ' + r.url);
+    } else if (pathname.startsWith('/api/') || pathname === '/api') {
+      bad.push('a call to a server that is not there: ' + r.url);
+    } else if (u.search && pathname !== '/local/worker.js') {
+      bad.push('a query where there should be none: ' + r.url);
+    }
+  }
+  return bad;
+}
+
+// The words the tour types: a CVE id, a product, a version, a search text. None
+// of them may stand in an address.
+const typed = ['CVE-2021-44228', 'CVE-2024-3094', 'nginx', '9.0.1', 'waf', 'apache:log4j'];
+function typedInAddresses(requests) {
+  const bad = [];
+  for (const r of requests) {
+    for (const word of typed) {
+      if (r.url.includes(word) || r.url.includes(encodeURIComponent(word))) {
+        bad.push('the address holds a typed word: ' + r.url);
+        break;
+      }
+    }
+  }
+  return bad;
+}
+
+// A step of the tour that did not happen proves nothing, so it fails.
+async function happened(name, test) {
+  let ok = false;
+  for (let i = 0; i < 80 && !ok; i++) {
+    ok = !!(await test());
+    if (!ok) await sleep(150);
+  }
+  check('the tour: ' + name, ok);
+}
+
+async function main() {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'cpv-req-'));
+  const report = path.join(dir, 'scan.txt');
+  writeFileSync(report, 'CVE-2021-44228\nCVE-2024-3094\nCVE-2019-0708\n', 'utf8');
+
+  const page = await open(base + '/#list');
+  try {
+    // --- the list: paste a list, open a file, open a CVE, export -----------
+    await page.ev(`(() => { const i = document.getElementById('cve-text'); i.value = 'CVE-2021-44228\\nCVE-2024-3094\\nCVE-2019-0708\\nCVE-2023-4863'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    await page.ev(`document.getElementById('rank-btn').click()`);
+    await happened('the pasted list is ranked', async () => await page.ev(`document.querySelectorAll('#table-body tr.row').length > 0`));
+    await page.file('#file-input', report);
+    await happened('the file is read', async () => (await page.ev(`document.getElementById('file-note').textContent`)).includes('scan.txt'));
+    await sleep(400);
+    await page.ev(`document.querySelector('#table-body .x').click()`);
+    await happened('the detail of a CVE opens', async () => await page.ev(`document.querySelector('#table-body tr.detail .box .desc') !== null`));
+    await sleep(400);
+    await page.ev(`document.getElementById('export-btn').click()`);
+    await sleep(200);
+    await page.ev(`document.getElementById('export-csv').click()`);
+    await sleep(300);
+
+    // --- the environment: the example, an add with a version, a search -----
+    await page.ev(`window.location.hash = '#environment'`);
+    await happened('the environment opens', async () => await page.ev(`!document.getElementById('env-empty').hidden`));
+    await page.ev(`document.getElementById('empty-example').click()`);
+    await happened('the example is drawn', async () => await page.ev(`document.querySelectorAll('#run-list .sys').length > 0`));
+    await sleep(600);
+    // add a system through the add box of the lists, with a version of its own
+    await page.ev(`document.getElementById('form-lists').click()`);
+    await happened('the lists open', async () => await page.ev(`!!document.getElementById('add-q').offsetParent`));
+    await page.ev(`(() => { const i = document.getElementById('add-q'); i.focus(); i.value = 'nginx'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    await happened('the product search answers', async () => await page.ev(`document.querySelectorAll('#add-listbox [role=option]').length > 0`));
+    const before = await page.ev(`document.querySelectorAll('#run-list .sys').length`);
+    await page.key('Enter');
+    await happened('the product joins the environment', async () => (await page.ev(`document.querySelectorAll('#run-list .sys').length`)) > before);
+    await sleep(600);
+    // set its version
+    const versionSet = await page.ev(`(() => { const rows = [...document.querySelectorAll('#run-list .sys')]; const r = rows.find((x) => /nginx/i.test(x.textContent)); if (!r) return false; const i = r.querySelector('.sys-ver input'); if (!i) return false; { i.value = '9.0.1'; i.dispatchEvent(new Event('change', { bubbles: true })); } return true; })()`);
+    check('the tour: a version is typed', versionSet === true);
+    await sleep(800);
+    // a product search in the dock of the drawing
+    await page.ev(`document.getElementById('form-lists').previousElementSibling.click()`);
+    await happened('the drawing is back', async () => await page.ev(`!!document.querySelector('.dock-q') && !!document.querySelector('.dock-q').offsetParent`));
+    const dockSearch = await page.ev(`(() => { const i = document.querySelector('.dock-q'); if (!i) return false; { i.value = 'waf'; i.dispatchEvent(new Event('input', { bubbles: true })); } return true; })()`);
+    check('the tour: a search is typed in the dock', dockSearch === true);
+    await sleep(600);
+
+    // --- the queue and the compare ----------------------------------------
+    await page.ev(`window.location.hash = '#queue'`);
+    await happened('the queue has rows', async () => await page.ev(`document.querySelectorAll('.q-row').length > 0`));
+    await sleep(400);
+    await page.ev(`window.location.hash = '#compare'`);
+    await happened('the compare has rows', async () => await page.ev(`document.querySelectorAll('#cmp-list .cmp-row').length > 0`));
+    await sleep(400);
+
+    // --- read the log and judge it ----------------------------------------
+    const log = await (await fetch(base + '/__recorded')).json();
+    const requests = log.requests;
+    const dataAsks = requests.filter((r) => new URL(r.url, 'http://x').pathname.startsWith('/data/'));
+    console.log('the tour made ' + requests.length + ' asks, ' + dataAsks.length + ' of them of the data');
+    const badRule = refusals(requests);
+    const badTyped = typedInAddresses(requests);
+    check('every ask is allowed (GET, site files, names of the set)', badRule.length === 0, badRule.slice(0, 5).join(' | '));
+    check('no typed word stands in an address', badTyped.length === 0, badTyped.slice(0, 3).join(' | '));
+    // the page's own asks, as the browser saw them: none goes to another host
+    const away = page.requests.map((r) => r.url).filter((u) => /^(https?|wss?):/.test(u) && !u.startsWith(base + '/'));
+    check('no ask goes to another address', page.requests.length > 0 && away.length === 0, away.slice(0, 3).join(' | '));
+    const consoleBad = page.log.filter((l) => l.startsWith('EXC') || l.startsWith('error'));
+    check('no console errors on the tour', consoleBad.length === 0, consoleBad.join(' | '));
+
+    // --- put one POST back and show the rule refuses it --------------------
+    await page.ev(`fetch('/api/v1/score', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ cves: ['CVE-2021-44228'] }) }).catch(() => {})`);
+    await sleep(500);
+    const log2 = await (await fetch(base + '/__recorded')).json();
+    const badAfter = refusals(log2.requests);
+    check(
+      'the rule refuses a POST put back',
+      badAfter.length > 0 && badAfter.some((b) => /POST/.test(b)),
+      badAfter.slice(0, 3).join(' | ')
+    );
+  } finally {
+    page.close();
+    child.kill();
+  }
+
+  console.log(failures === 0 ? 'requests: all checks passed' : 'requests: ' + failures + ' check(s) failed');
+  process.exit(failures === 0 ? 0 : 1);
+}
+
+main();

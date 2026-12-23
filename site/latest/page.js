@@ -181,6 +181,19 @@ export function startLatestPage({ api, env, search, onRunThis, onChoose, onGoLis
     return load(period);
   }
 
+  // The environment lands after the first page has drawn: the tabs of the
+  // layouts and the picture follow it. The store also tells of every lookup;
+  // those change nothing here, and a redraw would take the focus away.
+  let drawnLayouts = null;
+  function refresh() {
+    if (document.body.dataset.view !== 'latest') return;
+    const st = env ? env.store.state : null;
+    const layouts = (st && st.environment && st.environment.layouts) || null;
+    if (layouts === drawnLayouts) return;
+    drawnLayouts = layouts;
+    render();
+  }
+
   function route(r) {
     mount();
     if (r.view !== 'latest') return;
@@ -937,6 +950,9 @@ export function startLatestPage({ api, env, search, onRunThis, onChoose, onGoLis
     reload,
     fit,
     mount,
+    // the layouts arrive with the environment, after the first page has
+    // already drawn its tabs: this re-draws them when they land
+    refresh,
     exportRows: () => (data ? rowsOf(data) : []),
     askLayout: (layout) => {
       pendingAsk = layout;

@@ -48,6 +48,12 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Changed
 
+- Task 43, the page works out everything itself: the page reads its data in a
+  worker from `/data/` (`createLocalApi`), the dev server serves the packed set
+  and answers 404 for `/api/`, the CVSS v3/v4 switch is gone (the files hold one
+  selection per CVE), the values a list does not have (vector, source, published
+  date) come from the detail and `modified` is gone, and a request recording
+  proves every ask is a GET of the site or of a name of the set.
 - Task 48, the same look in every view: the one line that says what CVEQue
   ranks and a title for every view; the period as a choice that looks like a
   link; the plot answers a click; the key names the two dashed lines once and

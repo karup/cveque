@@ -4,6 +4,7 @@
 // Run with `npm run shots` against dev.mjs --mock.
 import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import zlib from 'node:zlib';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { open, sleep, findChrome } from './cdp.mjs';
@@ -11,13 +12,26 @@ import { open, sleep, findChrome } from './cdp.mjs';
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SHOTS = path.join(REPO, 'docs', 'screens');
 
+// The first `count` CVE ids of the real mock set, read from the packed file, so
+// the big-list shots rank real CVEs and not synthetic ones.
+function realIds(count) {
+  const packed = JSON.parse(zlib.gunzipSync(readFileSync(path.join(REPO, 'mock', 'data.json.gz'))).toString('utf8'));
+  const ids = [];
+  for (const name of Object.keys(packed.files)) {
+    if (!/^c\//.test(name)) continue;
+    const file = JSON.parse(Buffer.from(packed.files[name], 'base64').toString('utf8'));
+    for (const entry of file.cves || []) ids.push(entry.cve);
+  }
+  return ids.slice(0, count);
+}
+
 async function startServer(port) {
   const child = spawn(process.execPath, [path.join(REPO, 'dev.mjs'), '--mock', '--port=' + port], {
     stdio: 'ignore',
   });
   for (let i = 0; i < 60; i++) {
     try {
-      await fetch('http://127.0.0.1:' + port + '/api/v1/health');
+      await fetch('http://127.0.0.1:' + port + '/data/index.json');
       return child;
     } catch {
       await sleep(120);
@@ -36,7 +50,7 @@ async function main() {
   const port = 8900 + Math.floor(Math.random() * 90);
   const server = await startServer(port);
   const base = 'http://127.0.0.1:' + port;
-  const denseIds = Object.keys(JSON.parse(readFileSync(path.join(REPO, 'mock', 'dense.json'), 'utf8')));
+  const bigIds = realIds(620);
 
   try {
     for (const theme of ['light', 'dark']) {
@@ -66,7 +80,7 @@ async function main() {
       }
 
       // the big list: 620 ranked CVEs
-      await page.ev(`(()=>{const i=document.querySelector('#cve-text');i.value=${JSON.stringify(denseIds)};i.dispatchEvent(new Event('input',{bubbles:true}))})()`);
+      await page.ev(`(()=>{const i=document.querySelector('#cve-text');i.value=${JSON.stringify(bigIds)};i.dispatchEvent(new Event('input',{bubbles:true}))})()`);
       await page.ev(`document.querySelector('#rank-btn').click()`);
       for (let i = 0; i < 80; i++) {
         await sleep(150);
@@ -77,7 +91,7 @@ async function main() {
       page.close();
 
       const phone = await open(base + '/?theme=' + theme + '#list', { w: 390, h: 2000 });
-      await phone.ev(`(()=>{const i=document.querySelector('#cve-text');i.value=${JSON.stringify(denseIds)};i.dispatchEvent(new Event('input',{bubbles:true}))})()`);
+      await phone.ev(`(()=>{const i=document.querySelector('#cve-text');i.value=${JSON.stringify(bigIds)};i.dispatchEvent(new Event('input',{bubbles:true}))})()`);
       await phone.ev(`document.querySelector('#rank-btn').click()`);
       for (let i = 0; i < 80; i++) {
         await sleep(150);

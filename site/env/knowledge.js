@@ -1,5 +1,5 @@
 // What the page knows about entities, from the environment answer of
-// GET /api/v1/environment. No DOM, no fetch, no rules: this file only
+// getEnvironment. No DOM, no fetch, no rules: this file only
 // looks knowledge up. The priority rules live in brain.js.
 import { search } from './search.js';
 //

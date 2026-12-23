@@ -4,7 +4,7 @@
 // calls the actions; nothing else touches the API for this view.
 //
 // createStore({api, storage, onChange, delay = 300}) gives one object with
-// the state and the actions. api is the client of site/api.js (injectable
+// the state and the actions. api is the client of site/local.js (injectable
 // for tests), storage reads and writes the saved drawing, onChange is called
 // after every change, and delay is how long a change waits before the lookup
 // goes out, so a few quick changes make one lookup.

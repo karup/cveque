@@ -1,9 +1,10 @@
 // DOM code for the CVE prioritizer page. Data reaches the screen through
 // textContent, createElement or canvas only: no markup strings, no inline
 // handlers, no style attributes in the source.
-// Priority and reason always come from the API; nothing here invents one.
+// Priority and reason always come from the data, worked out in the local
+// worker (site/local.js); nothing here invents one and nothing is sent out.
 
-import { createApi } from './api.js';
+import { createLocalApi } from './local.js';
 import { toast } from './env-page/dom.js';
 import { startEnvPage } from './env-page/page.js';
 import { startLatestPage } from './latest/page.js';
@@ -39,7 +40,10 @@ import {
   PRIORITY_ORDER,
 } from './logic.js';
 
-const api = createApi();
+// The page talks to the local worker, never to a server: the data files of
+// /data/ are read in the worker (site/local.js). Nothing the person types or
+// runs leaves the browser.
+const api = createLocalApi({ baseUrl: 'data/' });
 // the two pages that hold state of their own: the drawing and the first page
 let envPage = null;
 let latestPage = null;
@@ -86,7 +90,7 @@ const state = {
   rows: [],
   invalid: [],
   summary: null,
-  thresholds: { cvss_threshold: 6.0, epss_threshold: 0.2, cvss_version: 3 },
+  thresholds: { cvss_threshold: 6.0, epss_threshold: 0.2 },
   groups: new Set(),
   text: '',
   sort: { column: 'priority', direction: 'asc' },
@@ -200,7 +204,8 @@ function readSettings() {
     if (typeof saved.epss_threshold === 'number' && saved.epss_threshold >= 0 && saved.epss_threshold <= 1) {
       state.thresholds.epss_threshold = saved.epss_threshold;
     }
-    if ([3, 4].includes(saved.cvss_version)) state.thresholds.cvss_version = saved.cvss_version;
+    // a saved cvss_version (an old setting, 2, 3 or 4) is ignored, not an
+    // error: the files hold one selection per CVE and the page uses it.
   } catch {
     // private mode or corrupt value: defaults stand
   }
@@ -486,7 +491,6 @@ function currentThresholds() {
   return {
     cvss_threshold: state.thresholds.cvss_threshold,
     epss_threshold: state.thresholds.epss_threshold,
-    cvss_version: state.thresholds.cvss_version,
   };
 }
 
@@ -592,9 +596,6 @@ function renderHeadline() {
 function syncThresholdControls() {
   $('cvss-thr').value = state.thresholds.cvss_threshold.toFixed(1);
   $('epss-thr').value = fmtPercent(state.thresholds.epss_threshold * 100);
-  for (const radio of document.querySelectorAll('input[name=cvss-version]')) {
-    radio.checked = Number(radio.value) === state.thresholds.cvss_version;
-  }
   drawPlots();
 }
 
@@ -707,14 +708,6 @@ function applyThresholdInput(input, rescore) {
   const value = Number(input.value);
   if (input.id === 'cvss-thr') setThreshold({ cvss_threshold: value }, rescore);
   else setThreshold({ epss_threshold: value / 100 }, rescore);
-}
-
-function wireVersionRadios() {
-  for (const radio of document.querySelectorAll('input[name=cvss-version]')) {
-    radio.addEventListener('change', () => {
-      if (radio.checked) setThreshold({ cvss_version: Number(radio.value) }, true);
-    });
-  }
 }
 
 // --- map --------------------------------------------------------------
@@ -1357,14 +1350,19 @@ function buildDetailShell(row, detailId) {
   const reason = el('p', null, row.reason || '');
   box.append(reason);
   const dl = el('dl');
-  addPair(dl, 'CVSS', detailCvss(row));
+  // The CVSS row: score, severity and version come from the row. The source
+  // is not in the list, so loadDetail adds it when the detail arrives.
+  const cvssHolder = el('div');
+  const cvssDd = el('dd');
+  cvssDd.textContent = detailCvss(row, null);
+  cvssHolder.append(el('dt', null, 'CVSS'), cvssDd);
+  dl.append(cvssHolder);
   addPair(dl, 'EPSS', detailEpss(row));
   if (row.kev) {
     addPair(dl, 'KEV entry', row.kev.name ?? '');
     addPair(dl, 'Added to KEV', fmtDate(row.kev.added) + ', ' + dueWord(row.kev.due) + fmtDate(row.kev.due));
     addPair(dl, 'Ransomware use', row.kev.ransomware ? 'Known' : 'None known');
   }
-  if (row.cvss && row.cvss.vector) addPair(dl, 'Vector', row.cvss.vector);
   if (row.status !== 'ok') addPair(dl, 'Status', sentenceCase(row.status));
   box.append(dl);
   const extra = el('div', 'detail-extra');
@@ -1378,21 +1376,23 @@ function buildDetailShell(row, detailId) {
   td.append(box);
   tr.append(td);
   // nothing more to fetch for a CVE the snapshot does not hold
-  if (row.status !== 'not found') loadDetail(row, extraNote, extraList);
+  if (row.status !== 'not found') loadDetail(row, extraNote, extraList, cvssDd);
   return tr;
 }
 
-function detailCvss(row) {
+// The CVSS row. The source is not in the list; it is given when the detail
+// arrives, so the row reads "10.0 Critical, version 3.1, scored by NVD" only
+// once the detail is there, and never shows an empty label or a null.
+function detailCvss(row, source) {
   if (!row.cvss) return 'No CVSS score.';
-  return (
+  let text =
     row.cvss.score.toFixed(1) +
     ' ' +
     sentenceCase(row.cvss.severity) +
     ', version ' +
-    (row.cvss.version ?? '?') +
-    ', scored by ' +
-    fmtSource(row.cvss.source)
-  );
+    (row.cvss.version ?? '?');
+  if (source) text += ', scored by ' + fmtSource(source);
+  return text;
 }
 
 function fmtSource(source) {
@@ -1425,10 +1425,16 @@ function addPair(dl, term, value) {
   dl.append(holder);
 }
 
-function loadDetail(row, note, list) {
-  const cacheKey = row.cve + '|' + state.thresholds.cvss_threshold + '|' + state.thresholds.epss_threshold + '|' + state.thresholds.cvss_version;
+function loadDetail(row, note, list, cvssDd) {
+  const cacheKey = row.cve + '|' + state.thresholds.cvss_threshold + '|' + state.thresholds.epss_threshold;
+  // the source is not in the list, so the CVSS row is finished here, when the
+  // detail is there
+  const apply = (detail) => {
+    if (cvssDd && row.cvss) cvssDd.textContent = detailCvss(row, detail.cvss && detail.cvss.source);
+    fillDetail(list, detail);
+  };
   if (state.detailCache.has(cacheKey)) {
-    fillDetail(list, state.detailCache.get(cacheKey));
+    apply(state.detailCache.get(cacheKey));
     return;
   }
   note.textContent = 'Loading details…';
@@ -1436,7 +1442,7 @@ function loadDetail(row, note, list) {
     .getDetail(row.cve, currentThresholds())
     .then((detail) => {
       state.detailCache.set(cacheKey, detail);
-      fillDetail(list, detail);
+      apply(detail);
       note.textContent = '';
     })
     .catch((err) => {
@@ -1447,12 +1453,14 @@ function loadDetail(row, note, list) {
 
 function fillDetail(list, detail) {
   list.replaceChildren();
-  // Published and Modified share one row above the description, which takes
-  // the full width of the box with the text capped near 75 characters
+  // Published sits above the description, which takes the full width of the
+  // box with the text capped near 75 characters. Modified is gone: the files
+  // do not hold it, so its label goes too.
   const dates = el('div', 'dates');
   if (detail.published) addPair(dates, 'Published', fmtDate(detail.published));
-  if (detail.modified) addPair(dates, 'Modified', fmtDate(detail.modified));
   if (dates.childElementCount) list.append(dates);
+  // The vector is not in the list; it comes with the detail.
+  if (detail.cvss && detail.cvss.vector) addPair(list, 'Vector', detail.cvss.vector);
   if (detail.description) {
     const desc = el('div', 'desc');
     addPair(desc, 'Description', detail.description);
@@ -1798,7 +1806,6 @@ function currentViewFilePieces() {
     options: {
       cvss_threshold: state.thresholds.cvss_threshold,
       epss_threshold: state.thresholds.epss_threshold,
-      cvss_version: state.thresholds.cvss_version,
     },
     environment: hasEnv && envView ? JSON.parse(toFile(drawing)) : null,
     cves: view === 'list' ? extractCves($('cve-text') ? $('cve-text').value : '') : null,
@@ -1900,7 +1907,8 @@ function applyOpenView(v) {
   if (v.options) {
     if (typeof v.options.cvss_threshold === 'number') state.thresholds.cvss_threshold = v.options.cvss_threshold;
     if (typeof v.options.epss_threshold === 'number') state.thresholds.epss_threshold = v.options.epss_threshold;
-    if (v.options.cvss_version === 2 || v.options.cvss_version === 3) state.thresholds.cvss_version = v.options.cvss_version;
+    // a saved cvss_version (an old view file, 2, 3 or 4) is ignored, not an
+    // error: the files hold one selection per CVE and the page uses it.
     writeStored(window.localStorage, SETTINGS_KEY, JSON.stringify(state.thresholds));
   }
   if (v.environment) {
@@ -2068,6 +2076,9 @@ function updateEnvNav(st) {
   const view = document.body.dataset.view;
   if (view === 'queue' && queuePage) queuePage.render(st);
   if (view === 'compare' && comparePage) comparePage.render(st);
+  // the first page reads the layouts of the environment: when they land, its
+  // tabs and its picture follow
+  if (latestPage) latestPage.refresh();
   if (!link || !label) return;
   const real = !!(st && st.drawing && st.drawing.systems.some((s) => s.kind !== INTERNET));
   const urgent = st && st.summary ? (st.summary.p1plus || 0) + (st.summary.p1 || 0) : 0;
@@ -2240,7 +2251,6 @@ function init() {
 
   wireStartScreen();
   wireValidation();
-  wireVersionRadios();
   wireExports();
   wireExportMenu();
   // a small hook for the end-to-end checks: only with ?debug, so an ordinary

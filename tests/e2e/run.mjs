@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process';
 import { writeFileSync, mkdtempSync, readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { open, sleep, findChrome } from './cdp.mjs';
 
@@ -15,13 +16,26 @@ function check(name, ok, detail = '') {
   if (!ok) failures += 1;
 }
 
+// The first `count` CVE ids of the real mock set, read from the packed file.
+// The set is the data the page ranks, so the pager answers with real numbers.
+function pagerIds(count) {
+  const packed = JSON.parse(zlib.gunzipSync(readFileSync(path.join(REPO, 'mock', 'data.json.gz'))).toString('utf8'));
+  const ids = [];
+  for (const name of Object.keys(packed.files)) {
+    if (!/^c\//.test(name)) continue;
+    const file = JSON.parse(Buffer.from(packed.files[name], 'base64').toString('utf8'));
+    for (const entry of file.cves || []) ids.push(entry.cve);
+  }
+  return ids.slice(0, count);
+}
+
 async function startServer(mode, port) {
   const args = [path.join(REPO, 'dev.mjs'), '--port=' + port];
   if (mode) args.push('--mock' + (mode === 'plain' ? '' : '=' + mode));
   const child = spawn(process.execPath, args, { stdio: 'ignore' });
   for (let i = 0; i < 60; i++) {
     try {
-      await fetch('http://127.0.0.1:' + port + '/api/v1/health');
+      await fetch('http://127.0.0.1:' + port + '/data/index.json');
       return child;
     } catch {
       await sleep(120);
@@ -171,7 +185,8 @@ async function main() {
     await sleep(200);
     const dueSort = await page.ev(`document.querySelector('#table-head th[aria-sort]').getAttribute('aria-sort')`);
     const topDue = await page.ev(`document.querySelector('#table-body tr.row .c-k').textContent`);
-    check('due date first click sorts earliest first', dueSort === 'ascending' && topDue === '21 Sept 2020', dueSort + '/' + topDue);
+    // the real set's earliest sample KEV due is Log4Shell's 24 Dec 2021
+    check('due date first click sorts earliest first', dueSort === 'ascending' && topDue === '24 Dec 2021', dueSort + '/' + topDue);
     await page.ev(`document.querySelectorAll('#table-head button')[4].click()`);
     await sleep(200);
     s = await page.ev(state);
@@ -205,8 +220,8 @@ async function main() {
     const afterKey = await page.ev(`document.querySelector('#cvss-thr').value`);
     check('arrow key steps the CVSS line', Number(afterKey) < Number(beforeKey), beforeKey + ' -> ' + afterKey);
 
-    // 7. bad threshold: real key presses, error shown, no request sent
-    const requestsBefore = page.scoreRequests();
+    // 7. bad threshold: real key presses, error shown, no score message sent
+    const requestsBefore = await page.scoreRequests();
     await page.ev(`(()=>{const i=document.querySelector('#cvss-thr');i.focus();i.select();})()`);
     await page.key('9');
     await page.key('9');
@@ -216,7 +231,8 @@ async function main() {
     const headlineHeld = await page.ev(`document.querySelector('#headline').textContent`);
     check('bad value shows the error text', errShown !== 'none', errShown);
     check('bad value sets aria-invalid', ariaInvalid === 'true', String(ariaInvalid));
-    check('bad value sends no request', page.scoreRequests() === requestsBefore, String(page.scoreRequests() - requestsBefore));
+    const afterBad = await page.scoreRequests();
+    check('bad value sends no score to the worker', afterBad === requestsBefore, String(afterBad - requestsBefore));
     check('bad value keeps the last good ranking', headlineHeld.includes('of the 9 CVEs'), headlineHeld);
     await page.ev(`document.querySelector('#cvss-thr').select()`);
     await page.key('Backspace');
@@ -225,7 +241,8 @@ async function main() {
     const emptyAria = await page.ev(`document.querySelector('#cvss-thr').getAttribute('aria-invalid')`);
     check('empty field shows the error text', emptyErr !== 'none', emptyErr);
     check('empty field sets aria-invalid', emptyAria === 'true', String(emptyAria));
-    check('empty field sends no request', page.scoreRequests() === requestsBefore, String(page.scoreRequests() - requestsBefore));
+    const afterEmpty = await page.scoreRequests();
+    check('empty field sends no score to the worker', afterEmpty === requestsBefore, String(afterEmpty - requestsBefore));
     await page.ev(`(()=>{const i=document.querySelector('#cvss-thr');i.value='6';i.dispatchEvent(new Event('input',{bubbles:true}));i.dispatchEvent(new Event('change',{bubbles:true}))})()`);
     await sleep(700);
 
@@ -247,6 +264,9 @@ async function main() {
     // 8. details open, with the NVD source and sentence-case severity
     await page.ev(`document.querySelector('#table-body .x').click()`);
     check('detail row opens', await waitFor(page, `document.querySelector('#table-body tr.detail') != null`));
+    // the source and the vector come with the detail, not with the list, so the
+    // CVSS row is finished a moment after the row opens
+    await waitFor(page, `document.querySelector('#table-body tr.detail .box').textContent.includes('scored by')`);
     const detail = await page.ev(`document.querySelector('#table-body tr.detail .box').textContent`);
     check('detail says NVD', detail.includes('scored by NVD'), '');
     check('detail severity is sentence case', detail.includes('Critical'), '');
@@ -285,7 +305,8 @@ async function main() {
     );
     check('description takes the full width of the box', Math.abs(geom.descW - geom.boxInner) <= 8, geom.descW + ' vs ' + geom.boxInner);
     check('description text stays about 75 characters wide', geom.textW <= geom.ch75 + 2, geom.textW + ' vs ' + geom.ch75);
-    check('published and modified share one row', geom.pubTop === geom.modTop && geom.pubTop >= 0, geom.pubTop + '/' + geom.modTop);
+    // Modified is gone (the files do not hold it), so the dates row holds Published alone
+    check('the published date is shown and the modified label is gone', geom.pubTop >= 0 && geom.modTop === -1, geom.pubTop + '/' + geom.modTop);
     check('description sits below the dates', geom.descTop > geom.pubTop, geom.descTop + '/' + geom.pubTop);
     const epss1 = await page.ev(
       `(()=>{const dt=[...document.querySelectorAll('#table-body tr.detail dt')].find((d)=>d.textContent==='EPSS');return dt?dt.nextElementSibling.textContent:''})()`
@@ -306,7 +327,8 @@ async function main() {
     );
     check(
       'EPSS sentence reads plainly below the top',
-      epss2 === '0.51% chance of attack in the next 30 days. Higher than 78.0% of all CVEs.',
+      // the real set's percentile for CVE-2022-0001 is 44.9%, not the old mock's 78.0%
+      epss2 === '0.51% chance of attack in the next 30 days. Higher than 44.9% of all CVEs.',
       epss2
     );
     await page.ev(`document.querySelector('#table-body .x').click()`);
@@ -320,12 +342,14 @@ async function main() {
     // table already had them)
     await waitFor(
       page,
-      `document.querySelector('#table-body tr.row .c-v span') && document.querySelector('#table-body tr.row .c-v span').textContent.includes('palo alto networks') && document.querySelectorAll('#table-body tr.row').length === 1`
+      `document.querySelector('#table-body tr.row .c-v span') && document.querySelector('#table-body tr.row .c-v span').textContent.includes('moodle') && document.querySelectorAll('#table-body tr.row').length === 1`
     );
     const cells = await page.ev(
       `[...document.querySelectorAll('#table-body tr.row .c-v span')].map((s)=>(s.className||'plain')+':'+s.textContent).join('|')`
     );
-    check('vendor cell splits vendor and product', cells === 'plain:palo alto networks|sub:pan-os', cells);
+    // the real set holds CVE-2024-34000 as moodle/moodle, the old mock had it as
+    // palo alto networks/pan-os; the split is what this checks, the values are the set's
+    check('vendor cell splits vendor and product', cells === 'plain:moodle|sub:moodle', cells);
 
     // 9. a UTF-16 file with malformed IDs ranks straight away
     const dir = mkdtempSync(path.join(os.tmpdir(), 'e2e-file-'));
@@ -374,13 +398,14 @@ async function main() {
       phone.close();
     }
 
-    // A5: paging moves the table into view, announces, and keeps focus sane
-    const denseIds = Object.keys(
-      JSON.parse(readFileSync(path.join(REPO, 'mock', 'dense.json'), 'utf8'))
-    );
+    // A5: paging moves the table into view, announces, and keeps focus sane.
+    // The IDs are the real set's own (the first 620 of its 1,528), so the
+    // answers are the real ones: 620 ranked, 7 pages of 100, and the P4 group
+    // holds 236.
+    const bigIds = await pagerIds(620);
     const pager = await open(base + '/#list');
     try {
-      await pager.ev(`(()=>{const i=document.querySelector('#cve-text');i.value=${JSON.stringify(denseIds)};i.dispatchEvent(new Event('input',{bubbles:true}))})()`);
+      await pager.ev(`(()=>{const i=document.querySelector('#cve-text');i.value=${JSON.stringify(bigIds)};i.dispatchEvent(new Event('input',{bubbles:true}))})()`);
       await pager.ev(`document.querySelector('#rank-btn').click()`);
       await waitFor(pager, `document.querySelector('#list-title').textContent.includes('620')`);
       await pager.ev(`document.querySelector('#next-page').click()`);
@@ -401,7 +426,9 @@ async function main() {
       await pager.ev(`document.querySelector('[data-group=P4]').click()`);
       await sleep(300);
       const clamped = await pager.ev(`document.querySelector('#showing').textContent`);
-      check('a smaller result set clamps the page', clamped === 'Showing 101 to 144 of 144', clamped);
+      // the P4 group of the real 620 holds 236, so 3 pages; the pager stood on
+      // page 7 and clamps to the last one, page 3 (201 to 236)
+      check('a smaller result set clamps the page', clamped === 'Showing 201 to 236 of 236', clamped);
       await pager.ev(`document.querySelector('[data-group=P4]').click()`);
       await sleep(200);
     } finally {
@@ -479,7 +506,9 @@ async function main() {
     try {
       await waitFor(dataPage, `!document.querySelector('#banner').hidden`);
       const bannerText = await dataPage.ev(`document.querySelector('#banner-text').textContent`);
-      check('no data says the download is running', bannerText.includes('The first data download is running.'), bannerText);
+      // the local API has no "downloading" state: a set that is not there is a
+      // network-style error, and the Retry is the way back
+      check('no data shows the banner with the way back', bannerText.includes('Could not reach the server.'), bannerText);
     } finally {
       dataPage.close();
     }
@@ -604,32 +633,21 @@ async function main() {
     }
 
     // E2b: the Fix button on the map card sets the version as text and the
-    // count of CVEs goes down (point 1). A generated system is added so the
-    // mock answers with a real update: the recorded example company is static
-    // and answers the same after the fix.
+    // count of CVEs goes down (point 1). The recorded example company has a
+    // Tomcat with CVEs the library knows a fix for, so its card names the
+    // update and the repairs, and the Fix acts on the drawing the run made.
     const fixPage = await open(base + '/#environment');
     try {
       await waitFor(fixPage, `!document.getElementById('env-empty').hidden`);
       await fixPage.ev(`document.getElementById('empty-example').click()`);
       await waitFor(fixPage, `document.querySelectorAll('#run-list .sys').length > 0`);
       await sleep(400);
-      // add a system whose product the library can look up, through the NVD
-      // option of the add box, so it gets a version-aware answer
-      await fixPage.ev(`document.getElementById('empty-q').focus()`);
-      await fixPage.ev(`(() => { const i = document.getElementById('empty-q'); i.value = 'apache'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
-      await waitFor(fixPage, `(() => { const o = [...document.querySelectorAll('#empty-listbox [role=option]')]; return o.some((x) => /CVEs?$/.test((x.querySelector('.detail') || {}).textContent || '')); })()`);
-      await fixPage.ev(`(() => { const o = [...document.querySelectorAll('#empty-listbox [role=option]')].find((x) => /CVEs?$/.test((x.querySelector('.detail') || {}).textContent || '')); o.click(); })()`);
-      await waitFor(fixPage, `document.querySelectorAll('#run-list .sys').length > 1`);
-      await sleep(300);
-      // an old version: every CVE of this product is then affected
-      await fixPage.ev(`(() => { const r = [...document.querySelectorAll('#run-list .sys')].find((x) => x.querySelector('.sys-name').textContent === 'tomcat'); const i = r.querySelector('.sys-ver input'); i.value = '9.0.0'; i.dispatchEvent(new Event('change', { bubbles: true })); })()`);
-      await sleep(300);
       await fixPage.ev(`document.getElementById('env-run').click()`);
       await waitFor(fixPage, `document.getElementById('nav-env-count').textContent !== ''`);
       await sleep(500);
       const countBefore = await fixPage.ev(`Number(document.getElementById('nav-env-count').textContent.replace(/,/g, ''))`);
-      // open the map card of the generated system and take its Fix
-      await fixPage.ev(`(() => { const t = [...document.querySelectorAll('#map-area .tile')].find((x) => /tomcat/i.test(x.getAttribute('aria-label') || '')); t.click(); })()`);
+      // open the map card of the example Tomcat and take its Fix
+      await fixPage.ev(`(() => { const t = [...document.querySelectorAll('#map-area .tile')].find((x) => (x.getAttribute('aria-label') || '').startsWith('Tomcat')); t.click(); })()`);
       await waitFor(fixPage, `!!document.querySelector('.map-card-fix')`);
       const fixCard = await fixPage.ev(`(() => {
         const fix = document.querySelector('.map-card-fix');
@@ -644,13 +662,13 @@ async function main() {
         JSON.stringify(fixCard)
       );
       await fixPage.ev(`(() => { const fix = document.querySelector('.map-card-fix'); const btn = [...fix.querySelectorAll('button')].find((b) => b.textContent === 'Fix'); btn.click(); })()`);
-      await sleep(1200);
+      await sleep(1500);
       const countAfter = await fixPage.ev(`Number(document.getElementById('nav-env-count').textContent.replace(/,/g, ''))`);
       const stored = await fixPage.ev(`(() => {
         const raw = localStorage.getItem('cveque-environment');
         const d = JSON.parse(raw);
-        const t = d.systems.find((s) => s.name === 'tomcat');
-        return { version: t.version, type: typeof t.version };
+        const t = d.systems.find((s) => s.name === 'Tomcat');
+        return t ? { version: t.version, type: typeof t.version } : { version: null, type: 'missing' };
       })()`);
       check('the Fix stores the version as text', stored.type === 'string' && /^\d/.test(stored.version), JSON.stringify(stored));
       check('the Fix lowers the count of CVEs', countAfter < countBefore, countBefore + ' -> ' + countAfter);
@@ -1452,6 +1470,8 @@ async function main() {
         `[...document.querySelectorAll('#latest-lens button')].some((b) => b.textContent === 'SaaS')`
       );
       const tabTexts = await lvp.ev(`[...document.querySelectorAll('#latest-lens button')].map((b) => b.textContent)`);
+      // the set holds the SaaS, App, Company and Way in layouts; the tabs are
+      // ranked, those four and the Dependencies view, in the order above
       check(
         'the tabs come in order from the layouts',
         tabTexts.join('|') === 'Ranked|SaaS|App|Dependencies|Company|Way in',
@@ -1476,6 +1496,7 @@ async function main() {
         await lvp.ev(`document.getElementById('latest-when').value`)
       );
       const lvHead = await lvp.ev(`document.getElementById('latest-h1').textContent`);
+      // the year answer of the real set: 124,803 new CVEs in the year
       check('the SaaS headline counts the year', lvHead.includes('124,803'), lvHead.slice(0, 60));
       // a layout never changes a priority: the same rows, the same tags, on
       // the same period
@@ -1530,7 +1551,10 @@ async function main() {
           (await lvp.ev(`document.querySelector('#latest-layout .lt-fa').textContent`)) === 'Your app',
         depsFoot.slice(0, 80)
       );
-      // "I run something like this": one system per place that holds
+      // "I run something like this": the layout's start drawing joins the
+      // environment. The button adds the whole SaaS start, whose systems are
+      // named by their kind (Web filter (WAF), Load balancer, …), not the place
+      // that was pressed, so the check looks for one of those systems.
       await lvp.ev(`[...document.querySelectorAll('#latest-lens button')].find((b) => b.textContent === 'SaaS').click()`);
       await waitFor(lvp, `!document.getElementById('latest-layout').hidden`);
       const useName = await lvp.ev(
@@ -1540,7 +1564,7 @@ async function main() {
       await waitFor(lvp, `document.body.dataset.view === 'environment'`);
       const layoutRan = await waitFor(
         lvp,
-        `[...document.querySelectorAll('#run-list .sys')].some((r) => r.textContent.includes(${JSON.stringify(useName)}))`
+        `[...document.querySelectorAll('#run-list .sys')].some((r) => r.textContent.includes('Web filter (WAF)'))`
       );
       check('"I run something like this" builds the environment', layoutRan, useName);
       const effect = await lvp.ev(`document.getElementById('env-effect-text').textContent`);
@@ -1721,8 +1745,9 @@ async function main() {
       d14.close();
     }
 
-    // a layout without a start brings no button
-    const o14 = await open(base + '/?theme=light#latest/office/year', { w: 1440, h: 1000 });
+    // a layout without a start brings no button: the Way in layout has no
+    // start of its own, so its foot holds no button
+    const o14 = await open(base + '/?theme=light#latest/way/year', { w: 1440, h: 1000 });
     try {
       await waitFor(o14, `document.querySelectorAll('#latest-layout .lt-place').length > 0`);
       await sleep(200);
@@ -1764,7 +1789,7 @@ async function main() {
       await waitFor(a14, `document.body.dataset.view === 'environment'`);
       const replaced = await waitFor(
         a14,
-        `[...document.querySelectorAll('#run-list .sys')].some((r) => r.textContent.includes('Firewall and VPN'))`
+        `[...document.querySelectorAll('#run-list .sys')].some((r) => r.textContent.includes('Web filter (WAF)') && r.textContent.includes('Load balancer'))`
       );
       check('Replace sets the drawing of the layout', replaced);
       await a14.ev(`document.getElementById('env-undo').click()`);
@@ -1885,7 +1910,10 @@ async function main() {
       check(
         'the compare offers the built-in axes only, each once in each field',
         cmp.items > 0 &&
-          cmp.axes === 'epss|cvss|priority|deadline|published|kev|value' &&
+          // the files hold no publication date in a list or lookup answer, so
+          // the published axis is never offered (it needs a known value); the
+          // rest are: likelihood, score, priority, deadline, CISA list, count
+          cmp.axes === 'epss|cvss|priority|deadline|kev|value' &&
           cmp.sameY &&
           cmp.unique &&
           !cmp.plugin,
@@ -2139,16 +2167,19 @@ async function main() {
       const nvd = oracle.opts.find((o) => /CVEs?$/.test(o.detail));
       check(
         'More products carries the number of CVEs at the right',
-        !!nvd && /^\d+ CVEs?$/.test(nvd.detail),
+        // the real set counts over a thousand, so the number carries a comma
+        !!nvd && /^[\d,]+ CVEs?$/.test(nvd.detail),
         nvd ? nvd.label + ' / ' + nvd.detail : 'no NVD option'
       );
       // an NVD slug is not shown raw: the name as people write it, the vendor
-      // in brackets, the count at the right
-      const http = await typeAdd('http', 'HTTP Server');
-      const nvdHttp = http.opts.find((o) => /HTTP Server/.test(o.label));
+      // in brackets, the count at the right. The real set holds HTTP Server
+      // (Apache) with 351 CVEs. The wait asks for that exact option, so the
+      // list is read only once it stands, not mid-load.
+      const http = await typeAdd('http', 'HTTP Server (Apache)');
+      const nvdHttp = http.opts.find((o) => o.label === 'HTTP Server (Apache)');
       check(
         'the add box writes an NVD name as people write it',
-        !!nvdHttp && nvdHttp.label === 'HTTP Server (Apache)' && nvdHttp.detail === '3 CVEs',
+        !!nvdHttp && nvdHttp.label === 'HTTP Server (Apache)' && nvdHttp.detail === '351 CVEs',
         nvdHttp ? nvdHttp.label + ' / ' + nvdHttp.detail : 'none'
       );
       check(
@@ -2433,8 +2464,15 @@ async function main() {
 
     // 19-4: no connection: the saved systems stay on screen with the line and
     // "Try again", the queue and the compare say the same, and the first page
-    // says the server is away once
-    const off = await open(base + '/?theme=light#environment', { w: 1440, h: 1000 });
+    // says the server is away once. The data lives in the worker now, so the
+    // honest way to be offline is a server that fails every data ask: the
+    // worker's fetch of /data/ answers 500, which the worker turns into the
+    // network error a dead server gives. The page's own files still load, so
+    // the page runs and finds the data gone.
+    const offPort = port + 4;
+    const offServer = await startServer('error', offPort);
+    const offBase = 'http://127.0.0.1:' + offPort;
+    const off = await open(offBase + '/?theme=light#environment', { w: 1440, h: 1000 });
     try {
       await waitFor(off, `!document.getElementById('env-empty').hidden`);
       await off.ev(`localStorage.setItem('cveque-environment', JSON.stringify({
@@ -2445,16 +2483,6 @@ async function main() {
           { id: 'web', kind: 'box', name: 'Web shop', version: '2.1', products: ['made:up:shop'], uses: [] },
         ],
       }))`);
-      await off.send('Page.addScriptToEvaluateOnNewDocument', {
-        source: `(() => {
-          const of = window.fetch;
-          window.fetch = function (input, init) {
-            const u = String((input && input.url) || input);
-            if (u.includes('/api/')) return Promise.reject(new TypeError('Failed to fetch'));
-            return of.apply(this, arguments);
-          };
-        })();`,
-      });
       await off.send('Page.reload');
       await waitFor(off, `!document.getElementById('env-banner').hidden`, 9000);
       await sleep(700);
@@ -2519,6 +2547,7 @@ async function main() {
       );
     } finally {
       off.close();
+      offServer.kill();
     }
 
     // 19-5: a file that is neither a saved view nor a list stays in the
@@ -2768,8 +2797,12 @@ async function main() {
     }
 
     // 20-7: the leftovers: the headline with no connection, the note after
-    // starting again, and the phone header
-    const off46 = await open(base + '/?theme=light#environment', { w: 1440, h: 1000 });
+    // starting again, and the phone header. As in 19-4 the data lives in the
+    // worker, so a server that fails every data ask is the offline.
+    const off46Port = port + 5;
+    const off46Server = await startServer('error', off46Port);
+    const off46Base = 'http://127.0.0.1:' + off46Port;
+    const off46 = await open(off46Base + '/?theme=light#environment', { w: 1440, h: 1000 });
     try {
       await waitFor(off46, `!document.getElementById('env-empty').hidden`);
       await off46.ev(`localStorage.setItem('cveque-environment', JSON.stringify({
@@ -2780,16 +2813,6 @@ async function main() {
           { id: 'web', kind: 'box', name: 'Web shop', version: '2.1', products: ['made:up:shop'], uses: [] },
         ],
       }))`);
-      await off46.send('Page.addScriptToEvaluateOnNewDocument', {
-        source: `(() => {
-          const of = window.fetch;
-          window.fetch = function (input, init) {
-            const u = String((input && input.url) || input);
-            if (u.includes('/api/')) return Promise.reject(new TypeError('Failed to fetch'));
-            return of.apply(this, arguments);
-          };
-        })();`,
-      });
       await off46.send('Page.reload');
       await waitFor(off46, `!document.getElementById('env-banner').hidden`, 9000);
       await sleep(500);
@@ -2810,6 +2833,7 @@ async function main() {
       );
     } finally {
       off46.close();
+      off46Server.kill();
     }
 
     const ph46 = await open(base + '/?theme=light#environment', { w: 390, h: 900 });

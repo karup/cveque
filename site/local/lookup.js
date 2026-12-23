@@ -26,7 +26,7 @@ import { openAt } from './repairs.js';
 import { scoreList } from './scores.js';
 
 // The bounds of one request. The description bounds the work: at most 30,000
-// named CVEs and 2,000,000 judged rows. site/api.js names the request shape:
+// named CVEs and 2,000,000 judged rows. docs/api-contract.md of the API names the request shape:
 // at most 100 systems and 10 products per system in one request; the caller
 // splits larger drawings. The error codes are the ones errors.js has.
 const MAX_SYSTEMS = 100;
