@@ -492,8 +492,14 @@ async function main() {
       await waitFor(errPage, `!document.querySelector('#banner').hidden`);
       const bannerText = await errPage.ev(`document.querySelector('#banner-text').textContent`);
       const retryShown = await errPage.ev(`!document.querySelector('#banner-retry').hidden`);
-      check('error state shows a banner', bannerText.startsWith('Could not'), bannerText);
+      check('error state shows a banner', bannerText.startsWith('The data files could not be loaded'), bannerText);
       check('error state offers Retry', retryShown);
+      // task 55: a failed load leaves no line: the bar went away at once
+      const errBar = await errPage.ev(`(() => {
+        const bar = document.querySelector('.cpv-loadbar');
+        return bar ? bar.hidden : 'gone';
+      })()`);
+      check('the failed load leaves no line', errBar === true, String(errBar));
       await errPage.ev(`document.querySelector('#banner-retry').click()`);
       await sleep(600);
       check('Retry keeps the error while the backend is down', (await errPage.ev(`!document.querySelector('#banner').hidden`)) === true);
@@ -508,9 +514,97 @@ async function main() {
       const bannerText = await dataPage.ev(`document.querySelector('#banner-text').textContent`);
       // the local API has no "downloading" state: a set that is not there is a
       // network-style error, and the Retry is the way back
-      check('no data shows the banner with the way back', bannerText.includes('Could not reach the server.'), bannerText);
+      check('no data shows the banner with the way back', bannerText.includes('The data files could not be loaded. Try again.'), bannerText);
     } finally {
       dataPage.close();
+    }
+
+    // 13. the one load of the visit (task 55), on the slow mock. The page is
+    // watched from the first document, because the load runs inside the time
+    // the page takes to open: the sampler below records the bar, the words of
+    // the date slot and the rect of the headline, and changes only.
+    const lb = await open('http://127.0.0.1:' + slowPort + '/?theme=light#queue', { w: 1440, h: 900 });
+    try {
+      await lb.send('Page.addScriptToEvaluateOnNewDocument', {
+        source: `window.__lbLog = [];
+          const scanLb = () => {
+            const bar = document.querySelector('.cpv-loadbar');
+            const date = document.getElementById('data-from');
+            const head = document.getElementById('latest-h1');
+            if (!bar || !date || !head) return;
+            const hr = head.getBoundingClientRect();
+            const rec = {
+              t: Math.round(performance.now()),
+              visible: !bar.hidden,
+              now: bar.getAttribute('aria-valuenow'),
+              words: date.textContent,
+              top: Math.round(hr.top),
+              left: Math.round(hr.left),
+            };
+            const last = window.__lbLog[window.__lbLog.length - 1];
+            if (!last || last.visible !== rec.visible || last.now !== rec.now ||
+                last.words !== rec.words || last.top !== rec.top || last.left !== rec.left) {
+              window.__lbLog.push(rec);
+            }
+          };
+          new MutationObserver(scanLb).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'aria-valuenow'] });
+          window.setInterval(scanLb, 50);`,
+      });
+      // a different query, so the answer opens a new document and the script runs
+      await lb.send('Page.navigate', { url: 'http://127.0.0.1:' + slowPort + '/?theme=light&boot=1#latest' });
+      await sleep(4000);
+      const lbLog = (await lb.ev(`window.__lbLog`)) || [];
+      const shownLb = lbLog.filter((r) => r.visible);
+      check('the line shows on the slow server', shownLb.length > 0, JSON.stringify(lbLog.slice(0, 8)));
+      const values = shownLb.map((r) => Number(r.now));
+      check(
+        'the value of the line goes up',
+        values.length > 1 && Math.max(...values) > Math.min(...values),
+        values.join(',')
+      );
+      check(
+        'the words stand in the header while the line stands',
+        shownLb.length > 0 && shownLb.every((r) => r.words === 'Loading the CVE table, once per visit'),
+        JSON.stringify(shownLb.slice(0, 3).map((r) => r.words))
+      );
+      const rects = new Set(lbLog.map((r) => r.top + ',' + r.left));
+      check('nothing moves while the line comes and goes', rects.size === 1, JSON.stringify(lbLog.map((r) => r.top + ',' + r.left)));
+      check(
+        'the line goes away',
+        lbLog.length > 0 && lbLog[lbLog.length - 1].visible === false,
+        JSON.stringify(lbLog.slice(-2))
+      );
+      check(
+        'the date stands again',
+        lbLog.length > 0 && (lbLog[lbLog.length - 1].words || '').startsWith('Data from'),
+        lbLog.length ? String(lbLog[lbLog.length - 1].words) : ''
+      );
+    } finally {
+      lb.close();
+    }
+
+    // 14. with a quick server the line never shows: the first visit and the
+    // first list both run inside the 500 ms wait
+    const fq = await open('http://127.0.0.1:' + port + '/?theme=light#queue', { w: 1440, h: 900 });
+    try {
+      await fq.send('Page.addScriptToEvaluateOnNewDocument', {
+        source: `window.__fqLog = [];
+          window.setInterval(() => {
+            const bar = document.querySelector('.cpv-loadbar');
+            if (bar && !bar.hidden) window.__fqLog.push(Math.round(performance.now()));
+          }, 50);`,
+      });
+      await fq.send('Page.navigate', { url: 'http://127.0.0.1:' + port + '/?theme=light&boot=2#latest' });
+      await waitFor(fq, `document.querySelectorAll('#latest-rows .lt-row').length > 0`, 9000);
+      await sleep(800);
+      // and the first list of the visit, ranked on the quick server
+      await fq.ev(`document.querySelector('#sample-btn').click()`);
+      await waitFor(fq, `document.querySelectorAll('#table-body tr.row').length > 0`, 9000);
+      await sleep(800);
+      const fqLog = (await fq.ev(`window.__fqLog`)) || [];
+      check('with a quick server the line never shows', fqLog.length === 0, JSON.stringify(fqLog));
+    } finally {
+      fq.close();
     }
 
     // --- the environment view ------------------------------------------
@@ -2500,13 +2594,13 @@ async function main() {
       check('the names and the connections need no server', st1.rows === 1 && st1.tiles > 0, JSON.stringify({ rows: st1.rows, tiles: st1.tiles }));
       check(
         'the line says the systems are safe in this browser',
-        st1.banner === 'No connection to the data. Your systems are safe in this browser.',
+        st1.banner === 'The data files could not be loaded. Your systems are safe in this browser.',
         st1.banner
       );
       check('the button says Try again', st1.retryShown && st1.retry === 'Try again', st1.retry);
       check(
-        'the first page says the server is away once',
-        (st1.appBanner.match(/Could not reach the server/g) || []).length === 1,
+        'the first page tells the failure once',
+        (st1.appBanner.match(/The data files could not be loaded/g) || []).length === 1,
         st1.appBanner
       );
       await off.ev(`window.location.hash = '#queue'`);
@@ -2524,7 +2618,7 @@ async function main() {
       check(
         'the queue says the same line',
         qLine.shown === true && qLine.retry === true && qLine.needs === false &&
-          qLine.text === 'No connection to the data. Your systems are safe in this browser.',
+          qLine.text === 'The data files could not be loaded. Your systems are safe in this browser.',
         JSON.stringify(qLine)
       );
       await off.ev(`window.location.hash = '#compare'`);
@@ -2542,7 +2636,7 @@ async function main() {
       check(
         'the compare says the same line',
         cLine.shown === true && cLine.retry === true && cLine.needs === false &&
-          cLine.text === 'No connection to the data. Your systems are safe in this browser.',
+          cLine.text === 'The data files could not be loaded. Your systems are safe in this browser.',
         JSON.stringify(cLine)
       );
     } finally {

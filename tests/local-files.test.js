@@ -286,6 +286,131 @@ test('a body over the cap is stopped while it is read, not after', async () => {
   assert.ok(yielded <= 5, 'the read stopped early, after ' + yielded + ' chunks');
 });
 
+// --- the progress of the reads (task 55) -----------------------------------
+//
+// The reader tells every piece it reads of a file the index names, against
+// the unpacked size the index names. index.json is not in the index and a
+// cached file is never asked, so neither tells a piece.
+
+// A fetch stand-in that answers every ask with the bytes as a stream of the
+// sizes the test names, so the reader reads it piece by piece, as over the
+// wire.
+function pieceServer(contents, sizes) {
+  const files = new Map(contents);
+  const seen = [];
+  async function fetchImpl(url, init = {}) {
+    seen.push({ url: String(url), method: init.method || 'GET' });
+    let pathname = null;
+    try {
+      pathname = decodeURIComponent(new URL(String(url)).pathname).replace(/^\/+/, '');
+    } catch {
+      pathname = null;
+    }
+    const bytes = pathname !== null ? files.get(pathname) : undefined;
+    if (bytes === undefined) return new Response(null, { status: 404 });
+    const stream = new ReadableStream({
+      start(controller) {
+        let at = 0;
+        for (const size of sizes) {
+          if (at >= bytes.byteLength) break;
+          controller.enqueue(bytes.subarray(at, at + size));
+          at += size;
+        }
+        if (at < bytes.byteLength) controller.enqueue(bytes.subarray(at));
+        controller.close();
+      },
+    });
+    return new Response(stream, { headers: { 'content-type': 'application/octet-stream' } });
+  }
+  return { fetch: fetchImpl, seen };
+}
+
+test('the reader tells every piece of a file against the size the index names', async () => {
+  const scores = buildScores([row(0), row(1), row(2)]);
+  const scoresName = 'scores.0123456789abcdef.bin';
+  const index = buildIndex({
+    [scoresName]: { bytes: scores.length, sha256: await sha256Hex(scores) },
+  });
+  const server = pieceServer(
+    [
+      ['index.json', index],
+      [scoresName, scores],
+    ],
+    [7, 7, scores.length]
+  );
+  const told = [];
+  const files = createDataFiles({
+    fetch: server.fetch,
+    baseUrl: BASE,
+    onProgress: (piece) => told.push(piece),
+  });
+  await files.loadIndex();
+  assert.deepEqual(told, [], 'index.json is not in the index, so it tells no pieces');
+  const bytes = await files.getFile(scoresName);
+  assert.deepEqual(bytes, scores, 'the file still checks out');
+  assert.deepEqual(told, [
+    { name: scoresName, loaded: 7, total: scores.length },
+    { name: scoresName, loaded: 14, total: scores.length },
+    { name: scoresName, loaded: scores.length, total: scores.length },
+  ]);
+});
+
+test('a cached file tells no pieces and is never asked', async () => {
+  const { scores, scoresName, server } = await fixtureSet();
+  const told = [];
+  const cache = new Map([[scoresName, scores]]);
+  const files = createDataFiles({
+    fetch: server.fetch,
+    baseUrl: BASE,
+    cache,
+    onProgress: (piece) => told.push(piece),
+  });
+  await files.loadIndex();
+  const bytes = await files.getFile(scoresName);
+  assert.deepEqual(bytes, scores);
+  assert.deepEqual(told, [], 'the cache held the file: no piece was told');
+  assert.equal(
+    server.seen.filter((r) => r.url.endsWith(scoresName)).length,
+    0,
+    'the cached file was never asked of the server'
+  );
+});
+
+test('an abort during the read stops the pieces', async () => {
+  const scores = buildScores([row(0)]);
+  const scoresName = 'scores.0123456789abcdef.bin';
+  const index = buildIndex({
+    [scoresName]: { bytes: scores.length, sha256: await sha256Hex(scores) },
+  });
+  let controller = null;
+  // the stream the test pumps: one piece, then the abort, then the rest
+  const gated = new ReadableStream({
+    start(c) {
+      controller = c;
+    },
+  });
+  const told = [];
+  const files = createDataFiles({
+    fetch: async (url) =>
+      String(url).endsWith('index.json')
+        ? new Response(index)
+        : new Response(gated),
+    baseUrl: BASE,
+    onProgress: (piece) => told.push(piece),
+  });
+  await files.loadIndex();
+  const ac = new AbortController();
+  const reading = files.getFile(scoresName, ac.signal);
+  controller.enqueue(scores.subarray(0, 8));
+  await new Promise((resolve) => setTimeout(resolve, 0)); // the piece is read and told
+  ac.abort();
+  controller.enqueue(scores.subarray(8));
+  controller.close();
+  await assert.rejects(reading, (err) => err.name === 'AbortError');
+  assert.equal(told.length, 1, 'the piece after the abort is not told');
+  assert.equal(told[0].loaded, 8);
+});
+
 test('getJson reads a JSON file of the set', async () => {
   const env = { entities: [], products: [] };
   const bytes = new TextEncoder().encode(JSON.stringify(env));

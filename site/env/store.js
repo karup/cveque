@@ -14,6 +14,7 @@ import { fromFile, toFile } from './files.js';
 import { makeKnowledge } from './knowledge.js';
 import { judge, inOrder } from './brain.js';
 import { readStored, writeStored } from '../keys.js';
+import { LOAD_FAILED_LINE } from '../local/errors.js';
 
 // The key of the saved drawing, and the key a broken one is kept under.
 export const STORAGE_KEY = 'cveque-environment';
@@ -511,7 +512,7 @@ export function createStore({
         // stay on screen, and the banner tells that the data is not connected
         openSaved();
         state.error = {
-          message: err && err.message ? err.message : 'Could not reach the server.',
+          message: err && err.message ? err.message : LOAD_FAILED_LINE,
           code: err && err.code ? err.code : null,
         };
         recompute();

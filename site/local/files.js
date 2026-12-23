@@ -169,7 +169,7 @@ async function maybeGunzip(bytes, maxFileBytes) {
 }
 
 /**
- * createDataFiles({fetch, baseUrl, cache}) builds the reader.
+ * createDataFiles({fetch, baseUrl, cache, onProgress}) builds the reader.
  * - fetch: the fetch to use; in the page the global fetch, in tests a fake.
  * - baseUrl: the address the set is served from, with or without a trailing
  *   slash. Every request goes to baseUrl plus index.json or a name from it.
@@ -178,6 +178,12 @@ async function maybeGunzip(bytes, maxFileBytes) {
  *   name carries their hash.
  * - maxFileBytes: the largest file the reader takes; the default is the cap
  *   of the set (64 MB), a smaller one is for tests.
+ * - onProgress: an optional function, called for every piece the reader reads
+ *   of a file the index names: ({name, loaded, total}), where total is the
+ *   unpacked size the index names (files[name].bytes). The reader gets the
+ *   unpacked bytes too, when the server packs them; a piece is told against
+ *   the unpacked total. index.json is not in the index, so it tells no
+ *   pieces, and a cached file is never asked of the server, so it tells none.
  *
  * The reader gives:
  * - loadIndex(signal): reads and checks index.json, keeps it.
@@ -191,6 +197,7 @@ export function createDataFiles({
   baseUrl,
   cache = null,
   maxFileBytes = MAX_FILE_BYTES,
+  onProgress = null,
 } = {}) {
   if (typeof fetchImpl !== 'function') fail(ERROR_CODES.VALIDATION, 'No fetch was given.');
   if (typeof baseUrl !== 'string' || baseUrl === '') {
@@ -198,6 +205,9 @@ export function createDataFiles({
   }
   if (!Number.isSafeInteger(maxFileBytes) || maxFileBytes <= 0) {
     fail(ERROR_CODES.VALIDATION, 'The file cap is wrong.');
+  }
+  if (onProgress !== null && typeof onProgress !== 'function') {
+    fail(ERROR_CODES.VALIDATION, 'The progress listener is not a function.');
   }
   let trimmedBase = baseUrl;
   try {
@@ -216,7 +226,7 @@ export function createDataFiles({
     return new URL(name, trimmedBase).href;
   }
 
-  async function readBytes(url, signal) {
+  async function readBytes(url, signal, name) {
     checkNotAborted(signal);
     let res;
     try {
@@ -238,29 +248,40 @@ export function createDataFiles({
     if (Number.isFinite(declared) && declared > MAX_FILE_BYTES) {
       fail(ERROR_CODES.VALIDATION, 'A data file is larger than the page allows.');
     }
-    return readCapped(res, maxFileBytes, signal);
+    // The size the index names, when the index holds this name: the pieces of
+    // the progress are told against it. index.json is not in the index, so it
+    // tells no pieces.
+    const total = name !== undefined && index && index.files[name] ? index.files[name].bytes : null;
+    return readCapped(res, maxFileBytes, signal, name, total);
   }
 
   // Reads the body chunk by chunk, stopping at maxBytes. A stream that ends
   // short simply ends; the caller's size check against the index is what
-  // catches a cut file.
-  async function readCapped(res, maxBytes, signal) {
+  // catches a cut file. Every piece goes to the progress listener, against
+  // the unpacked size the index names, when both are known.
+  async function readCapped(res, maxBytes, signal, name, total) {
+    const tell = onProgress !== null && name !== undefined && total !== null;
     if (!res.body || typeof res.body.getReader !== 'function') {
       const buf = await res.arrayBuffer();
       if (buf.byteLength > maxBytes) {
         fail(ERROR_CODES.VALIDATION, 'A data file is larger than the page allows.');
       }
-      return new Uint8Array(buf);
+      const bytes = new Uint8Array(buf);
+      if (tell) onProgress({ name, loaded: Math.min(bytes.byteLength, total), total });
+      return bytes;
     }
     const reader = res.body.getReader();
     const chunks = [];
-    let total = 0;
+    let read = 0;
     for (;;) {
       checkNotAborted(signal);
       const { done, value } = await reader.read();
       if (done) break;
-      total += value.byteLength;
-      if (total > maxBytes) {
+      // an abort that landed while the piece was on its way stops the read
+      // before the piece is told, so no progress rides on a dead ask
+      checkNotAborted(signal);
+      read += value.byteLength;
+      if (read > maxBytes) {
         try {
           await reader.cancel();
         } catch {
@@ -268,9 +289,10 @@ export function createDataFiles({
         }
         fail(ERROR_CODES.VALIDATION, 'A data file is larger than the page allows.');
       }
+      if (tell) onProgress({ name, loaded: Math.min(read, total), total });
       chunks.push(value);
     }
-    const out = new Uint8Array(total);
+    const out = new Uint8Array(read);
     let at = 0;
     for (const chunk of chunks) {
       out.set(chunk, at);
@@ -281,7 +303,7 @@ export function createDataFiles({
 
   async function loadIndex(signal) {
     checkNotAborted(signal);
-    const bytes = await readBytes(urlFor('index.json'), signal);
+    const bytes = await readBytes(urlFor('index.json'), signal, 'index.json');
     if (bytes === null) fail(ERROR_CODES.NOT_FOUND, 'The data index is not there.');
     let data;
     try {
@@ -295,7 +317,7 @@ export function createDataFiles({
 
   async function fetchChecked(name, signal) {
     const entry = index.files[name];
-    const bytes0 = await readBytes(urlFor(name), signal);
+    const bytes0 = await readBytes(urlFor(name), signal, name);
     if (bytes0 === null) return null;
     const bytes = await maybeGunzip(bytes0, maxFileBytes);
     if (bytes.byteLength !== entry.bytes) {

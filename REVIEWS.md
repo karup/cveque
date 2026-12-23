@@ -3,6 +3,61 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: the one load shows itself, task 55, 2026-12-22
+
+The first list or the first lookup of a visit loads a few large files from
+`/data/`, and on a slow line the page stood still without a word. Now the
+worker adds up the files it loads at this moment and tells the sum at most
+every 100 ms (`site/local/worker.js`), the page client hands those messages to
+the listeners of `onProgress` (`site/local.js`), and one small module
+(`site/load-bar.js`) shows the one load: a 3 px line at the lower edge of the
+header that fills from left to right, the words "Loading the CVE table, once
+per visit" in the date slot, and a `role="status"` line that says it once and
+"Loaded." once. Nothing shows for a load shorter than 500 ms; the line goes
+away 200 ms after the last file and at once when a load fails. The sentence of
+a failed load is now the one constant "The data files could not be loaded. Try
+again." (`site/local/errors.js`), named by the worker's wire, the page client
+and the offline line of the environment, the queue and the compare. Developer
+self-review from the three seats.
+
+### Product
+
+| Severity | Finding | Result |
+|---|---|---|
+| Low | On a quick server the line never shows, so a visitor on a fast line sees no sign of the load | Named: the task's word, "nothing shows for loads shorter than 500 ms"; the end-to-end check watches a quick server through the first visit and the first list and the line never shows |
+| Low | The offline line now repeats the "Try again" of the button under it | Accepted: the task names the one sentence for every failed load of the data, and the privacy word ("Your systems are safe in this browser.") is left alone for the next task; the redundancy is the price of the one constant |
+| Low | While the index loads, which the index does not name, the line stands at 0 % with no size to show | Named: the wait runs from the first load of the visit and the index is a file of it; on a slow line the pieces of the big files follow and the fill moves, as the slow-mock check shows (0 then 100) |
+| Low | A load shorter than 500 ms says nothing to a screen reader either | Named: nothing shows for a short load, the task's word; the load is imperceptible, and the status line speaks for every load the line stands for |
+
+### Security
+
+| Severity | Finding | Result |
+|---|---|---|
+| Low | The progress rides the worker's message channel, next to the answers of the asks | Checked: the progress messages carry no id and the listener branch goes before the waiting-call lookup; the unit test shows an answer is not disturbed, even when a progress message carries the id of a waiting call; the listener is the page's own and it takes itself away |
+| Low | The numbers the bar paints come from the worker | Checked: the module drops a shape it cannot read (not finite, below zero) and clamps the percent to 0 to 100; a wrong message is never painted, and no number from the progress reaches the data, the addresses or the screen but as one whole percent |
+| Low | The progress could tell which files are loading | Checked: the posted sum carries counts and bytes only (`{loaded, total, files}`); the file names stay inside the worker, and no name, size or CVE stands in any text the bar writes |
+
+### Code
+
+| Severity | Finding | Result |
+|---|---|---|
+| Medium | The first reader change renamed the byte counter but not the merge loop under it, and every read broke ("offset is out of bounds") | Fixed: the unit tests of the reader caught it before the page was touched; the counter and the merge now share one name, and the reader tests prove the pieces and the cache |
+| Medium | The first module showed the line per load episode; with the slow mock (500 ms per file) the line raced the null between the index and the files and might never show | Fixed: the wait runs from the first load of the visit and the line shows only if a load still runs at its end; the end-to-end check watches the whole visit from the first document and the line stands from 554 ms to 1271 ms |
+| Medium | The page and the module fought over the date slot: boot wrote the date mid-load over the words, and the words came back a turn late | Fixed: the date goes through `loadBar.setDate`, which holds it while the words stand and gives it back at the end; the slow-mock log shows the words unbroken and the date after |
+| Low | A straggler read still streaming when a load failed could have brought the bar back | Fixed: an error ends the load at once and a late piece of a failed load is dropped; the unit test watches it, and `fail()` takes the bar away at once |
+| Low | The sums keep a finished file until the load ends, so a post inside the 100 ms limit can lag one turn behind the files | Named: the limit drops posts inside it by design; the next post or the end of the load corrects it, the sums never step back and loaded never passes total, as the two-files unit test shows |
+
+### Maintainer check
+
+| Severity | Finding | Result |
+|---|---|---|
+| Low | While the first list loads, the groups show "0", which reads as an answer | Fixed: no number stands before there is one |
+| Low | The offline line said "Try again" beside a button that says it | Fixed |
+| Low | The last group of the list was called "Unscored", everywhere else it is "Not rated yet" | Fixed |
+
+Watched with the full data packed at 1 MB a second, 1440 px light and dark and 390 px: the first list loads
+4.0 MB, the line stands from half a second to the end (about 7 s) and follows the bytes, no console errors.
+
 ## Unreleased: the dock search finds every product, task 54, 2026-12-22
 
 The "Add a system" field of the drawing now finds what the fields of the lists

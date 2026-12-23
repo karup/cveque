@@ -100,6 +100,17 @@ button,input,textarea,progress{font:inherit;color:inherit}
   .meta-date{display:none}
   .foot-date{display:inline}
 }
+/* the one load of the data: a 3 px line at the lower edge of the header, over
+   the full width. It lies over the edge (position absolute), so nothing on the
+   page moves when it comes or goes; the fill glides while the motion is
+   allowed and steps with prefers-reduced-motion: reduce, which the rule at
+   the end of this file stops like every other transition. */
+header.bar{position:relative}
+.cpv-loadbar{position:absolute;left:0;right:0;bottom:0;height:3px;background:var(--line);z-index:5;pointer-events:none}
+.cpv-loadbar-fill{height:100%;width:0;background:var(--act)}
+@media(prefers-reduced-motion:no-preference){
+  .cpv-loadbar-fill{transition:width .15s linear}
+}
 .link{background:none;border:0;padding:.6rem 0;min-height:44px;color:var(--ink-2);text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--line);cursor:pointer;display:inline-flex;align-items:center}
 .btn{min-height:44px;padding:.5rem 1.1rem;border-radius:999px;border:1px solid var(--edge);background:transparent;font-weight:600;cursor:pointer;white-space:nowrap}
 .btn.main{background:var(--act);color:var(--act-ink);border-color:var(--act)}

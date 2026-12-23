@@ -8,6 +8,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorker, splitAnswer, FUNCTIONS } from '../site/local/worker.js';
+import { LOAD_FAILED_LINE } from '../site/local/errors.js';
+import { OFFLINE_LINE } from '../site/queue/model.js';
 import {
   buildScores,
   buildNames,
@@ -217,7 +219,7 @@ test('getHealth answers from the index alone', async () => {
   assert.equal(server.seen.filter((r) => r.url.endsWith('index.json')).length, 1);
 });
 
-test('no server and no files: getHealth throws the network error of today', async () => {
+test('no server and no files: getHealth throws the one sentence of a failed load', async () => {
   const empty = memoryServer(new Map());
   await assert.rejects(
     workerOn(empty).dispatch('getHealth', []),
@@ -225,10 +227,11 @@ test('no server and no files: getHealth throws the network error of today', asyn
   );
   const dead = { fetch: () => Promise.reject(new Error('boom')) };
   await assert.rejects(workerOn(dead).dispatch('getHealth', []), isWorkerError(0, 'network'));
-  // the message is the one the page client throws today
+  // the message is the one sentence for a failed load of the data
+  // (site/local/errors.js, LOAD_FAILED_LINE)
   await assert.rejects(
     workerOn(empty).dispatch('getHealth', []),
-    (err) => err.message === 'Could not reach the server.'
+    (err) => err.message === 'The data files could not be loaded. Try again.'
   );
   // the other functions say the set is not there
   await assert.rejects(workerOn(empty).dispatch('getMeta', []), isWorkerError(503, 'no_data'));
@@ -589,6 +592,282 @@ test('no request holds a CVE, a product, a version, a search text or a count', a
     assert.ok(!url.includes('?') && !url.includes('#'), 'an address with a query or a fragment: ' + url);
     assert.ok(!/CVE-/i.test(asked), 'a CVE id in an address: ' + asked);
   }
+});
+
+// --- the progress of the loads (task 55) -----------------------------------
+//
+// The worker adds up the files it loads at this moment and tells the sum at
+// most every 100 ms, and one null when nothing loads any more, also after an
+// error or a cancel. The fetch below answers in pieces the test lets out by
+// hand, and the clock is named from outside, so every post is watched in
+// order.
+
+// A fetch stand-in over a Map of name to bytes whose answers stream in pieces
+// the test pumps: every ask gets a gate, held by its name.
+function gatedServer(files) {
+  const gates = [];
+  const seen = [];
+  async function fetchImpl(url, init = {}) {
+    seen.push({ url: String(url), method: init.method || 'GET' });
+    let pathname = null;
+    try {
+      pathname = decodeURIComponent(new URL(String(url)).pathname).replace(/^\/+/, '');
+    } catch {
+      pathname = null;
+    }
+    const bytes = pathname !== null ? files.get(pathname) : undefined;
+    if (bytes === undefined) return new Response(null, { status: 404 });
+    let controller = null;
+    const stream = new ReadableStream({
+      start(c) {
+        controller = c;
+      },
+    });
+    gates.push({ pathname, bytes, controller, at: 0 });
+    return new Response(stream, { headers: { 'content-type': 'application/octet-stream' } });
+  }
+  const gateOf = (name) => {
+    const gate = gates.find((g) => g.pathname === name);
+    assert.ok(gate, 'no ask went out for ' + name);
+    return gate;
+  };
+  return {
+    fetch: fetchImpl,
+    seen,
+    gateOf,
+    pump(name, sizes) {
+      const gate = gateOf(name);
+      for (const size of sizes) {
+        gate.controller.enqueue(gate.bytes.subarray(gate.at, gate.at + size));
+        gate.at += size;
+      }
+    },
+    close(name) {
+      gateOf(name).controller.close();
+    },
+  };
+}
+
+// One turn of the event loop, so every promise chain of the worker has run.
+const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+// The hand-made set of the progress: an index, an overview file and an
+// environment file, nothing else the two asks need.
+async function progressSet() {
+  const data = new Map();
+  data.set(NAMES.overviewWeek, jsonBytes(OVERVIEW));
+  data.set(NAMES.environment, jsonBytes(ENVIRONMENT));
+  const indexFiles = {};
+  for (const [name, bytes] of data) {
+    indexFiles[name] = { bytes: bytes.length, sha256: await sha256Hex(bytes) };
+  }
+  data.set('index.json', buildIndex(indexFiles));
+  return data;
+}
+
+test('the worker tells the progress of one file in pieces, at most every 100 ms', async () => {
+  const data = await progressSet();
+  const server = gatedServer(data);
+  const clock = { t: 0 };
+  const told = [];
+  const worker = createWorker({
+    fetch: server.fetch,
+    baseUrl: BASE,
+    now: () => clock.t,
+    onProgress: (p) => told.push(p),
+  });
+  const weekTotal = data.get(NAMES.overviewWeek).length;
+  const done = worker.dispatch('getOverview', ['week']);
+  await flush();
+  assert.deepEqual(told, [{ loaded: 0, total: 0, files: 1 }], 'the load starts with the index');
+  server.pump('index.json', [data.get('index.json').length]);
+  server.close('index.json');
+  await flush();
+  // the index landed: its load ends with a null, and the overview read starts
+  // its own load at once
+  assert.deepEqual(told.slice(1), [null, { loaded: 0, total: 0, files: 1 }]);
+  // the pieces inside the 100 ms limit tell nothing, because the clock is 0
+  server.pump(NAMES.overviewWeek, [10, 10]);
+  await flush();
+  assert.equal(told.length, 3, 'a piece inside the limit tells nothing');
+  clock.t = 100;
+  server.pump(NAMES.overviewWeek, [20]);
+  await flush();
+  assert.deepEqual(told.at(-1), { loaded: 40, total: weekTotal, files: 1 });
+  assert.equal(told.length, 4);
+  clock.t = 150;
+  server.pump(NAMES.overviewWeek, [5]);
+  await flush();
+  assert.equal(told.length, 4, 'still inside the limit');
+  clock.t = 250;
+  server.pump(NAMES.overviewWeek, [weekTotal - 35]);
+  server.close(NAMES.overviewWeek);
+  // the read settles on its own turn (the checksum runs outside the loop),
+  // so the end of the load is watched after the answer, not after a flush
+  await done;
+  assert.equal(told.at(-1), null, 'the load ends with a null');
+  assert.deepEqual(told.at(-2), { loaded: weekTotal, total: weekTotal, files: 1 });
+  assert.equal(told.length, 6);
+});
+
+test('two files at once are added up, and a finished file still counts', async () => {
+  const data = await progressSet();
+  const server = gatedServer(data);
+  const clock = { t: 0 };
+  const told = [];
+  const worker = createWorker({
+    fetch: server.fetch,
+    baseUrl: BASE,
+    now: () => clock.t,
+    onProgress: (p) => told.push(p),
+  });
+  const envDone = worker.dispatch('getEnvironment', []);
+  const weekDone = worker.dispatch('getOverview', ['week']);
+  await flush();
+  const envTotal = data.get(NAMES.environment).length;
+  const weekTotal = data.get(NAMES.overviewWeek).length;
+  server.pump('index.json', [data.get('index.json').length]);
+  server.close('index.json');
+  await flush();
+  // both file reads are out. The first pieces fall inside the limit and tell
+  // nothing, but they fill the sums; the piece at the clock's 100 posts the
+  // two files added up.
+  server.pump(NAMES.overviewWeek, [30]);
+  server.pump(NAMES.environment, [20]);
+  await flush();
+  clock.t = 100;
+  server.pump(NAMES.overviewWeek, [5]);
+  await flush();
+  // both files count while the two run: the post of the piece at the
+  // clock's 100 adds the two pieces up against the two sizes
+  const both = told.find((p) => p && p.files === 2 && p.loaded === 55);
+  assert.ok(both, 'both files count at once: ' + JSON.stringify(told));
+  assert.equal(both.total, envTotal + weekTotal, 'the total is the sum of the two sizes');
+  // the environment finishes at the clock's 200: its whole size counts as
+  // loaded while the overview still runs
+  clock.t = 200;
+  server.pump(NAMES.environment, [envTotal - 20]);
+  server.close(NAMES.environment);
+  await flush();
+  const counted = told.find((p) => p && p.loaded === envTotal + 35);
+  assert.ok(counted, 'the finished file still counts: ' + JSON.stringify(told));
+  assert.equal(counted.total, envTotal + weekTotal);
+  clock.t = 300;
+  server.pump(NAMES.overviewWeek, [weekTotal - 35]);
+  server.close(NAMES.overviewWeek);
+  // the settles run on their own turns (the checksums run outside the loop),
+  // so the end of the load is watched after the answers, not after a flush
+  await Promise.all([envDone, weekDone]);
+  assert.equal(told.at(-1), null, 'the load ends with a null');
+  // the last post before the null is the whole load, complete
+  const lastPost = told.at(-2);
+  assert.equal(lastPost.loaded, envTotal + weekTotal);
+  assert.equal(lastPost.total, envTotal + weekTotal);
+  // the sums never step back and loaded never passes total
+  let peak = 0;
+  for (const p of told) {
+    if (!p) continue;
+    assert.ok(p.loaded <= p.total, 'loaded passed total: ' + JSON.stringify(p));
+    assert.ok(p.total >= peak, 'the total went down: ' + JSON.stringify(p));
+    peak = p.total;
+  }
+});
+
+test('a cached file never counts', async () => {
+  const data = await progressSet();
+  const server = gatedServer(data);
+  const told = [];
+  const cache = new Map([[NAMES.overviewWeek, data.get(NAMES.overviewWeek)]]);
+  const worker = createWorker({
+    fetch: server.fetch,
+    baseUrl: BASE,
+    cache,
+    now: () => 0,
+    onProgress: (p) => told.push(p),
+  });
+  const done = worker.dispatch('getOverview', ['week']);
+  await flush();
+  server.pump('index.json', [data.get('index.json').length]);
+  server.close('index.json');
+  await flush();
+  await done;
+  assert.equal(
+    told.some((p) => p && p.total > 0),
+    false,
+    'the cached file puts no bytes in the sums'
+  );
+  assert.equal(told.at(-1), null);
+  assert.equal(
+    server.seen.filter((r) => r.url.endsWith(NAMES.overviewWeek)).length,
+    0,
+    'the cache held the file: no ask went out'
+  );
+});
+
+test('an error ends the load with a null, and a late piece tells nothing', async () => {
+  const data = await progressSet();
+  // the environment file is wrong: the same length, a wrong checksum
+  const wrong = new Uint8Array(data.get(NAMES.environment));
+  wrong[wrong.length - 1] ^= 0xff;
+  data.set(NAMES.environment, wrong);
+  const server = gatedServer(data);
+  const told = [];
+  const worker = createWorker({
+    fetch: server.fetch,
+    baseUrl: BASE,
+    now: () => 0,
+    onProgress: (p) => told.push(p),
+  });
+  const envDone = worker.dispatch('getEnvironment', []);
+  // the failure is watched below; the handler goes on now, so the rejection
+  // is never an unhandled one on the way
+  envDone.catch(() => {});
+  const weekDone = worker.dispatch('getOverview', ['week']);
+  await flush();
+  server.pump('index.json', [data.get('index.json').length]);
+  server.close('index.json');
+  await flush();
+  server.pump(NAMES.environment, [data.get(NAMES.environment).length]);
+  server.close(NAMES.environment);
+  // the settle of the failed read runs on its own turn (the checksum runs
+  // outside the loop), so the null is watched after the answer
+  await assert.rejects(envDone);
+  assert.equal(told.at(-1), null, 'the error ends the load at once');
+  const before = told.length;
+  // the overview is still loading: its pieces and its end tell nothing more,
+  // so a failed load never brings the bar back
+  server.pump(NAMES.overviewWeek, [10]);
+  await flush();
+  assert.equal(told.length, before, 'a late piece of a failed load tells nothing');
+  server.pump(NAMES.overviewWeek, [data.get(NAMES.overviewWeek).length - 10]);
+  server.close(NAMES.overviewWeek);
+  await flush();
+  assert.equal(told.length, before, 'nor does its end');
+  await weekDone;
+});
+
+test('a cancelled read ends the load with a null', async () => {
+  const told = [];
+  const worker = createWorker({
+    fetch: () => {
+      const err = new Error('The operation was aborted.');
+      err.name = 'AbortError';
+      return Promise.reject(err);
+    },
+    baseUrl: BASE,
+    now: () => 0,
+    onProgress: (p) => told.push(p),
+  });
+  await assert.rejects(worker.dispatch('getHealth', []));
+  assert.deepEqual(told, [{ loaded: 0, total: 0, files: 1 }, null]);
+});
+
+test('the one sentence of a failed load of the data', () => {
+  assert.equal(LOAD_FAILED_LINE, 'The data files could not be loaded. Try again.');
+  assert.equal(
+    OFFLINE_LINE,
+    'The data files could not be loaded. Your systems are safe in this browser.'
+  );
 });
 
 test('splitAnswer sends the rows in parts and keeps the answer whole', () => {

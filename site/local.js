@@ -7,7 +7,7 @@
 // getSources and the metrics of lookup are not here: the page does not use
 // them any more.
 
-import { ApiError } from './local/errors.js';
+import { ApiError, LOAD_FAILED_LINE } from './local/errors.js';
 import { chunk } from './logic.js';
 
 const EMPTY_SUMMARY = Object.freeze({
@@ -59,10 +59,19 @@ export function createLocalApi({ baseUrl, makeWorker } = {}) {
   let worker = null;
   let nextId = 1;
   const pending = new Map(); // id to the waiting call
+  const progressListeners = new Set(); // the onProgress listeners of the page
 
   function onMessage(event) {
     const message = event && event.data;
     if (!message || typeof message !== 'object') return;
+    if (Object.prototype.hasOwnProperty.call(message, 'progress')) {
+      // A progress message of the load: no id, no call waits on it, so it
+      // goes to the listeners of onProgress and nowhere else. It never
+      // disturbs the answers of the asks.
+      const value = message.progress;
+      for (const listener of [...progressListeners]) listener(value);
+      return;
+    }
     const call = pending.get(message.id);
     if (!call) return; // an answer that was dropped or already answered
     if (message.ok === false) {
@@ -182,7 +191,7 @@ export function createLocalApi({ baseUrl, makeWorker } = {}) {
         // The worker could not take the message: it is gone, the next call
         // starts it again.
         stopWorker();
-        call.finish(new ApiError(0, 'network', 'Could not reach the server.'));
+        call.finish(new ApiError(0, 'network', LOAD_FAILED_LINE));
       }
     });
   }
@@ -268,6 +277,25 @@ export function createLocalApi({ baseUrl, makeWorker } = {}) {
      */
     getDetail(id, thresholds, signal) {
       return send('getDetail', [id, thresholds ?? null], signal);
+    },
+
+    /**
+     * onProgress(listener) watches the loads of the data files: the worker
+     * tells {progress: {loaded, total, files}} at most every 100 ms while
+     * files load, and {progress: null} when nothing is being loaded any more.
+     * The listener gets that object, or null. Gives back a function that
+     * takes the listener away. The progress messages carry no id and never
+     * disturb the answers of the asks; with no progress there is no message,
+     * so a worker that tells none leaves everything as it was.
+     */
+    onProgress(listener) {
+      if (typeof listener !== 'function') {
+        throw new Error('onProgress needs a listener function.');
+      }
+      progressListeners.add(listener);
+      return () => {
+        progressListeners.delete(listener);
+      };
     },
   };
 }

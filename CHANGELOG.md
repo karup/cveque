@@ -9,6 +9,16 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- Task 55, the one load shows itself: the worker adds up the files it loads at
+  this moment and tells the progress at most every 100 ms, the page client
+  hands those messages to the listeners of `onProgress`, and
+  `site/load-bar.js` shows a 3 px line at the lower edge of the header, the
+  words of the date slot and a `role="status"` line, only when the load runs
+  longer than 500 ms; the line goes away 200 ms after the last file and at
+  once when a load fails. The sentence of a failed load of the data is now the
+  one constant "The data files could not be loaded. Try again." in
+  `site/local/errors.js`, named by the worker's wire, the page client and the
+  offline line of the environment, the queue and the compare.
 - The library search (`site/env/search.js`): equal, then the beginning of the
   whole text, then the beginning of a word, then one typing error; the name,
   the aliases, the tags and the id; the entities before the products unless a

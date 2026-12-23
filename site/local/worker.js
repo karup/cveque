@@ -8,14 +8,17 @@
 // Messages are plain objects: {id: number, fn: a name of FUNCTIONS, args}.
 // An answer is {id, ok: true, data}, an error is {id, ok: false, error:
 // {status, code, message}}, and a big results list goes in parts:
-// {id, ok: true, part: {index, total}, data, rows}.
+// {id, ok: true, part: {index, total}, data, rows}. While files load, the
+// worker also tells the progress of the load: {progress: {loaded, total,
+// files}} at most every 100 ms, and {progress: null} when nothing loads any
+// more; these carry no id and never touch the answers of the asks.
 //
 // Every request the worker makes is a GET of index.json or of a name that
 // index.json holds (the reader of files.js), so no address ever holds a CVE,
 // a product, a version, a search text or a count.
 
 import { createDataFiles } from './files.js';
-import { LocalError, ERROR_CODES, isLocalError } from './errors.js';
+import { LocalError, ERROR_CODES, isLocalError, LOAD_FAILED_LINE } from './errors.js';
 import {
   parseScores,
   parseWeakness,
@@ -119,8 +122,7 @@ export function toWireError(err) {
   }
   if (isLocalError(err)) {
     const code = err.code === ERROR_CODES.NETWORK ? 'network' : err.code;
-    const message =
-      err.code === ERROR_CODES.NETWORK ? 'Could not reach the server.' : err.message;
+    const message = err.code === ERROR_CODES.NETWORK ? LOAD_FAILED_LINE : err.message;
     return { status: STATUS_BY_CODE[code] ?? 500, code, message };
   }
   // Never the exception text.
@@ -131,11 +133,16 @@ export function toWireError(err) {
  * createWorker(options) builds the worker core. options:
  * - fetch: the fetch to use; the page worker uses the global fetch.
  * - baseUrl: the address the set is served from.
- * - now: the clock for the stale check; a test names its own.
+ * - now: the clock for the stale check and for the progress limit; a test
+ *   names its own.
  * - cache: an optional Map-like for the bytes of the files. None by default:
  *   the tables are held once read, the lookup keeps its own limited store, and
  *   the rest is in the cache of the browser. A store without a limit grew to
  *   hundreds of megabytes after many lookups.
+ * - onProgress: an optional function the worker tells of the loads of the
+ *   data: ({loaded, total, files}) at most every PROGRESS_LIMIT_MS while files
+ *   load, and null when nothing is being loaded any more, also after an error
+ *   or a cancel. The page worker turns it into {progress} messages.
  *
  * The core gives dispatch(fn, args): the answer of one function, or a
  * WorkerError. It never touches the DOM, never posts anything and never makes
@@ -147,13 +154,135 @@ export function createWorker(options = {}) {
     baseUrl = null,
     now = () => Date.now(),
     cache = null,
+    onProgress = null,
   } = options;
 
+  // --- the progress of the loads ----------------------------------------
+  //
+  // One load stands from the first file that begins to load until the last
+  // one settles. Every file of the load keeps its place in the sums, so a
+  // file that finishes early still counts as loaded: the total never goes
+  // down while the bar stands and the bar never steps back. A cached file is
+  // never asked of the reader, so its bytes never count. An error or a cancel
+  // ends the load at once, with a null; a late piece of a straggler read is
+  // then dropped, so a failed load never brings the bar back.
+  const PROGRESS_LIMIT_MS = 100;
+  let episode = null; // {files: Map<name, {count, loaded, total, done}>, peak, last}
+
+  function progressEntry(name) {
+    let entry = episode.files.get(name);
+    if (!entry) {
+      entry = { count: 0, loaded: 0, total: 0, done: false };
+      episode.files.set(name, entry);
+    }
+    return entry;
+  }
+
+  function postProgress() {
+    let loaded = 0;
+    let total = 0;
+    let files = 0;
+    for (const entry of episode.files.values()) {
+      loaded += entry.done ? entry.total : Math.min(entry.loaded, entry.total);
+      total += entry.total;
+      if (entry.count > 0) files += 1;
+    }
+    // the total of the load only grows while it stands
+    episode.peak = Math.max(episode.peak, total);
+    episode.last = now();
+    onProgress({ loaded: Math.min(loaded, episode.peak), total: episode.peak, files });
+  }
+
+  // At most every PROGRESS_LIMIT_MS; the first post of a load goes out at
+  // once, so the page can start its wait for a long load. A post that falls
+  // inside the limit is dropped: a later piece, or the settling of a file,
+  // posts again.
+  function postProgressSoon() {
+    if (episode.last === null || now() - episode.last >= PROGRESS_LIMIT_MS) postProgress();
+  }
+
+  // A piece of a file the reader is reading: its name, the bytes read so far
+  // and the unpacked size the index names.
+  function noteProgress(piece) {
+    if (!episode || !piece || typeof piece !== 'object') return;
+    const { name, loaded, total } = piece;
+    if (typeof name !== 'string' || !Number.isSafeInteger(loaded) || loaded < 0) return;
+    if (!Number.isSafeInteger(total) || total <= 0) return;
+    const entry = progressEntry(name);
+    entry.total = total;
+    entry.loaded = Math.max(entry.loaded, Math.min(loaded, total));
+    postProgressSoon();
+  }
+
+  // One read of a file, from its start to its end. The file counts from the
+  // start, with the bytes it has; the load ends when the last read settles,
+  // with a null at once, also after an error.
+  function trackedRead(name, run) {
+    if (typeof onProgress !== 'function') return run;
+    if (!episode) episode = { files: new Map(), peak: 0, last: null };
+    const entry = progressEntry(name);
+    entry.count += 1;
+    postProgressSoon();
+    return run.then(
+      (value) => {
+        settleRead(name, false);
+        return value;
+      },
+      (err) => {
+        settleRead(name, true);
+        throw err;
+      }
+    );
+  }
+
+  function settleRead(name, errored) {
+    if (!episode) return;
+    const entry = episode.files.get(name);
+    if (!entry) return;
+    entry.count = Math.max(0, entry.count - 1);
+    if (errored) {
+      episode = null;
+      onProgress(null);
+      return;
+    }
+    if (entry.count === 0) entry.done = true;
+    let active = 0;
+    for (const other of episode.files.values()) {
+      if (other.count > 0) active += 1;
+    }
+    if (active === 0) {
+      episode = null;
+      onProgress(null);
+      return;
+    }
+    postProgressSoon();
+  }
+
   // The reader is made at the first need, so a wrong address is an answer of
-  // the worker and not a crash at start.
+  // the worker and not a crash at start. Its reads are watched, so the sums
+  // of the progress know every file from its start to its end.
   let files = null;
   function reader() {
-    if (!files) files = createDataFiles({ fetch: fetchImpl, baseUrl, cache });
+    if (!files) {
+      const raw = createDataFiles({ fetch: fetchImpl, baseUrl, cache, onProgress: noteProgress });
+      files = {
+        loadIndex(signal) {
+          return trackedRead('index.json', raw.loadIndex(signal));
+        },
+        getFile(name, signal) {
+          return trackedRead(name, raw.getFile(name, signal));
+        },
+        getText(name, signal) {
+          return trackedRead(name, raw.getText(name, signal));
+        },
+        getJson(name, signal) {
+          return trackedRead(name, raw.getJson(name, signal));
+        },
+        getIndex() {
+          return raw.getIndex();
+        },
+      };
+    }
     return files;
   }
 
@@ -356,7 +485,7 @@ export function createWorker(options = {}) {
         (err instanceof LocalError &&
           (err.code === ERROR_CODES.NETWORK || err.code === ERROR_CODES.NOT_FOUND))
       ) {
-        throw new WorkerError(0, 'network', 'Could not reach the server.');
+        throw new WorkerError(0, 'network', LOAD_FAILED_LINE);
       }
       throw err;
     }
@@ -567,7 +696,20 @@ if (isWorkerScope) {
   } catch {
     base = null;
   }
-  const core = createWorker({ baseUrl: base });
+  const core = createWorker({
+    baseUrl: base,
+    onProgress: (progress) => {
+      // The page watches the one load: {progress: {loaded, total, files}} at
+      // most every 100 ms, and {progress: null} when nothing loads any more.
+      // These messages carry no id, so they never touch the answers of the
+      // asks (site/local.js tells them from the answers).
+      try {
+        self.postMessage({ progress });
+      } catch {
+        // the page is gone; the progress is not worth a word
+      }
+    },
+  });
 
   self.onmessage = (event) => {
     const message = event && event.data;

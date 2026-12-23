@@ -98,7 +98,7 @@ function makeApi({ failRefs = new Set(), hangRefs = new Set(), tooManyRefs = new
       const seen = new Set();
       for (const sys of systems) {
         if (failRefs.has(sys.ref)) {
-          const err = new Error('Could not reach the server.');
+          const err = new Error('The data files could not be loaded. Try again.');
           err.code = 'network';
           throw err;
         }
@@ -418,7 +418,7 @@ test('a failed system is marked and retry() looks at it again', async () => {
   const realLookup = api.lookup;
   api.lookup = async (systems, options) => {
     if (fail && systems.some((s) => s.ref === bad)) {
-      const err = new Error('Could not reach the server.');
+      const err = new Error('The data files could not be loaded. Try again.');
       err.code = 'network';
       throw err;
     }

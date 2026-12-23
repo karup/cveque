@@ -287,3 +287,42 @@ test('createLocalApi needs the data address', () => {
   assert.throws(() => createLocalApi({}), /data address/);
   assert.throws(() => createLocalApi(), /data address/);
 });
+
+test('onProgress gets the progress messages and never disturbs an answer', async () => {
+  const factory = fakeFactory();
+  const api = apiOf(factory);
+  const got = [];
+  const health = api.getHealth(); // the worker is made; id 1, waiting
+  const w0 = factory.workers[0];
+  const takeAway = api.onProgress((p) => got.push(p));
+  w0.emit({ progress: { loaded: 10, total: 100, files: 1 } });
+  w0.emit({ progress: null });
+  assert.deepEqual(got, [{ loaded: 10, total: 100, files: 1 }, null]);
+  // the progress messages carry no id: the waiting call is untouched and its
+  // own answer still comes
+  w0.emit(ok(1, { status: 'ok', refreshing: false }));
+  assert.deepEqual(await health, { status: 'ok', refreshing: false });
+  // even a progress message that carries the id of a waiting call does not
+  // answer it: the progress branch goes first, the call keeps waiting
+  const meta = api.getMeta(); // id 2
+  w0.emit({ id: 2, progress: { loaded: 1, total: 2, files: 1 } });
+  w0.emit(ok(2, { built_at: 'x' }));
+  assert.deepEqual(await meta, { built_at: 'x' });
+  assert.deepEqual(got, [
+    { loaded: 10, total: 100, files: 1 },
+    null,
+    { loaded: 1, total: 2, files: 1 },
+  ]);
+  // the listener is taken away
+  takeAway();
+  w0.emit({ progress: null });
+  assert.equal(got.length, 3, 'the listener was taken away');
+  // a second listener can be taken away on its own
+  const other = [];
+  const takeOther = api.onProgress((p) => other.push(p));
+  w0.emit({ progress: { loaded: 3, total: 4, files: 1 } });
+  assert.equal(got.length, 3);
+  assert.deepEqual(other, [{ loaded: 3, total: 4, files: 1 }]);
+  takeOther();
+  assert.throws(() => api.onProgress('no'), /listener/);
+});

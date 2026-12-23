@@ -7,6 +7,7 @@
 // system info, so the queue and the environment tell the same story.
 
 import { updateText } from '../version-text.js';
+import { LOAD_FAILED } from '../local/errors.js';
 
 // The key of one CVE on one system, as the store's maps hold them.
 export function cveKey(systemId, cve) {
@@ -108,9 +109,11 @@ function tierOf(priority) {
   return 'unscored';
 }
 
-// The one line the environment, the queue and the compare tell when the server
-// is away and the systems are saved in this browser.
-export const OFFLINE_LINE = 'No connection to the data. Your systems are safe in this browser.';
+// The one line the environment, the queue and the compare tell when the data
+// could not be loaded and the systems are saved in this browser: the one
+// sentence of site/local/errors.js, with the word that the systems are safe. The button
+// beside it says "Try again".
+export const OFFLINE_LINE = LOAD_FAILED + ' Your systems are safe in this browser.';
 
 /**
  * queueRows(st) puts the store's findings into one row per system to patch,

@@ -5,6 +5,8 @@
 // worker (site/local.js); nothing here invents one and nothing is sent out.
 
 import { createLocalApi } from './local.js';
+import { LOAD_FAILED_LINE } from './local/errors.js';
+import { startLoadBar } from './load-bar.js';
 import { toast } from './env-page/dom.js';
 import { startEnvPage } from './env-page/page.js';
 import { startLatestPage } from './latest/page.js';
@@ -44,6 +46,8 @@ import {
 // /data/ are read in the worker (site/local.js). Nothing the person types or
 // runs leaves the browser.
 const api = createLocalApi({ baseUrl: 'data/' });
+// the one load of the visit shows itself while it runs (site/load-bar.js)
+const loadBar = startLoadBar({ api });
 // the two pages that hold state of their own: the drawing and the first page
 let envPage = null;
 let latestPage = null;
@@ -235,13 +239,13 @@ function hideBanner() {
   state.retry = null;
 }
 
-// The sentence for a server that could not be reached: the client's own
-// sentence stands alone, and any other error is told after the words. One
-// mention, never the words twice.
+// The sentence for a load of the data that failed: the one sentence of
+// site/local/errors.js stands alone, and any other error of the load is told
+// after its words, so the banner never says the failure twice.
 function reachSentence(err) {
   const msg = (err && err.message) || '';
-  if (/could not reach the server/i.test(msg)) return msg.endsWith('.') ? msg : msg + '.';
-  return 'Could not reach the server' + (msg ? ': ' + finishSentence(msg) + '.' : '.');
+  if (msg === LOAD_FAILED_LINE) return msg;
+  return LOAD_FAILED_LINE + (msg ? ' ' + finishSentence(msg) + '.' : '');
 }
 
 let noDataTimer = null;
@@ -253,6 +257,7 @@ async function boot() {
   try {
     health = await api.getHealth();
   } catch (err) {
+    loadBar.fail();
     showBanner(
       err && err.code === 'no_data' ? 'No snapshot loaded yet.' : reachSentence(err),
       { retry: boot, alert: true }
@@ -276,13 +281,16 @@ async function boot() {
   try {
     meta = await api.getMeta();
   } catch (err) {
+    loadBar.fail();
     showBanner(reachSentence(err), { retry: boot, alert: true });
     return;
   }
   state.meta = meta;
   $('notice').textContent = meta.notice ?? '';
   const dateText = meta.built_at ? 'Data from ' + fmtDate(meta.built_at) : '';
-  $('data-from').textContent = dateText;
+  // the date goes through the bar: while its words stand, the date waits for
+  // the end (site/load-bar.js)
+  loadBar.setDate(dateText);
   const footDate = $('data-from-foot');
   if (footDate) footDate.textContent = dateText;
   if (meta.stale) {
@@ -529,6 +537,7 @@ function runScore(options = {}) {
       if (err && err.name === 'AbortError') return;
       state.rescoring = false;
       markDimmed();
+      loadBar.fail();
       showBanner(
         'Could not rank the list' + (err && err.message ? ': ' + finishSentence(err.message) + '.' : '.'),
         { retry: () => runScore({ first: true }), alert: true }
@@ -1114,14 +1123,14 @@ function buildGroups() {
     button.dataset.group = key;
     button.append(glyph(key));
     const b = el('b');
-    b.append(document.createTextNode(key === 'Unscored' ? 'Unscored' : key));
+    b.append(document.createTextNode(key === 'Unscored' ? title : key));
     if (key !== 'Unscored') {
       b.append(el('i'));
       b.append(document.createTextNode(title));
     }
     button.append(b);
     button.append(el('small', null, blurb));
-    button.append(el('span', 'n', '0'));
+    button.append(el('span', 'n', ''));
     button.addEventListener('click', () => {
       if (state.groups.has(key)) state.groups.delete(key);
       else state.groups.add(key);
@@ -1140,11 +1149,12 @@ function buildGroups() {
 }
 
 function renderGroups() {
-  const counts = state.summary ?? {};
+  // no number stands before there is an answer: a 0 would read as one
+  const counts = state.summary;
   for (const button of $('groups').children) {
     const key = button.dataset.group;
-    const n = counts[key] ?? 0;
-    button.querySelector('.n').textContent = fmtInt(n);
+    const n = counts ? counts[key] ?? 0 : null;
+    button.querySelector('.n').textContent = n === null ? '' : fmtInt(n);
     button.classList.toggle('zero', n === 0);
     button.setAttribute('aria-pressed', state.groups.has(key) ? 'true' : 'false');
   }
@@ -2228,7 +2238,10 @@ function init() {
     onRunLayout: runLayoutInEnv,
     onLayoutAsk: layoutAsk,
     onGoList: goToListWithIds,
-    onError: (message, retry) => showBanner(message, { retry }),
+    onError: (message, retry) => {
+      loadBar.fail();
+      showBanner(message, { retry });
+    },
     onSuccess: () => hideBanner(),
     onSay: announce,
   });
