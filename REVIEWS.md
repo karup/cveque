@@ -3,6 +3,80 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: a CVE to check by hand keeps its priority, task 60, 2026-12-22
+
+A maybe (a CVE whose affected status the data cannot settle) used to lose everything at the "check by hand" list:
+"Unscored", "fix within 14 days", even when it is attacked and due in 3 days, and a system whose CVEs are all
+maybes said "Not affected by the CVEs we know." Now a maybe keeps the result of the lookup, its real priority,
+deadline and attacked state, everywhere: the headline ("Check 8 attacked CVEs by hand" when the certain ones do
+not lead), the line under it ("74 CVEs to check. 8 of them are attacked."), the counters (the "check by hand"
+chip with the P1+ sign and its number of attacked ones), the drawing (the "?" badge in the P1+ colour, the true
+name for screen readers), the lists (ten rows and "Show N more", the system's name, the real sign and deadline),
+the fix queue (a "Check by hand" part under the rows, one row per system with a P1+ or P1 to check, and the
+headline "Check 1 system by hand." when no certain row stands), the compare (hollow points, "check by hand" in
+the key and the list) and the exports (the queue CSV and text carry the hand rows with "check by hand" in the
+certain column; the environment export keeps the columns it has carried). The store keeps `state.unsure` in the
+same order as the findings with its `why`, the summary counts the hand by priority and the systems, and
+`whatWouldHelp` counts the certain CVEs only. Developer self-review from the three seats.
+
+### Product
+
+| Severity | Finding | Result |
+|---|---|---|
+| Low | The task's example says 77 CVEs to check for Ivanti Connect Secure 22.7R2.3; the current export gives 74, eight of them attacked | Checked offline: the lookup judges the 133 CVEs of the product with judge/better, 0 affected, 74 maybe, CVE-2025-0282 among them; the page shows exactly those. The task's number is from an earlier data build, not from the code |
+| Low | A tile with both a certain P1+ and attacked ones to check names only the certain ones ("3 to fix first"); the attacked ones are not in the tile name | Kept: the certain leads the name, and the attacked ones stand on the "?" badge, the chip, the line, the hand list and the card, so they are never silent on the page |
+| Low | The queue "Check by hand" part shows only the systems with a P1+ or P1 to check (task item 7), so its title counts those systems' CVEs (10 for the example) while the environment says 26 to check | Per the task: the other hand CVEs stand on systems without a P1+ or P1 to check and have no queue row; the environment list and the exports carry all of them |
+| Low | The queue subline runs the system name into the sentence ("6 attacked CVEs have no fix yetExchange Server.") | Pre-existing at HEAD: the noFix link rendering is unchanged by this task; noted, out of scope |
+| Low | Windows Server 2022 without a version has 33 certain CVEs (rows with no version constraint), so its line uses the "N CVEs in your systems" form, not the "version missing" form | The form follows the rule: the "version missing" clause stands when nothing is certain; every hand row says "Depends on your exact version" |
+
+### Security
+
+| Severity | Finding | Result |
+|---|---|---|
+| Low | The hand rows carry the system name and version into the exports, as the certain rows always did | Checked: no new leak; the export note still warns to share the view only with people who may know the systems |
+| Low | The hand parts could have added a network ask | Checked: they are computed from the data files in the browser; the e2e request tour still shows every ask is a GET of the site or of a name of the set, with no typed word in any address |
+| Low | The hand rows could have reached the page as markup | Checked: every hand text goes through textContent; the CSV cells go through the same quoting (RFC 4180, a leading apostrophe for a cell that starts with = + - @ tab or CR) |
+| Low | The "check by hand" and the reason words could have carried user data | Checked: they are constants in the code; the why words are "platform", "update" and "version" |
+
+### Code
+
+| Severity | Finding | Result |
+|---|---|---|
+| Medium | The store threw the maybe result away (`unknownFinding(system, cve, null)`), so a maybe lost its priority and facts | Fixed: `findingOf` uses the result's real priority and facts, `unknownFinding` stays for a result that is really not there; unit tests cover a maybe with a result, without one, attacked and mixed |
+| Medium | The line's CVE count and the counters' sum could differ (the task's "5,121 against 5,123") | Fixed: `summary.cves` counts the findings per system and the line reads the same number; the example shows 866 = 14 + 25 + 395 + 1 + 431 |
+| Medium | "Not affected by the CVEs we know." could fire while a system waits, failed or is unknown | Fixed: it stands only when nothing is to check by hand and no system is waiting, failed, too_many, unknown_product or no_product (the task names waiting, failed or unknown; the other two are "not checked" too, a departure noted in the report) |
+| Low | The longer effect line pushed the Undo button to a second line and grew the head, breaking "at 1366x768 the whole dock is in the window" and the tile-name overlap check | Fixed: the line keeps the text and the Undo on one line (`flex-wrap: nowrap`, the button does not shrink); the head stays 114 px and the dock fits at 1366x768 |
+| Low | The hand list showed every row (more than a thousand) | Fixed: ten rows and then "Show N more", with the system's name and the real sign in each row |
+| Low | The queue CSV e2e check read a field the export does not return (`rows`) | Fixed: the check counts the CSV lines against the count |
+| Low | The environment export's certain column carries the reason word ("update") for the hand rows, not "check by hand" | Kept: it has carried the reason since the earlier task (its e2e comment "certain is the reason"); the task says to look at what is there and keep the columns; the queue export (new here) carries "check by hand" literally. Noted as a departure |
+
+### Checks
+
+- npm test: 433 tests, 419 pass, 0 fail, 14 skipped (the export- and oracle-gated ones) without the
+  environment; 433 tests, 433 pass, 0 fail, 0 skipped with `CVEQUE_EXPORT` and `CVEQUE_ORACLE` set. Node 24,
+  Windows.
+- npm run e2e: "e2e: all checks passed" then "requests: all checks passed" (the last line of the run).
+- npm run shots: written to docs/screens/.
+- The four full-data runs (Ivanti Connect Secure 22.7R2.3, Exchange Server 2019, Windows Server 2022 without a
+  version, the example) recorded: headline, line, counters, queue and compare of each, and the pages looked at
+  at 1440 px and 390 px, light and dark, from shots in a temp folder.
+- Not tested in Firefox or Safari.
+
+### Maintainer check
+
+Tried on the full data with Ivanti Connect Secure 22.7R2.3 (77 to check, 8 attacked), Exchange Server 2019, Jenkins 2.588 and the example. Found and fixed:
+
+| Severity | Finding | Result |
+|---|---|---|
+| High | The fix queue said "all N attacked CVEs are gone" when nothing was attacked, only severe and likely | Fixed: "attacked" is said for P1+ only, else "urgent" |
+| Medium | The compare said "77 to check by hand stand out" with 8 urgent ones among them | Fixed: it counts the urgent ones |
+| Medium | "Patch these 0 systems first.", "0 attacked CVEs may apply.", "Patch 1 system no named update repairs ..." | Fixed: "Nothing to patch.", the urgent ones are named, "No named update repairs the attacked CVEs yet." |
+| Medium | The example said "866 CVEs in your systems" and "865 CVEs are new" beside it | Fixed: the words about a change count a CVE on each system, as the counters do |
+| Low | The handle of the queue was cut off at the right edge with one system; the longer chip pushed the view buttons to a second row at 1440 px | Fixed |
+| Low | "1 are due", "1 CVEs", "1 attacked ones", a missing space before the systems without a fix | Fixed |
+
+Again after this: 434 unit tests with real data, all 482 browser checks.
+
 ## Unreleased: the words say what is true now, task 53, 2026-12-22
 
 The page works everything out in the browser and loads only public data

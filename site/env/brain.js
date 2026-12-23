@@ -105,6 +105,10 @@ export function influence(drawing, id, findings, knowledge) {
  * P1+ or P1, or a finding of 14 days or less, and is not a guard, not a part
  * and not the internet. Gives up to two {kind, later, moved, lowered}, the
  * most help first. One that changes nothing is left out.
+ *
+ * The counts are of the certain findings only: a CVE to check by hand is no
+ * promise a guard can make, so the hand rows (flagged hand) are left out
+ * (task 60).
  */
 export function whatWouldHelp(drawing, id, findings, knowledge) {
   const system = drawing.systems.find((s) => s.id === id);
@@ -112,7 +116,8 @@ export function whatWouldHelp(drawing, id, findings, knowledge) {
   const flags = knowledge.get(system.kind) || {};
   if (flags.inFront || system.kind === INTERNET) return [];
   if (hostOf(drawing, id, knowledge) !== id) return [];
-  const now = judge(drawing, findings, knowledge);
+  const list = (findings || []).filter((f) => !f.hand);
+  const now = judge(drawing, list, knowledge);
   // The guards are worth trying when the system carries a P1+ or P1, or a
   // finding of 14 days or less.
   const urgent = now.some(
@@ -132,7 +137,7 @@ export function whatWouldHelp(drawing, id, findings, knowledge) {
       kind === 'backup'
         ? connect(added, id, guardId).drawing
         : putInFront(added, guardId, [id]);
-    const after = judge(withIt, findings, knowledge);
+    const after = judge(withIt, list, knowledge);
     let later = 0;
     let moved = 0;
     let lowered = 0;

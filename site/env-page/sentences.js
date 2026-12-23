@@ -1,22 +1,132 @@
-// The two sentences of the effect line, pure so the tests read them without a
-// page: the first line, what is there to see, and the tail, what the last
+// The sentences of the page texts, pure so the tests read them without a
+// page: the headline, the first line of the effect line, the sentence about
+// the ones to check by hand, the effect parts and the tail, what the last
 // change did. The page (env-page/page.js) builds them from the store and puts
-// them in the line under the headline.
+// them where they stand.
 
-import { fmtInt } from './dom.js';
+import { fmtInt, plural } from './dom.js';
+
+/**
+ * The headline from the numbers, as a person would say it (task 60), in this
+ * order: the certain P1+ or P1 ("Fix 14 first, then 25 more"); else the P1+
+ * to check by hand ("Check 3 attacked CVEs by hand"); else the P1 to check
+ * ("Check 5 urgent CVEs by hand"); else the quiet "Nothing urgent." with the
+ * rest, the ones to check by hand named in it; and the reassurance "Not
+ * affected by the CVEs we know." only when there is nothing to check by hand
+ * and no system is waiting, failed or unknown.
+ */
+export function numbersHeadline(sum) {
+  const s = sum || {};
+  const p1plus = s.p1plus || 0;
+  const p1 = s.p1 || 0;
+  const p2 = s.p2 || 0;
+  const p3 = s.p3 || 0;
+  const p4 = s.p4 || 0;
+  const unscored = s.unscored || 0;
+  const hand = s.hand || { p1plus: 0, p1: 0, rest: 0 };
+  if (p1plus > 0) {
+    let line = 'Fix ' + fmtInt(p1plus) + ' first';
+    if (p1) line += ', then ' + fmtInt(p1) + ' more';
+    return line;
+  }
+  if (p1 > 0) return 'Fix ' + fmtInt(p1) + ' first';
+  // A maybe is less certain, never less urgent: the hand leads when the
+  // certain ones do not.
+  if (hand.p1plus > 0) {
+    return hand.p1plus === 1
+      ? 'Check 1 attacked CVE by hand'
+      : 'Check ' + fmtInt(hand.p1plus) + ' attacked CVEs by hand';
+  }
+  if (hand.p1 > 0) {
+    return 'Check ' + fmtInt(hand.p1) + ' urgent CVE' + (hand.p1 === 1 ? '' : 's') + ' by hand';
+  }
+  const total = p2 + p3 + p4 + unscored;
+  if (total || hand.rest) {
+    const parts = [];
+    if (p2) parts.push(fmtInt(p2) + ' severe ones have no known attacks');
+    if (p3) parts.push(fmtInt(p3) + ' likely ones are less severe');
+    if (p4) parts.push(fmtInt(p4) + ' are below your limits');
+    if (unscored) parts.push(fmtInt(unscored) + ' are not rated yet');
+    if (hand.rest) {
+      parts.push(fmtInt(hand.rest) + ' CVE' + (hand.rest === 1 ? '' : 's') + ' to check by hand');
+    }
+    return 'Nothing urgent. ' + parts.join(', ') + '.';
+  }
+  // Nothing at all to fix or to check. The reassurance stands only when
+  // nothing is left to check by hand and no system waits, failed or is
+  // unknown.
+  const systems = s.systems || {};
+  const unchecked =
+    (systems.waiting || 0) +
+    (systems.failed || 0) +
+    (systems.too_many || 0) +
+    (systems.unknown_product || 0) +
+    (systems.no_product || 0);
+  if (systems.waiting) return 'Checking your systems…';
+  if (s.not_affected && !unchecked) return 'Not affected by the CVEs we know.';
+  return 'Nothing to fix yet.';
+}
+
+/**
+ * The parts of the effect sentence, what the last change did: the priority
+ * drops and rises, the deadlines that grew or shrank, the CVEs gone and new,
+ * and the CVEs that need a check by hand now. A CVE that left the sure
+ * findings for the hand is not gone; it is told as what it is now (task 60).
+ */
+export function effectParts(eff) {
+  const parts = [];
+  if (!eff) return parts;
+  if (eff.lowered) {
+    parts.push(
+      eff.lowFrom && eff.lowTo
+        ? plural(eff.lowered, 'CVE') + ' drop from ' + eff.lowFrom + ' to ' + eff.lowTo
+        : plural(eff.lowered, 'CVE') + ' drop a priority'
+    );
+  }
+  if (eff.raised) parts.push(plural(eff.raised, 'CVE') + ' rise a priority');
+  if (eff.later) parts.push(plural(eff.later, 'CVE') + ' can wait longer');
+  if (eff.sooner) parts.push(plural(eff.sooner, 'CVE') + ' are more urgent');
+  if (eff.gone) parts.push(plural(eff.gone, 'CVE') + ' are gone');
+  if (eff.new) parts.push(plural(eff.new, 'CVE') + ' are new');
+  if (eff.toHand) {
+    parts.push(
+      eff.toHand === 1
+        ? '1 CVE needs a check by hand now'
+        : plural(eff.toHand, 'CVE') + ' need a check by hand now'
+    );
+  }
+  return parts;
+}
 
 /**
  * The first line of the effect line. "N CVEs in your systems." while anything
  * is judged; while everything is "check by hand" the zero would read as
  * nothing there, so the line says the number to check and, when a version is
- * missing, says so: "274 CVEs to check, version missing."
+ * missing, says so: "274 CVEs to check, version missing." The count is of
+ * the findings, one CVE on two systems counted twice, as the counters count
+ * it, so the number here and the sum of the counters are the same.
  */
 export function checkLine(sum, missingVersion) {
   const s = sum || { cves: 0, unsure: 0 };
   if (!s.cves && s.unsure) {
-    return fmtInt(s.unsure) + ' CVEs to check' + (missingVersion ? ', version missing' : '') + '.';
+    return fmtInt(s.unsure) + (s.unsure === 1 ? ' CVE' : ' CVEs') + ' to check' + (missingVersion ? ', version missing' : '') + '.';
   }
-  return fmtInt(s.cves) + ' CVEs in your systems.';
+  return fmtInt(s.cves) + (s.cves === 1 ? ' CVE' : ' CVEs') + ' in your systems.';
+}
+
+/**
+ * The sentence about the ones to check by hand, after the first line: with
+ * certain ones judged, "6 attacked ones need a check by hand."; while all of
+ * them are to check, "3 of them are attacked.". Empty when there is nothing
+ * to check by hand or nothing attacked among them.
+ */
+export function handLine(sum) {
+  const s = sum || { cves: 0, unsure: 0 };
+  const hand = s.hand || { p1plus: 0 };
+  if (!s.unsure || !hand.p1plus) return '';
+  const one = hand.p1plus === 1;
+  if (s.cves > 0) return ' ' + fmtInt(hand.p1plus) + (one ? ' attacked one needs' : ' attacked ones need') + ' a check by hand.';
+  return ' ' + fmtInt(hand.p1plus) + (one ? ' of them is attacked.' : ' of them are attacked.');
 }
 
 /**

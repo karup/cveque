@@ -78,6 +78,9 @@ export function createTiles(ctx) {
       // an unchecked system (no product, a product NVD does not know, a failed
       // or waiting lookup) carries the "?" sign, so it never looks clean
       if (!isInternet && isUnknownState(info)) btn.classList.add('unknown');
+      // a P1+ to check by hand carries the same "?" sign in the P1+ colour:
+      // the tile is not clean, and the attacked CVEs are real but not certain
+      if (!isInternet && (counts.handP1plus || 0) > 0) btn.classList.add('hand1x');
       const total = counts.p1plus + counts.p1 + counts.p2 + counts.p3 + counts.p4 + counts.unscored;
       if (!total) btn.classList.add('bare'); // no ring, the name sits closer
       btn.append(iconNode(system.kind, system.name, ctx.lineIcons));

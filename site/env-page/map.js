@@ -64,7 +64,7 @@ export function createMap(ctx) {
   // --- what the tiles, the dock and the drag ask of the page --------------
 
   ctx.countsOf = (state, id) => {
-    const out = { p1plus: 0, p1: 0, p2: 0, p3: 0, p4: 0, unscored: 0, unsure: 0, total: 0 };
+    const out = { p1plus: 0, p1: 0, p2: 0, p3: 0, p4: 0, unscored: 0, unsure: 0, total: 0, handP1plus: 0, handP1: 0 };
     for (const row of state.findings) {
       if (row.system !== id) continue;
       const slot = { 'P1+': 'p1plus', P1: 'p1', P2: 'p2', P3: 'p3', P4: 'p4' }[row.priority];
@@ -72,7 +72,12 @@ export function createMap(ctx) {
       else out.unscored += 1;
       out.total += 1;
     }
-    for (const row of state.unsure || []) if (row.system === id) out.unsure += 1;
+    for (const row of state.unsure || []) {
+      if (row.system !== id) continue;
+      out.unsure += 1;
+      if (row.priority === 'P1+') out.handP1plus += 1;
+      else if (row.priority === 'P1') out.handP1 += 1;
+    }
     return out;
   };
 
@@ -630,9 +635,12 @@ export function createMap(ctx) {
     );
     if (help) card.append(help);
 
-    // its CVEs, in order of priority, the first 20 and "Show all"
+    // its CVEs, in order of priority, the first 20 and "Show all". The ones
+    // to check by hand stand in the same list, with the sign of their real
+    // priority and the words "check by hand" (task 60).
     const rows = state.findings.filter((r) => r.system === selected);
-    if (rows.length) {
+    const handRows = (state.unsure || []).filter((r) => r.system === selected);
+    if (rows.length || handRows.length) {
       card.append(el('p', 'map-card-label', 'Its CVEs'));
       const shown = cardAll ? rows : rows.slice(0, 20);
       for (const row of shown) {
@@ -649,8 +657,20 @@ export function createMap(ctx) {
         }
         card.append(li);
       }
-      if (rows.length > 20) {
-        const more = el('button', 'link', cardAll ? 'Show less' : 'Show all ' + rows.length);
+      const room = cardAll ? handRows.length : Math.max(0, 20 - shown.length);
+      for (const row of handRows.slice(0, room)) {
+        const li = el('div', 'map-card-cve');
+        const s = el('span', 'sign');
+        s.setAttribute('aria-hidden', 'true');
+        s.append(glyph(PRIORITY_GLYPH[row.priority] || 'none'));
+        li.append(s);
+        li.append(el('span', null, row.cve || 'unnamed'));
+        li.append(el('span', 'map-card-hand', 'check by hand'));
+        card.append(li);
+      }
+      const all = rows.length + handRows.length;
+      if (all > 20) {
+        const more = el('button', 'link', cardAll ? 'Show less' : 'Show all ' + all);
         more.type = 'button';
         more.dataset.focusKey = 'card-more';
         more.addEventListener('click', () => {

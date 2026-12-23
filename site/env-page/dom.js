@@ -56,6 +56,19 @@ export function glyph(kind) {
   const svg = svgEl('svg', { class: 'g', viewBox: '0 0 22 22', 'aria-hidden': 'true' });
   if (kind === 'p1x') {
     svg.append(svgEl('path', { d: 'M11 1 21 11 11 21 1 11Z', fill: 'var(--p1x)' }));
+  } else if (kind === 'hand') {
+    // the hollow sign of a CVE to check by hand: the shape of a dot, no
+    // fill, so it is never read as a certainty (task 60)
+    svg.append(
+      svgEl('circle', {
+        cx: 11,
+        cy: 11,
+        r: 7,
+        fill: 'none',
+        stroke: 'var(--ink)',
+        'stroke-width': 2.5,
+      })
+    );
   } else if (kind === 'none') {
     svg.append(
       svgEl('circle', {

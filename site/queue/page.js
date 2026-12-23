@@ -7,6 +7,7 @@
 import { el, glyph, iconNode, captureFocus, restoreFocus } from '../env-page/dom.js';
 import {
   queueRows,
+  handRows,
   queueHeadline,
   startBudget,
   attackedTier,
@@ -303,6 +304,67 @@ export function startQueuePage({ env, lineIcons, onSay }) {
     );
   }
 
+  // One count of the "Check by hand" rows: the sign with the number, and the
+  // words a screen reader gets.
+  function handCount(kind, n, word) {
+    const item = el('span', 'q-hand-count-item');
+    item.setAttribute('aria-label', word);
+    const g = el('span', 'q-sign');
+    g.setAttribute('aria-hidden', 'true');
+    g.append(glyph(kind));
+    item.append(g, el('b', null, String(n)));
+    return item;
+  }
+
+  // The "Check by hand" part under the rows: one row per system with a P1+
+  // or P1 to check, with what to do, the counts and "Open". They are not
+  // moved by the line and not in the promise of the headline (task 60).
+  function handSection(hand) {
+    const section = el('section', 'q-hand');
+    const head = el('div', 'q-hand-head');
+    head.append(el('span', 'q-hand-title', 'Check by hand'));
+    const total = hand.reduce((n, r) => n + r.total, 0);
+    head.append(el('span', 'q-hand-count', total + (total === 1 ? ' CVE to check' : ' CVEs to check')));
+    section.append(head);
+    for (const r of hand) {
+      const row = el('div', 'q-hand-row');
+      row.append(iconNode(r.kind, r.name, lineIcons));
+      const text = el('div', 'q-hand-text');
+      text.append(el('span', 'q-hand-name', r.name + (r.version ? ' ' + r.version : '')));
+      text.append(
+        el(
+          'span',
+          'q-hand-do',
+          r.version ? 'Compare your version with the vendor’s advisory' : 'Give its version'
+        )
+      );
+      row.append(text);
+      const counts = el('div', 'q-hand-counts');
+      if (r.p1plus) counts.append(handCount('p1x', r.p1plus, r.p1plus + ' attacked'));
+      if (r.p1) counts.append(handCount('p1', r.p1, r.p1 + ' severe and likely'));
+      row.append(counts);
+      const open = el('button', 'btn', 'Open');
+      open.type = 'button';
+      open.dataset.focusKey = 'q-hand-open-' + r.system;
+      open.setAttribute('aria-label', 'Open ' + r.name + ' in the environment');
+      open.addEventListener('click', () => openInEnv(r.system));
+      row.append(open);
+      section.append(row);
+    }
+    return section;
+  }
+
+  // "Open" goes to the system in the environment: the drawing selects it and
+  // the list opens its row, so the person lands on it in either form.
+  function openInEnv(id) {
+    window.location.hash = '#environment';
+    window.setTimeout(() => {
+      if (!env || !env.ctx) return;
+      if (env.ctx.select) env.ctx.select(id);
+      if (env.ctx.openRow) env.ctx.openRow(id);
+    }, 0);
+  }
+
   function render(st) {
     const empty = $('queue-empty');
     const body = $('queue-body');
@@ -331,8 +393,25 @@ export function startQueuePage({ env, lineIcons, onSay }) {
       budget = startBudget(rows, attackedTier(rows));
       inited = true;
     }
+    // the systems with a P1+ or P1 to check by hand: the part under the rows,
+    // and the headline when no certain row stands at all (task 60)
+    const hand = handRows(st).filter((r) => r.p1plus + r.p1 > 0);
     const css = getComputedStyle(document.documentElement);
     const head = queueHeadline(rows, budget);
+    if (!rows.length && hand.length) {
+      // no certain rows at all: the headline is the ones to check by hand,
+      // never an empty page
+      const attacked = hand.reduce((n, r) => n + r.p1plus, 0);
+      head.line1 = 'Check ' + hand.length + (hand.length === 1 ? ' system' : ' systems') + ' by hand.';
+      head.line2 = '';
+      const urgent = hand.reduce((n, r) => n + r.p1, 0);
+      const [n, word] = attacked ? [attacked, ' attacked CVE'] : [urgent, ' urgent CVE'];
+      head.subline = n + word + (n === 1 ? '' : 's') + ' may apply.';
+    }
+    const quiet = (st.unsure || []).length;
+    if (!rows.length && !hand.length && quiet) {
+      head.subline = quiet + (quiet === 1 ? ' CVE' : ' CVEs') + ' to check by hand, none of them urgent. Your environment lists them.';
+    }
     $('queue-line1').textContent = head.line1;
     $('queue-line2').textContent = head.line2;
     const sub = $('queue-subline');
@@ -379,16 +458,19 @@ export function startQueuePage({ env, lineIcons, onSay }) {
     // a patched system whose CVEs are all gone is no longer a row; its line
     // stands at the end, so nothing done is lost from sight
     for (const id of patchedTail) lower.append(patchedNode(st, id));
+    // the "Check by hand" part stands under the rows, last (task 60)
+    if (hand.length) lower.append(handSection(hand));
     panel.hidden = !panel.children.length;
     lower.hidden = !lower.children.length;
 
-    // the line between the rows and its handle
+    // the line between the rows and its handle; with no certain rows there is
+    // nothing for it to choose, so it stays away
     const max = Math.max(1, rows.length);
     const line = $('queue-line');
-    line.hidden = false;
+    line.hidden = !rows.length;
     const handle = $('queue-handle');
     handle.textContent = 'I can patch ' + budget;
-    handle.style.left = (budget / max) * 100 + '%';
+    handle.style.left = 'clamp(4.5rem, ' + (budget / max) * 100 + '%, 100% - 4.5rem)';
     const range = $('queue-range');
     range.max = String(rows.length);
     range.value = String(budget);
@@ -409,7 +491,7 @@ export function startQueuePage({ env, lineIcons, onSay }) {
     const line = $('queue-line');
     const handle = $('queue-handle');
     const max = Math.max(1, rows.length);
-    handle.style.left = (budget / max) * 100 + '%';
+    handle.style.left = 'clamp(4.5rem, ' + (budget / max) * 100 + '%, 100% - 4.5rem)';
     void line;
   }
 
@@ -446,7 +528,8 @@ export function startQueuePage({ env, lineIcons, onSay }) {
   $('queue-range').addEventListener('blur', () => $('queue-handle').classList.remove('q-focus'));
 
   $('queue-copy').addEventListener('click', () => {
-    const text = queueText(rows);
+    const st = env && env.store ? env.store.state : null;
+    const text = queueText(rows, st);
     const done = () => onSay && onSay('The queue is on the clipboard.');
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(text).then(done, () => fallbackCopy(text, done));
@@ -470,7 +553,8 @@ export function startQueuePage({ env, lineIcons, onSay }) {
   }
 
   $('queue-csv').addEventListener('click', () => {
-    download('cveque-queue.csv', queueCsv(rows), 'text/csv');
+    const st = env && env.store ? env.store.state : null;
+    download('cveque-queue.csv', queueCsv(rows, st), 'text/csv');
     onSay && onSay('The queue CSV download started.');
   });
 

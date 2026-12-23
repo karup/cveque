@@ -202,6 +202,8 @@ export function comparePoints(findings, xId, yId, axes) {
     // the two text lines of the row, carried through to the list
     can: f.can || '',
     reason: f.reason || '',
+    // the rows to check by hand, drawn hollow (task 60)
+    hand: !!f.hand,
     x: axisValue(xAxis, f.result, f.extra),
     y: axisValue(yAxis, f.result, f.extra),
   }));
@@ -264,10 +266,21 @@ export function headlineParts(findings, xAxis, yAxis, filter) {
   const chosen = filter && filter !== 'all' ? filter : null;
   if (!n) return { quiet: chosen ? 'No ' + chosen + ' CVEs to compare.' : 'No CVEs to compare.', answer: '' };
   const subject = n === 1 ? (chosen ? '1 ' + chosen + ' CVE' : '1 CVE') : n + (chosen ? ' ' + chosen + ' CVEs' : ' CVEs');
-  const stand = rows.filter((f) => f.priority === 'P1+' || f.priority === 'P1').length;
+  // The headline counts the certain ones: a CVE to check by hand is drawn
+  // and listed, but it does not stand out as a certainty (task 60).
+  const stand = rows.filter((f) => !f.hand && (f.priority === 'P1+' || f.priority === 'P1')).length;
   const isDefault = !!xAxis && xAxis.id === 'epss' && !!yAxis && yAxis.id === 'cvss';
   if (isDefault && !chosen && stand > 0) {
-    return { quiet: String(stand), answer: ' stand out: attacked or severe and likely.' };
+    return { quiet: String(stand), answer: (stand === 1 ? ' stands' : ' stand') + ' out: attacked or severe and likely.' };
+  }
+  if (isDefault && !chosen && stand === 0 && rows.every((f) => f.hand)) {
+    // nothing certain at all: the urgent ones to check by hand are the story
+    const urgent = rows.filter((f) => f.priority === 'P1+' || f.priority === 'P1').length;
+    if (!urgent) return { quiet: subject + ' to check by hand.', answer: '' };
+    return {
+      quiet: urgent + ' to check by hand',
+      answer: urgent === 1 ? ' stands out.' : ' stand out.',
+    };
   }
   const onDeadline = (!!xAxis && xAxis.id === 'deadline') || (!!yAxis && yAxis.id === 'deadline');
   if (onDeadline) {

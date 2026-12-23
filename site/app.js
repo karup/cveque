@@ -1671,7 +1671,16 @@ function exportData() {
   const st = envPage && envPage.store ? envPage.store.state : null;
   if (view === 'queue' && st) {
     const rows = queueRows(st);
-    return { view, csv: queueCsv(rows), text: queueText(rows), count: rows.reduce((n, r) => n + r.cves.length, 0), noun: 'rows' };
+    // the rows to check by hand stand in the export too, with "check by
+    // hand" in the certain column (task 60)
+    const hand = (st.unsure || []).length;
+    return {
+      view,
+      csv: queueCsv(rows, st),
+      text: queueText(rows, st),
+      count: rows.reduce((n, r) => n + r.cves.length, 0) + hand,
+      noun: 'rows',
+    };
   }
   if (view === 'list') {
     const rows = filteredSorted();

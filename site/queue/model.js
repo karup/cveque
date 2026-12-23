@@ -205,6 +205,49 @@ export function queueRows(st) {
     .filter((r) => r.cves.length);
 }
 
+/**
+ * handRows(st): one entry per system that has CVEs to check by hand, in the
+ * order of urgency (the store keeps st.unsure sorted that way). Each carries
+ * the system's name, kind and version, the counts of the P1+ and the P1
+ * among them, the rest and the total. The queue shows the systems with a P1+
+ * or P1 to check as its "Check by hand" part; they are not moved by the line
+ * and not in the promise of the headline (task 60).
+ */
+export function handRows(st) {
+  const byId = new Map(
+    (st && st.drawing && st.drawing.systems ? st.drawing.systems : []).map((s) => [s.id, s])
+  );
+  const order = [];
+  const bySystem = new Map();
+  for (const row of (st && st.unsure) || []) {
+    if (!bySystem.has(row.system)) {
+      bySystem.set(row.system, []);
+      order.push(row.system);
+    }
+    bySystem.get(row.system).push(row);
+  }
+  return order.map((id) => {
+    const system = byId.get(id);
+    const rows = bySystem.get(id) || [];
+    let p1plus = 0;
+    let p1 = 0;
+    for (const r of rows) {
+      if (r.priority === 'P1+') p1plus += 1;
+      else if (r.priority === 'P1') p1 += 1;
+    }
+    return {
+      system: id,
+      name: system ? system.name : id,
+      kind: system ? system.kind : id,
+      version: system && system.version ? system.version : null,
+      p1plus,
+      p1,
+      rest: rows.length - p1plus - p1,
+      total: rows.length,
+    };
+  });
+}
+
 // The length of the bar of one row: the square root of the number of CVEs of
 // the system times sixteen, and never less than 60 px, so a single CVE still
 // has a bar to look at and the lengths tell the sizes apart without a crowd.
@@ -297,11 +340,24 @@ export function queueHeadline(rows, budget) {
     noFixSystems,
     line1: hasData
       ? 'Patch ' + budget + (budget === 1 ? ' system' : ' systems')
-      : 'Patch these ' + budget + (budget === 1 ? ' system' : ' systems') + ' first.',
+      : budget === 1
+        ? 'Patch this system first.'
+        : 'Patch these ' + budget + ' systems first.',
     line2: '',
     subline: '',
     leftLine: '',
   };
+  // "attacked" is the word of P1+ only; the P1 rows are severe and likely
+  const word = tier === 'p1plus' ? 'attacked' : 'urgent';
+  if (!rows.length) {
+    out.line1 = 'Nothing to patch.';
+    return out;
+  }
+  if (!totals.attacked) {
+    out.line1 = 'Nothing urgent to patch.';
+    out.subline = 'The rest is below, most severe first.';
+    return out;
+  }
   if (!hasData) {
     // no repaired_by: no promise, no "missing fix" sentence, just the order
     out.line2 = '';
@@ -309,11 +365,13 @@ export function queueHeadline(rows, budget) {
     return out;
   }
   if (totals.repaired === 0) {
-    out.line2 = 'no named update repairs the attacked CVEs yet.';
+    out.line1 = 'No named update';
+    out.line2 = 'repairs the ' + word + ' CVEs yet.';
   } else if (totals.noFix === 0 && gone >= totals.attacked) {
-    out.line2 = 'and all ' + totals.attacked + ' attacked CVEs are gone.';
+    out.line2 = 'and all ' + totals.attacked + ' ' + word + ' CVEs are gone.';
+    if (totals.attacked === 1) out.line2 = 'and the ' + word + ' CVE is gone.';
   } else {
-    out.line2 = 'and ' + gone + ' of ' + totals.attacked + ' attacked CVEs are gone.';
+    out.line2 = 'and ' + gone + ' of ' + totals.attacked + ' ' + word + ' CVEs are gone.';
   }
   out.subline = 'Move the line to the number you have time for.';
   if (next) {
@@ -322,14 +380,15 @@ export function queueHeadline(rows, budget) {
     if (left > 0) out.subline += ' ' + left + ' ' + PRIORITY_LABEL[next] + ' are left after these.';
   }
   if (totals.noFix > 0) {
-    out.subline += ' ' + totals.noFix + ' attacked CVEs have no fix yet';
+    out.subline += ' ' + totals.noFix + ' ' + word + (totals.noFix === 1 ? ' CVE has' : ' CVEs have') + ' no fix yet: ';
   }
   return out;
 }
 
 // The rows of the CSV and of "Copy as text": one row per CVE of the queue,
 // with the system, its version, the update, the deadline, the triage, the
-// priority and the reason.
+// priority, the reason and how certain the row is. The rows to check by hand
+// stand in it too, with "check by hand" in the certain column (task 60).
 const QUEUE_HEADER = [
   'System',
   'Version',
@@ -339,11 +398,48 @@ const QUEUE_HEADER = [
   'Triage',
   'Priority',
   'Reason',
+  'Certain',
 ];
 
-export function queueCsvRows(rows) {
+// How certain one row of the export is: "Yes" when nothing was estimated,
+// the names of what was worked out otherwise ("No: kev, impact"), and
+// "check by hand" for the rows that are not certain at all.
+function certainCell(estimated) {
+  return estimated ? 'No: ' + estimated : 'Yes';
+}
+
+export function queueCsvRows(rows, st) {
   const out = [];
+  const byId = new Map(
+    (st && st.drawing && st.drawing.systems ? st.drawing.systems : []).map((s) => [s.id, s])
+  );
+  const estimatedOf = new Map();
+  for (const f of (st && st.findings) || []) {
+    estimatedOf.set(cveKey(f.system, f.cve), (f.estimated || []).join(', '));
+  }
+  // the rows to check by hand, by system, in the order the store keeps them
+  const handBySystem = new Map();
+  for (const u of (st && st.unsure) || []) {
+    if (!handBySystem.has(u.system)) handBySystem.set(u.system, []);
+    handBySystem.get(u.system).push(u);
+  }
+  const handRow = (u) => {
+    const sys = byId.get(u.system);
+    return [
+      sys ? sys.name : u.system,
+      sys && sys.version ? sys.version : '',
+      '',
+      u.cve,
+      deadlineText(u.days),
+      u.triage ? 'look for signs of compromise first' : '',
+      u.priority || '',
+      specialReason(u),
+      'check by hand',
+    ];
+  };
+  const seen = new Set();
   for (const r of rows) {
+    seen.add(r.system);
     for (const c of r.cves) {
       out.push([
         r.name,
@@ -354,8 +450,16 @@ export function queueCsvRows(rows) {
         c.triage ? 'look for signs of compromise first' : '',
         c.priority || '',
         c.reason || '',
+        certainCell(estimatedOf.get(cveKey(r.system, c.cve))),
       ]);
     }
+    // the system's rows to check stand after its certain ones
+    for (const u of handBySystem.get(r.system) || []) out.push(handRow(u));
+  }
+  // a system with rows to check but no certain ones stands at the end
+  for (const [system, list] of handBySystem) {
+    if (seen.has(system)) continue;
+    for (const u of list) out.push(handRow(u));
   }
   return out;
 }
@@ -375,16 +479,16 @@ function csvCell(value) {
   return /[",\r\n]/.test(safe) ? '"' + safe.replace(/"/g, '""') + '"' : safe;
 }
 
-export function queueCsv(rows) {
+export function queueCsv(rows, st) {
   const lines = [QUEUE_HEADER.map(csvCell).join(',')];
-  for (const row of queueCsvRows(rows)) lines.push(row.map(csvCell).join(','));
+  for (const row of queueCsvRows(rows, st)) lines.push(row.map(csvCell).join(','));
   return lines.join('\r\n');
 }
 
 // The same rows as text, for the clipboard: tab separated, one row per line.
-export function queueText(rows) {
+export function queueText(rows, st) {
   const lines = [QUEUE_HEADER.join('\t')];
-  for (const row of queueCsvRows(rows)) lines.push(row.join('\t'));
+  for (const row of queueCsvRows(rows, st)) lines.push(row.join('\t'));
   return lines.join('\n');
 }
 

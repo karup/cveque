@@ -5,8 +5,10 @@
 // Three CVEs show at first, then "Show N more"; five groups at first, then
 // "Show N more systems".
 //
-// "Check by hand" is a group of its own at the end: the maybe findings, each
-// with its doubt. They are never mixed into the sure counts.
+// "Check by hand" is a group of its own at the end: the maybe findings, most
+// urgent first, with their real priority, their doubt and their system's
+// name, ten rows at first, then "Show N more". They are never mixed into the
+// sure counts.
 //
 // The open rows are kept between renders, so an answer arriving does not shut
 // what the reader has open.
@@ -21,12 +23,19 @@ import { updateText, repairsText } from '../version-text.js';
 const PRIORITY_GLYPH = { 'P1+': 'p1x', P1: 'p1', P2: 'p2', P3: 'p3', P4: 'p4' };
 const FILTER_PRIORITY = { p1: 'P1', p2: 'P2', p3: 'P3', p4: 'P4' };
 
-// What each doubt of a maybe finding says, in words.
+// What each doubt of a maybe finding says, in words. The "update" doubt is
+// about the exact update or patch level the CVE names, which the version you
+// run may or may not carry: "A later update may fix it" was wrong for someone
+// who runs the old one (task 60).
 const WHY_WORDS = {
   platform: 'Applies only together with other software',
-  update: 'A later update may fix it',
+  update: 'Depends on the exact update or patch level',
   version: 'Depends on your exact version',
 };
+
+// The rows of the "Check by hand" list at a time, then "Show N more", as the
+// sure groups do; a system can hold more than a thousand of them.
+const HAND_STEP = 10;
 
 // What each estimated fact means, for the line that explains it.
 const ESTIMATED_WORDS = {
@@ -81,6 +90,7 @@ export function createFixes(ctx) {
   const openCves = new Set(); // system id + CVE
   const shownMore = new Set(); // system ids whose CVE list is fully shown
   let showAllGroups = false; // the five-groups-at-first switch
+  let handShownAll = false; // the "Check by hand" list in full
   let pendingFocus = null; // a focus key to put the cursor on after a render
 
   function cveKey(systemId, cve) {
@@ -228,8 +238,21 @@ export function createFixes(ctx) {
     head.append(el('span', 'fix-head-deadline', plural(rows.length, 'CVE') + ' to check'));
     section.append(head);
     const ul = el('ul', 'fix-cves');
-    for (const row of rows) ul.append(cveRow(st, row, true));
+    // the rows come in order, most urgent first (the store sorts them the
+    // same way as the findings); ten at a time, then "Show N more" (task 60)
+    const shown = handShownAll ? rows : rows.slice(0, HAND_STEP);
+    for (const row of shown) ul.append(cveRow(st, row, true));
     section.append(ul);
+    if (!handShownAll && rows.length > HAND_STEP) {
+      const more = el('button', 'fix-more', 'Show ' + (rows.length - HAND_STEP) + ' more');
+      more.type = 'button';
+      more.dataset.focusKey = 'more-hand';
+      more.addEventListener('click', () => {
+        handShownAll = true;
+        ctx.render();
+      });
+      section.append(more);
+    }
     return section;
   }
 
@@ -246,7 +269,17 @@ export function createFixes(ctx) {
     btn.dataset.focusKey = 'cve-' + row.system + '-' + row.cve;
     btn.append(prioritySign(row.priority));
     btn.append(el('span', 'fix-cve-id', row.cve));
-    btn.append(el('span', 'fix-cve-reason', hand ? WHY_WORDS[row.why] || row.why || '' : specialReason(row)));
+    if (hand) {
+      // the system's name above the doubt, so a row of the shared "Check by
+      // hand" list says where its CVE is (task 60)
+      const system = st.drawing.systems.find((s) => s.id === row.system);
+      const reason = el('span', 'fix-cve-reason');
+      reason.append(el('span', 'fix-cve-sys', system ? system.name : row.system));
+      reason.append(document.createTextNode(WHY_WORDS[row.why] || row.why || ''));
+      btn.append(reason);
+    } else {
+      btn.append(el('span', 'fix-cve-reason', specialReason(row)));
+    }
     btn.append(el('span', 'fix-cve-days', deadlineSmall(row.days)));
     const pr = el('span', 'fix-cve-pr', row.priority || 'Unscored');
     btn.append(pr);

@@ -3718,6 +3718,312 @@ async function main() {
     } finally {
       ph54.close();
     }
+    // --- task 60: a CVE to check by hand keeps its priority ---------------
+    // 60-1: two systems on the mock data. microsoft:windows_server_2008 at
+    // 6.1.7601 has every CVE a maybe (4 of them update doubts, 3 attacked)
+    // and google:chrome at 118.0.5993.88 has 8 affected (4 KEV) with 7
+    // platform maybes (5 of them KEV). The page must show the real priority
+    // of the hand rows, never call them gone, and never be quiet when they
+    // are attacked.
+    const seed60 = async (pg, systems) => {
+      await pg.send('Page.addScriptToEvaluateOnNewDocument', {
+        source: `localStorage.setItem('cveque-environment', JSON.stringify({
+          format: 'cveque-environment',
+          version: 1,
+          systems: ${JSON.stringify(systems)},
+        }))`,
+      });
+      await pg.send('Page.reload');
+    };
+    const draw60 = [
+      { id: 'internet', kind: 'internet', name: 'Internet', version: null, products: null, uses: ['win2008', 'chrome'] },
+      { id: 'win2008', kind: 'box', name: 'Windows Server 2008', version: '6.1.7601', products: ['microsoft:windows_server_2008'], uses: [] },
+      { id: 'chrome', kind: 'box', name: 'Chrome', version: '118.0.5993.88', products: ['google:chrome'], uses: [] },
+    ];
+    const draw60b = [
+      { id: 'internet', kind: 'internet', name: 'Internet', version: null, products: null, uses: ['win2008'] },
+      { id: 'win2008', kind: 'box', name: 'Windows Server 2008', version: '6.1.7601', products: ['microsoft:windows_server_2008'], uses: [] },
+    ];
+    const env60 = await open(base + '/?debug&theme=light#environment', { w: 1440, h: 1000 });
+    try {
+      await seed60(env60, draw60);
+      await waitFor(env60, `document.querySelectorAll('.tile').length > 1 && document.querySelectorAll('#fix-list .fix-cve').length > 0`, 15000);
+      await sleep(600);
+      const page60 = await env60.ev(`(() => ({
+        headline: document.getElementById('env-title').textContent,
+        headlineRed: (document.querySelector('#env-title .h-answer') || {}).textContent || '',
+        line: document.getElementById('env-effect-text').textContent,
+        counters: [...document.querySelectorAll('.counter')].map((b) => ({
+          key: b.dataset.focusKey,
+          text: b.textContent,
+          label: b.getAttribute('aria-label'),
+        })),
+        tiles: [...document.querySelectorAll('.tile')].map((t) => ({
+          id: t.dataset.id,
+          hand1x: t.classList.contains('hand1x'),
+          label: t.getAttribute('aria-label'),
+        })),
+        handRows: [...document.querySelectorAll('.fix-hand .fix-cve')].map((r) => r.textContent),
+        handMore: (document.querySelector('.fix-hand .fix-more') || {}).textContent || '',
+        sum: window.__cpv ? { p1plus: window.__cpv.store.state.summary.p1plus, hand: window.__cpv.store.state.summary.hand } : null,
+      }))()`);
+      // the certain P1+ still leads the headline
+      check('the certain P1+ leads the headline', /^Fix \d/.test(page60.headline), page60.headline);
+      check(
+        'the line counts the CVEs and names the attacked ones to check',
+        page60.line === '8 CVEs in your systems. 4 are due within 3 days by CISA’s rule. 9 attacked ones need a check by hand.',
+        page60.line
+      );
+      check(
+        'the store counts the hand by priority and the systems',
+        !!page60.sum && page60.sum.p1plus === 4 && page60.sum.hand.p1plus === 9 && page60.sum.hand.systems === 2,
+        JSON.stringify(page60.sum)
+      );
+      // the counters: the hand chip with the P1+ sign and its name
+      const handChip = page60.counters.find((c) => c.key === 'filter-hand');
+      check(
+        'the check-by-hand chip counts them and the attacked behind a P1+ sign',
+        !!handChip && handChip.text.includes('12') && handChip.text.includes('check by hand') && handChip.text.includes('9'),
+        JSON.stringify(handChip)
+      );
+      check(
+        'the chip has a name for the screen reader',
+        !!handChip && handChip.label === '12 to check by hand, 9 of them attacked',
+        handChip ? String(handChip.label) : 'no chip'
+      );
+      // the tiles carry the "?" in the P1+ colour and the true name
+      const win60 = page60.tiles.find((t) => t.id === 'win2008');
+      const chrome60 = page60.tiles.find((t) => t.id === 'chrome');
+      check(
+        'a tile with a P1+ to check carries the "?" badge in the P1+ colour',
+        !!win60 && win60.hand1x === true && !!chrome60 && chrome60.hand1x === true,
+        JSON.stringify(page60.tiles)
+      );
+      check(
+        'the tile names the attacked CVEs to check by hand',
+        !!win60 && /4 attacked CVEs to check by hand/.test(win60.label || ''),
+        win60 ? win60.label : 'no tile'
+      );
+      // the hand list: the rows with the real priority, the system name and
+      // the words of the reasons, ten at a time
+      check('the hand list shows ten rows first', page60.handRows.length === 10, 'rows ' + page60.handRows.length);
+      check('the hand list shows ten rows and then "Show 2 more"', page60.handMore === 'Show 2 more', page60.handMore);
+      const updateRow = page60.handRows.find((t) => t.includes('CVE-2019-0708'));
+      check(
+        'the update reason says the exact update or patch level',
+        !!updateRow && updateRow.includes('Depends on the exact update or patch level') && updateRow.includes('Windows Server 2008') && updateRow.includes('P1+'),
+        String(updateRow)
+      );
+      check(
+        'no hand row says "A later update may fix it"',
+        !page60.handRows.some((t) => t.includes('A later update may fix it')),
+        ''
+      );
+      // the environment export keeps its columns and carries the hand rows
+      const csv60 = await env60.ev(`(() => {
+        const d = window.__cpvExport.data();
+        const lines = d.csv.split('\\r\\n').filter(Boolean);
+        const header = lines[0].split(',');
+        return { count: d.count, rows: lines.length - 1, hasCertain: header.includes('Certain'), hand: lines.filter((l) => l.includes('CVE-2019-0708')).length };
+      })()`);
+      check(
+        'the environment CSV keeps its columns and carries the hand rows',
+        csv60.hasCertain && csv60.count === csv60.rows && csv60.hand === 1,
+        JSON.stringify(csv60)
+      );
+      await env60.ev(`document.querySelector('[data-focus-key="more-hand"]').click()`);
+      await sleep(400);
+      const handAfter = await env60.ev(`document.querySelectorAll('.fix-hand .fix-cve').length`);
+      check('the hand list opens with "Show 2 more"', handAfter === 12, 'rows ' + handAfter);
+    } finally {
+      env60.close();
+    }
+
+    // 60-2: a system whose CVEs are all maybes with an attacked one among
+    // them: the headline is the ones to check by hand, in the colour the
+    // "Fix ..." part has, and the line says the attacked ones.
+    const env60b = await open(base + '/?theme=light#environment', { w: 1440, h: 1000 });
+    try {
+      await seed60(env60b, draw60b);
+      await waitFor(env60b, `document.querySelectorAll('.fix-hand .fix-cve').length > 0`, 15000);
+      await sleep(600);
+      const head60b = await env60b.ev(`(() => ({
+        headline: document.getElementById('env-title').textContent,
+        red: (document.querySelector('#env-title .h-answer') || {}).textContent || '',
+        line: document.getElementById('env-effect-text').textContent,
+        chip: [...document.querySelectorAll('.counter')].map((b) => ({ text: b.textContent, label: b.getAttribute('aria-label') })).find((c) => (c.text || '').includes('check by hand')),
+      }))()`);
+      check(
+        'the headline is the P1+ to check by hand',
+        head60b.headline === 'Check 4 attacked CVEs by hand',
+        head60b.headline
+      );
+      check('the headline carries the colour of the "Fix ..." part', head60b.red === 'Check 4 attacked CVEs by hand', head60b.red);
+      check(
+        'the line says the CVEs to check and the attacked among them',
+        head60b.line === '5 CVEs to check. 4 of them are attacked.',
+        head60b.line
+      );
+      check(
+        'the hand chip counts them with the attacked behind',
+        !!head60b.chip && head60b.chip.text.includes('5') && head60b.chip.text.includes('4') && head60b.chip.label === '5 to check by hand, 4 of them attacked',
+        JSON.stringify(head60b.chip)
+      );
+    } finally {
+      env60b.close();
+    }
+
+    // 60-3: the queue: the "Check by hand" part under the rows, one row per
+    // system with a P1+ or P1 to check, and the CSV with "check by hand" in
+    // the certain column.
+    const q60 = await open(base + '/?debug&theme=light#queue', { w: 1440, h: 1000 });
+    try {
+      await seed60(q60, draw60);
+      await waitFor(q60, `document.querySelectorAll('.q-row').length > 0 && document.querySelectorAll('.q-hand-row').length > 0`, 15000);
+      await sleep(600);
+      const q60state = await q60.ev(`(() => ({
+        rows: document.querySelectorAll('.q-row').length,
+        handRows: [...document.querySelectorAll('.q-hand-row')].map((r) => ({
+          text: r.textContent,
+          open: !!r.querySelector('button'),
+        })),
+        title: (document.querySelector('.q-hand-title') || {}).textContent || '',
+        line1: document.getElementById('queue-line1').textContent,
+        csv: window.__cpvExport.data(),
+      }))()`);
+      check('the queue keeps its certain rows', q60state.rows === 1, 'rows ' + q60state.rows);
+      check(
+        'the queue has a "Check by hand" part with one row per system',
+        q60state.title === 'Check by hand' && q60state.handRows.length === 2,
+        JSON.stringify(q60state.handRows.map((r) => r.text))
+      );
+      const winRow = q60state.handRows.find((r) => r.text.includes('Windows Server 2008'));
+      check(
+        'the hand row carries the name, version, what to do, the counts and Open',
+        !!winRow &&
+          winRow.text.includes('6.1.7601') &&
+          winRow.text.includes('Compare your version with the vendor’s advisory') &&
+          winRow.text.includes('4') &&
+          winRow.open,
+        winRow ? winRow.text : 'no row'
+      );
+      check(
+        'the queue headline is not moved by the hand rows',
+        /^Patch/.test(q60state.line1),
+        q60state.line1
+      );
+      const qCsv = q60state.csv;
+      const qLines = qCsv.csv.split('\r\n').filter(Boolean);
+      const qHeader = qLines[0].split(',');
+      check(
+        'the queue CSV carries the hand rows with "check by hand" in the certain column',
+        qHeader.includes('Certain') &&
+          qCsv.count === qLines.length - 1 &&
+          qLines.some((l) => l.includes('CVE-2019-0708') && l.endsWith(',check by hand')),
+        'count ' + qCsv.count + ' lines ' + (qLines.length - 1)
+      );
+      // "Open" goes to the system in the environment
+      await q60.ev(`(() => { const b = [...document.querySelectorAll('.q-hand-row button')].find((x) => x.textContent === 'Open' && x.getAttribute('aria-label').includes('Windows Server 2008')); b.click(); })()`);
+      await sleep(800);
+      const open60 = await q60.ev(`(() => ({
+        view: document.body.dataset.view,
+        card: !document.getElementById('map-card').hidden,
+        name: (document.querySelector('#map-card h2') || {}).textContent || '',
+      }))()`);
+      check(
+        '"Open" goes to the system in the environment',
+        open60.view === 'environment' && open60.card && open60.name === 'Windows Server 2008',
+        JSON.stringify(open60)
+      );
+    } finally {
+      q60.close();
+    }
+
+    // 60-4: the queue with no certain rows at all: the headline is the ones
+    // to check by hand, never an empty page.
+    const q60b = await open(base + '/?theme=light#queue', { w: 1440, h: 1000 });
+    try {
+      await seed60(q60b, draw60b);
+      await waitFor(q60b, `document.querySelectorAll('.q-hand-row').length > 0`, 15000);
+      await sleep(600);
+      const q60bstate = await q60b.ev(`(() => ({
+        line1: document.getElementById('queue-line1').textContent,
+        sub: document.getElementById('queue-subline').textContent,
+        lineHidden: document.getElementById('queue-line').hidden,
+        handRows: document.querySelectorAll('.q-hand-row').length,
+        doText: (document.querySelector('.q-hand-do') || {}).textContent || '',
+      }))()`);
+      check(
+        'with no certain rows the headline is the systems to check by hand',
+        q60bstate.line1 === 'Check 1 system by hand.',
+        q60bstate.line1
+      );
+      check(
+        'and below it the attacked CVEs that may apply',
+        q60bstate.sub === '4 attacked CVEs may apply.',
+        q60bstate.sub
+      );
+      check('the hand part stands and the patch line is away', q60bstate.handRows === 1 && q60bstate.lineHidden === true, JSON.stringify(q60bstate));
+      check(
+        'the row says what to do with the version',
+        q60bstate.doText === 'Compare your version with the vendor’s advisory',
+        q60bstate.doText
+      );
+    } finally {
+      q60b.close();
+    }
+
+    // 60-5: the compare draws the CVEs to check too, hollow, with "check by
+    // hand" in the text, and the key holds one more entry.
+    const c60 = await open(base + '/?theme=light#compare', { w: 1440, h: 1000 });
+    try {
+      await seed60(c60, draw60);
+      await waitFor(c60, `document.querySelectorAll('.cmp-row').length > 0`, 15000);
+      await sleep(600);
+      const c60state = await c60.ev(`(() => ({
+        headline: document.getElementById('cmp-h1').textContent,
+        key: [...document.querySelectorAll('.cmp-key-item')].map((k) => k.textContent),
+        handText: [...document.querySelectorAll('.cmp-row-what')].filter((n) => /Check by hand/.test(n.textContent)).length,
+        handRows: [...document.querySelectorAll('.cmp-row')].filter((r) => /Check by hand/.test(r.textContent)).length,
+      }))()`);
+      check(
+        'the compare headline counts the certain ones',
+        c60state.headline === '5 stand out: attacked or severe and likely.',
+        c60state.headline
+      );
+      check('the key has one more entry, "check by hand"', c60state.key.includes('check by hand'), JSON.stringify(c60state.key));
+      check(
+        'the rows to check are in the list with "check by hand" in their text',
+        c60state.handRows === 12 && c60state.handText === 12,
+        'rows ' + c60state.handRows + ' text ' + c60state.handText
+      );
+    } finally {
+      c60.close();
+    }
+
+    // 60-6: the compare with nothing certain at all names the hand rows.
+    const c60b = await open(base + '/?theme=light#compare', { w: 1440, h: 1000 });
+    try {
+      await seed60(c60b, draw60b);
+      await waitFor(c60b, `document.querySelectorAll('.cmp-row').length > 0`, 15000);
+      await sleep(600);
+      const head60c = await c60b.ev(`document.getElementById('cmp-h1').textContent`);
+      check('with nothing certain the hand rows are the story', head60c === '5 to check by hand stand out.', head60c);
+    } finally {
+      c60b.close();
+    }
+
+    // 60-7: the phone holds with the hand parts: no sideways scroll.
+    const ph60 = await open(base + '/?theme=light#environment', { w: 390, h: 844 });
+    try {
+      await seed60(ph60, draw60b);
+      await waitFor(ph60, `document.querySelectorAll('.fix-hand .fix-cve').length > 0`, 15000);
+      await sleep(500);
+      const wide60 = await ph60.ev(`document.documentElement.scrollWidth - document.documentElement.clientWidth`);
+      check('the phone has no sideways scroll with the hand list', wide60 <= 1, 'overflow ' + wide60 + 'px');
+    } finally {
+      ph60.close();
+    }
   } finally {
     page.close();
     serverMain.kill();

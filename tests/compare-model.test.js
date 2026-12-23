@@ -189,3 +189,30 @@ test('the headline follows the axes and the filter, and never says zero stand ou
   assert.equal(headlineText([], at('epss'), at('cvss'), 'all'), 'No CVEs to compare.');
   assert.equal(headlineText([], at('epss'), at('cvss'), 'P3'), 'No P3 CVEs to compare.');
 });
+
+test('the compare headline counts the certain ones, and with none the hand is the story', () => {
+  const axes = builtInAxes();
+  const at = (id) => axes.find((a) => a.id === id);
+  const f = (over) => Object.assign({ priority: 'P2', days: 14 }, over);
+  // a hand row does not "stand out": it is drawn and listed, not promised
+  const mixed = [f({ priority: 'P1+', hand: true }), f()];
+  assert.equal(
+    headlineText(mixed, at('epss'), at('cvss'), 'all'),
+    '2 CVEs by attack likelihood and CVSS score.'
+  );
+  // a certain P1+ stands out, with hand rows beside it
+  const both = [f({ priority: 'P1+' }), f({ hand: true })];
+  assert.equal(headlineText(both, at('epss'), at('cvss'), 'all'), '1 stands out: attacked or severe and likely.');
+  // nothing certain at all: the ones to check by hand are the story (task 60)
+  const handOnly = [f({ priority: 'P1+', hand: true }), f({ hand: true }), f({ hand: true })];
+  assert.equal(headlineText(handOnly, at('epss'), at('cvss'), 'all'), '1 to check by hand stands out.');
+  assert.equal(headlineText([f({ hand: true })], at('epss'), at('cvss'), 'all'), '1 CVE to check by hand.');
+  // and the points carry the hand flag to the picture
+  const out = comparePoints(
+    [f({ key: 't1 CVE-1', hand: true, result: { epss: { score: 0.5 }, cvss: { score: 8 } }, extra: {} })],
+    'epss',
+    'cvss',
+    axes
+  );
+  assert.equal(out.points[0].hand, true);
+});

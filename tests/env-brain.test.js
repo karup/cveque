@@ -530,6 +530,23 @@ test('whatWouldHelp offers the guards that fit the system', () => {
   );
   assert.deepEqual(calm, []);
 });
+
+test('whatWouldHelp counts the certain findings only, not the hand (task 60)', () => {
+  // The card promised "20 CVEs move from P1 to P2" for a system with 15 P1:
+  // the rows to check by hand were counted as if they were certain. They are
+  // no promise a guard can make, so the counts leave them out.
+  const net = add(emptyDrawing(), 'internet');
+  const db = add(net.drawing, 'postgres');
+  const exposed = connect(db.drawing, net.id, db.id).drawing;
+  const certain = makeFinding(db.id, { priority: 'P1' });
+  const hand = Object.assign(makeFinding(db.id, { priority: 'P1', cve: 'CVE-2024-0002' }), {
+    hand: true,
+  });
+  const closing = whatWouldHelp(exposed, db.id, [certain, hand], knowledge);
+  const lowered = closing.find((h) => h.lowered > 0);
+  assert.ok(lowered, 'a guard closes the way: ' + JSON.stringify(closing));
+  assert.equal(lowered.lowered, 1, 'only the certain P1 moves, not the hand one');
+});
 test('an impact the table does not know counts as full control', () => {
   const drawing = { systems: [{ id: 'a', kind: 'tomcat', name: 'a', version: null, uses: [] }], seq: 1 };
   const [row] = judge(drawing, [{ system: 'a', cve: 'CVE-2024-1', kev: true, automatable: true, impact: 'odd' }], knowledge);

@@ -66,6 +66,20 @@ test('every state has its own true text, and none says "nothing urgent"', () => 
   assert.equal(tileStateText(okInfo, { ...okCounts, p1plus: 2, total: 2 }), '2 to fix first');
   assert.equal(tileStateText(okInfo, { ...okCounts, total: 220, p2: 220 }), '220 to look at');
   assert.equal(tileStateText(okInfo, { ...okCounts, unsure: 3 }), '3 to check by hand');
+  // a P1+ to check by hand is named as the attacked CVEs it is (task 60)
+  assert.equal(
+    tileStateText(okInfo, { ...okCounts, unsure: 3, handP1plus: 3 }),
+    '3 attacked CVEs to check by hand'
+  );
+  assert.equal(
+    tileStateText(okInfo, { ...okCounts, unsure: 1, handP1plus: 1 }),
+    '1 attacked CVE to check by hand'
+  );
+  // a certain P1+ still leads the text
+  assert.equal(
+    tileStateText(okInfo, { ...okCounts, p1plus: 2, total: 2, handP1plus: 3 }),
+    '2 to fix first'
+  );
   // the phrase that hid an unknown system is gone
   const all = [null, { state: 'waiting' }, { state: 'no_product' }, { state: 'unknown_product' }, { state: 'too_many' }, { state: 'failed' }, okInfo, { ...okInfo, version_form: 'unknown' }];
   for (const info of all) {

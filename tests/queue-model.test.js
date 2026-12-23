@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   queueRows,
+  handRows,
   attackedTier,
   startBudget,
   queueTotals,
@@ -111,7 +112,7 @@ test('the headline is the answer for the position of the line', () => {
   const rows = queueRows(store(SAMPLE));
   const head = queueHeadline(rows, 1);
   assert.equal(head.line1, 'Patch 1 system');
-  assert.equal(head.line2, 'and all 1 attacked CVEs are gone.');
+  assert.equal(head.line2, 'and the attacked CVE is gone.');
   assert.deepEqual(head.noFixSystems, []);
   assert.ok(head.subline.includes('P1 are left'));
   assert.ok(!head.subline.includes('no fix'));
@@ -138,7 +139,26 @@ test('the second line counts the attacked CVEs that have no fix', () => {
   assert.equal(head.line2, 'and 1 of 2 attacked CVEs are gone.');
   assert.equal(head.noFix, 1);
   assert.deepEqual(head.noFixSystems.map((s) => s.name), ['Jenkins']);
-  assert.ok(head.subline.includes('1 attacked CVEs have no fix yet'));
+  assert.ok(head.subline.includes('1 attacked CVE has no fix yet: '));
+});
+
+test('the queue says attacked only when something is', () => {
+  const one = (priority, fixed) =>
+    queueRows(
+      store([
+        {
+          system: { id: 't1', kind: 'web', name: 'Tomcat', version: '9.0.1' },
+          result: null,
+          findings: [finding('t1', 'CVE-1', { fixed, priority })],
+          update: fixed ? { version: fixed, repairs: 1, of: 1 } : null,
+        },
+      ])
+    );
+  assert.equal(queueHeadline(one('P1', '9.0.20'), 1).line2, 'and the urgent CVE is gone.');
+  const none = queueHeadline(one('P1+', null), 1);
+  assert.equal(none.line1 + ' ' + none.line2, 'No named update repairs the attacked CVEs yet.');
+  assert.equal(queueHeadline(one('P2', '9.0.20'), 1).line1, 'Nothing urgent to patch.');
+  assert.equal(queueHeadline([], 0).line1, 'Nothing to patch.');
 });
 
 test('near leads when it repairs every attacked CVE that update repairs', () => {
@@ -186,7 +206,7 @@ test('without repaired_by nothing counts as repaired, the row says no number, an
   assert.equal(rows[0].hasRepairedData, false);
   assert.equal(rows[0].lead.version, '9.0.20', 'without repaired_by the named update leads');
   const head = queueHeadline(rows, 1);
-  assert.equal(head.line1, 'Patch these 1 system first.', 'the headline makes no promise');
+  assert.equal(head.line1, 'Patch this system first.', 'the headline makes no promise');
   assert.equal(head.line2, '', 'no sentence about missing fixes');
   assert.equal(head.subline, 'Move the line to the number you have time for.');
 });
@@ -273,16 +293,69 @@ test('the CSV keeps its header, its rows and the formula guard', () => {
   const rows = queueRows(store(SAMPLE));
   const csv = queueCsv(rows);
   const lines = csv.split('\r\n');
-  assert.equal(lines[0], 'System,Version,Update to,CVE,Deadline,Triage,Priority,Reason');
+  assert.equal(lines[0], 'System,Version,Update to,CVE,Deadline,Triage,Priority,Reason,Certain');
   assert.ok(lines[1].includes('Tomcat'));
   assert.ok(lines[1].includes('Update to 9.0.20'));
+  // the certain rows say how certain they are (task 60)
+  assert.ok(lines[1].endsWith(',Yes'));
   const guarded = queueCsv([
     { name: '=cmd', version: null, update: null, cves: [{ cve: 'CVE-1', priority: 'P1', days: 3, triage: false, reason: '@x' }] },
   ]);
   assert.ok(guarded.includes("'=cmd"), 'the leading = gets an apostrophe');
   assert.ok(guarded.includes("'@x"), 'the leading @ gets an apostrophe');
   const text = queueText(rows);
-  assert.ok(text.split('\n')[0].split('\t').length === 8);
+  assert.ok(text.split('\n')[0].split('\t').length === 9);
+});
+
+test('handRows puts one entry per system with rows to check, most urgent first', () => {
+  const st = store(SAMPLE);
+  st.unsure = [
+    { system: 't2', cve: 'CVE-A', priority: 'P1+', days: 3, triage: true, attacked: true, reasons: [], sure: false, why: 'update' },
+    { system: 't1', cve: 'CVE-B', priority: 'P2', days: null, triage: false, attacked: false, reasons: [], sure: false, why: 'version' },
+    { system: 't1', cve: 'CVE-C', priority: 'P1', days: 14, triage: false, attacked: false, reasons: [], sure: false, why: 'platform' },
+  ];
+  const hand = handRows(st);
+  // the order of st.unsure, which the store keeps most urgent first
+  assert.deepEqual(hand.map((r) => r.system), ['t2', 't1']);
+  assert.equal(hand[0].name, 'Jenkins');
+  assert.equal(hand[0].version, '2.40');
+  assert.equal(hand[0].p1plus, 1);
+  assert.equal(hand[0].p1, 0);
+  assert.equal(hand[0].total, 1);
+  assert.equal(hand[1].p1, 1, 'the P1 among them is counted');
+  assert.equal(hand[1].rest, 1);
+  assert.equal(hand[1].total, 2);
+});
+
+test('the export carries the rows to check by hand with their certainty', () => {
+  const st = store(SAMPLE);
+  st.unsure = [
+    { system: 't1', cve: 'CVE-2026-0003', priority: 'P1+', days: 3, triage: true, attacked: true, reasons: [], sure: false, why: 'update' },
+  ];
+  // a system with rows to check but no certain ones stands at the end
+  st.drawing.systems.push({ id: 't3', kind: 'web', name: 'WordPress', version: '6.4' });
+  st.unsure.push({ system: 't3', cve: 'CVE-2026-0004', priority: 'P2', days: null, triage: false, attacked: false, reasons: [], sure: false, why: 'version' });
+  const rows = queueRows(st);
+  const csv = queueCsv(rows, st);
+  const lines = csv.split('\r\n');
+  assert.equal(lines[0], 'System,Version,Update to,CVE,Deadline,Triage,Priority,Reason,Certain');
+  // the hand row of a system in the queue stands after its certain ones,
+  // with its priority, its deadline and "check by hand" (task 60)
+  const handLine = lines.find((l) => l.includes('CVE-2026-0003'));
+  assert.ok(handLine, 'the hand row is in the export');
+  assert.ok(handLine.includes('Tomcat'));
+  assert.ok(handLine.includes('fix within 3 days'));
+  assert.ok(handLine.includes('P1+'));
+  assert.ok(handLine.includes('attackers use it'));
+  assert.ok(handLine.endsWith(',check by hand'));
+  // the system without certain rows stands at the end
+  const onlyHand = lines.find((l) => l.includes('CVE-2026-0004'));
+  assert.ok(onlyHand.includes('WordPress'));
+  assert.ok(onlyHand.endsWith(',check by hand'));
+  assert.ok(lines.indexOf(onlyHand) > lines.indexOf(handLine));
+  // the text export carries the same rows
+  const text = queueText(rows, st);
+  assert.ok(text.split('\n').some((l) => l.includes('CVE-2026-0003') && l.endsWith('\tcheck by hand')));
 });
 
 test('the deadline and the old CISA date read as words', () => {

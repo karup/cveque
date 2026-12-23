@@ -50,6 +50,13 @@ export function createSystems(ctx) {
   const open = new Set(); // system ids whose details are open
   let askFocus = null; // system id whose product question takes the focus
 
+  // The queue's "Open" and the drawing's selection open this system's row,
+  // so the person lands on it in the lists form too (task 60).
+  ctx.openRow = (id) => {
+    open.add(id);
+    ctx.render();
+  };
+
   // --- the add-a-system field --------------------------------------------
 
   const addCombo = createCombobox({
@@ -71,7 +78,7 @@ export function createSystems(ctx) {
   // --- the rows -----------------------------------------------------------
 
   function countsOf(st, id) {
-    const out = { p1plus: 0, p1: 0, p2: 0, p3: 0, p4: 0, unscored: 0, unsure: 0, total: 0 };
+    const out = { p1plus: 0, p1: 0, p2: 0, p3: 0, p4: 0, unscored: 0, unsure: 0, total: 0, handP1plus: 0, handP1: 0 };
     for (const row of st.findings) {
       if (row.system !== id) continue;
       const slot = { 'P1+': 'p1plus', P1: 'p1', P2: 'p2', P3: 'p3', P4: 'p4' }[row.priority];
@@ -79,7 +86,12 @@ export function createSystems(ctx) {
       else out.unscored += 1;
       out.total += 1;
     }
-    for (const row of st.unsure) if (row.system === id) out.unsure += 1;
+    for (const row of st.unsure) {
+      if (row.system !== id) continue;
+      out.unsure += 1;
+      if (row.priority === 'P1+') out.handP1plus += 1;
+      else if (row.priority === 'P1') out.handP1 += 1;
+    }
     return out;
   }
 

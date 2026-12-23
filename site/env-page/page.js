@@ -12,8 +12,8 @@ import { knowledgeOptions, freeOption } from './options.js';
 import { INTERNET, addSystem, connect } from '../env/graph.js';
 import { removeStored } from '../keys.js';
 import { OFFLINE_LINE } from '../queue/model.js';
-import { checkLine, effectTail } from './sentences.js';
-import { captureFocus, restoreFocus, makeAnnouncer, el, glyph, fmtInt, fmtDate, plural } from './dom.js';
+import { checkLine, handLine, numbersHeadline, effectParts, effectTail } from './sentences.js';
+import { captureFocus, restoreFocus, makeAnnouncer, el, glyph, fmtInt, fmtDate } from './dom.js';
 import { createEmpty } from './empty.js';
 import { createSystems } from './systems.js';
 import { createFixes } from './fixes.js';
@@ -366,11 +366,13 @@ export function startEnvPage({ api, onState, saveView } = {}) {
   }
 
   // The headline, as a person would say it, in the two tones of every view:
-  // the directive in red when there is one, the rest quiet.
+  // the directive in red when there is one, the rest quiet. The "Fix ..." and
+  // the "Check ..." answers both carry the red, so the urgent word never
+  // hides in the quiet one.
   function setHeadline(text) {
     const title = $('env-title');
     title.replaceChildren();
-    if (text.startsWith('Fix ')) {
+    if (text.startsWith('Fix ') || text.startsWith('Check ')) {
       const comma = text.indexOf(',');
       const lead = comma > 0 ? text.slice(0, comma) : text;
       const tail = comma > 0 ? text.slice(comma) : '';
@@ -394,33 +396,10 @@ export function startEnvPage({ api, onState, saveView } = {}) {
       setHeadline('Which versions do you run?');
       return;
     }
-    const sum = st.summary || {
-      p1plus: 0, p1: 0, p2: 0, p3: 0, p4: 0, unscored: 0, days3: 0,
-    };
-    const { p1plus, p1, p2, p3, p4, unscored } = sum;
-    if (p1plus > 0) {
-      let line = 'Fix ' + fmtInt(p1plus) + ' first';
-      if (p1) line += ', then ' + fmtInt(p1) + ' more';
-      setHeadline(line);
-      return;
-    }
-    if (p1 > 0) {
-      setHeadline('Fix ' + fmtInt(p1) + ' first');
-      return;
-    }
-    const total = p2 + p3 + p4 + unscored;
-    if (!total) {
-      if (sum.systems && sum.systems.waiting) setHeadline('Checking your systems…');
-      else if (sum.not_affected) setHeadline('Not affected by the CVEs we know.');
-      else setHeadline('Nothing to fix yet.');
-      return;
-    }
-    const parts = [];
-    if (p2) parts.push(fmtInt(p2) + ' severe ones have no known attacks');
-    if (p3) parts.push(fmtInt(p3) + ' likely ones are less severe');
-    if (p4) parts.push(fmtInt(p4) + ' are below your limits');
-    if (unscored) parts.push(fmtInt(unscored) + ' are not rated yet');
-    setHeadline('Nothing urgent. ' + parts.join(', ') + '.');
+    // the numbers tell the headline (sentences.js, pure for the tests): the
+    // certain P1+ or P1 first, then the P1+ or P1 to check by hand, then the
+    // quiet rest, and the reassurance only when nothing is unchecked
+    setHeadline(numbersHeadline(st.summary));
   }
 
   // The systems a version helps: one without a product in the data (a cloud
@@ -442,23 +421,15 @@ export function startEnvPage({ api, onState, saveView } = {}) {
     const sum = st.summary || { cves: 0, days3: 0, unsure: 0 };
     const missingVersion = lookedUp(st).some((s) => !s.version);
     let sentence = checkLine(sum, missingVersion);
-    if (sum.days3) sentence += ' ' + fmtInt(sum.days3) + ' are due within 3 days by CISA’s rule.';
+    if (sum.days3) sentence += ' ' + fmtInt(sum.days3) + (sum.days3 === 1 ? ' is' : ' are') + ' due within 3 days by CISA’s rule.';
+    // the attacked ones that need a check by hand are never silent (task 60)
+    sentence += handLine(sum);
     const eff = st.lastEffect;
     const showEffect = !!eff && !!lastChange;
     if (showEffect) {
-      const parts = [];
-      if (eff.lowered) {
-        parts.push(
-          eff.lowFrom && eff.lowTo
-            ? plural(eff.lowered, 'CVE') + ' drop from ' + eff.lowFrom + ' to ' + eff.lowTo
-            : plural(eff.lowered, 'CVE') + ' drop a priority'
-        );
-      }
-      if (eff.raised) parts.push(plural(eff.raised, 'CVE') + ' rise a priority');
-      if (eff.later) parts.push(plural(eff.later, 'CVE') + ' can wait longer');
-      if (eff.sooner) parts.push(plural(eff.sooner, 'CVE') + ' are more urgent');
-      if (eff.gone) parts.push(plural(eff.gone, 'CVE') + ' are gone');
-      if (eff.new) parts.push(plural(eff.new, 'CVE') + ' are new');
+      // what the last change did, the parts in sentences.js (pure for the
+      // tests); a CVE that moved to "check by hand" is told as what it is
+      const parts = effectParts(eff);
       // an added system without a version: once the lookup names CVEs for it,
       // the line says they await the version
       let addClause = 0;
@@ -477,10 +448,14 @@ export function startEnvPage({ api, onState, saveView } = {}) {
     undo.hidden = !showEffect || !st.canUndo;
   }
 
-  // The counters as buttons that filter, each with its own sign.
+  // The counters as buttons that filter, each with its own sign. The "check
+  // by hand" chip carries the attacked ones behind a P1+ sign when there are
+  // any, with a name for the screen reader; the other chips stay certain
+  // ones only (task 60).
   function renderCounters(st) {
     const wrap = $('env-counters');
     const sum = st.summary || { p1plus: 0, p1: 0, p2: 0, p3: 0, p4: 0, unscored: 0, unsure: 0 };
+    const hand = sum.hand || { p1plus: 0, p1: 0, rest: 0, systems: 0 };
     const countFor = {
       p1plus: sum.p1plus,
       p1: sum.p1,
@@ -503,6 +478,18 @@ export function startEnvPage({ api, onState, saveView } = {}) {
       label.className = 'counter-label';
       label.textContent = counter.label;
       button.append(n, label);
+      if (counter.key === 'hand' && hand.p1plus > 0) {
+        // the attacked ones to check, behind the P1+ sign
+        button.append(glyph('p1x'));
+        const attacked = document.createElement('span');
+        attacked.className = 'counter-n';
+        attacked.textContent = fmtInt(hand.p1plus);
+        button.append(attacked);
+        button.setAttribute(
+          'aria-label',
+          fmtInt(countFor.hand || 0) + ' to check by hand, ' + fmtInt(hand.p1plus) + ' of them attacked'
+        );
+      }
       button.addEventListener('click', () => {
         filter = filter === counter.key ? null : counter.key;
         ctx.render();

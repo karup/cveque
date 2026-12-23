@@ -360,7 +360,8 @@ body[data-view] header.bar{padding-inline:32px;width:100%;max-width:none}
 .env-head{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:.75rem 1.5rem;padding-block:clamp(1.25rem,3vw,2.25rem) 1rem}
 .env-head-main{min-width:0;flex:1 1 24rem}
 .env-head h1{font-size:clamp(1.875rem,3.7vw,3.25rem);line-height:1.06;font-weight:690;letter-spacing:-.033em;text-wrap:balance}
-.env-effect{color:var(--ink-2);margin-top:.6rem;display:flex;gap:.6rem;align-items:center;flex-wrap:wrap}
+.env-effect{color:var(--ink-2);margin-top:.6rem;display:flex;gap:.6rem;align-items:center;flex-wrap:nowrap}
+.env-effect .link{flex-shrink:0}
 .env-note{color:var(--ink-2);margin:.4rem 0 0;font-size:.9375rem}
 .env-head-acts{display:flex;gap:.25rem;flex-wrap:wrap;align-items:center}
 .quiet{border:0;background:none;color:var(--ink-2);font-weight:600;min-height:40px;padding:.4rem .8rem;border-radius:10px;cursor:pointer;white-space:nowrap}
@@ -379,8 +380,8 @@ body[data-view] header.bar{padding-inline:32px;width:100%;max-width:none}
 .export-pop button:hover{background:var(--sunk)}
 .export-note{margin:0;padding:.35rem .8rem .5rem;color:var(--ink-2);font-size:.85rem;border-bottom:1px solid var(--line);margin-bottom:.3rem}
 
-.counters{display:flex;flex-wrap:wrap;gap:.5rem;margin-block:0 1rem}
-.counter{display:inline-flex;align-items:center;gap:.5rem;min-height:44px;padding:.4rem .95rem;border:1px solid var(--edge);border-radius:999px;background:transparent;cursor:pointer;font-weight:600;color:inherit}
+.counters{display:flex;flex-wrap:wrap;gap:.4rem;margin-block:0 1rem}
+.counter{display:inline-flex;align-items:center;gap:.4rem;min-height:44px;padding:.4rem .8rem;border:1px solid var(--edge);border-radius:999px;background:transparent;cursor:pointer;font-weight:600;color:inherit}
 .counter[aria-pressed=true]{background:var(--act);color:var(--act-ink);border-color:var(--act)}
 .counter .g{width:18px;height:18px;flex:none}
 .counter>*{flex:none}
@@ -453,6 +454,8 @@ body[data-view] header.bar{padding-inline:32px;width:100%;max-width:none}
 .fix-cve-row .sign{grid-area:sign}
 .fix-cve-id{grid-area:id;font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap}
 .fix-cve-reason{grid-area:reason;color:var(--ink-2);font-size:.9rem;overflow-wrap:anywhere}
+/* the system's name above the doubt of a "check by hand" row (task 60) */
+.fix-cve-sys{display:block;font-weight:600;color:var(--ink);font-size:.85rem}
 .fix-cve-days{grid-area:days;color:var(--ink-2);font-size:.8rem;white-space:nowrap}
 .fix-cve-pr{grid-area:pr;font-size:.75rem;font-weight:600;border:1px solid var(--line);border-radius:6px;padding:.05rem .35rem;color:var(--ink-2)}
 .fix-cve-was{grid-area:was;color:var(--ink-2);font-size:.75rem;white-space:nowrap}
@@ -588,6 +591,9 @@ body.no-motion .tile,body.no-motion .tile-sugg{animation:none}
 /* the sign of a system that has not been checked: a "?" in a dashed circle on
    the corner, so it is never mistaken for a clean system */
 .tile.unknown::after{content:"?";position:absolute;right:calc(max(16px,var(--face,52px)*.22)/-2);top:calc(max(16px,var(--face,52px)*.22)/-2);width:max(16px,calc(var(--face,52px)*.22));height:max(16px,calc(var(--face,52px)*.22));border-radius:50%;border:1.5px dashed var(--ink-2);background:var(--panel);color:var(--ink-2);font-size:max(11px,calc(var(--face,52px)*.14));font-weight:700;display:grid;place-items:center}
+/* the same corner "?" for a tile with a P1+ to check by hand, in the P1+
+   colour: the attacked CVEs are real, but not certain (task 60) */
+.tile.hand1x::after{content:"?";position:absolute;right:calc(max(16px,var(--face,52px)*.22)/-2);top:calc(max(16px,var(--face,52px)*.22)/-2);width:max(16px,calc(var(--face,52px)*.22));height:max(16px,calc(var(--face,52px)*.22));border-radius:50%;border:1.5px dashed var(--p1x);background:var(--panel);color:var(--p1x);font-size:max(11px,calc(var(--face,52px)*.14));font-weight:700;display:grid;place-items:center}
 .tile-sugg{position:absolute;transform:translate(-50%,-50%);border:1.5px dashed var(--edge);border-radius:14px;background:var(--panel);color:var(--ink-2);font-size:.7rem;font-weight:600;padding:.3rem .5rem;min-height:32px;cursor:pointer}
 .map-bin{position:absolute;right:330px;bottom:74px;border:1.5px dashed var(--p1x);border-radius:14px;background:var(--panel);color:var(--p1x);font-weight:650;padding:.8rem 1.2rem;min-height:48px;cursor:pointer}
 .map-card h2{margin:0;font-size:1.1rem}
@@ -600,6 +606,8 @@ body.no-motion .tile,body.no-motion .tile-sugg{animation:none}
 .map-card-label{flex-basis:100%;margin:.5rem 0 0;font-size:.75rem;font-weight:700;color:var(--ink-2);text-transform:uppercase;letter-spacing:.05em}
 .map-card-cve{flex-basis:100%;display:flex;align-items:center;gap:.4rem;font-size:.85rem;flex-wrap:wrap}
 .map-card-was{color:var(--ink-2);font-size:.78rem}
+/* the words of a row to check by hand, in the card's list (task 60) */
+.map-card-hand{color:var(--ink-2);font-size:.78rem;font-weight:600}
 .map-card-remove{color:var(--ink-2)}
 /* the update the library names, its repair count, and the one action */
 .map-card-fix{flex-basis:100%;display:flex;flex-direction:column;gap:.2rem;align-items:flex-start;margin-top:.3rem}
@@ -855,6 +863,21 @@ body.no-motion .tile,body.no-motion .tile-sugg{animation:none}
 .q-patched-line{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
 .q-patched-text{color:var(--ink-2);font-size:14.5px}
 #queue-lower .q-patched:first-child{border-top:0}
+/* the "Check by hand" part under the rows: one row per system with a P1+ or
+   P1 to check, with the icon, the name and version, what to do, the counts
+   and "Open"; not moved by the line (task 60) */
+.q-hand{border-top:1px solid var(--line);margin-top:10px;padding:12px 0 4px}
+.q-hand-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.q-hand-title{font-weight:680;font-size:15px}
+.q-hand-count{color:var(--ink-2);font-size:13.5px}
+.q-hand-row{display:grid;grid-template-columns:34px minmax(0,1fr) auto auto;gap:14px;align-items:center;border-top:1px solid var(--line);padding:9px 0;min-height:60px}
+.q-hand-head+.q-hand-row{border-top:0}
+.q-hand-text{display:flex;flex-direction:column;gap:2px;min-width:0}
+.q-hand-name{font-weight:680;font-size:15px;overflow-wrap:anywhere}
+.q-hand-do{color:var(--ink-2);font-size:13.5px}
+.q-hand-counts{display:flex;gap:12px;flex-wrap:wrap}
+.q-hand-count-item{display:inline-flex;align-items:center;gap:5px;font-size:13px;color:var(--ink-2)}
+.q-hand-count-item b{color:var(--ink);font-weight:650}
 .q-open{border:0;background:none;padding:0;cursor:pointer;display:inline-flex;border-radius:12px}
 .q-open svg{width:34px;height:34px}
 .q-text{display:flex;flex-direction:column;gap:4px;min-width:0}
@@ -957,6 +980,11 @@ body.no-motion .queue-panel{transition:none}
   .q-barbox{grid-area:bar}
   .q-right{grid-area:right;align-items:flex-start}
   .q-opened,.q-askver,.q-choose{grid-column:2/-1}
+  /* the "Check by hand" rows stack on the phone: name and what to do on one
+     column, the counts and Open under it */
+  .q-hand-row{grid-template-columns:34px minmax(0,1fr)}
+  .q-hand-counts,.q-hand-row .btn{grid-column:2}
+  .q-hand-row .btn{justify-self:start}
   /* on the phone the line stands at the bottom of the window, so the handle
      is under the thumb whatever the rows above do */
   .queue-line{position:fixed;left:0;right:0;bottom:0;z-index:6;margin:0;background:var(--page);border-top:1px solid var(--line)}

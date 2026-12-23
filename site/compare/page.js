@@ -86,32 +86,39 @@ export function startComparePage({ env, lineIcons, onSay }) {
   function collect(st) {
     const counts = new Map();
     for (const row of st.findings) counts.set(row.system, (counts.get(row.system) || 0) + 1);
-    findings = st.findings
-      .filter((r) => filter === 'all' || r.priority === filter)
-      .map((r) => {
-        const known = st.byCve.get(r.cve) || {};
-        return {
-          key: r.system + ' ' + r.cve,
-          cve: r.cve,
-          system: r.system,
+    // One row per finding: the certain ones and the ones to check by hand,
+    // the latter marked so the point is drawn hollow and the text says it
+    // (task 60).
+    const mapRow = (r, hand) => {
+      const known = st.byCve.get(r.cve) || {};
+      return {
+        key: r.system + ' ' + r.cve,
+        cve: r.cve,
+        system: r.system,
+        priority: r.priority,
+        days: r.days,
+        triage: !!r.triage,
+        reason: hand ? 'check by hand' : specialReason(r),
+        can: canSentence((st.byCve.get(r.cve) || {}).facts, st.does),
+        hand: !!hand,
+        result: {
+          epss: known.epss || null,
+          cvss: known.cvss || null,
+          published: known.published || null,
+          kev: known.kev || null,
           priority: r.priority,
           days: r.days,
-          triage: !!r.triage,
-          reason: specialReason(r),
-          can: canSentence((st.byCve.get(r.cve) || {}).facts, st.does),
-          result: {
-            epss: known.epss || null,
-            cvss: known.cvss || null,
-            published: known.published || null,
-            kev: known.kev || null,
-            priority: r.priority,
-            days: r.days,
-          },
-          extra: {
-            systemValue: counts.get(r.system) || 0,
-          },
-        };
-      });
+        },
+        extra: {
+          systemValue: counts.get(r.system) || 0,
+        },
+      };
+    };
+    const keeps = (r) => filter === 'all' || r.priority === filter;
+    findings = st.findings.filter(keeps).map((r) => mapRow(r, false));
+    for (const r of st.unsure || []) {
+      if (keeps(r)) findings.push(mapRow(r, true));
+    }
   }
 
   // The place of every finding on the two chosen axes.
@@ -229,7 +236,6 @@ export function startComparePage({ env, lineIcons, onSay }) {
       if (lost) stripIx += 1;
       const sign = PRIORITY_SIGN[p.priority] || ['ink-2', false];
       const color = css.getPropertyValue(sign[0] === 'p1x' ? '--p1x' : '--' + sign[0]).trim() || '#b4123a';
-      ctx.fillStyle = color;
       ctx.beginPath();
       if (sign[1]) {
         ctx.moveTo(x, y - 5);
@@ -240,7 +246,14 @@ export function startComparePage({ env, lineIcons, onSay }) {
         ctx.arc(x, y, 4.5, 0, Math.PI * 2);
       }
       ctx.closePath();
-      if (PRIORITY_SIGN[p.priority]) {
+      if (p.hand) {
+        // to check by hand: the same sign as its priority, hollow (task 60)
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.lineWidth = 1;
+      } else if (PRIORITY_SIGN[p.priority]) {
+        ctx.fillStyle = color;
         ctx.fill();
       } else {
         // not rated yet: the same dashed ring as in the key
@@ -298,8 +311,16 @@ export function startComparePage({ env, lineIcons, onSay }) {
       // the second text line: what attackers can do, and when the record has
       // no words for the flaw, the reason special to it ("attackers use it").
       // For every priority. The first letter is capitalised, so it reads as a
-      // sentence
-      const what = el('span', 'cmp-row-what', capFirst(p.can || p.reason || ''));
+      // sentence. The rows to check by hand say it first (task 60).
+      const what = el(
+        'span',
+        'cmp-row-what',
+        p.hand
+          ? p.can
+            ? 'Check by hand: ' + capFirst(p.can)
+            : 'Check by hand'
+          : capFirst(p.can || p.reason || '')
+      );
       if (what.textContent) mid.append(what);
       li.append(mid);
       const right = el('div', 'cmp-row-right');
@@ -322,11 +343,15 @@ export function startComparePage({ env, lineIcons, onSay }) {
   }
 
   // The key: each priority with its sign and colour, the same signs as the
-  // chips of the rows and the signs of the picture, and the unknown of the end.
+  // chips of the rows and the signs of the picture, the hollow sign of the
+  // rows to check by hand, and the unknown of the end.
   const KEY_ITEMS = LEGEND.map((entry) => ({
     glyph: entry.key === 'P1+' ? 'p1x' : entry.key.toLowerCase(),
     name: entry.name,
-  })).concat([{ glyph: 'none', name: 'not rated yet' }]);
+  })).concat([
+    { glyph: 'none', name: 'not rated yet' },
+    { glyph: 'hand', name: 'check by hand' },
+  ]);
 
   function renderKey() {
     const box = $('cmp-key');
@@ -368,6 +393,7 @@ export function startComparePage({ env, lineIcons, onSay }) {
     head.append(document.createTextNode(' ' + systemName(p.system)));
     box.append(head);
     box.append(el('span', null, p.cve));
+    if (p.hand) box.append(el('span', null, 'check by hand'));
     box.append(el('span', null, points.xAxis.label + ': ' + valueText(points.xAxis, p.x)));
     box.append(el('span', null, points.yAxis.label + ': ' + valueText(points.yAxis, p.y)));
     box.hidden = false;
@@ -507,5 +533,8 @@ export function startComparePage({ env, lineIcons, onSay }) {
     }, 0);
   });
 
-  return { render, exportRows: () => findings };
+  // The export keeps the certain rows: the environment's export carries the
+  // rows to check by hand with their certainty (site/app.js), and the rows
+  // of the compare hold no facts for those columns.
+  return { render, exportRows: () => findings.filter((f) => !f.hand) };
 }

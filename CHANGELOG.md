@@ -58,6 +58,13 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Changed
 
+- Task 60, a CVE to check by hand keeps its priority: the maybe findings keep
+  their real priority, deadline and attacked state everywhere (headline, line,
+  counters, drawing, lists, queue, compare and exports), are never counted
+  among the certain ones, are never silent when attacked, and never trigger a
+  false "Not affected by the CVEs we know."; the queue export carries them
+  with "check by hand" in the certain column and the environment export keeps
+  the columns it has carried.
 - Task 53, the words say what is true now: the footer's one sentence, the two
   start-screen lines and the README no longer say anything is sent to a
   server; the "How it ranks" help adds that the host sees only which of 256

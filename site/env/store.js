@@ -36,45 +36,49 @@ function answerKey(products, version) {
 
 /**
  * What a change did, from the state before and after: how many findings can
- * wait longer (later), how many got more urgent (sooner), how many are gone
- * and how many are new. A finding is matched by its system and its CVE.
+ * wait longer (later), how many got more urgent (sooner), how many are gone,
+ * how many are new and how many moved from the sure findings to "check by
+ * hand" (toHand). A finding is matched by its system and its CVE, and
+ * the words count these pairs, as the counters do.
  */
 export function effect(before, after) {
   const wasRows = (before && before.findings) || [];
   const nowRows = (after && after.findings) || [];
+  const nowHandRows = (after && after.unsure) || [];
   const was = keyed(wasRows);
   const now = keyed(nowRows);
-  // The words count distinct CVEs, as the rest of the page does, so a CVE in
-  // two systems is one and not two: "860 CVEs are new" never runs past the
-  // total of distinct CVEs. A finding is a CVE on a system; the change is
-  // told at the CVE.
-  const wasCves = new Set();
-  for (const row of wasRows) wasCves.add(row.cve);
-  const nowCves = new Set();
-  for (const row of nowRows) nowCves.add(row.cve);
+  // The words count findings, a CVE on a system, as the line and the counters
+  // beside them do: 866 CVEs in the systems of a new drawing are 866 new ones.
+  // A CVE that left the sure findings for "check by hand" is not gone: it
+  // still stands, and the line says "need a check by hand now" (task 60).
+  const nowHand = keyed(nowHandRows);
   let fresh = 0;
-  for (const c of nowCves) if (!wasCves.has(c)) fresh += 1;
+  for (const key of now.keys()) if (!was.has(key)) fresh += 1;
   let gone = 0;
-  for (const c of wasCves) if (!nowCves.has(c)) gone += 1;
-  const loweredCves = new Set();
-  const raisedCves = new Set();
-  const laterCves = new Set();
-  const soonerCves = new Set();
+  let toHand = 0;
+  for (const key of was.keys()) {
+    if (now.has(key)) continue;
+    if (nowHand.has(key)) toHand += 1;
+    else gone += 1;
+  }
+  let lowered = 0;
+  let raised = 0;
+  let later = 0;
+  let sooner = 0;
   const drops = new Map();
   for (const [key, row] of was) {
     const next = now.get(key);
     if (!next) continue;
-    const cve = row.cve;
     const pr = prioRank(next.priority) - prioRank(row.priority);
     if (pr > 0) {
-      loweredCves.add(cve);
+      lowered += 1;
       const k = row.priority + '>' + next.priority;
       drops.set(k, (drops.get(k) || 0) + 1);
-    } else if (pr < 0) raisedCves.add(cve);
+    } else if (pr < 0) raised += 1;
     const beforeRank = dayRank(row.days);
     const afterRank = dayRank(next.days);
-    if (afterRank > beforeRank) laterCves.add(cve);
-    else if (afterRank < beforeRank) soonerCves.add(cve);
+    if (afterRank > beforeRank) later += 1;
+    else if (afterRank < beforeRank) sooner += 1;
   }
   // the most common drop, so the sentence can say "from P1 to P2"
   let lowFrom = null;
@@ -89,12 +93,13 @@ export function effect(before, after) {
     }
   }
   return {
-    later: laterCves.size,
-    sooner: soonerCves.size,
+    later,
+    sooner,
     gone,
     new: fresh,
-    lowered: loweredCves.size,
-    raised: raisedCves.size,
+    toHand,
+    lowered,
+    raised,
     lowFrom,
     lowTo,
   };
@@ -113,8 +118,8 @@ function keyed(findings) {
 }
 
 // A finding with everything unknown, the way a "facts: null" answer or a
-// maybe entry is judged: the front end fills nothing but the names of what
-// is unknown, as the task asks.
+// maybe entry without a result is judged: the front end fills nothing but
+// the names of what is unknown, as the task asks.
 function unknownFinding(system, cve, result) {
   return {
     system,
@@ -131,7 +136,9 @@ function unknownFinding(system, cve, result) {
   };
 }
 
-// The finding of one affected CVE, from the result the lookup gave.
+// The finding of one CVE, from the result the lookup gave: for the affected
+// ones and for the ones to check by hand alike. Without facts it stays the
+// unknown finding.
 function findingOf(system, cve, result) {
   const facts = result && result.facts;
   if (!facts) return unknownFinding(system, cve, result);
@@ -174,7 +181,7 @@ export function createStore({
     notes: [], // the notes of the last file or example that was loaded
     summary: null,
     findings: [], // the judged sure findings, in order
-    unsure: [], // the judged maybe findings, sure: false and why
+    unsure: [], // the judged maybe findings, in the same order, sure: false, with why and the real priority
     rawFindings: [], // the same findings before judging, with the facts
     systemInfo: new Map(), // system id -> what the page shows for it
     byCve: new Map(), // cve -> the score result of the lookup
@@ -239,7 +246,7 @@ export function createStore({
   }
 
   function snapshot() {
-    return { summary: state.summary, findings: state.findings };
+    return { summary: state.summary, findings: state.findings, unsure: state.unsure };
   }
 
   // Judge what is known and rebuild the summary and the per-system info.
@@ -308,7 +315,14 @@ export function createStore({
         }
       }
       for (const m of entry.maybe || []) {
-        maybe.push({ finding: unknownFinding(system.id, m.cve, null), why: m.why });
+        // A maybe keeps the result of the lookup, as the affected ones do:
+        // its priority, its facts and its EPSS are real, and only the
+        // certainty is missing. A result that is not there stays unknown.
+        const finding = findingOf(system.id, m.cve, state.byCve.get(m.cve));
+        // the flag for whatWouldHelp: a CVE to check by hand is no promise
+        // a guard can make, so its counts leave it out
+        finding.hand = true;
+        maybe.push({ finding, why: m.why });
       }
     }
     state.fixedIn = fixedIn;
@@ -319,7 +333,11 @@ export function createStore({
       maybe.map((m) => m.finding),
       state.knowledge
     );
-    state.unsure = judgedMaybe.map((row, i) => ({ ...row, sure: false, why: maybe[i].why }));
+    // The ones to check by hand come in the same order as the findings,
+    // most urgent first, each keeping its doubt.
+    state.unsure = inOrder(
+      judgedMaybe.map((row, i) => ({ ...row, sure: false, why: maybe[i].why }))
+    );
     // the findings before judging, so the page can ask whatWouldHelp and
     // influence about the facts (weakness, automatable, impact) the judged
     // rows no longer carry
@@ -331,6 +349,17 @@ export function createStore({
   }
 
   function summarize(info, findings, unsure, notAffected) {
+    // The ones to check by hand, by priority, and how many systems carry a
+    // P1+ or P1 to check (task 60).
+    const hand = { p1plus: 0, p1: 0, rest: 0, systems: 0 };
+    const handUrgent = new Set();
+    for (const row of unsure) {
+      if (row.priority === 'P1+') hand.p1plus += 1;
+      else if (row.priority === 'P1') hand.p1 += 1;
+      else hand.rest += 1;
+      if (row.priority === 'P1+' || row.priority === 'P1') handUrgent.add(row.system);
+    }
+    hand.systems = handUrgent.size;
     const out = {
       days3: 0,
       days14: 0,
@@ -338,11 +367,15 @@ export function createStore({
       daysNull: 0,
       triage: 0,
       unsure: unsure.length,
+      hand,
       estimated: 0,
       not_affected: notAffected,
       without_products: withoutProducts === null ? 0 : withoutProducts,
       systems: { waiting: 0, ok: 0, no_product: 0, unknown_product: 0, too_many: 0, failed: 0 },
-      cves: 0,
+      // The count of the line and of the counters: one CVE on two systems is
+      // counted twice here, as the counters count it, so the number in the
+      // line and the sum of the counters are the same (task 60).
+      cves: findings.length,
       p1plus: 0,
       p1: 0,
       p2: 0,
@@ -350,7 +383,6 @@ export function createStore({
       p4: 0,
       unscored: 0,
     };
-    const seen = new Set();
     for (const entry of info.values()) {
       if (out.systems[entry.state] !== undefined) out.systems[entry.state] += 1;
     }
@@ -364,9 +396,7 @@ export function createStore({
       const slot = { 'P1+': 'p1plus', P1: 'p1', P2: 'p2', P3: 'p3', P4: 'p4' }[row.priority];
       if (slot) out[slot] += 1;
       else out.unscored += 1;
-      seen.add(row.cve);
     }
-    out.cves = seen.size;
     return out;
   }
 
