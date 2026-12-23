@@ -3,6 +3,64 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: files from other people, and a page that protects itself, task 62, 2026-12-23
+
+The findings of an independent security review of the page, each fixed and proven. A saved view no longer changes the
+limits for good: its limits hold for that view only, are never written to localStorage, the page says so in a line
+with "Use mine", the question before replacing names them, an empty page asks when they change, and Undo brings them
+back. "Copy as text" guards every cell like the CSV does. The page carries the content policy of the dev server (minus
+frame-ancestors, which only works as a header) and a no-referrer meta of its own, and a test keeps the two the same.
+The compose reader walks a line once with quotes respected, so a long line of spaces or hash marks cannot freeze the
+page. Saved drawings take only [A-Za-z0-9_.:-] ids and kinds, and every kind lookup is a Map or a hasOwn, so a
+built-in member name is plain text. A packed data file is unpacked piece by piece and stopped at the cap. The foot
+carries "Data and credits", the font licence stands beside the mock font, no machine path stands in the repo, and the
+workflow actions are pinned by commit hash.
+
+### Product
+
+| Severity | Finding | Result |
+|---|---|---|
+| Low | The limits line stands where the limits are (the results screen), so a view opened on an empty page shows its line only once a list is ranked | Accepted as the task says: the line stands beside the fields. The question at open already names the limits, and the line is set while the page is empty, so it is there when the results come |
+| Low | "Use mine" re-scores the ranked list, but opening a view does not rank it by itself | Recorded: a view fills the list and the person ranks it, as before; "Use mine" is a change of the limits in place, so it rescores like a field edit does |
+| Low | Editing one field while a view's limits stand saves both numbers as the person's own | Recorded as an interpretation of "saved as before": the fields are what the person sees and changes, and both are saved as the person's own, which ends the view's limits |
+| Low | The credits are one collapsed part at the foot | Accepted: the task allows a details. The NVD notice stands as the README's "Data sources" has it, word for word |
+| Low | An unknown kind gets the quiet line "The kind of X is not known: k" | Useful, not noise: the system still opens, shows the plain box, and the page asks for its product ("choose the product") as it does for any system without one |
+
+### Security
+
+| Severity | Finding | Result |
+|---|---|---|
+| High | A saved view wrote its limits to localStorage for good: every later list looked calmer, Undo did not bring the old limits back, and an empty page did not even ask | Fixed: the view's limits hold for that view only and are never written. The line "This view uses its own limits: CVSS from 9.0, EPSS from 50%. Use mine" stands while they differ from the person's own. The question names them. An empty page asks when the file changes them. Undo brings systems, list and limits back. The bad-value revert writes only when the limits are the person's own again. The browser checks prove localStorage stays empty across open, Undo, "Use mine" and the question, and that a field edit still saves |
+| Medium | A saved drawing could name a built-in member (`constructor`, `toString`, `__proto__`) as id or kind, and bare lookups (PRODUCT_LOGOS[kind]) reached Object members | Fixed: ids and kinds take only [A-Za-z0-9_.:-], 1 to 64 characters; `__proto__` stays refused as an id; the logo lookups are `Object.hasOwn` (iconKindFor, logoForName); knowledge, graph and store already looked kinds up in Maps. A drawing with an unknown kind opens with the plain box icon and a note. Unit-tested |
+| Medium | A packed data file was unpacked whole before its size was checked: a gzip bomb could fill the memory first | Fixed: maybeGunzip reads the stream piece by piece, cancels at the cap and fails there, as readCapped does for a plain body. Unit-tested with an endless stand-in stream (stopped within 5 pieces) and a real 5 MB bomb at a 1 KB cap |
+| Medium | The compose comment regex (/\s+#.*$/) tried a match at every position of a line: a million spaces froze the page | Fixed: one walk of the line with quotes respected, as the task says. Unit tests: a line of a million spaces and a line of a million hash marks, each under 200 ms. The other expressions of the readers were walked: the comment-only test, the first-not-space search, the service key and depends_on regexes, and the version regex (measured on a million-character tag: linear). None is quadratic |
+| Low | The page had no policy of its own: served from any other static host it ran without the content policy | Fixed: the dev server's policy (without frame-ancestors) as a meta tag first in the head, and a no-referrer meta. A unit test keeps the meta and the server policy the same; the browser run shows the worker starts, everything loads, and no console error stands |
+| Low | "Copy as text" had no guard: a cell starting with = + - @ could start a formula in a spreadsheet | Fixed: every cell goes through the same guard as the CSV cell, and tabs and line breaks inside a cell become a space. Unit-tested |
+| Low | The repo carried machine-local paths in comments | Fixed: they read <export folder> now, and the Chrome finder builds its candidates from the system's program folders. A test looks for drive paths in every text file of the repo |
+| Low | The workflow named its actions by mutable tag | Fixed: actions/checkout and actions/setup-node are pinned by the commit hash of v4.4.0, from the two git ls-remote calls the task names, with the version in a comment |
+
+### Code
+
+| Severity | Finding | Result |
+|---|---|---|
+| Low | The walk treats ASCII whitespace only as the space before a hash: the old regex also cut after a non-breaking space | Accepted: compose files are ASCII, and the walk respects quotes, which the old regex did not (it cut a # inside "…" when whitespace stood before it). Recorded |
+| Low | maybeGunzip now gives partial bytes back when the stream breaks, instead of letting a raw stream error out | Improvement: the size and checksum checks refuse them with the short sentence, as every wrong file does |
+| Low | A view that brings one limit only keeps the person's own for the other | Recorded: viewLimitsOf merges the file's numbers with the person's own, so a partial file changes only what it holds |
+| Low | fromFile grew an optional knowledge argument | Backwards compatible; the knowledge is passed where it is at hand (the saved drawing after the environment loads, a file opened in the environment, a view opened), and the page's own example passes none. The old calls and tests stand |
+| Low | The drive-path test walks the working tree instead of asking git | Recorded: .git, node_modules and the picture and packed files are skipped, so every tracked text file is watched, and a stray text file too. The dev server attack fixture builds its drive path at runtime, so no literal stands in the repo |
+| Low | The browser checks could have added production hooks | None: they reuse the ?debug export hook that was already there |
+
+### Checks
+
+- `npm test`: 496 tests, 478 pass, 0 fail, 18 skipped on Windows with Node 24. The skips are the oracle and export
+  tests that need the real export folder named, as they always were.
+- `npm run e2e`: all checks pass, run.mjs and requests.mjs alike, in headless Chrome: the view limits (question, line,
+  "Use mine", Undo, empty page), the page policy (meta first, the same as the server, no referrer, the worker and the
+  ranking still run, no console error), and the old tour.
+- The two `git ls-remote` calls of the task, for actions/checkout and actions/setup-node: v4.4.0 in both, pinned by
+  commit hash.
+- Not tested in Firefox or Safari. Linux, macOS and Node 22 run in CI only and have not run yet.
+
 ## Unreleased: the page shows what the new answers say, task 64, 2026-12-23
 
 Task 63 gave `update` and `near` their `own` and `own_urgent` counts and the product search its joined `also`

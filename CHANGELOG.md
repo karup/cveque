@@ -295,6 +295,7 @@ The nine corrections of 22 December, after the checkpoint commit:
 
 ### Fixed
 
+- Task 62, the findings of the independent security review: a view's limits hold for that view only and Undo brings them back, "Copy as text" guards every cell, the page carries its own content policy and no referrer, a compose file with a long line of spaces or hash marks is read in one walk, saved drawings take only safe ids and kinds looked up without built-in members, a packed data file is unpacked piece by piece within the cap, the foot credits the data, no machine path stands in the repo, and the workflow actions are pinned by commit hash.
 - The page repairs of task 45: "Start again" keeps its Undo and the first page
   comes back; the compare redraws on a new axis; the header holds one line from
   601 to 1440 with the logo whole, the date in the foot below 1100 and a fade

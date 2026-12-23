@@ -155,8 +155,13 @@ export function environmentFileName(date = new Date()) {
  * dangling connections are removed and mentioned in notes. Gives
  * {drawing, notes}. The sequence number of the drawing is not saved; it is
  * counted from the ids, so a drawing built with addSystem comes back whole.
+ *
+ * The knowledge may be given (task 62): then a system whose kind the
+ * knowledge does not know, and the format does not reserve for itself
+ * ("internet", "box"), gets a note. The drawing still opens, with the plain
+ * box icon; the note only says that the kind is unknown.
  */
-export function fromFile(text) {
+export function fromFile(text, knowledge = null) {
   if (text.length > MAX_FILE_LENGTH) throw new Error('That file is too large');
   let file;
   try {
@@ -194,11 +199,28 @@ export function fromFile(text) {
     }
     system.uses = uses;
   }
+  // A kind the knowledge does not know gets a note, so a drawing with an
+  // unknown kind opens and says what it does not know (task 62).
+  if (knowledge) {
+    for (const system of systems) {
+      if (system.kind === INTERNET || system.kind === 'box') continue;
+      if (!knowledge.get(system.kind)) {
+        notes.push(`The kind of ${system.name} is not known: ${system.kind}`);
+      }
+    }
+  }
   return { drawing: { systems, seq: seqOf(systems) }, notes: capNotes(notes) };
 }
 
 // One row of the file as a system, or a short Error. ids collects the ids
 // seen so far, so twice the same id is refused.
+//
+// The id and the kind take only [A-Za-z0-9_.:-], 1 to 64 characters (task
+// 62): a name like "constructor" or "toString" is plain text then, and no
+// lookup can reach a built-in member through it. "__proto__" stays refused
+// as an id, as it always was.
+const SAFE_NAME_RE = /^[A-Za-z0-9_.:-]+$/;
+
 function readSystem(row, at, ids) {
   if (!row || typeof row !== 'object' || Array.isArray(row)) {
     throw new Error(`System ${at + 1} in that file is not valid`);
@@ -209,6 +231,9 @@ function readSystem(row, at, ids) {
   if (row.id.length > MAX_FIELD) {
     throw new Error(`System ${at + 1} in that file has an id that is too long`);
   }
+  if (!SAFE_NAME_RE.test(row.id)) {
+    throw new Error(`System ${at + 1} in that file has no valid id`);
+  }
   if (ids.has(row.id)) throw new Error('Two systems in that file share an id');
   ids.add(row.id);
   if (typeof row.kind !== 'string' || !row.kind) {
@@ -216,6 +241,9 @@ function readSystem(row, at, ids) {
   }
   if (row.kind.length > MAX_FIELD) {
     throw new Error(`System ${row.id} has a kind that is too long`);
+  }
+  if (!SAFE_NAME_RE.test(row.kind)) {
+    throw new Error(`System ${row.id} has no valid kind`);
   }
   if (typeof row.name !== 'string' || !row.name) {
     throw new Error(`System ${row.id} has no name`);
@@ -339,6 +367,29 @@ function versionOf(image) {
   return match ? match[1] : null;
 }
 
+// The comment of one line, cut in a single walk of the line with quotes
+// respected (task 62): a # inside "…" or '…' is part of the value, and a
+// comment starts at a # that stands after whitespace, as the old
+// /\s+#.*$/ did. The walk is one pass over the line, so a line of a million
+// spaces or hash marks costs a million steps and not a million squared: the
+// old regex tried a match at every position and froze the page.
+function stripComment(raw) {
+  let quote = null;
+  let prevSpace = false;
+  for (let i = 0; i < raw.length; i += 1) {
+    const ch = raw[i];
+    if (quote) {
+      if (ch === quote) quote = null;
+    } else if (ch === '"' || ch === "'") {
+      quote = ch;
+    } else if (ch === '#' && prevSpace) {
+      return raw.slice(0, i);
+    }
+    prevSpace = ch === ' ' || ch === '\t' || ch === '\f' || ch === '\v' || ch === '\r';
+  }
+  return raw;
+}
+
 // Read the services of a compose file, as the prototype's parser does:
 // names, image, depends_on (as a list and as a map), and whether ports are
 // set. Line ends of any kind, comments and inline comments are handled. A
@@ -350,7 +401,7 @@ function parseCompose(text) {
   let inServices = false;
   let indent = 0;
   for (const raw of String(text ?? '').split(/\r?\n/)) {
-    const line = raw.replace(/\s+#.*$/, '');
+    const line = stripComment(raw);
     if (!line.trim() || /^\s*#/.test(line)) continue;
     const at = line.search(/\S/);
     if (at === 0) {

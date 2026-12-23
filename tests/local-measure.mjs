@@ -2,7 +2,7 @@
 // load and parse the scores, rank 10,000 CVEs, one search, and the memory.
 // Run it with the export named:
 //
-//   CVEQUE_EXPORT=work\export node tests/local-measure.mjs
+//   CVEQUE_EXPORT=<export folder> node tests/local-measure.mjs
 //
 // It never touches the network: the fetch stand-in reads the folder.
 

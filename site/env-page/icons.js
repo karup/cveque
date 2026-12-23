@@ -158,7 +158,9 @@ export function logoForName(products, name) {
   const squashed = q.replace(/\s+/g, '_');
   for (const product of products) {
     if (!product || !product.id) continue;
-    const logo = PRODUCT_LOGOS[product.id];
+    // hasOwn, so a product id of "constructor" or "toString" finds no logo
+    // through a built-in member (task 62)
+    const logo = Object.hasOwn(PRODUCT_LOGOS, product.id) ? PRODUCT_LOGOS[product.id] : null;
     if (!logo) continue;
     if (String(product.name || '').trim().toLowerCase() === q) return logo;
     if (String(product.id).toLowerCase() === squashed) return logo;

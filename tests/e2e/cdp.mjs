@@ -7,10 +7,16 @@ import os from 'node:os';
 import path from 'node:path';
 
 export function findChrome() {
+  // The Chrome of the machine: the standard places of Windows, built from the
+  // program folders the system names (so a Chrome that is not on C: is found
+  // too), then the Chrome of the user, then the usual places of macOS and
+  // Linux. No path of one machine stands in the repo (task 62).
+  const chromeUnder = (root) =>
+    root ? path.join(root, 'Google', 'Chrome', 'Application', 'chrome.exe') : null;
   const candidates = [
     process.env.CHROME_PATH,
-    'C:/Program Files/Google/Chrome/Application/chrome.exe',
-    'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
+    chromeUnder(process.env['PROGRAMFILES']),
+    chromeUnder(process.env['PROGRAMFILES(X86)']),
     process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'Google/Chrome/Application/chrome.exe') : null,
     '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
     '/usr/bin/google-chrome',

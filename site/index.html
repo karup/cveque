@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
 <meta name="color-scheme" content="light dark">
@@ -303,6 +305,7 @@
             </label>
           </div>
         </div>
+        <p class="view-limits" id="view-limits" hidden></p>
         <div class="plot-wrap" id="results-plot"></div>
         <p class="pr unscored-note" id="unscored-note"></p>
         <details class="terms">
@@ -351,6 +354,11 @@
   <span class="foot-date" id="data-from-foot"></span>
   <span><span id="privacy-note"></span> Built on <a href="https://github.com/TURROKS/CVE_Prioritizer">CVE_Prioritizer</a> by Mario Rojas Chinchilla (BSD 3-Clause). CVE is a trademark of The MITRE Corporation. CVEQue is not affiliated with MITRE or the CVE Program.</span>
   <span id="notice"></span>
+  <details class="credits">
+    <summary>Data and credits</summary>
+    <p>This product uses data from the NVD API but is not endorsed or certified by the NVD.</p>
+    <p><a href="https://www.first.org/epss" rel="noopener noreferrer">EPSS by FIRST</a>. Known exploited vulnerabilities by CISA. OSV, with advisories of the GitHub Advisory Database under CC BY 4.0. Logos are trademarks of their owners.</p>
+  </details>
 </footer>
 </body>
 </html>

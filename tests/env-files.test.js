@@ -466,3 +466,97 @@ test('the saved environment name carries the local day (task 61)', () => {
   assert.equal(environmentFileName(evening), 'cveque-environment-2026-12-22.json');
   assert.equal(environmentFileName(new Date(2026, 0, 5, 8, 0)), 'cveque-environment-2026-01-05.json');
 });
+
+// --- task 62: the findings of the independent security review ------------
+
+test('a compose line of a million spaces or hash marks is read in one walk', () => {
+  // The old regex tried a match at every position of the line, so a line of
+  // a million spaces was a million squared steps and froze the page. The
+  // walk is one pass: both shapes cost a million steps, not a million
+  // squared, and the file stays under the limit of readCompose.
+  const big = MAX_FILE_LENGTH - 64;
+  let began = performance.now();
+  const spaces = readCompose('services:\n' + ' '.repeat(big), knowledge);
+  let ms = performance.now() - began;
+  assert.deepEqual(spaces.drawing.systems, [], 'a line of spaces holds no service');
+  assert.ok(ms < 200, 'a line of a million spaces took ' + Math.round(ms) + 'ms');
+  began = performance.now();
+  const hashes = readCompose('#'.repeat(big), knowledge);
+  ms = performance.now() - began;
+  assert.deepEqual(hashes.drawing.systems, [], 'a line of hash marks holds no service');
+  assert.ok(ms < 200, 'a line of a million hash marks took ' + Math.round(ms) + 'ms');
+});
+
+test('a # inside quotes is part of the value, a # after them is a comment', () => {
+  // the walk respects quotes: a # inside "…" is not a comment
+  const quoted = readCompose('services:\n  web:\n    image: "nginx # not a comment"\n', knowledge);
+  const web = quoted.drawing.systems.find((s) => s.kind === 'nginx');
+  assert.ok(web, 'the image is the nginx, the # and all');
+  assert.equal(web.version, null);
+  // a comment after a quoted value is cut, as before
+  const after = readCompose('services:\n  web:\n    image: "nginx" # behind it\n', knowledge);
+  const web2 = after.drawing.systems.find((s) => s.kind === 'nginx');
+  assert.ok(web2);
+  assert.equal(web2.version, null);
+  // a # with no whitespace before it is no comment, as the old regex had it
+  const tight = readCompose('services:\n  web:\n    image: nginx#tag\n', knowledge);
+  const web3 = tight.drawing.systems.find((s) => s.kind === 'nginx');
+  assert.ok(web3);
+});
+
+test('a saved drawing takes only safe ids and kinds (task 62)', () => {
+  // a built-in member name is plain text now: it passes the character set
+  const builtins = file([
+    { id: 'constructor', kind: 'toString', name: 'x', version: null, uses: [] },
+    { id: 't2', kind: '__proto__', name: 'y', version: null, uses: [] },
+  ]);
+  const { drawing } = fromFile(builtins);
+  assert.equal(drawing.systems[0].id, 'constructor');
+  assert.equal(drawing.systems[0].kind, 'toString');
+  assert.equal(drawing.systems[1].kind, '__proto__');
+  // names outside [A-Za-z0-9_.:-] are refused
+  const spaceId = file([{ id: 'a b', kind: 'nginx', name: 'x', uses: [] }]);
+  assert.throws(() => fromFile(spaceId), /no valid id/);
+  const slashId = file([{ id: 'a/b', kind: 'nginx', name: 'x', uses: [] }]);
+  assert.throws(() => fromFile(slashId), /no valid id/);
+  const spaceKind = file([{ id: 't1', kind: 'con structor', name: 'x', uses: [] }]);
+  assert.throws(() => fromFile(spaceKind), /no valid kind/);
+  const bangKind = file([{ id: 't1', kind: 'nginx!', name: 'x', uses: [] }]);
+  assert.throws(() => fromFile(bangKind), /no valid kind/);
+  // the character set takes 1 to 64 characters
+  const atLimit = file([
+    { id: 'x'.repeat(64), kind: 'k'.repeat(64), name: 'x', version: 'v'.repeat(64), uses: [] },
+  ]);
+  assert.doesNotThrow(() => fromFile(atLimit));
+  const emptyId = file([{ id: '', kind: 'nginx', name: 'x', uses: [] }]);
+  assert.throws(() => fromFile(emptyId), /no valid id/);
+  // __proto__ stays refused as an id, as it always was
+  const proto = file([{ id: '__proto__', kind: 'nginx', name: 'x', uses: [] }]);
+  assert.throws(() => fromFile(proto), /no valid id/);
+});
+
+test('a drawing with an unknown kind opens with a note (task 62)', () => {
+  const text = file([
+    { id: 't1', kind: 'mystery', name: 'Thing', version: null, uses: [] },
+    { id: 't2', kind: 'nginx', name: 'Web', version: null, uses: [] },
+    { id: 't3', kind: 'internet', name: 'Internet', version: null, uses: [] },
+  ]);
+  // without the knowledge there is no note, as before
+  const plain = fromFile(text);
+  assert.deepEqual(plain.notes, []);
+  assert.equal(plain.drawing.systems[0].kind, 'mystery');
+  // with it, the unknown kind gets a note; the known kind and the reserved
+  // kinds ("internet", "box") say nothing
+  const told = fromFile(text, knowledge);
+  assert.ok(told.notes.some((n) => n.includes('mystery')), told.notes.join('|'));
+  assert.ok(!told.notes.some((n) => n.includes('Web')), 'a known kind says nothing');
+  assert.ok(!told.notes.some((n) => n.includes('Internet')), 'the internet is reserved');
+  // the built-in member names are unknown kinds too: a note, and the drawing
+  // still opens
+  const builtins = fromFile(
+    file([{ id: 't1', kind: 'constructor', name: 'C', version: null, uses: [] }]),
+    knowledge
+  );
+  assert.equal(builtins.drawing.systems[0].kind, 'constructor');
+  assert.ok(builtins.notes.some((n) => n.includes('constructor')));
+});

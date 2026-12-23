@@ -281,6 +281,8 @@ body.dragging .drop textarea{border-color:var(--ink)}
 
 footer{color:var(--ink-2);font-size:.9375rem;padding-block:0 2.5rem;display:grid;gap:.35rem}
 footer a{color:inherit}
+footer .credits summary{cursor:pointer}
+footer .credits p{margin:.35rem 0 0}
 
 /* hides content visually but keeps it in the accessibility tree */
 .visually-hidden:where(:not(:focus-within,:active)){
@@ -351,6 +353,8 @@ body[data-view] header.bar{padding-inline:32px;width:100%;max-width:none}
 .env-effect{color:var(--ink-2);margin-top:.6rem;display:flex;gap:.6rem;align-items:center;flex-wrap:nowrap}
 .env-effect .link{flex-shrink:0}
 .env-note{color:var(--ink-2);margin:.4rem 0 0;font-size:.9375rem}
+.view-limits{color:var(--ink-2);margin:.4rem 0 0;font-size:.9375rem}
+.view-limits .link{min-height:0;padding:0;display:inline;vertical-align:baseline}
 .env-head-acts{display:flex;gap:.25rem;flex-wrap:wrap;align-items:center}
 .quiet{border:0;background:none;color:var(--ink-2);font-weight:600;min-height:40px;padding:.4rem .8rem;border-radius:10px;cursor:pointer;white-space:nowrap}
 .quiet:hover{color:var(--ink);background:var(--sunk)}

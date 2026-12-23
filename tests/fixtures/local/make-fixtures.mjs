@@ -1,7 +1,7 @@
 // Cuts the fixture set for the local tests out of a real export, so the test
 // suite runs without the 700 MB folder. Run it with the export named:
 //
-//   CVEQUE_EXPORT=work\export node tests/fixtures/local/make-fixtures.mjs
+//   CVEQUE_EXPORT=<export folder> node tests/fixtures/local/make-fixtures.mjs
 //
 // It writes four files beside itself, all small:
 //

@@ -4,7 +4,7 @@
 // its product files) and of the second (the files are kept, so only the
 // judging runs again), and the memory. Run it with the export named:
 //
-//   CVEQUE_EXPORT=work\export3 node tests/local-measure-lookup.mjs
+//   CVEQUE_EXPORT=<export folder> node tests/local-measure-lookup.mjs
 //
 // It never touches the network: the fetch stand-in reads the folder, and the
 // 13 systems are read from mock/lookup-example.json, the page's own example.

@@ -24,7 +24,11 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)));
 export const SLOW_MS = 500;
 
-const CSP = [
+// The policy of the dev server, one directive per entry. The page carries the
+// same policy as a meta tag in its own head (site/index.html), without
+// frame-ancestors, which only works as a header; a test keeps the two the
+// same (tests/page-policy.test.js).
+export const CSP_DIRECTIVES = [
   "default-src 'self'",
   "script-src 'self'",
   "style-src 'self'",
@@ -36,7 +40,9 @@ const CSP = [
   "form-action 'none'",
   "frame-ancestors 'self'",
   "object-src 'none'",
-].join('; ');
+];
+
+export const CSP = CSP_DIRECTIVES.join('; ');
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',

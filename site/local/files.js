@@ -154,16 +154,47 @@ async function sha256Hex(bytes) {
 // by itself. These bytes still arrive packed only when something in the middle
 // did not; then the gzip magic (1f 8b) says so and DecompressionStream opens
 // them. Nothing else is unpacked: the format itself is plain little endian.
+//
+// The unpacking reads the stream piece by piece and stops at the cap, as
+// readCapped does for a plain body (task 62): a packed file that unpacks past
+// the cap fails at the piece that passes it, so a gzip bomb can never fill the
+// page's memory before its size is known.
 async function maybeGunzip(bytes, maxFileBytes) {
   if (bytes.length < 2 || bytes[0] !== 0x1f || bytes[1] !== 0x8b) return bytes;
   if (typeof DecompressionStream !== 'function') {
     fail(ERROR_CODES.INTERNAL, 'This browser cannot unpack a packed data file.');
   }
   const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
-  const buf = await new Response(stream).arrayBuffer();
-  const out = new Uint8Array(buf);
-  if (out.byteLength > maxFileBytes) {
-    fail(ERROR_CODES.VALIDATION, 'A data file is larger than the page allows.');
+  const reader = stream.getReader();
+  const chunks = [];
+  let read = 0;
+  for (;;) {
+    let piece;
+    try {
+      const result = await reader.read();
+      if (result.done) break;
+      piece = result.value;
+    } catch {
+      // the stream broke: what came so far is all there is, and the size and
+      // checksum checks below refuse it unless it is whole
+      break;
+    }
+    read += piece.byteLength;
+    if (read > maxFileBytes) {
+      try {
+        await reader.cancel();
+      } catch {
+        // the stream is already gone; the error below is the one that matters
+      }
+      fail(ERROR_CODES.VALIDATION, 'A data file is larger than the page allows.');
+    }
+    chunks.push(piece);
+  }
+  const out = new Uint8Array(read);
+  let at = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, at);
+    at += chunk.byteLength;
   }
   return out;
 }

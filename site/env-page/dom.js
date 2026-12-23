@@ -130,9 +130,11 @@ export function sign(glyphKind, n) {
 }
 
 // Which kind of icon a system gets: its filled logo, the role's or its own line
-// path, or a plain box. Never letters.
+// path, or a plain box. Never letters. The logo is looked up with hasOwn, so
+// a kind like "constructor" or "toString" is an unknown kind and gets the
+// plain box, never a built-in member (task 62).
 export function iconKindFor(kind, roleIcons) {
-  if (PRODUCT_LOGOS[kind]) return 'logo';
+  if (Object.hasOwn(PRODUCT_LOGOS, kind)) return 'logo';
   if (roleIcons && roleIcons.get(kind)) return 'line';
   return 'box';
 }
@@ -204,6 +206,8 @@ export function initialsOf(name) {
 // One icon function for the whole page: the product's logo when the
 // environment data knows the product by its name or a CPE name, else the line
 // icon of its kind, else the initials of its name. sources: {logoFor, lineIcons}.
+// The logo is looked up with hasOwn, so a name of a built-in member is no
+// logo (task 62).
 export function rowIconNode(name, kind, sources = {}) {
   const box = el('span', 'icon');
   box.setAttribute('aria-hidden', 'true');

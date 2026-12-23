@@ -228,7 +228,9 @@ export function createStore({
       return;
     }
     try {
-      const loaded = fromFile(raw);
+      // the knowledge is passed when it is loaded, so a saved drawing with an
+      // unknown kind opens with a note (task 62)
+      const loaded = fromFile(raw, state.knowledge);
       state.drawing = loaded.drawing;
       state.notes = loaded.notes;
       state.broken = null;

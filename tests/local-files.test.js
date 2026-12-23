@@ -244,6 +244,64 @@ test('packed bytes are unpacked with DecompressionStream, then checked like any 
   await assert.rejects(files2.getFile(scoresName), isLocal('validation'));
 });
 
+test('a packed file over the cap is stopped while it is unpacked (task 62)', async () => {
+  // The unpacking reads the stream piece by piece and stops at the cap, as a
+  // plain body is: a stream that would go on for ever is stopped near the cap
+  // instead of filling the memory before its size is known.
+  const real = globalThis.DecompressionStream;
+  let yielded = 0;
+  globalThis.DecompressionStream = function endlessGzip() {
+    return {
+      writable: new WritableStream({
+        write() {
+          // the packed bytes go in; the stand-in unpacks nothing
+        },
+      }),
+      readable: new ReadableStream({
+        pull(controller) {
+          yielded++;
+          controller.enqueue(new Uint8Array(600).fill(1));
+        },
+      }),
+    };
+  };
+  try {
+    const scores = buildScores([row(0)]);
+    const scoresName = 'scores.0123456789abcdef.bin';
+    const index = buildIndex({
+      [scoresName]: { bytes: scores.length, sha256: await sha256Hex(scores) },
+    });
+    // the packed bytes carry the gzip magic, so the reader unpacks them
+    const packed = new Uint8Array([0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 0]);
+    const server = memoryServer([['index.json', index], [scoresName, packed]]);
+    const files = createDataFiles({
+      fetch: server.fetch,
+      baseUrl: BASE,
+      maxFileBytes: 1000,
+    });
+    await files.loadIndex();
+    await assert.rejects(files.getFile(scoresName), isLocal('validation'));
+    // the read stopped near the cap instead of draining the endless stream
+    // (which would hang); the bound is generous but far below "forever"
+    assert.ok(yielded <= 5, 'the unpacking stopped early, after ' + yielded + ' pieces');
+  } finally {
+    globalThis.DecompressionStream = real;
+  }
+});
+
+test('a real gzip bomb is refused at the cap (task 62)', async () => {
+  const scoresName = 'scores.0123456789abcdef.bin';
+  const index = buildIndex({
+    [scoresName]: { bytes: 100, sha256: 'a'.repeat(64) },
+  });
+  // packed small, unpacks to 5 MB: over the cap of 1000 bytes
+  const packed = await gzip(new Uint8Array(5 * 1024 * 1024));
+  const server = memoryServer([['index.json', index], [scoresName, packed]]);
+  const files = createDataFiles({ fetch: server.fetch, baseUrl: BASE, maxFileBytes: 1000 });
+  await files.loadIndex();
+  await assert.rejects(files.getFile(scoresName), isLocal('validation'));
+});
+
 test('the cache remembers verified files and the reader never re-asks', async () => {
   const { scores, scoresName, server } = await fixtureSet();
   const cache = new Map();

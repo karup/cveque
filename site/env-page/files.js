@@ -83,7 +83,9 @@ export function createFiles(ctx) {
       const text = await file.text();
       if (isSavedEnv(text)) {
         try {
-          const loaded = fromFile(text);
+          // the knowledge is passed when it is loaded, so a saved drawing
+          // with an unknown kind opens with a note (task 62)
+          const loaded = fromFile(text, ctx.knowledge());
           ctx.setDrawing(() => loaded.drawing, file.name + ' opened');
           // the notes of the file stand after the change they came with (task 61)
           if (loaded.notes.length) {

@@ -17,6 +17,8 @@ import { readStored, writeStored } from './keys.js';
 import { PRIVACY_NOTE } from './privacy.js';
 import { toFile, fromFile, environmentFileName } from './env/files.js';
 import { buildViewFile, readViewFile, isViewFile, viewFileName } from './viewfile.js';
+import { viewLimitsOf, limitsDiffer, limitsLine, askQuestion } from './view-limits.js';
+import { tableText } from './table-text.js';
 import { findingsTable } from './export.js';
 import {
   extractCves,
@@ -94,6 +96,10 @@ const state = {
   invalid: [],
   summary: null,
   thresholds: { cvss_threshold: 6.0, epss_threshold: 0.2 },
+  // the person's own limits: what the storage holds, or the defaults. A view
+  // file may bring limits of its own; they stand beside these and are never
+  // saved over them (task 62).
+  ownThresholds: { cvss_threshold: 6.0, epss_threshold: 0.2 },
   groups: new Set(),
   text: '',
   sort: { column: 'priority', direction: 'asc' },
@@ -199,19 +205,24 @@ function chevron() {
 function readSettings() {
   try {
     const raw = readStored(window.localStorage, SETTINGS_KEY);
-    if (!raw) return;
-    const saved = JSON.parse(raw);
-    if (typeof saved.cvss_threshold === 'number' && saved.cvss_threshold >= 0 && saved.cvss_threshold <= 10) {
-      state.thresholds.cvss_threshold = saved.cvss_threshold;
+    if (raw) {
+      const saved = JSON.parse(raw);
+      if (typeof saved.cvss_threshold === 'number' && saved.cvss_threshold >= 0 && saved.cvss_threshold <= 10) {
+        state.thresholds.cvss_threshold = saved.cvss_threshold;
+      }
+      if (typeof saved.epss_threshold === 'number' && saved.epss_threshold >= 0 && saved.epss_threshold <= 1) {
+        state.thresholds.epss_threshold = saved.epss_threshold;
+      }
+      // a saved cvss_version (an old setting, 2, 3 or 4) is ignored, not an
+      // error: the files hold one selection per CVE and the page uses it.
     }
-    if (typeof saved.epss_threshold === 'number' && saved.epss_threshold >= 0 && saved.epss_threshold <= 1) {
-      state.thresholds.epss_threshold = saved.epss_threshold;
-    }
-    // a saved cvss_version (an old setting, 2, 3 or 4) is ignored, not an
-    // error: the files hold one selection per CVE and the page uses it.
   } catch {
     // private mode or corrupt value: defaults stand
   }
+  // the person's own limits are what the storage holds, the defaults when it
+  // holds nothing (task 62): a view's own limits are compared against these
+  // and never written over them
+  state.ownThresholds = { ...state.thresholds };
 }
 
 function writeSettings() {
@@ -647,7 +658,11 @@ function fmtPercent(value) {
 
 function setThreshold(patch, rescore) {
   Object.assign(state.thresholds, patch);
+  // a change the person makes in the fields is the person's own: it is saved
+  // as before, and it ends any view's own limits (task 62)
+  state.ownThresholds = { ...state.thresholds };
   writeSettings();
+  updateViewLimitsLine();
   // a commit (request scheduled) is a new reference point for bad values
   if (rescore) state.thresholdSnapshot = { ...state.thresholds };
   drawPlots();
@@ -740,7 +755,10 @@ function applyThresholdInput(input, rescore) {
     window.clearTimeout(rescoreTimer);
     if (state.thresholdSnapshot) {
       Object.assign(state.thresholds, state.thresholdSnapshot);
-      writeSettings();
+      // the limits of a view are never written to localStorage: the write
+      // stands only when the limits are the person's own again (task 62)
+      if (!limitsDiffer(state.thresholds, state.ownThresholds)) writeSettings();
+      updateViewLimitsLine();
       drawPlots();
     }
     return;
@@ -748,6 +766,41 @@ function applyThresholdInput(input, rescore) {
   const value = Number(input.value);
   if (input.id === 'cvss-thr') setThreshold({ cvss_threshold: value }, rescore);
   else setThreshold({ epss_threshold: value / 100 }, rescore);
+}
+
+// The line beside the limits: while a view's own limits stand and differ
+// from the person's own, the page says so and offers "Use mine" (task 62).
+// It is built here and nowhere else, so the sentence and the button are the
+// same wherever the line is shown.
+function updateViewLimitsLine() {
+  const line = $('view-limits');
+  if (!line) return;
+  if (!limitsDiffer(state.thresholds, state.ownThresholds)) {
+    line.hidden = true;
+    line.replaceChildren();
+    return;
+  }
+  line.replaceChildren();
+  line.append(
+    document.createTextNode(
+      limitsLine(state.thresholds.cvss_threshold, state.thresholds.epss_threshold) + ' '
+    )
+  );
+  const mine = el('button', 'link', 'Use mine');
+  mine.type = 'button';
+  mine.addEventListener('click', useMyLimits);
+  line.append(mine);
+  line.hidden = false;
+}
+
+// "Use mine": the person's own limits come back, as if they had been typed.
+// The view's limits were never saved, so nothing is written here.
+function useMyLimits() {
+  Object.assign(state.thresholds, state.ownThresholds);
+  syncThresholdControls();
+  updateViewLimitsLine();
+  if (state.rows.length) scheduleRescore();
+  announce('Your limits are back.');
 }
 
 // --- map --------------------------------------------------------------
@@ -1598,9 +1651,8 @@ function tableCsv(header, rows) {
   return [header.map(exportCell).join(','), ...rows.map((r) => r.map(exportCell).join(','))].join('\r\n') + '\r\n';
 }
 
-function tableText(header, rows) {
-  return [header.join('\t'), ...rows.map((r) => r.join('\t'))].join('\n');
-}
+// tableText (the cells as text, guarded like the CSV cells) comes from
+// site/table-text.js, so its guard has unit tests of its own (task 62).
 
 const LIST_HEADER = ['Priority', 'CVE', 'Vendor', 'Product', 'CVSS', 'EPSS', 'Status'];
 
@@ -1802,9 +1854,10 @@ function saveEnvironment() {
 }
 
 // Open a view file: replace what is there (asked in the page, and undoable for
-// the drawing and the CVE list), then judge it with the data of the day.
+// the drawing, the CVE list and the limits), then judge it with the data of
+// the day.
 let pendingView = null; // the view file waiting for the answer
-let viewUndo = null; // { drawing, cves, view } to restore on undo
+let viewUndo = null; // { drawing, cves, view, limits } to restore on undo
 
 function askOpenView(text) {
   let v;
@@ -1817,7 +1870,11 @@ function askOpenView(text) {
   const st = envPage && envPage.store ? envPage.store.state : null;
   const hasEnv = !!(st && st.drawing.systems.some((s) => s.kind !== 'internet'));
   const hasList = !!(state.rows && state.rows.length) || !!($('cve-text') && $('cve-text').value.trim());
-  if (!hasEnv && !hasList) {
+  // A file that changes the limits changes the page even when it is empty,
+  // so an empty page asks too, and the question names the limits (task 62).
+  const limits = viewLimitsOf(v.options, state.ownThresholds);
+  const changesLimits = limitsDiffer(limits, state.ownThresholds);
+  if (!hasEnv && !hasList && !changesLimits) {
     applyOpenView(v);
     return true;
   }
@@ -1833,7 +1890,11 @@ function showViewAsk() {
   bar.id = 'view-ask';
   bar.setAttribute('role', 'alertdialog');
   bar.setAttribute('aria-labelledby', 'view-ask-q');
-  const q = el('p', 'view-ask-q', 'This view holds your systems, versions and CVE list. Replace your systems and list with it? Replacing can be undone.');
+  // the question names the limits of the file when they differ from the
+  // person's own (task 62)
+  const limits = pendingView ? viewLimitsOf(pendingView.options, state.ownThresholds) : null;
+  const named = limits && limitsDiffer(limits, state.ownThresholds) ? limits : null;
+  const q = el('p', 'view-ask-q', askQuestion(named));
   q.id = 'view-ask-q';
   const rep = el('button', 'btn', 'Replace');
   rep.type = 'button';
@@ -1864,24 +1925,26 @@ function answerViewAsk(mode) {
 }
 
 function applyOpenView(v) {
-  // remember what is there, so undo brings it back: the drawing and the list
+  // remember what is there, so undo brings it back: the drawing, the list
+  // and the limits (task 62)
   const st = envPage && envPage.store ? envPage.store.state : null;
   viewUndo = {
     drawing: st ? JSON.parse(JSON.stringify(st.drawing)) : null,
     cves: $('cve-text') ? $('cve-text').value : '',
     view: document.body.dataset.view,
+    limits: { ...state.thresholds },
   };
-  if (v.options) {
-    if (typeof v.options.cvss_threshold === 'number') state.thresholds.cvss_threshold = v.options.cvss_threshold;
-    if (typeof v.options.epss_threshold === 'number') state.thresholds.epss_threshold = v.options.epss_threshold;
-    // a saved cvss_version (an old view file, 2, 3 or 4) is ignored, not an
-    // error: the files hold one selection per CVE and the page uses it.
-    writeStored(window.localStorage, SETTINGS_KEY, JSON.stringify(state.thresholds));
-  }
+  // The limits of the view hold for this view only: the numbers the file
+  // brings, the person's own for the rest, and never written to localStorage
+  // (task 62). The line stands while they differ from the person's own.
+  Object.assign(state.thresholds, viewLimitsOf(v.options, state.ownThresholds));
+  updateViewLimitsLine();
+  syncThresholdControls();
   if (v.environment) {
     let restored = null;
     try {
-      restored = fromFile(JSON.stringify(v.environment)).drawing;
+      const knowledge = envPage && envPage.store ? envPage.store.state.knowledge : null;
+      restored = fromFile(JSON.stringify(v.environment), knowledge).drawing;
     } catch {
       restored = null;
     }
@@ -1923,6 +1986,13 @@ function undoView() {
     envPage.ctx.setDrawing(() => drawing, 'the view was undone');
   }
   if ($('cve-text')) $('cve-text').value = viewUndo.cves;
+  // undo brings the limits back too, so the view's own limits never outlive
+  // the undo (task 62)
+  if (viewUndo.limits) {
+    Object.assign(state.thresholds, viewUndo.limits);
+    syncThresholdControls();
+    updateViewLimitsLine();
+  }
   if (viewUndo.view) window.location.hash = '#' + viewUndo.view;
   viewUndo = null;
   hideViewUndo();

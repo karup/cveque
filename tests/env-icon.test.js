@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { iconKindFor, lum, logoFill, contrastTo } from '../site/env-page/dom.js';
+import { logoForName } from '../site/env-page/icons.js';
 import { makeKnowledge } from '../site/env/knowledge.js';
 
 const environment = JSON.parse(
@@ -38,6 +39,27 @@ test('every kind in the knowledge gets an icon, never letters', () => {
 test('an unknown kind falls back to a box, not letters', () => {
   const k = iconKindFor('not-a-real-kind', new Map());
   assert.equal(k, 'box');
+});
+
+test('a built-in member name is no logo, it is the plain box (task 62)', () => {
+  // "constructor", "toString" and the rest are members of Object, so a bare
+  // PRODUCT_LOGOS[kind] would find one and try to draw it. The lookup is a
+  // hasOwn now: these kinds are unknown kinds, and get the plain box.
+  for (const kind of ['constructor', 'toString', '__proto__', 'valueOf', 'hasOwnProperty']) {
+    assert.equal(iconKindFor(kind, new Map()), 'box', kind + ' must be the plain box');
+  }
+  // a real logo is still a logo
+  assert.equal(iconKindFor('nginx', new Map()), 'logo');
+});
+
+test('logoForName finds no logo through a built-in member (task 62)', () => {
+  const evil = logoForName(
+    [{ id: 'constructor', name: 'Constructor Thing', cpe: [] }],
+    'Constructor Thing'
+  );
+  assert.equal(evil, null, 'a product named after a built-in member has no logo');
+  const found = logoForName([{ id: 'nginx', name: 'nginx', cpe: [] }], 'nginx');
+  assert.ok(found, 'a real product keeps its logo');
 });
 
 test('the lightness of a logo colour, as in the prototype', () => {
