@@ -32,11 +32,13 @@ export function reachText(reach, byId) {
 export function versionField(ctx, st, system, opts = {}) {
   const ver = el('input');
   ver.type = 'text';
-  ver.inputMode = 'decimal';
-  // The example fits the product: the lookup's version_example, or the
-  // product's versions.example; none of them means no example at all.
+  // No inputMode hint: a version can be a build number a person types ("Build
+  // 11305", "version 1.2"), so the field takes any text, not digits alone, and
+  // the drawing keeps it as typed (task 64).
   const info = st.systemInfo && st.systemInfo.get(system.id);
   const entry = st.knowledge && st.knowledge.get(system.kind);
+  // The example fits the product: the lookup's version_example, or the
+  // product's versions.example; none of them means no example at all.
   const example =
     (info && info.version_example) ||
     (entry && entry.versions && entry.versions.example) ||

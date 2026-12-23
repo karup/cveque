@@ -35,3 +35,27 @@ export function repairsText(v) {
   if (typeof v.maybe === 'number' && v.maybe > 0) s += ', ' + v.maybe + ' to check by hand';
   return s;
 }
+
+// The quiet second sentence of the advised version (task 64): how many known
+// CVEs the version the advice names has itself, and how many of those are
+// urgent (P1+ or P1). An own field that is not there at all means the library
+// gave no own counts, so nothing is said. own null means the data cannot say:
+// a "later than" with no later version in the data yet. The urgent clause,
+// when there is one, stands after the first ", " of the sentence (the base
+// never carries a comma), so the display can colour what follows it in the P1
+// colour (site/env-page/dom.js, ownSentence).
+export function ownText(v) {
+  if (!v || v.own === undefined) return '';
+  if (v.own === null) {
+    return v.later_than
+      ? "No later version is in the data yet: look at the vendor's page."
+      : '';
+  }
+  if (v.own === 0) return 'No known CVEs of its own.';
+  const base =
+    'It has ' + v.own + (v.own === 1 ? ' known CVE of its own' : ' known CVEs of its own');
+  if (typeof v.own_urgent === 'number' && v.own_urgent > 0) {
+    return base + ', ' + v.own_urgent + ' of them urgent.';
+  }
+  return base + '.';
+}

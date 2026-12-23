@@ -4,6 +4,7 @@
 // properties through the style object, which the strict CSP allows).
 
 import { PRODUCT_LOGOS } from './icons.js';
+import { ownText } from '../version-text.js';
 
 export const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -47,6 +48,27 @@ export function fmtDay(iso) {
 
 export function plural(n, word) {
   return n + ' ' + word + (n === 1 ? '' : 's');
+}
+
+// The quiet second sentence of the advised version (task 64), as the lists and
+// the drawing card show it. ownText (site/version-text.js) is the one place the
+// words are worked out; this only puts them on the page. The urgent clause,
+// when there is one, stands in the P1 colour: ownText keeps the base free of
+// commas, so the clause follows the first ", " and is split off here. Returns
+// null when the library gave nothing to say, so the caller appends nothing.
+export function ownSentence(v, className) {
+  const text = ownText(v);
+  if (!text) return null;
+  const node = el('span', className);
+  const urgent = !!v && typeof v.own_urgent === 'number' && v.own_urgent > 0;
+  const comma = urgent ? text.indexOf(', ') : -1;
+  if (comma !== -1) {
+    node.append(document.createTextNode(text.slice(0, comma + 1)));
+    node.append(el('span', 'own-urgent', text.slice(comma + 1)));
+  } else {
+    node.textContent = text;
+  }
+  return node;
 }
 
 // The priority glyphs, the same shapes as on the list page: a red diamond for

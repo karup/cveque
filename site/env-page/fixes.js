@@ -13,7 +13,7 @@
 // The open rows are kept between renders, so an answer arriving does not shut
 // what the reader has open.
 
-import { el, glyph, iconNode, plural, fmtDate } from './dom.js';
+import { el, glyph, iconNode, plural, fmtDate, ownSentence } from './dom.js';
 import { judge, inOrder } from '../env/brain.js';
 import { INTERNET } from '../env/graph.js';
 import { canSentence } from '../env/does.js';
@@ -193,6 +193,10 @@ export function createFixes(ctx) {
       const to = updateText(info.update);
       const rep = repairsText(info.update);
       text.append(el('span', 'fix-head-update', rep ? to + ': ' + rep : to));
+      // the quiet second sentence of task 64: how many known CVEs the advised
+      // version has of its own, the urgent part in the P1 colour
+      const own = ownSentence(info.update, 'fix-head-own');
+      if (own) text.append(own);
     }
     if (reach) text.append(el('span', 'fix-head-reach', reach));
     head.append(text);

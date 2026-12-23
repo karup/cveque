@@ -434,7 +434,7 @@ body[data-view] header.bar{padding-inline:32px;width:100%;max-width:none}
 .fix-group-head{display:flex;align-items:center;gap:12px}
 .fix-head-text{flex:1;min-width:0;display:grid;gap:1px}
 .fix-head-name{font-weight:650;overflow-wrap:anywhere}
-.fix-head-update,.fix-head-reach{color:var(--ink-2);font-size:.9rem;overflow-wrap:anywhere}
+.fix-head-update,.fix-head-reach,.fix-head-own{color:var(--ink-2);font-size:.9rem;overflow-wrap:anywhere}
 .fix-head-deadline{color:var(--ink-2);font-size:.9rem;white-space:nowrap}
 .fix-cves{display:grid;gap:.15rem;margin-top:.5rem}
 .fix-cve-row{display:grid;grid-template-columns:20px auto minmax(0,1fr) auto auto auto;grid-template-areas:"sign id reason days pr was";gap:.6rem;align-items:center;width:100%;text-align:start;border:0;background:none;padding:.45rem .3rem;border-radius:10px;cursor:pointer;min-height:44px;color:inherit}
@@ -479,6 +479,9 @@ body[data-view] header.bar{padding-inline:32px;width:100%;max-width:none}
 .listbox [role=option]{padding:.5rem .7rem;border-radius:8px;cursor:pointer;min-height:40px;display:flex;justify-content:space-between;gap:1rem;align-items:center}
 .listbox [role=option][aria-selected=true]{background:var(--sunk)}
 .listbox .detail{color:var(--ink-2);font-size:.85rem;white-space:nowrap}
+/* the joined group's name and its "also …" note under it (task 64) */
+.listbox .opt-main{display:flex;flex-direction:column;gap:1px;min-width:0}
+.listbox .opt-also{color:var(--ink-2);font-size:.8rem;overflow-wrap:anywhere}
 .listbox .combo-group{padding:.45rem .7rem .2rem;font-size:.75rem;letter-spacing:.04em;text-transform:uppercase;color:var(--ink-2)}
 
 /* the tag filter beside "Add a system", and the reader's own tags */
@@ -597,10 +600,13 @@ body.no-motion .tile,body.no-motion .tile-sugg{animation:none}
 /* the words of a row to check by hand, in the card's list (task 60) */
 .map-card-hand{color:var(--ink-2);font-size:.78rem;font-weight:600}
 .map-card-remove{color:var(--ink-2)}
-/* the update the library names, its repair count, and the one action */
+/* the update the library names, its repair count, the version's own CVEs, and the one action */
 .map-card-fix{flex-basis:100%;display:flex;flex-direction:column;gap:.2rem;align-items:flex-start;margin-top:.3rem}
 .map-card-fix-to{font-weight:650;font-size:.9rem}
 .map-card-fix-repairs{color:var(--ink-2);font-size:.8rem}
+.map-card-fix-own{color:var(--ink-2);font-size:.8rem}
+/* the urgent part of the own sentence, in the P1 colour (task 64) */
+.own-urgent{color:var(--p1);font-weight:650}
 .dock-q{min-height:40px;border:1px solid var(--edge);border-radius:10px;background:var(--panel);padding:.3rem .7rem;color:inherit;flex:none;width:9rem}
 .dock-items{display:flex;gap:.7rem;flex:none}
 .dock-chip{display:inline-flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:1px;border:0;background:transparent;padding:.2rem .3rem;min-width:64px;min-height:40px;cursor:grab;color:inherit;font:inherit}

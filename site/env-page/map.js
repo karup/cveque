@@ -9,7 +9,7 @@ import { createScene, springStep } from './scene.js';
 import { createTiles } from './tiles.js';
 import { createDock } from './dock.js';
 import { createDrag } from './drag.js';
-import { el, iconNode, glyph } from './dom.js';
+import { el, iconNode, glyph, ownSentence } from './dom.js';
 import { sourceOf } from './options.js';
 import { reachText, versionField, chipGroup, helpNode, removeButton, kindName } from './details.js';
 import { judge, whatWouldHelp } from '../env/brain.js';
@@ -711,6 +711,10 @@ export function createMap(ctx) {
       box.append(el('span', 'map-card-fix-to', updateText(upd)));
       const rep = repairsText(upd);
       if (rep) box.append(el('span', 'map-card-fix-repairs', rep));
+      // the quiet second sentence of task 64: the version's own CVEs, the
+      // urgent part in the P1 colour, beside the repairs line
+      const own = ownSentence(upd, 'map-card-fix-own');
+      if (own) box.append(own);
       const fix = el('button', 'btn', 'Fix');
       fix.type = 'button';
       fix.dataset.focusKey = 'card-fix';

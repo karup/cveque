@@ -3137,6 +3137,24 @@ async function main() {
           !texts6.some((t) => / all \d/.test(t.replaceAll('repairs all', ''))),
         JSON.stringify(texts6)
       );
+      // task 64: beside each advised update, the CVEs that version has itself
+      const own64 = await e6.ev(`[...document.querySelectorAll('.fix-head-own')].filter((n) => n.offsetParent).map((n) => n.textContent)`);
+      check(
+        'each advised update says what its version has itself',
+        own64.length === texts6.length &&
+          own64.every((t) =>
+            /^(No known CVEs of its own\.|It has \d+ known CVEs? of its own(, \d+ of them urgent)?\.|No later version is in the data yet: .+)$/.test(t)
+          ),
+        JSON.stringify(own64)
+      );
+      // a joined product is one hit, with its other names under it
+      await e6.ev(`(() => { const i = document.getElementById('add-q'); i.focus(); i.value = 'magento'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+      const alsoOk = await waitFor(e6, `[...document.querySelectorAll('#add-listbox .opt-also')].some((n) => n.offsetParent && /^also .*Magento/.test(n.textContent))`, 8000);
+      check(
+        'a joined product shows its other names',
+        alsoOk,
+        await e6.ev(`JSON.stringify([...document.querySelectorAll('#add-listbox [role=option]')].map((n) => n.innerText))`)
+      );
     } finally {
       e6.close();
     }

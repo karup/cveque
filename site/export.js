@@ -25,6 +25,8 @@ export const FINDINGS_HEADER = [
   'Certain',
   'Estimated',
   'Data date',
+  'CVEs in that version',
+  'Urgent in that version',
 ];
 
 // The deadline reason in a few words, from the four answers the table asks:
@@ -84,6 +86,10 @@ export function findingsTable(st, rows, hand = []) {
       byHand ? f.why || 'check by hand' : certainText(f),
       ((f.estimated || []).join(', ')) || '',
       date,
+      // the own CVEs of the advised version (task 64): how many it has of its
+      // own and how many of those are urgent; empty when there is no update
+      upd && upd.own != null ? upd.own : '',
+      upd && upd.own_urgent != null ? upd.own_urgent : '',
     ];
   };
   const body = rows.map((f) => cellFor(f, false));

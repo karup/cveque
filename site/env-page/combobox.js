@@ -47,7 +47,20 @@ export function createCombobox({ input, listbox, search, pick, minChars = 0, deb
       li.setAttribute('role', 'option');
       li.id = optionId(i);
       li.dataset.index = String(i);
-      li.append(document.createTextNode(option.label));
+      if (option.also) {
+        // a joined group: the name, and under it the other names the data
+        // holds for it as a quiet note (task 64)
+        const main = document.createElement('span');
+        main.className = 'opt-main';
+        main.append(document.createTextNode(option.label));
+        const also = document.createElement('span');
+        also.className = 'opt-also';
+        also.textContent = option.also;
+        main.append(also);
+        li.append(main);
+      } else {
+        li.append(document.createTextNode(option.label));
+      }
       if (option.detail) {
         const detail = document.createElement('span');
         detail.className = 'detail';

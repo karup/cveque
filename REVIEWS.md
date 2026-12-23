@@ -3,6 +3,67 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: the page shows what the new answers say, task 64, 2026-12-23
+
+Task 63 gave `update` and `near` their `own` and `own_urgent` counts and the product search its joined `also`
+names, but the page did not show them. Now it does. `ownText` in `site/version-text.js` is the one place the
+quiet second sentence is worked out: "No known CVEs of its own.", "It has 34 known CVEs of its own." (one when
+the count is one), "It has 13 known CVEs of its own, 10 of them urgent." with the urgent part in the P1 colour,
+and "No later version is in the data yet: look at the vendor's page." when a "later than" has no later version;
+an `own` field that is not there says nothing. `ownSentence` in `site/env-page/dom.js` puts it on the page, and
+it stands where `repairsText` stands: the fix list head and the drawing card. The environment and the compare
+CSV carry the two counts as their last two columns, "CVEs in that version" and "Urgent in that version". A
+product search hit of a joined group shows its other names as a quiet "also …" note under the name, at most two
+and then "and N more", and nothing when the words are the name; the system made from the hit keeps the id of the
+hit. The version field takes what a person types, "Build 11305" and "version 1.2" alike, and the drawing keeps it
+as typed. Developer self-review from the three seats.
+
+### Product
+
+| Severity | Finding | Result |
+|---|---|---|
+| Low | The own sentence could have stood as markup or as a bare number | Built as a quiet sentence beside the update, the urgent part in the P1 colour (`own-urgent`), in the fix list and the drawing card; seen at 1440 and 390, light and dark, on the real data |
+| Low | The joined `also` note: when is a name "the same as the name" and left out | The note reads each other name as "Vendor Product", one word when the vendor and the product are the same ("sudo:sudo" reads "Sudo"), and leaves out a name whose words are the hit's own name; the sudo group of the real data then reads "also Todd Miller Sudo". Noted as an interpretation of "the words are the same as the name" |
+| Low | ServiceDesk Plus `Build 11305` has no update advice on the real data | Recorded, not hidden: its "11305" is the patch level of 11.3 in the data, so the build types to "check by hand" rows and the page names the CVEs without a named update; the field and the drawing still keep "Build 11305" as typed |
+| Low | The own sentence stands only where the repair count stands | As the task says ("wherever `repairsText` is shown"): the fix list head and the drawing card; a system with no update says nothing, as today |
+
+### Security
+
+| Severity | Finding | Result |
+|---|---|---|
+| Low | The own counts, the joined names and the build number could have added a network ask | Checked: all of it is local work over the data files and the drawing; the e2e request tour still shows every ask a GET of the site or of a name of the set, with no typed word in an address |
+| Low | The own sentence and the "also …" note could have reached the page as markup | Checked: both are built with `textContent` and `el()` (the repo rule), the urgent part is a span, not markup; no CVE list and no version is logged or sent anywhere |
+| Low | The two new CSV columns could have carried a user's data into a shared file | Checked: they carry the own counts of the advised version only; the CSV quoting is unchanged (RFC 4180), and the export note still warns to share a view only with people who may know the systems |
+
+### Code
+
+| Severity | Finding | Result |
+|---|---|---|
+| Medium | The own text and its renderer could have been two sources of the same words | Fixed before the review: `ownText` (pure, in `version-text.js`) is the one place the words are worked out and `ownSentence` (dom.js) only puts them on the page; the unit tests read `ownText` |
+| Low | `ownSentence` splits the sentence at its first ", " to colour the urgent part | Safe because `ownText` keeps the base free of commas (only the urgent clause adds one); the comment in both files says so, and a unit test pins the sentences |
+| Low | `prettyName` and the capitalisation table lived in `page.js` (DOM-bound), so the joined-name note could not be tested | Fixed: both moved to the new pure `site/env-page/names.js`; `page.js` imports them and the note has unit tests (`tests/names.test.js`) |
+| Low | The combobox could have changed the shape of every option for the "also …" note | Checked: only a hit that carries `also` gets the two-line shape; every other option is built exactly as before, and the e2e adds and keyboard walks still pass |
+| Low | The version field's `inputMode="decimal"` kept a phone from typing "Build 11305" | Fixed: the hint is gone, the field is a plain text input and the drawing keeps what was typed (`setVersion` takes text, the saved file round-trips it) |
+
+### Checks
+
+- npm test: 474 tests, 456 pass, 0 fail, 18 skipped (the oracle- and export-gated ones). Node 24, Windows.
+- npm run e2e: "e2e: all checks passed" then "requests: all checks passed" (the last lines of the run).
+- npm run shots: written to `docs/screens/`.
+- The four visible-element checks on the real data (`work/export4`, a throwaway script over CDP, not in the
+  suites): OpenSSL `1.0.1f` "It has 2 known CVEs of its own, 1 of them urgent."; PostgreSQL `13.4` "No known
+  CVEs of its own."; BIND `9.20.0` "No later version is in the data yet: look at the vendor's page."; the
+  "sudo" search "also Todd Miller Sudo". ServiceDesk Plus `Build 11305` keeps the build as typed and says the
+  CVEs without a named update. The pages were looked at at 1440 px and 390 px, light and dark: no sideways
+  scroll, the urgent part in the P1 colour in both themes.
+- Not tested in Firefox or Safari.
+
+### Maintainer check
+
+- Added: two lasting browser checks, the sentence beside every advised update and the other names of a joined
+  product (the developer had checked them in a script that is not kept). All 464 browser checks pass.
+- Looked at on data built today: the example and nine systems of the accuracy review, light, dark and phone.
+
 ## Unreleased: the Fix queue is out of the page, task 65, 2026-12-22
 
 The owner wants the demo simple, so on main the Fix queue goes away completely: the menu link,

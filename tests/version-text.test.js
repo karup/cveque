@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { updateText, repairsText, otherText } from '../site/version-text.js';
+import { updateText, repairsText, otherText, ownText } from '../site/version-text.js';
 
 test('updateText says "Update to X", and "later than X" when the fix is above it', () => {
   assert.equal(updateText({ version: '8.4.8' }), 'Update to 8.4.8');
@@ -31,4 +31,36 @@ test('the second answer never shortens "later than X" to X', () => {
   assert.equal(otherText(near), 'later than 8.0.45: repairs 219 of 220');
   assert.equal(otherText({ version: '8.1.34', later_than: false, repairs: 27, of: 30 }), '8.1.34: repairs 27 of 30');
   assert.equal(otherText({ version: '9.1.0', later_than: false }), '', 'no counts, nothing to say');
+});
+
+// Task 64: the quiet second sentence about the advised version's own CVEs.
+test('ownText counts the CVEs the advised version has of its own', () => {
+  assert.equal(ownText({ own: 0 }), 'No known CVEs of its own.');
+  assert.equal(ownText({ own: 1 }), 'It has 1 known CVE of its own.');
+  assert.equal(ownText({ own: 2 }), 'It has 2 known CVEs of its own.');
+  assert.equal(ownText({ own: 34 }), 'It has 34 known CVEs of its own.');
+});
+
+test('ownText adds the urgent part only when some of them are urgent', () => {
+  assert.equal(
+    ownText({ own: 13, own_urgent: 10 }),
+    'It has 13 known CVEs of its own, 10 of them urgent.'
+  );
+  assert.equal(ownText({ own: 1, own_urgent: 1 }), 'It has 1 known CVE of its own, 1 of them urgent.');
+  // no urgent ones, or no scorer: the base alone
+  assert.equal(ownText({ own: 5, own_urgent: 0 }), 'It has 5 known CVEs of its own.');
+  assert.equal(ownText({ own: 5, own_urgent: null }), 'It has 5 known CVEs of its own.');
+  assert.equal(ownText({ own: 5 }), 'It has 5 known CVEs of its own.');
+});
+
+test('ownText is quiet when the data cannot say, and silent when the field is absent', () => {
+  assert.equal(
+    ownText({ own: null, later_than: true }),
+    "No later version is in the data yet: look at the vendor's page."
+  );
+  // the own field not there at all: nothing, not even for a later_than
+  assert.equal(ownText({ version: '1.0' }), '');
+  assert.equal(ownText({ version: '1.0', later_than: true }), '');
+  assert.equal(ownText({}), '');
+  assert.equal(ownText(null), '');
 });

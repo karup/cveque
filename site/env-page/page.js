@@ -9,6 +9,7 @@
 
 import { createStore, BROKEN_KEY } from '../env/store.js';
 import { knowledgeOptions, freeOption } from './options.js';
+import { prettyName, joinedNamesText } from './names.js';
 import { INTERNET, addSystem, connect } from '../env/graph.js';
 import { removeStored } from '../keys.js';
 import { OFFLINE_LINE } from '../words.js';
@@ -30,17 +31,6 @@ const COUNTERS = [
   { key: 'p4', label: 'P4', glyph: 'p4' },
   { key: 'hand', label: 'check by hand', glyph: 'none' },
 ];
-
-// Words a plain capital letter gets wrong, as their makers write them.
-const NAME_WORDS = new Map(
-  (
-    'API ASP BIOS CMS CRM DB2 DNS ERP F5 FTP GNU HP HTTP HTTPS IBM IDE iOS IP iPadOS IPsec jQuery JSON JWT LDAP ' +
-    'macOS MariaDB MongoDB MySQL .NET NAS nginx NTP OpenSSH OpenSSL OS PAN-OS PDF PHP phpMyAdmin PostgreSQL QNAP ' +
-    'SAML SAP SDK SMTP SQL SQLite SSH SSL TLS UEFI UI URL USB VMware VPN WordPress XML YAML'
-  )
-    .split(' ')
-    .map((w) => [w.toLowerCase(), w])
-);
 
 export function startEnvPage({ api, onState, save } = {}) {
   const $ = (id) => document.getElementById(id);
@@ -104,17 +94,6 @@ export function startEnvPage({ api, onState, save } = {}) {
 
   // --- the shared pieces the views call ----------------------------------
 
-  // The name as people write it: the slugs of the data ("tomcat_native",
-  // "apache") with their underscores as spaces and each word capitalised, so
-  // a suggestion reads "Tomcat Native (Apache)" and never like a file name.
-  function prettyName(text) {
-    return String(text ?? '')
-      .split(/[\s_]+/)
-      .filter(Boolean)
-      .map((w) => NAME_WORDS.get(w.toLowerCase()) || w.charAt(0).toUpperCase() + w.slice(1))
-      .join(' ');
-  }
-
   // The search behind every "add a system" field, in three groups: "Common
   // systems" (our own knowledge) first, then "More products" (the rest, with
   // their number of CVEs), then "Add '…' without a product". An option found
@@ -143,8 +122,12 @@ export function startEnvPage({ api, onState, save } = {}) {
             // number of CVEs at the right: "Tomcat Native (Apache)  8 CVEs"
             label: prettyName(p.product) + (p.vendor ? ' (' + prettyName(p.vendor) + ')' : ''),
             detail: n ? n + (n === '1' ? ' CVE' : ' CVEs') : null,
+            // the other names of a joined group, as a quiet note under the
+            // name (task 64); empty when the hit stands for one name only
+            also: joinedNamesText(p),
             groupLabel: firstNvd ? 'More products' : '',
-            // the system on the drawing gets the readable name too
+            // the system on the drawing gets the readable name too, and keeps
+            // the id of the hit as its product, never the other names
             data: { kind: 'box', name: prettyName(p.product), products: [p.id] },
           });
           firstNvd = false;

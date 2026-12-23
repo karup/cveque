@@ -151,3 +151,24 @@ test('the deadline reason and the certain text are read from the finding', () =>
   assert.equal(certainText({ estimated: ['kev', 'impact'] }), 'No: kev, impact');
   assert.equal(certainText(null), 'Yes');
 });
+
+// Task 64: the two columns at the end carry the own CVEs of the advised
+// version, and are empty when there is no update or no own count.
+test('the CSV carries the own CVEs of the advised version at the end', () => {
+  const st = state0();
+  st.systemInfo.get('t1').update = { version: '9.0.20', own: 13, own_urgent: 10 };
+  const { header, body } = findingsTable(st, st.findings);
+  assert.equal(header.length, 19);
+  assert.equal(header[17], 'CVEs in that version');
+  assert.equal(header[18], 'Urgent in that version');
+  assert.equal(body[0][17], 13);
+  assert.equal(body[0][18], 10);
+  // the guarded row has no update, so the two columns are empty
+  assert.equal(body[1][17], '');
+  assert.equal(body[1][18], '');
+  // an update without own counts leaves the two columns empty too
+  st.systemInfo.get('t1').update = { version: '9.0.20' };
+  const plain = findingsTable(st, st.findings).body;
+  assert.equal(plain[0][17], '');
+  assert.equal(plain[0][18], '');
+});

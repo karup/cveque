@@ -58,6 +58,7 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Changed
 
+- Task 64, the page shows the new answers: the advised version's own CVEs as a quiet second sentence (the urgent part in the P1 colour) in the fix list and the drawing card and as the last two CSV columns, a joined product search hit its other names as an "also …" note under the name, and the version field takes a build number a person types and keeps it as typed.
 - Task 63, the browser answers like the library again: the library's version
   rules are ported into `site/local/` (letter case in `compare_versions`,
   `normalize_version` build and version words, `other_numbering`,
