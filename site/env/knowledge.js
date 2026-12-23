@@ -99,8 +99,10 @@ export function makeKnowledge(environment) {
 
   /**
    * Which product an image name is, and which Linux distribution the image
-   * mentions. The tag, digest and registry host come off the service name;
-   * the distribution is looked for in the whole string, so a tag like
+   * mentions. The product is the last part of the name alone, without
+   * registry, owner, tag and digest: "gitlab/gitlab-runner:v16.5" is another
+   * program with versions of its own, and called GitLab it would look clean.
+   * The distribution is looked for in the whole string, so a tag like
    * "1.25-alpine" is found. A product with an empty image list ("image": [])
    * never matches, like the prototype. Gives {product, distribution,
    * distributionVersion}: the version the distribution carries in the image
@@ -108,10 +110,10 @@ export function makeKnowledge(environment) {
    */
   function kindOfImage(image) {
     const text = String(image ?? '').toLowerCase();
-    const name = text.replace(/[:@][^/]*$/, '');
+    const name = text.trim().replace(/[\s#@].*$/, '').replace(/:[^/]*$/, '').split('/').pop();
     const distribution = matchProduct(kinds, text, 'linux');
     return {
-      product: matchProduct(kinds, name, null),
+      product: productOfName(kinds, name),
       distribution,
       distributionVersion: distribution ? versionAfter(kinds, text, distribution) : null,
     };
@@ -210,6 +212,29 @@ function makeStops(stops) {
 
 function has(list, name) {
   return (list || []).includes(name);
+}
+
+// What may stand after the name of a product when it is still that product,
+// with the version numbers of that product: "gitlab-ce", "mysql-server".
+// Anything else ("postgres-exporter", "redis-commander") is another program.
+const SAME_PROGRAM = new Set(
+  ('server ce ee oss community enterprise unprivileged galera cluster sentinel repmgr replica primary ' +
+    'alpine slim fpm classic software core').split(' ')
+);
+
+// The product an image name is: one of its image names, a number after it
+// ("nexus3") or parts that keep it the same program.
+function productOfName(kinds, name) {
+  for (const entry of kinds.values()) {
+    if (!entry.product) continue;
+    for (const word of entry.images) {
+      if (!name.startsWith(word)) continue;
+      const rest = name.slice(word.length).replace(/^\d+(?=$|-)/, '');
+      if (rest === '') return entry.id;
+      if (rest[0] === '-' && rest.slice(1).split('-').every((part) => SAME_PROGRAM.has(part))) return entry.id;
+    }
+  }
+  return null;
 }
 
 // The first product whose image names stand in the text, or the one whose

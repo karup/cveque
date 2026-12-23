@@ -771,7 +771,8 @@ body.no-motion .tile,body.no-motion .tile-sugg{animation:none}
 .latest-list .icon svg{width:54%;height:54%}
 .lt-mid{min-width:0}
 .lt-nm{font-weight:650;font-size:17px;line-height:1.25;display:flex;align-items:baseline;gap:9px;flex-wrap:wrap}
-.lt-nm small{font-weight:450;font-size:13.5px;color:var(--ink-2);letter-spacing:0}
+.lt-id{white-space:nowrap}
+.lt-product{font-weight:450;overflow-wrap:anywhere}
 .lt-row summary:hover .lt-nm{text-decoration:underline;text-decoration-thickness:1.5px;text-underline-offset:3px}
 .lt-tag{font-size:12px;font-weight:650;border:1px solid var(--line);border-radius:999px;padding:1px 8px;color:var(--ink-2);display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
 .lt-tag::before{content:"";width:7px;height:7px;background:var(--k);flex:none}
@@ -819,6 +820,9 @@ body.no-motion .tile,body.no-motion .tile-sugg{animation:none}
   .latest-form input{padding-left:16px}
   .lt-more{padding-left:0}
   .lt-row summary{gap:11px}
+  /* the CVE and its priority in one line, the product under them */
+  .lt-nm{row-gap:2px}
+  .lt-product{order:1;flex-basis:100%}
   .latest-plot,.latest-layout,.latest-list{grid-column:1;grid-row:auto}
   .latest-lens{margin-inline:-16px;padding-inline:16px;margin-top:10px}
   .latest-layout{position:static;gap:16px}

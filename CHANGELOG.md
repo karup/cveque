@@ -9,6 +9,9 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- The CVE leads every row of the first page in bold, the product stands beside it.
+- An image of a compose file is the program its own name says: `gitlab-runner` is no
+  longer taken for GitLab, nor `postgres-exporter` for PostgreSQL.
 - Task 55, the one load shows itself: the worker adds up the files it loads at
   this moment and tells the progress at most every 100 ms, the page client
   hands those messages to the listeners of `onProgress`, and

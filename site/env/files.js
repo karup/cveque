@@ -422,7 +422,7 @@ function parseCompose(text) {
     const match = /^\s*([\w-]+):\s*(.*)$/.exec(line);
     if (match && at === indent * 2) {
       section = match[1];
-      if (section === 'image') current.image = match[2].replace(/["']/g, '');
+      if (section === 'image') current.image = match[2].replace(/["']/g, '').trim();
       const list = /^\[(.*)\]$/.exec(match[2]);
       if (list && section === 'depends_on') {
         // A loop, not a spread: a very long inline list must not overflow.

@@ -367,10 +367,15 @@ export function startLatestPage({ api, env, search, onRunThis, onChoose, onGoLis
     const tag = document.createElement('span');
     tag.className = 'lt-tag lt-tag-' + (model.priority === 'P1+' ? 'p1x' : 'p1');
     tag.append(document.createTextNode(model.priority));
-    nm.append(document.createTextNode(model.name));
-    nm.append(tag);
-    nm.append(document.createElement('small'));
-    nm.lastChild.textContent = model.cve;
+    // the CVE leads: it is what the page counts, and the one part of a row
+    // that is unique; the product stands beside it (owner, 2026-12-23)
+    const id = document.createElement('span');
+    id.className = 'lt-id';
+    id.textContent = model.cve;
+    const product = document.createElement('span');
+    product.className = 'lt-product';
+    product.textContent = model.name;
+    nm.append(id, product, tag);
     const doLine = document.createElement('div');
     doLine.className = 'lt-do';
     // what attackers can do and, when CISA listed an old CVE inside the

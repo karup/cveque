@@ -171,6 +171,18 @@ test('readCompose handles Windows line ends and comments', () => {
   );
 });
 
+test('an image is the program its own name says, not one its name mentions', () => {
+  const kindOf = (image) => readCompose(`services:\n  it:\n    image: ${image}\n`, knowledge).drawing.systems.find((s) => s.kind !== 'internet').kind;
+  for (const image of ['nginx:1.25', 'nginxinc/nginx-unprivileged:1.25', 'localhost:5000/nginx:1.25', 'nginx@sha256:' + 'a'.repeat(64)]) {
+    assert.equal(kindOf(image), 'nginx', image);
+  }
+  // other programs, with version numbers of their own: judged as the product
+  // in their name they would look clean, or get advice that fits nothing
+  for (const image of ['nginx/nginx-prometheus-exporter:1.1', 'jc21/nginx-proxy-manager:2.11', 'nginx.example.com/shop:2.0', 'acme/my-nginx:9.9', 'postgres-exporter:0.15']) {
+    assert.equal(kindOf(image), 'box', image);
+  }
+});
+
 test('readCompose says when a file holds no services', () => {
   const { drawing, notes } = readCompose('version: "3"\n', knowledge);
   assert.deepEqual(drawing.systems, []);

@@ -3,6 +3,20 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: the CVE leads its row, and an image is what its own name says, 2026-12-23
+
+The owner looked at the first page and asked why the product is bold and the CVE slim. The page counts and ranks CVEs, so
+the CVE now stands first in bold and the product beside it. The run-through on real data found the second part.
+
+| Severity | Finding | Result |
+|---|---|---|
+| High (accuracy) | A compose image was matched by any word in its name: `gitlab-runner` was taken for GitLab, `postgres-exporter` for PostgreSQL, everything under `docker.elastic.co` for Docker. Its CVE list belonged to another program, and could look clean | Fixed: only the last part of the image name counts, with a short list of suffixes that name the same program (server, ce, alpine, ...). Anything else asks for its product. About 90 real image names tried |
+| Medium (product) | The rows led with the product, and one product can stand there many times | Fixed: CVE first and bold, product beside it; on a phone the product takes the second line |
+| Low (code) | An image followed by a comment kept a space at its end after task 62 | Fixed, with a test |
+| None (security) | The image name is still read as text and never fetched | Checked |
+
+497 unit tests with real data and 484 browser checks pass.
+
 ## Unreleased: files from other people, and a page that protects itself, task 62, 2026-12-23
 
 The findings of an independent security review of the page, each fixed and proven. A saved view no longer changes the
