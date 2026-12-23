@@ -48,6 +48,12 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Changed
 
+- Task 54, the dock search finds every product: the built-in things at once,
+  the products of the data when the search answers, and the last chip always
+  "Add '…' without a product"; a click, Enter, Space or a drag adds a data
+  product with its products; Enter, ArrowDown and Escape work in the field, a
+  status line only screen readers get says how many were found, and after an
+  add the field is empty again and holds the focus.
 - Task 43, the page works out everything itself: the page reads its data in a
   worker from `/data/` (`createLocalApi`), the dev server serves the packed set
   and answers 404 for `/api/`, the CVSS v3/v4 switch is gone (the files hold one

@@ -28,5 +28,6 @@ test('the tail of the line says what the action did', () => {
   assert.equal(effectTail('Tomcat 6.5', ['3 CVEs drop a priority'], {}), ' Tomcat 6.5: 3 CVEs drop a priority');
   assert.equal(effectTail('', [], {}), '');
   assert.equal(effectTail('Tomcat added', ['1 CVE is new'], { addClause: 4 }), ' Tomcat added. Give its version to see which of 4 CVEs apply.');
+  assert.equal(effectTail('Tomcat added', [], { addClause: 1 }), ' Tomcat added. Give its version to see if its 1 CVE applies.');
   assert.equal(effectTail('Undone', ['4 CVEs are gone'], { kind: 'undo' }), ' Undone: 4 CVEs are gone');
 });

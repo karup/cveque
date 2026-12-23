@@ -31,6 +31,7 @@ export function effectTail(text, parts, opts = {}) {
   if (!text) return '';
   const moved = parts && parts.length;
   if (opts.addClause > 0) {
+    if (opts.addClause === 1) return ' ' + text + '. Give its version to see if its 1 CVE applies.';
     return ' ' + text + '. Give its version to see which of ' + fmtInt(opts.addClause) + ' CVEs apply.';
   }
   if (moved) return ' ' + text + ': ' + parts.join(', ');

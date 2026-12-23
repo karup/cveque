@@ -10,6 +10,7 @@ import { createTiles } from './tiles.js';
 import { createDock } from './dock.js';
 import { createDrag } from './drag.js';
 import { el, iconNode, glyph } from './dom.js';
+import { sourceOf } from './options.js';
 import { reachText, versionField, chipGroup, helpNode, removeButton, kindName } from './details.js';
 import { judge, whatWouldHelp } from '../env/brain.js';
 import {
@@ -135,23 +136,27 @@ export function createMap(ctx) {
 
   // A drop names the system from the knowledge ("Sign-in (IAM)", never the
   // kind id "signin"), and the note starts with that name and a capital.
-  ctx.dropOnEmpty = (kind) => {
-    const name = kindName(ctx.store.state.knowledge, kind);
+  ctx.dropOnEmpty = (source) => {
+    const data = sourceOf(source);
+    const knowledge = ctx.store.state.knowledge;
+    const name = data.name || kindName(knowledge, data.kind);
     const addedId = 't' + (ctx.store.state.drawing.seq + 1);
     ctx.setDrawing((drawing) => {
-      const added = addSystem(drawing, kind, { name });
-      return settle(added, added.systems[added.systems.length - 1].id, ctx.store.state.knowledge);
+      const added = addSystem(drawing, data.kind, { name, products: data.products || null });
+      return settle(added, added.systems[added.systems.length - 1].id, knowledge);
     }, name + ' added', { kind: 'add', systemId: addedId });
   };
 
-  ctx.dropOnTile = (kind, tileId) => {
-    const name = kindName(ctx.store.state.knowledge, kind);
+  ctx.dropOnTile = (source, tileId) => {
+    const data = sourceOf(source);
+    const knowledge = ctx.store.state.knowledge;
+    const name = data.name || kindName(knowledge, data.kind);
     const addedId = 't' + (ctx.store.state.drawing.seq + 1);
     ctx.setDrawing((drawing) => {
-      const added = addSystem(drawing, kind, { name });
+      const added = addSystem(drawing, data.kind, { name, products: data.products || null });
       const guardId = added.systems[added.systems.length - 1].id;
-      if (ctx.isGuard(kind)) return putInFront(added, guardId, [tileId]);
-      if (kind === 'backup' || kind === 'linux') return connect(added, tileId, guardId).drawing || added;
+      if (ctx.isGuard(data.kind)) return putInFront(added, guardId, [tileId]);
+      if (data.kind === 'backup' || data.kind === 'linux') return connect(added, tileId, guardId).drawing || added;
       return connect(added, tileId, guardId).drawing || added;
     }, name + ' added', { kind: 'add', systemId: addedId });
   };

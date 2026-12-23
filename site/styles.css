@@ -599,6 +599,9 @@ body.no-motion .tile,body.no-motion .tile-sugg{animation:none}
 /* the name under each icon: small, up to two lines, cut with dots; the full
    name is the chip's title, so the alike icons are told apart */
 .dock-name{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;max-width:64px;font-size:12px;line-height:1.25;color:var(--ink-2);white-space:normal;overflow:hidden;text-overflow:ellipsis}
+/* while typing, the names tell the chips apart: "Usg Flex 100w Firmware (Zyxel)" */
+.map-dock.typing .dock-chip{flex:none;flex-direction:row;align-items:center;gap:.45rem;padding:.2rem .5rem}
+.map-dock.typing .dock-name{width:max-content;max-width:150px;text-align:left}
 .drag-ghost{position:fixed;width:44px;height:44px;margin:-22px;border-radius:14px;background:var(--panel);box-shadow:0 8px 24px rgb(0 0 0 / .3);pointer-events:none;z-index:60}
 .drag-hint{position:fixed;border-radius:8px;background:var(--ink);color:var(--page);font-size:.8rem;font-weight:600;padding:.25rem .6rem;pointer-events:none;z-index:60}
 @media(max-width:1000px){

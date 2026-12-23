@@ -98,7 +98,7 @@ export function createDrag(ctx) {
     if (!d.moved) return; // a click: the click handler adds or selects
     endedAt = Date.now();
     if (hit) {
-      if (d.source.kind) ctx.dropOnTile(d.source.kind, hit.dataset.id);
+      if (d.source.kind) ctx.dropOnTile(d.source, hit.dataset.id);
       else ctx.moveTile(d.source.id, hit.dataset.id);
       return;
     }
@@ -107,8 +107,9 @@ export function createDrag(ctx) {
       return;
     }
     if (d.source.kind) {
-      // a chip counts only inside the picture; elsewhere it is cancelled
-      if (insidePicture(ev.clientX, ev.clientY)) ctx.dropOnEmpty(d.source.kind);
+      // a chip counts only inside the picture; elsewhere it is cancelled.
+      // The whole source goes: a data chip carries its products.
+      if (insidePicture(ev.clientX, ev.clientY)) ctx.dropOnEmpty(d.source);
     }
     // a tile let go on empty space goes back to its place: nothing to do
   }

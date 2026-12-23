@@ -8,7 +8,7 @@
 // here belongs to #environment.
 
 import { createStore, BROKEN_KEY } from '../env/store.js';
-import { whyOf } from '../env/search.js';
+import { knowledgeOptions, freeOption } from './options.js';
 import { INTERNET, addSystem, connect } from '../env/graph.js';
 import { removeStored } from '../keys.js';
 import { OFFLINE_LINE } from '../queue/model.js';
@@ -121,38 +121,13 @@ export function startEnvPage({ api, onState, saveView } = {}) {
   // by an alias or a tag says so, and a product the library cannot look up
   // says "not looked up". The last group, and the group heads, are for the
   // environment's add fields (opts.addFree); the first page's product search
-  // gets the plain list, so a word that finds nothing still says so.
+  // gets the plain list, so a word that finds nothing still says so. The
+  // first group and the last chip come from the same helpers the dock uses
+  // (env-page/options.js), so every field answers the same.
   async function searchProducts(text, opts = {}) {
     const knowledge = store.state.knowledge;
-    const out = [];
-    const seen = new Set();
-    const labels = new Set();
-    if (knowledge) {
-      let firstOurs = true;
-      for (const entry of knowledge.find(text)) {
-        if (seen.has(entry.id)) continue;
-        seen.add(entry.id);
-        labels.add(String(entry.name).toLowerCase());
-        const role = entry.role ? knowledge.get(entry.role) : null;
-        // why it was found when it is not the name
-        let detail = whyOf(entry, text) || '';
-        if (detail === entry.role && role) detail = role.name;
-        // a product without a CPE cannot be looked up, and the box says so
-        if (entry.product && !(entry.cpe && entry.cpe.length)) {
-          detail = 'not looked up';
-        } else if (entry.product && role && !detail) {
-          detail = role.name;
-        }
-        out.push({
-          value: entry.id,
-          label: entry.name,
-          detail,
-          groupLabel: firstOurs ? 'Common systems' : '',
-          data: { kind: entry.id, name: entry.name, products: null },
-        });
-        firstOurs = false;
-      }
-    }
+    const { options: out, labels } = knowledgeOptions(knowledge, text);
+    const seen = new Set(out.map((option) => option.value));
     if (String(text).length >= 2) {
       try {
         const answer = await api.getProducts(text);
@@ -169,7 +144,8 @@ export function startEnvPage({ api, onState, saveView } = {}) {
             label: prettyName(p.product) + (p.vendor ? ' (' + prettyName(p.vendor) + ')' : ''),
             detail: n ? n + (n === '1' ? ' CVE' : ' CVEs') : null,
             groupLabel: firstNvd ? 'More products' : '',
-            data: { kind: 'box', name: p.product, products: [p.id] },
+            // the system on the drawing gets the readable name too
+            data: { kind: 'box', name: prettyName(p.product), products: [p.id] },
           });
           firstNvd = false;
         }
@@ -179,15 +155,9 @@ export function startEnvPage({ api, onState, saveView } = {}) {
     }
     // the last group: add the text as a system without a product, unless the
     // text is a name we already know. Only for the environment's add fields.
-    const needle = String(text).trim();
-    if (opts.addFree && needle && !labels.has(needle.toLowerCase())) {
-      out.push({
-        value: '__add__' + needle,
-        label: 'Add “' + needle + '” without a product',
-        detail: '',
-        groupLabel: '',
-        data: { kind: 'box', name: needle, products: null },
-      });
+    if (opts.addFree) {
+      const last = freeOption(text, labels);
+      if (last) out.push(last);
     }
     return out;
   }

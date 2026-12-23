@@ -3,6 +3,71 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: the dock search finds every product, task 54, 2026-12-22
+
+The "Add a system" field of the drawing now finds what the fields of the lists
+find. The built-in things answer at once from the knowledge (no waiting, no
+flicker); the products of the data join when the search answers, 150 ms after
+the last key, and an answer that belongs to an older text is dropped, as
+`combobox.js` shows with its `seq`; the last chip is always "Add '…' without a
+product", so a word nobody has still has a way in. The chips carry the
+option's `data` (kind, name, products) through `ctx.startDrag`,
+`ctx.dropOnEmpty` and `ctx.dropOnTile`, so a click, Enter, Space or a drop adds
+a data product with its products and it is looked up; with a system selected
+the new one is linked to it, as now. The knowledge group and the free chip are
+one code now (`site/env-page/options.js`, pure, with unit tests), the code
+`searchProducts` and the dock run together. In the field: Enter adds the first
+chip (waiting for the answer of that text when no built-in thing stands yet),
+ArrowDown goes to the first chip, Escape empties it; after an add the field is
+empty again and holds the focus. A `role="status"` line only screen readers
+get says how many were found, once per answer. A failed search keeps the
+built-in things and the last chip, with no error box. With nothing typed the
+dock stands exactly as it was. Developer self-review from the three seats.
+
+### Product
+
+| Severity | Finding | Result |
+|---|---|---|
+| Low | The status line says "0 found" for a word nobody has | Named: the count is what the search found; the "without a product" chip is a way in, not a find, and stands beside it, so the sentence keeps one shape |
+| Low | After a drop the field keeps its text; only a click, Enter or Space empties it and takes the focus | Named: the task's "empty again and has the focus" sits with the keys of the field; after a drop the hand is on the picture, and pulling the focus back to the dock would fight it |
+| Low | The visible name of the last chip is cut by the chip style ("Add "moodle"…") | Accepted: the clamp is the one dock chip style every chip carries; the title and the name a reader gets hold the whole sentence |
+| Low | Enter on an empty field adds nothing | Named: with nothing typed the dock stands exactly as it was; a stray Enter adding a featured thing would surprise |
+
+### Security
+
+| Severity | Finding | Result |
+|---|---|---|
+| Low | The typed word and the option labels reach the page | Checked: text only, through `el()`, `textContent` and attributes, never markup; the free chip's value (the typed word) goes into `data-focus-key`, which `restoreFocus` queries through the escaped selector |
+| Low | The dock now asks the product search on typing | Checked: the word travels in the worker message, not in an address; the request proof passes with the dock search in the tour (87 asks, 27 of them of the data, all allowed, no typed word in an address); the 40-chip cap bounds what a long answer puts on screen |
+| Low | A dead data server must not turn the dock into an error wall | Named: the catch in `runSearch` keeps the chips that stand and shows nothing; the failure path is not orchestrated end to end in this task, because the dev server's error mode fails the knowledge too, so the dock has no chips to keep |
+
+### Code
+
+| Severity | Finding | Result |
+|---|---|---|
+| Medium | The dock would have held a second copy of the knowledge group and of the "without a product" chip | Fixed: both live in `site/env-page/options.js` (pure), the one code `searchProducts` and the dock run; unit tests in `tests/dock-options.test.js` |
+| Medium | An answer of an older text could show, or be added, after a quick change | Fixed: the ask line (`searchSeq`, as `combobox.js`); the check types `moodle` and at once `nginx` and only the `nginx` chips stand |
+| Low | Chips built while the environment was still loading stood without the built-in things after the knowledge arrived | Fixed: the render sees the knowledge the options were built with and answers again from it when a later knowledge lands; the load race is not orchestrated in the checks, named |
+| Low | `dropOnEmpty` and `dropOnTile` knew a kind only | Fixed: they take the option's data or a bare kind in one door (`sourceOf`), so the suggestions and the helps keep working and there is one add path; `drag.js` hands the whole source over |
+
+### Checks
+
+- npm test: 410 tests, 396 pass, 0 fail, 14 skipped (the oracle ones, which need `CVEQUE_ORACLE`, as before). Node 24, Windows.
+- npm run e2e: run.mjs "e2e: all checks passed", requests.mjs "requests: all checks passed". The task 54 checks: `moodle` gives the data chip, Enter adds it with its products and the line counts its CVE, the stored drawing holds them, the field is empty and holds the focus, nginx and the unknown word add through Enter, the quick change keeps only the newest chips, the selected system is linked, the drag adds with its products, and 390 px has no sideways scroll.
+- The dock was looked at at 1440 px (light and dark, `moodle` typed) and the page at 390 px (light and dark): the chips read in both themes; the dock is the drawing's and the drawing is the wide window's, so at 390 the lists stand, with no sideways scroll (0 px in the check).
+- Not tested in Firefox or Safari.
+
+### Maintainer check
+
+| Severity | Finding | Result |
+|---|---|---|
+| Medium | With the full data the chips could not be told apart: "Usg Flex..." five times | Fixed: while typing, a chip is as wide as its name needs, up to two lines |
+| Medium | A product of the data joined the drawing under its raw name, "zyxel_ap_configurator" (in the lists too) | Fixed in `searchProducts`: the readable name, for every add field |
+| Low | "which of 1 CVEs apply" | Fixed: "if its 1 CVE applies" |
+
+Checked with the full export: zyxel, onlyoffice, moodle, http server and an unknown word, light and dark, no
+console errors. npm test 410 pass with real data; npm run e2e passes.
+
 ## Unreleased: the page works out everything itself, task 43, 2026-12-22
 
 The page reads its data in the module worker now: `site/app.js` builds

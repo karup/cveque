@@ -1,0 +1,113 @@
+// The options of the "Add a system" fields, as pure functions: the dock of
+// the drawing and the comboboxes of the lists and the first page build their
+// chips and rows from the same helpers, so a word gives the same answers in
+// every field and no field holds a second table of its own. No DOM, no fetch.
+
+import { whyOf } from '../env/search.js';
+
+/**
+ * The options of one text from the knowledge, in the order knowledge.find
+ * gives them: the built-in things and the products the knowledge knows, each
+ * {value, label, detail, groupLabel, data}. The first carries the group head
+ * "Common systems", the rest none. `detail` says why an entry was found when
+ * it is not the name, and "not looked up" for a product the library has no
+ * NVD name for. `labels` holds the lower-cased names of what was found, so a
+ * caller can tell whether the text is a name we already know.
+ */
+export function knowledgeOptions(knowledge, text) {
+  const out = [];
+  const seen = new Set();
+  const labels = new Set();
+  if (knowledge) {
+    let firstOurs = true;
+    for (const entry of knowledge.find(text)) {
+      if (seen.has(entry.id)) continue;
+      seen.add(entry.id);
+      labels.add(String(entry.name).toLowerCase());
+      const role = entry.role ? knowledge.get(entry.role) : null;
+      // why it was found when it is not the name
+      let detail = whyOf(entry, text) || '';
+      if (detail === entry.role && role) detail = role.name;
+      // a product without a CPE cannot be looked up, and the box says so
+      if (entry.product && !(entry.cpe && entry.cpe.length)) {
+        detail = 'not looked up';
+      } else if (entry.product && role && !detail) {
+        detail = role.name;
+      }
+      out.push({
+        value: entry.id,
+        label: entry.name,
+        detail,
+        groupLabel: firstOurs ? 'Common systems' : '',
+        data: { kind: entry.id, name: entry.name, products: null },
+      });
+      firstOurs = false;
+    }
+  }
+  return { options: out, labels };
+}
+
+/**
+ * The last option of an add field: "Add '…' without a product", a way in for
+ * a word nobody has. null when the text is empty or is a name the knowledge
+ * knows, so the chip never stands beside its own name.
+ */
+export function freeOption(text, knownNames) {
+  const needle = String(text).trim();
+  if (!needle || knownNames.has(needle.toLowerCase())) return null;
+  return {
+    value: '__add__' + needle,
+    label: 'Add “' + needle + '” without a product',
+    detail: '',
+    groupLabel: '',
+    data: { kind: 'box', name: needle, products: null },
+  };
+}
+
+// The mark of the free option: its value carries the prefix.
+export function isFreeOption(option) {
+  return String((option && option.value) || '').indexOf('__add__') === 0;
+}
+
+/**
+ * At most max options, the free one ("Add '…' without a product") kept last:
+ * the cut falls on the middle, never on the way to add a word without a
+ * product.
+ */
+export function capOptions(options, max = 40) {
+  if (!Array.isArray(options) || options.length <= max) return options;
+  const last = options[options.length - 1];
+  return isFreeOption(last)
+    ? [...options.slice(0, max - 1), last]
+    : options.slice(0, max);
+}
+
+// How many a search found, said aloud once the answer is there.
+export function foundText(count) {
+  return count + ' found';
+}
+
+/**
+ * The source of an add: the option's data {kind, name, products}, as the
+ * dock's chips carry it, or a bare kind, as the suggestions and the helps
+ * know it. One door for every caller, so there is one way to add a system:
+ * the name comes from the data or from the knowledge, the products from the
+ * data or from the kind's cpe list.
+ */
+export function sourceOf(source) {
+  if (typeof source === 'string') return { kind: source };
+  return source || {};
+}
+
+/**
+ * The source a chip adds: the option's data, the name of the data or the
+ * label of the option, and the products of the data or null.
+ */
+export function chipSource(option) {
+  const data = (option && option.data) || {};
+  return {
+    kind: data.kind || 'box',
+    name: data.name || (option && option.label),
+    products: data.products || null,
+  };
+}

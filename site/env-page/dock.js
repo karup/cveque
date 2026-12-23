@@ -2,8 +2,19 @@
 // sorted by group, and the ones that go well with the selected system first.
 // Dragging a chip onto the picture adds it (or puts it in front of, or below,
 // the tile it lands on); see drag.js.
+//
+// The field finds every product, the way the fields of the lists do: the
+// built-in things answer at once from knowledge.find (no waiting, no
+// flicker), the products of the data join when the search answers (150 ms
+// after the last key; an answer that belongs to an older text is dropped, as
+// combobox.js shows with its seq), and the last chip is always "Add '…'
+// without a product", so a word nobody has still has a way in. The chips carry
+// the option's data (kind, name, products), so a click, a key or a drop adds a
+// data product with its products; the options come from the same helpers
+// (options.js) the lists' fields use.
 
 import { el, iconNode } from './dom.js';
+import { knowledgeOptions, freeOption, isFreeOption, capOptions, foundText, chipSource } from './options.js';
 
 // The things most people run, shown first in this order; the kinds that exist
 // in the library. The rest of the dock follows, by group.
@@ -26,9 +37,22 @@ export function createDock(ctx) {
   let tray = null;
   let input = null;
   let items = null;
+  // the line only screen readers get: how many the search found, said once
+  // per answer, not on every key
+  let found = null;
   // the chip that carries tabindex 0: the dock is one Tab stop, a toolbar the
   // arrow keys walk, so the 200 chips are not 200 Tab stops before the card
   let dockAt = 0;
+  // what the chips on screen answer while something is typed: the text, the
+  // options behind them, whether the data answer for that text has arrived,
+  // and the knowledge they were built with. searchSeq is the line of the
+  // asks: an answer is kept only while its ask is still the latest one.
+  let shownText = '';
+  let shownOptions = null;
+  let shownSettled = false;
+  let shownKnowledge = null;
+  let searchSeq = 0;
+  let askTimer = null;
 
   function mount(host) {
     tray = el('div', 'map-dock');
@@ -46,6 +70,8 @@ export function createDock(ctx) {
     input.placeholder = 'Add a system';
     input.setAttribute('aria-label', 'Add a system');
     input.dataset.focusKey = 'dock-q';
+    found = el('span', 'visually-hidden');
+    found.setAttribute('role', 'status');
     items = el('div', 'dock-items');
     items.setAttribute('role', 'toolbar');
     items.setAttribute('aria-label', 'Things to add');
@@ -70,12 +96,13 @@ export function createDock(ctx) {
       const at = [...items.querySelectorAll('.dock-chip')].indexOf(ev.target);
       if (at >= 0) dockAt = at;
     });
-    tray.append(left, input, items, right);
+    tray.append(left, input, found, items, right);
     // the dock comes before the card in the tab order: tiles, dock, card
     const card = document.getElementById('map-card');
     if (card) host.insertBefore(tray, card);
     else host.append(tray);
-    input.addEventListener('input', () => render(ctx.store.state, ctx.dockSort()));
+    input.addEventListener('input', onInput);
+    input.addEventListener('keydown', onKey);
     left.addEventListener('click', () => items.scrollBy({ left: -240, behavior: 'smooth' }));
     right.addEventListener('click', () => items.scrollBy({ left: 240, behavior: 'smooth' }));
     // the wheel scrolls sideways, and the fade lifts at the end
@@ -95,8 +122,197 @@ export function createDock(ctx) {
     items.classList.toggle('at-end', end);
   }
 
-  // The things that can be added: the ones most people run first, then the
-  // rest by group; the ones that go well with the selection float to the top.
+  // --- the search of the field --------------------------------------------
+
+  // Every keystroke: the built-in things answer at once from knowledge.find,
+  // as before (no waiting, no flicker), with the "without a product" chip
+  // beside them; the products of the data join 150 ms after the last key. A
+  // newer keystroke puts the ask in flight out of the line, so an answer that
+  // arrives for an older text is dropped.
+  function onInput() {
+    const text = input.value.trim();
+    clearTimeout(askTimer);
+    askTimer = null;
+    searchSeq += 1;
+    shownText = text;
+    shownSettled = false;
+    shownKnowledge = ctx.store.state.knowledge;
+    if (!text) {
+      shownOptions = null;
+      if (found) found.textContent = '';
+      render(ctx.store.state, ctx.dockSort());
+      return;
+    }
+    shownOptions = capOptions(immediate(text));
+    render(ctx.store.state, ctx.dockSort());
+    const mine = searchSeq;
+    askTimer = setTimeout(() => {
+      askTimer = null;
+      runSearch(text, mine);
+    }, 150);
+  }
+
+  // The options that answer at once: the knowledge's, in its order, and the
+  // "without a product" chip, so a word nobody has still stands a way in.
+  function immediate(text) {
+    const { options, labels } = knowledgeOptions(ctx.store.state.knowledge, text);
+    const out = [...options];
+    const last = freeOption(text, labels);
+    if (last) out.push(last);
+    return out;
+  }
+
+  // One ask of the search: the answer is kept only while no newer text has
+  // come (mine is the ask's place in the line), and the chips and the status
+  // line are built from it. Gives the options, or null when the answer was
+  // dropped or the search failed: then the built-in things and the last chip
+  // stay, and no error box stands.
+  async function runSearch(text, mine) {
+    // the knowledge the answer is built with: if it lands later, the render
+    // sees the difference and answers again from it
+    const withKnowledge = ctx.store.state.knowledge;
+    let answer = null;
+    try {
+      answer = await ctx.searchProducts(text, { addFree: true });
+    } catch {
+      answer = null;
+    }
+    if (mine !== searchSeq) return null; // an answer of an older text
+    if (!Array.isArray(answer)) return null;
+    shownOptions = capOptions(answer);
+    shownSettled = true;
+    shownKnowledge = withKnowledge;
+    render(ctx.store.state, ctx.dockSort());
+    // said aloud once per answer, not on every key: the "without a product"
+    // chip is a way in, not a find
+    const counted = answer.filter((option) => !isFreeOption(option)).length;
+    if (found) found.textContent = foundText(counted);
+    return shownOptions;
+  }
+
+  // The field empty again: the dock comes back to its things, the status line
+  // is quiet, and any answer in flight belongs to an older text now.
+  function clearField() {
+    input.value = '';
+    shownText = '';
+    shownOptions = null;
+    shownSettled = false;
+    shownKnowledge = null;
+    clearTimeout(askTimer);
+    askTimer = null;
+    searchSeq += 1;
+    if (found) found.textContent = '';
+  }
+
+  // --- the keys of the field -------------------------------------------------
+
+  // Enter adds the first chip; ArrowDown goes to the first chip; Escape
+  // empties the field. Enter before the data has answered, with no built-in
+  // thing yet, waits for the answer of that text and then adds its first
+  // chip; something for an older text is never added.
+  function onKey(ev) {
+    if (ev.key === 'Enter') {
+      ev.preventDefault();
+      addFirst();
+    } else if (ev.key === 'ArrowDown') {
+      ev.preventDefault();
+      const chips = [...items.querySelectorAll('.dock-chip')];
+      if (chips.length) {
+        dockAt = 0;
+        chips[0].focus();
+        chips[0].scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      }
+    } else if (ev.key === 'Escape') {
+      if (input.value) {
+        ev.preventDefault();
+        clearField();
+        render(ctx.store.state, ctx.dockSort());
+      }
+    }
+  }
+
+  async function addFirst() {
+    const text = input.value.trim();
+    if (!text) return;
+    let options = shownOptions || [];
+    if (!shownSettled && !options.some((option) => !isFreeOption(option))) {
+      // no built-in thing yet and the data has not answered: wait for the
+      // answer of that text, then add its first chip
+      clearTimeout(askTimer);
+      askTimer = null;
+      const mine = ++searchSeq;
+      await runSearch(text, mine);
+      // the text may have moved on while the answer was on its way: then
+      // nothing is added, and never something for an older text
+      if (searchSeq !== mine || input.value.trim() !== text) return;
+      options = shownOptions || [];
+    }
+    const first = options[0];
+    if (first) addChip(chipSource(first));
+  }
+
+  // --- the adding -------------------------------------------------------------
+
+  // The one way the dock adds: with a system selected the new one is linked
+  // to it, as before; on the picture it stands alone. After the add the field
+  // is empty again and holds the focus, so the next name can be typed.
+  function addChip(source) {
+    clearField();
+    const selected = ctx.selectedId && ctx.selectedId();
+    if (selected) ctx.dropOnTile(source, selected);
+    else ctx.dropOnEmpty(source);
+    // the add rendered the dock with the empty field; the focus comes back
+    // to the field
+    input.focus({ preventScroll: true });
+  }
+
+  // --- the chips ---------------------------------------------------------------
+
+  // The icon path of a knowledge entry: its own, else its role's.
+  function iconPathOf(knowledge, entry) {
+    if (entry.icon) return entry.icon;
+    const role = entry.role ? knowledge.get(entry.role) : null;
+    return role ? role.icon : null;
+  }
+
+  // One chip of the dock: the icon of its kind (the box of a data product),
+  // the label, and the number of CVEs of a data product in its title and its
+  // accessible name ("Add Moodle (Moodle), 638 CVEs"). The click, the keys
+  // and the drag all add the option's data, so a data product arrives with
+  // its products.
+  function optionChip(knowledge, option) {
+    const data = option.data || {};
+    const kind = data.kind || 'box';
+    const entry = knowledge.get(kind);
+    const last = isFreeOption(option);
+    const label = option.label;
+    const detail = option.detail || '';
+    const chip = el('button', 'dock-chip');
+    chip.type = 'button';
+    chip.dataset.kind = kind;
+    chip.dataset.focusKey = 'dock-' + option.value;
+    chip.append(iconNode(kind, data.name || label, ctx.lineIcons, entry ? iconPathOf(knowledge, entry) : null));
+    chip.append(el('span', 'dock-name', label));
+    // what the chip says to a mouse and to a reader: a data product names
+    // its CVEs, a built-in thing says "Add <name>", the last chip says what
+    // it is
+    let said;
+    if (entry) said = 'Add ' + label;
+    else if (last) said = label;
+    else said = 'Add ' + label + (detail ? ', ' + detail : '');
+    chip.title = entry || last ? label : said;
+    chip.setAttribute('aria-label', said);
+    const source = chipSource(option);
+    chip.addEventListener('pointerdown', (ev) => ctx.startDrag(ev, source));
+    // one handler for the adding: a mouse click and Enter or Space both land
+    // here; a click right after a drop belongs to the drop
+    chip.addEventListener('click', () => {
+      if (ctx.justDropped && ctx.justDropped()) return;
+      addChip(source);
+    });
+    return chip;
+  }
+
   function render(state, sort) {
     if (!tray) return;
     const knowledge = state.knowledge;
@@ -104,10 +320,29 @@ export function createDock(ctx) {
     const needle = input.value.trim();
     // typing shows the names next to the icons
     tray.classList.toggle('typing', !!needle);
-    let kinds;
+    let buttons;
     if (needle) {
-      // everything the library search returns, in its order, up to 40
-      kinds = knowledge.find(needle).slice(0, 40);
+      // the chips on screen were built with what the knowledge was at that
+      // moment; when the knowledge lands later (the page was still loading),
+      // answer again from it, so the built-in things stand at once however
+      // late it arrives
+      if (shownText === needle && shownOptions && shownKnowledge !== knowledge) {
+        shownKnowledge = knowledge;
+        shownSettled = false;
+        shownOptions = capOptions(immediate(needle));
+        clearTimeout(askTimer);
+        askTimer = null;
+        const mine = ++searchSeq;
+        askTimer = setTimeout(() => {
+          askTimer = null;
+          runSearch(needle, mine);
+        }, 150);
+      }
+      // the chips of the typed text: what the search answers, in its order,
+      // up to 40, the "without a product" one kept last
+      const options =
+        shownText === needle && shownOptions ? shownOptions : capOptions(immediate(needle));
+      buttons = options.map((option) => optionChip(knowledge, option));
     } else {
       // the ones most people run first, in this order; then the rest by group,
       // each group by name. Products carry no group, so they follow the
@@ -134,34 +369,17 @@ export function createDock(ctx) {
         return ga.localeCompare(gb) || a.name.localeCompare(b.name);
       };
       rest.sort(byGroup);
-      kinds = [...featured, ...rest];
+      let kinds = [...featured, ...rest];
       if (sort) kinds = kinds.slice().sort(sort);
+      buttons = kinds.map((entry) =>
+        optionChip(knowledge, {
+          value: entry.id,
+          label: entry.name,
+          detail: '',
+          data: { kind: entry.id, name: entry.name, products: null },
+        })
+      );
     }
-    const iconFor = (entry) => {
-      if (entry.icon) return entry.icon;
-      const role = entry.role ? knowledge.get(entry.role) : null;
-      return role ? role.icon : null;
-    };
-    const buttons = kinds.map((entry) => {
-      const chip = el('button', 'dock-chip');
-      chip.type = 'button';
-      chip.dataset.kind = entry.id;
-      chip.dataset.focusKey = 'dock-' + entry.id;
-      chip.append(iconNode(entry.id, entry.name, ctx.lineIcons, iconFor(entry)));
-      chip.title = entry.name;
-      chip.setAttribute('aria-label', 'Add ' + entry.name);
-      chip.append(el('span', 'dock-name', entry.name));
-      chip.addEventListener('pointerdown', (ev) => ctx.startDrag(ev, { kind: entry.id }));
-      // one handler for the adding: a mouse click and Enter or Space both land
-      // here; a click right after a drop belongs to the drop
-      chip.addEventListener('click', () => {
-        if (ctx.justDropped && ctx.justDropped()) return;
-        const selected = ctx.selectedId && ctx.selectedId();
-        if (selected) ctx.dropOnTile(entry.id, selected);
-        else ctx.dropOnEmpty(entry.id);
-      });
-      return chip;
-    });
     // one chip of the toolbar takes the Tab stop, the rest are reached with
     // the arrow keys
     if (dockAt > buttons.length - 1) dockAt = Math.max(0, buttons.length - 1);
