@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width">
 <meta name="color-scheme" content="light dark">
 <title>CVEQue</title>
-<meta name="description" content="See which CVEs to fix first: this week's new CVEs ranked by known attacks, likelihood and severity, your systems with the update that repairs them, a queue of what to patch, and a compare of your systems.">
+<meta name="description" content="See which CVEs to fix first: this week's new CVEs ranked by known attacks, likelihood and severity, your systems with the update that repairs them, and a compare of your systems.">
 <link rel="icon" href="cveque-tile.svg" type="image/svg+xml">
 <link rel="icon" href="cveque-tile-32.png" type="image/png" sizes="32x32">
 <link rel="icon" href="cveque-tile-512.png" type="image/png" sizes="512x512">
@@ -20,7 +20,6 @@
   <nav class="viewnav" aria-label="Views">
     <a href="#latest" id="nav-latest">Latest</a>
     <a href="#environment" id="nav-env">Your environment<span class="nav-count" id="nav-env-count" hidden></span></a>
-    <a href="#queue" id="nav-queue">Fix queue</a>
     <a href="#compare" id="nav-compare">Compare</a>
     <a href="#list" id="nav-list">Your list</a>
   </nav>
@@ -75,41 +74,6 @@
         </div>
         <div id="latest-rows"></div>
       </section>
-    </div>
-  </section>
-
-  <section id="queue-view" aria-label="Fix queue" hidden>
-    <div class="wrap queue-wrap">
-      <h1 id="queue-h1"><span id="queue-line1"></span> <span id="queue-line2" class="q-answer"></span></h1>
-      <p class="queue-lede" id="queue-subline"></p>
-      <div id="queue-empty" class="env-empty" hidden>
-        <div class="env-empty-panel">
-          <div id="queue-empty-main">
-            <h1>Nothing to patch yet</h1>
-            <p class="env-empty-sub">Add your systems and the queue lists the CVEs to fix first, with the update that repairs them.</p>
-            <p class="env-empty-acts">
-              <button class="btn main" id="queue-example" type="button">Start with an example</button>
-              <a class="btn" href="#environment" id="queue-add">Add your systems</a>
-            </p>
-          </div>
-          <p id="queue-offline" hidden></p>
-          <button class="btn main" id="queue-offline-retry" type="button" hidden>Try again</button>
-          <a class="btn main" href="#environment" id="queue-open-env" hidden>Open your environment</a>
-        </div>
-      </div>
-      <div id="queue-body" hidden>
-        <div id="queue-panel" class="queue-panel" hidden></div>
-        <div class="queue-line" id="queue-line">
-          <input type="range" id="queue-range" class="visually-hidden" min="0" max="0" value="0" step="1" aria-label="I can patch this many systems">
-          <span class="queue-rule"></span>
-          <button type="button" class="queue-handle" id="queue-handle">I can patch 0</button>
-        </div>
-        <div id="queue-lower" hidden></div>
-        <div class="queue-acts">
-          <button type="button" class="btn" id="queue-copy">Copy as text</button>
-          <button type="button" class="btn" id="queue-csv">Download CSV</button>
-        </div>
-      </div>
     </div>
   </section>
 

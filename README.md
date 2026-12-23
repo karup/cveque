@@ -8,7 +8,6 @@ public data files, and what you type stays there.
 - **Latest**: the newest CVEs, ranked, and where they hit a SaaS, an app, a
   company or its dependencies.
 - **Your environment**: draw what you run, with versions, and see what applies.
-- **Fix queue**: which updates remove the most, first.
 - **Compare**: your CVEs on two axes of your choice.
 - **Your list**: paste CVE IDs or drop a scanner's report.
 
@@ -111,7 +110,6 @@ fails there).
                        store, no DOM in any of them
     site/env-page/     the environment view's DOM
     site/latest/       the first page
-    site/queue/        the fix queue
     site/compare/      the compare
     site/privacy.js    the one privacy sentence of the footer
     dev.mjs            dev server: static site/, /data/ from the packed set

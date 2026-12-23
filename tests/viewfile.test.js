@@ -58,6 +58,39 @@ test('an unknown view falls back to the environment, unknown options are ignored
   assert.equal(back.options, null);
 });
 
+test('an old queue view file opens as the environment, with nothing lost', () => {
+  // a file saved as the queue by an older version: the view is not known
+  // here, so it falls back to the environment, and everything the file
+  // holds is read as usual (task 65)
+  const environment = {
+    format: 'cveque-environment',
+    version: 1,
+    systems: [
+      { id: 'web', kind: 'box', name: 'Web shop', version: '2.1', products: null, uses: [] },
+    ],
+  };
+  const text = JSON.stringify({
+    format: VIEW_FORMAT,
+    version: VIEW_VERSION,
+    saved: '2026-12-22T10:15:00Z',
+    data_date: '2026-12-22',
+    view: 'queue',
+    filters: null,
+    options: { cvss_threshold: 7.5, epss_threshold: 0.3 },
+    environment,
+    cves: ['CVE-2021-44228'],
+    note: null,
+    counts: { p1plus: 2, p1: 5 },
+  });
+  const back = readViewFile(text);
+  assert.equal(back.view, 'environment');
+  assert.deepEqual(back.environment, environment);
+  assert.deepEqual(back.cves, ['CVE-2021-44228']);
+  assert.deepEqual(back.options, { cvss_threshold: 7.5, epss_threshold: 0.3 });
+  assert.deepEqual(back.counts, { p1plus: 2, p1: 5 });
+  assert.equal(back.dataDate, '2026-12-22');
+});
+
 test('a newer version is refused with a sentence', () => {
   const text = JSON.stringify({ format: VIEW_FORMAT, version: VIEW_VERSION + 1, view: 'list' });
   assert.throws(() => readViewFile(text), /newer version/);

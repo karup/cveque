@@ -10,13 +10,11 @@ import { startLoadBar } from './load-bar.js';
 import { toast } from './env-page/dom.js';
 import { startEnvPage } from './env-page/page.js';
 import { startLatestPage } from './latest/page.js';
-import { startQueuePage } from './queue/page.js';
 import { startComparePage } from './compare/page.js';
 import { parseHash, pct } from './latest/model.js';
 import { INTERNET, addSystem } from './env/graph.js';
 import { readStored, writeStored } from './keys.js';
 import { PRIVACY_NOTE } from './privacy.js';
-import { queueRows, queueCsv, queueText } from './queue/model.js';
 import { toFile, fromFile, environmentFileName } from './env/files.js';
 import { buildViewFile, readViewFile, isViewFile, viewFileName } from './viewfile.js';
 import { findingsTable } from './export.js';
@@ -50,10 +48,10 @@ import {
 const api = createLocalApi({ baseUrl: 'data/' });
 // the one load of the visit shows itself while it runs (site/load-bar.js)
 const loadBar = startLoadBar({ api });
-// the two pages that hold state of their own: the drawing and the first page
+// the pages that hold state of their own: the drawing, the first page and
+// the compare
 let envPage = null;
 let latestPage = null;
-let queuePage = null;
 let comparePage = null;
 const $ = (id) => document.getElementById(id);
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -82,7 +80,6 @@ const GROUP_TEXT = {
 const VIEW_TITLES = {
   latest: 'CVEQue',
   environment: 'Your environment - CVEQue',
-  queue: 'Fix queue - CVEQue',
   compare: 'Compare - CVEQue',
   list: 'Your list - CVEQue',
 };
@@ -135,7 +132,7 @@ function svgEl(tag, attrs) {
 }
 
 // The word before a KEV due date: a date that has passed is named as a
-// memory, "was due", as in the queue and the fix list.
+// memory, "was due".
 function dueWord(iso) {
   const d = new Date(iso);
   if (!iso || Number.isNaN(d.getTime())) return 'due ';
@@ -1614,19 +1611,6 @@ const LIST_HEADER = ['Priority', 'CVE', 'Vendor', 'Product', 'CVSS', 'EPSS', 'St
 function exportData() {
   const view = document.body.dataset.view;
   const st = envPage && envPage.store ? envPage.store.state : null;
-  if (view === 'queue' && st) {
-    const rows = queueRows(st);
-    // the rows to check by hand stand in the export too, with "check by
-    // hand" in the certain column (task 60)
-    const hand = (st.unsure || []).length;
-    return {
-      view,
-      csv: queueCsv(rows, st),
-      text: queueText(rows, st),
-      count: rows.reduce((n, r) => n + r.cves.length, 0) + hand,
-      noun: 'rows',
-    };
-  }
   if (view === 'list') {
     const rows = filteredSorted();
     return { view, csv: toCsv(rows), text: tableText(LIST_HEADER, rows.map(listRow)), count: rows.length, noun: 'CVEs' };
@@ -1766,7 +1750,7 @@ function currentViewFilePieces() {
   const st = envPage && envPage.store ? envPage.store.state : null;
   const drawing = st ? st.drawing : null;
   const hasEnv = !!(drawing && drawing.systems.some((s) => s.kind !== 'internet'));
-  const envView = view === 'environment' || view === 'queue' || view === 'compare';
+  const envView = view === 'environment' || view === 'compare';
   return {
     view,
     filters: null,
@@ -1986,18 +1970,15 @@ function renderAll() {
 function applyView() {
   const route = parseHash(window.location.hash);
   document.body.dataset.view = route.view;
-  // the hidden attribute keeps the two new views out of the other views'
-  // layout until the CSS shows them
-  const queueSec = $('queue-view');
+  // the hidden attribute keeps the compare view out of the other views'
+  // layout until the CSS shows it
   const compareSec = $('compare-view');
-  if (queueSec) queueSec.hidden = route.view !== 'queue';
   if (compareSec) compareSec.hidden = route.view !== 'compare';
   const nav = document.querySelector('.viewnav');
   if (nav) {
     const home = {
       latest: '#latest',
       environment: '#environment',
-      queue: '#queue',
       compare: '#compare',
       list: '#list',
     }[route.view];
@@ -2011,14 +1992,12 @@ function applyView() {
     // The row scrolls sideways when it does not fit; move only the row itself
     // (its scrollLeft) so the current link is whole and the logo and the rest
     // of the header stay put. scrollIntoView would scroll the page and the bar
-    // too, which is what pushed the logo off the edge in the queue and the
-    // compare.
+    // too, which is what pushed the logo off the edge in the compare.
     syncNav();
   }
   // every view names itself, so the tab and the history tell them apart
   document.title = VIEW_TITLES[route.view] || 'CVEQue';
   if (latestPage) latestPage.route(route);
-  if (route.view === 'queue' && queuePage && envPage) queuePage.render(envPage.store.state);
   if (route.view === 'compare' && comparePage && envPage) comparePage.render(envPage.store.state);
 }
 
@@ -2054,10 +2033,9 @@ function syncNav() {
 function updateEnvNav(st) {
   const link = $('nav-env-count');
   const label = $('nav-env');
-  // the queue and the compare tell the same story as the environment: they
-  // are told again when the story changes
+  // the compare tells the same story as the environment: it is told again
+  // when the story changes
   const view = document.body.dataset.view;
-  if (view === 'queue' && queuePage) queuePage.render(st);
   if (view === 'compare' && comparePage) comparePage.render(st);
   // the first page reads the layouts of the environment: when they land, its
   // tabs and its picture follow
@@ -2200,7 +2178,6 @@ function init() {
   const note = $('privacy-note');
   if (note) note.textContent = PRIVACY_NOTE;
   envPage = startEnvPage({ api, onState: updateEnvNav, save: saveEnvironment });
-  queuePage = startQueuePage({ env: envPage, lineIcons: envPage.ctx.lineIcons, onSay: announce });
   comparePage = startComparePage({ env: envPage, lineIcons: envPage.ctx.lineIcons, onSay: announce });
   latestPage = startLatestPage({
     api,

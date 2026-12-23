@@ -72,7 +72,8 @@ export const LEGEND = [
  * The hash of the page: "" and "#latest" start here, ranked, on the week;
  * "#latest/<layout>/<period>" carries the view and the period; the other
  * views keep their own hash. An unknown layout or period falls back to the
- * defaults, never to an error.
+ * defaults, never to an error. An old "#queue" (the fix queue is gone, task
+ * 65) opens the environment, so a bookmark still lands somewhere true.
  */
 export function parseHash(hash) {
   const parts = String(hash || '')
@@ -80,7 +81,7 @@ export function parseHash(hash) {
     .split('/')
     .filter(Boolean);
   if (parts[0] === 'environment') return { view: 'environment' };
-  if (parts[0] === 'queue') return { view: 'queue' };
+  if (parts[0] === 'queue') return { view: 'environment' };
   if (parts[0] === 'compare') return { view: 'compare' };
   if (parts[0] === 'list') return { view: 'list' };
   const layout = LAYOUT_IDS.includes(parts[1]) ? parts[1] : DEFAULT_LAYOUT;

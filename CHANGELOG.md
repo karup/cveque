@@ -288,6 +288,10 @@ The nine corrections of 22 December, after the checkpoint commit:
   and the list keeps its own scroll bar with no "Show more" beside it (one
   control, not two).
 
+### Removed
+
+- The Fix queue is not in this version.
+
 ### Fixed
 
 - The page repairs of task 45: "Start again" keeps its Undo and the first page

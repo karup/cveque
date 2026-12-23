@@ -50,13 +50,6 @@ export function createSystems(ctx) {
   const open = new Set(); // system ids whose details are open
   let askFocus = null; // system id whose product question takes the focus
 
-  // The queue's "Open" and the drawing's selection open this system's row,
-  // so the person lands on it in the lists form too (task 60).
-  ctx.openRow = (id) => {
-    open.add(id);
-    ctx.render();
-  };
-
   // --- the add-a-system field --------------------------------------------
 
   const addCombo = createCombobox({

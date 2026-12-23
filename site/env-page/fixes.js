@@ -18,6 +18,7 @@ import { judge, inOrder } from '../env/brain.js';
 import { INTERNET } from '../env/graph.js';
 import { canSentence } from '../env/does.js';
 import { updateText, repairsText } from '../version-text.js';
+import { specialReason } from '../words.js';
 
 // The sign of each priority, as on the list page.
 const PRIORITY_GLYPH = { 'P1+': 'p1x', P1: 'p1', P2: 'p2', P3: 'p3', P4: 'p4' };
@@ -71,17 +72,6 @@ function deadlineSmall(days) {
 // system id and the CVE id are safe to join.
 function detailId(systemId, cve) {
   return 'cvedet-' + systemId + '-' + cve;
-}
-
-// The reason that is special to this flaw, in a few words, in the same words
-// as the queue and the compare.
-function specialReason(row) {
-  const has = (code) => (row.reasons || []).some((r) => r.code === code);
-  if (row.attacked) return 'attackers use it';
-  if (has('automation_yes')) return 'can be automated';
-  if (has('impact_total')) return 'gives full control';
-  if (row.held) return 'a guard holds it';
-  return 'no known attacks';
 }
 
 export function createFixes(ctx) {

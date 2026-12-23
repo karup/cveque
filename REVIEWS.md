@@ -3,6 +3,63 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: the Fix queue is out of the page, task 65, 2026-12-22
+
+The owner wants the demo simple, so on main the Fix queue goes away completely: the menu link,
+`#queue-view` in `site/index.html`, `site/queue/` and everything `site/app.js` holds for it (the
+imports, the title, `queuePage`, the export branch, the render calls). Nothing is built in its
+place. The pieces others still used moved to `site/words.js` (`specialReason`, read by the
+compare and by the environment's fix list, and `OFFLINE_LINE`, read by the compare and the
+environment), with their test in `tests/words-module.test.js`. An old `#queue` bookmark opens
+Your environment (`parseHash` in `site/latest/model.js`), and a saved view file with the view
+`queue` opens as Your environment and loses nothing it holds (`KNOWN_VIEWS` in
+`site/viewfile.js` no longer knows it, and the reader falls back as it does for any unknown
+view); both are proven in the unit tests and in the e2e run. The queue's styles are gone; the
+`.q-choose*` rules stay, because `site/version-choice.js` builds them and the map card's "Fix"
+opens that choice. The menu is now Latest, Your environment, Compare, Your list, and the phone
+row holds the four. Developer self-review from the three seats.
+
+### Product
+
+| Severity | Finding | Result |
+|---|---|---|
+| Medium | The queue's patch budget line ("I can patch N", the line between the rows) and the headline that answers it ("Patch N systems first", what is gone, what has no fix) had no home elsewhere | Per the task, nothing is built in its place. The environment still shows, per system, the advised update, what it repairs and the deadline ("What to fix first": `fix-head-update`, `fix-head-deadline`), and the map card's Fix sets the version; the e2e checks the repairs wording in the environment's lists (48-6) and the map card (its own check) |
+| Low | The queue's "Check by hand" part (one row per system with a P1+ or P1 to check, with "Open") is gone | The same CVEs stay where the environment and the compare already show them: the environment's "Check by hand" group with its counts (60-1, 60-2, 60-7) and the compare's hollow rows and key entry (60-5, 60-6). The "Open" jump from a hand row to the system's row in the environment could only be done in the queue; it is listed in the report and not built |
+| Low | The queue's own exports (the queue CSV, "Copy as text" of the queue) are gone | The environment's CSV and Copy as text carry the same rows, with the hand rows and their certain column (18, 60-1); the queue's export held nothing distinct beyond it, so nothing is lost |
+| Low | The bar per row (the square root width), the Done with its undo in the row, the patched line and the phone-sticky handle were the queue's own | Gone with it, as the task says; the environment keeps its own undo for every change (the effect line with Undo, 20-1, 20-4) and its version fields in the lists, and the map card's Fix opens the version choice |
+| Low | The description and the view titles spoke of the queue | The meta description now names the four views and no queue; the e2e 48-1 checks the title of each of the four views and that the description holds no "queue" |
+
+### Security
+
+| Severity | Finding | Result |
+|---|---|---|
+| Low | The new module and the redirects could have added a network ask or an open redirect | Checked: `site/words.js` is pure text over one constant of `site/local/errors.js`; the `#queue` redirect maps to an internal view, never to a URL; the e2e request tour still shows every ask a GET of the site or of a name of the set, and the menu check shows no ask of a queue file |
+| Low | An old queue view file could smuggle a view name the page does not know | Checked: `readViewFile` keeps its strict reads (size, mark, version); the view falls back to 'environment' and the environment, cves, options and counts are read as before under the same limits; the unit test proves nothing is lost |
+| Low | Removing code could have left the CVE lists or the drawing logged or sent out | Checked: no logging is added, the repo rule holds (data reaches the page as text, nothing leaves the browser), and the request tour shows no typed word in an address |
+
+### Code
+
+| Severity | Finding | Result |
+|---|---|---|
+| Medium | `site/env-page/fixes.js` held a byte-identical private copy of `specialReason` whose comment tied it to the queue; two sources of the same words would drift | Fixed: `fixes.js` imports `specialReason` from `site/words.js` and the copy is gone; the words have one source and one test |
+| Low | `ctx.openRow` in `site/env-page/systems.js` had its only caller in the queue | Removed by the maintainer: nothing calls it. Unit tests with the real data 466 pass, 0 skipped; 462 browser checks pass |
+| Low | The `.q-choose*` styles carry the queue's name but are built by `site/version-choice.js`, which the map card's "Fix" opens | Kept, with the comment corrected to name the map card. Every other `q-` class and `queue-` rule was searched in `site/` before removal and only the queue used it |
+| Low | The e2e checks that used the queue as a place to look at shared things (titles, offline line, repairs wording, empty state, phone widths, logo x) could have been dropped with it | Moved, not dropped: the titles and the description in 48-1, the offline line stays in the environment and the compare (19-4), the repairs wording in the environment's lists (48-6), the empty state in the compare (48-7), the logo x and the outer margin over the four views (E13b, 16). The queue-only checks (rows, bar, line, Done, hand part, slider, handle) are removed and listed in the report |
+| Low | The word "queue" stays in `site/env/brain.js`, `graph.js`, `files.js` and in `drawQueued` in `site/app.js` | Kept on purpose: the first are the algorithm's traversal queues and the last is the redraw batching flag; the task names them as the ordinary word of the algorithm |
+
+### Checks
+
+- npm test: 466 tests, 448 pass, 0 fail, 18 skipped (the oracle- and export-gated ones). Node 24, Windows.
+- npm run e2e: run.mjs 445 checks, all passed ("e2e: all checks passed"); requests.mjs 17 checks, all
+  passed ("requests: all checks passed").
+- npm run shots: rewritten to `docs/screens/`; the six `queue-*.webp` are deleted with the view. The
+  four views were looked at in light and dark at 1440 and 390 (the list at 1360 and its phone shot).
+- Menu check (throwaway script, not in the suites): the four links in order; each opens by press and
+  by keyboard Enter; Tab walks the row; no console errors; no ask of a queue file.
+- `site/` searched for "queue": the hits left are the `#queue` redirect in `latest/model.js`, its note
+  in `viewfile.js`, the `queue` variables of the algorithm in `env/brain.js`, `graph.js` and
+  `files.js`, and `drawQueued` in `app.js`; each is explained in the report.
+
 ## Unreleased: the browser answers like the library again, task 63, 2026-12-22
 
 The browser had the library's old version rules, so it said "not affected" to people who were affected: a

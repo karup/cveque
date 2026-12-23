@@ -1,6 +1,6 @@
 // The text of the version the library names as the fix, and of the repair
-// count, in one place, so the queue, the environment's lists, the map card and
-// the CSV all say the same thing. Both read the library's answer object
+// count, in one place, so the environment's lists, the map card and the CSV
+// all say the same thing. Both read the library's answer object
 // {version, later_than, repairs, of, maybe}; nothing here works a version out
 // from the CVEs.
 

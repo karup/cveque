@@ -11,7 +11,7 @@ import { createStore, BROKEN_KEY } from '../env/store.js';
 import { knowledgeOptions, freeOption } from './options.js';
 import { INTERNET, addSystem, connect } from '../env/graph.js';
 import { removeStored } from '../keys.js';
-import { OFFLINE_LINE } from '../queue/model.js';
+import { OFFLINE_LINE } from '../words.js';
 import { checkLine, handLine, numbersHeadline, effectParts, effectTail } from './sentences.js';
 import { captureFocus, restoreFocus, makeAnnouncer, el, glyph, fmtInt, fmtDate } from './dom.js';
 import { createEmpty } from './empty.js';

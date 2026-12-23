@@ -702,7 +702,7 @@ export function createMap(ctx) {
     // sets it. "Update to X" (never "or later" when the library only knows the
     // fix is above a version), the repairsText line beside it, and one action:
     // set the version, or, when it is a "later than" and there is no version to
-    // set, open the same small choice as the queue's Done.
+    // set, open the small choice that asks which version runs now.
     const info = state.systemInfo && state.systemInfo.get(selected);
     if (info && info.update && info.update.version && rows.length) {
       const upd = info.update;
@@ -723,7 +723,7 @@ export function createMap(ctx) {
           return;
         }
         // a "later than" has no version to set: ask which version runs now,
-        // the same small choice the queue's Done opens
+        // with the small choice of site/version-choice.js
         const old = card.querySelector('.q-choose');
         if (old) old.remove();
         let choice = null;

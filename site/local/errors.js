@@ -34,8 +34,8 @@ export class LocalError extends Error {
 /**
  * The one sentence for a failed load of the data, held here so every place
  * that tells it names the same words: the worker's wire, the page client, the
- * banner of the page and the offline line of the environment, the queue and
- * the compare. The page shows it with a Retry; the sentence says it once.
+ * banner of the page and the offline line of the environment and the compare.
+ * The page shows it with a Retry; the sentence says it once.
  */
 export const LOAD_FAILED = 'The data files could not be loaded.';
 export const LOAD_FAILED_LINE = LOAD_FAILED + ' Try again.';

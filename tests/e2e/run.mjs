@@ -527,7 +527,7 @@ async function main() {
     // watched from the first document, because the load runs inside the time
     // the page takes to open: the sampler below records the bar, the words of
     // the date slot and the rect of the headline, and changes only.
-    const lb = await open('http://127.0.0.1:' + slowPort + '/?theme=light#queue', { w: 1440, h: 900 });
+    const lb = await open('http://127.0.0.1:' + slowPort + '/?theme=light#compare', { w: 1440, h: 900 });
     try {
       await lb.send('Page.addScriptToEvaluateOnNewDocument', {
         source: `window.__lbLog = [];
@@ -589,7 +589,7 @@ async function main() {
 
     // 14. with a quick server the line never shows: the first visit and the
     // first list both run inside the 500 ms wait
-    const fq = await open('http://127.0.0.1:' + port + '/?theme=light#queue', { w: 1440, h: 900 });
+    const fq = await open('http://127.0.0.1:' + port + '/?theme=light#compare', { w: 1440, h: 900 });
     try {
       await fq.send('Page.addScriptToEvaluateOnNewDocument', {
         source: `window.__fqLog = [];
@@ -1702,7 +1702,7 @@ async function main() {
     const brandPage = await open(base + '/?theme=light');
     try {
       await waitFor(brandPage, `document.querySelectorAll('#latest-rows .lt-row').length > 0`);
-      const views = ['latest', 'environment', 'queue', 'compare', 'list'];
+      const views = ['latest', 'environment', 'compare', 'list'];
       for (const [w, h] of [[390, 844], [1440, 900]]) {
         await brandPage.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: w < 600 });
         await sleep(250);
@@ -1939,10 +1939,9 @@ async function main() {
     } finally {
       p14.close();
     }
-    // 15. The fix queue and the compare: rows and signs, the simulation, the
-    //     Done with its undo, the exports, the axes with the plugin metric,
-    //     the keyboard walk, the deadline filter, both empty states, and the
-    //     header at 390 without sideways page scroll.
+    // 15. The compare: rows and signs, the exports, the axes with the plugin
+    //     metric, the keyboard walk, the deadline filter, the empty state, and
+    //     the header at 390 without sideways page scroll.
     const q15 = await open(base + '/?theme=light', { w: 1440, h: 1000 });
     try {
       await waitFor(q15, `document.body.dataset.ready === '1'`);
@@ -1956,54 +1955,7 @@ async function main() {
         `document.querySelectorAll('#run-list .sys').length > 0 && document.getElementById('nav-env-count').textContent !== ''`,
         9000
       );
-      check('the example loads before the queue', loaded);
-
-      await q15.ev(`window.location.hash = '#queue'`);
-      await waitFor(q15, `document.querySelectorAll('.q-row').length > 0`, 9000);
-      const queue = await q15.ev(
-        `(() => {
-        const rows = [...document.querySelectorAll('.q-row')];
-        const first = rows[0];
-        return {
-          count: rows.length,
-          signs: first ? first.querySelectorAll('.q-sign svg').length : 0,
-          line1: document.getElementById('queue-line1').textContent,
-          line2: document.getElementById('queue-line2').textContent,
-          panel: document.querySelectorAll('#queue-panel .q-row').length,
-          handle: document.getElementById('queue-handle').textContent,
-          oneBar: first ? first.querySelectorAll('.q-bar').length : 0,
-        };
-      })()`
-      );
-      check(
-        'the queue lists one row per system with one bar and the answer headline',
-        queue.count >= 2 && queue.signs > 0 && /Patch \d+ systems?/.test(queue.line1) && queue.oneBar === 1,
-        JSON.stringify({ count: queue.count, line1: queue.line1, panel: queue.panel })
-      );
-
-      // the line moves the chosen rows into the panel and the headline answers
-      await q15.ev(
-        `(() => { const r = document.getElementById('queue-range'); r.value = String(Math.max(0, Math.min(2, r.max))); r.dispatchEvent(new Event('input', { bubbles: true })); })()`
-      );
-      const moved = await q15.ev(
-        `(() => ({
-        panel: document.querySelectorAll('#queue-panel .q-row').length,
-        line2: document.getElementById('queue-line2').textContent,
-      }))()`
-      );
-      check(
-        'the line between the rows moves the chosen and answers what is gone',
-        moved.panel === 2 && /gone/.test(moved.line2),
-        JSON.stringify({ panel: moved.panel, line2: moved.line2.slice(0, 50) })
-      );
-      await q15.ev(`[...document.querySelectorAll('.q-done')][0].click()`);
-      const undone = await waitFor(
-        q15,
-        `(() => { const u = document.getElementById('env-undo'); return u && !u.hidden && /set to/.test(document.getElementById('env-effect-text').textContent); })()`
-      );
-      check('the Done carries an undo', undone);
-      await q15.ev(`document.getElementById('env-undo').click()`);
-      await sleep(300);
+      check('the example loads', loaded);
 
       await q15.ev(`window.location.hash = '#compare'`);
       await waitFor(q15, `document.querySelectorAll('#cmp-list .cmp-row').length > 0`);
@@ -2174,13 +2126,10 @@ async function main() {
       ph4.close();
     }
 
-    // both views without a drawing, and the header at 390
+    // the compare without a drawing, and the header at 390
     const e15 = await open(base + '/?theme=light', { w: 390, h: 844 });
     try {
       await waitFor(e15, `document.body.dataset.ready === '1'`);
-      await e15.ev(`window.location.hash = '#queue'`);
-      await waitFor(e15, `!document.getElementById('queue-empty').hidden`);
-      check('the queue asks for a drawing when none exists', true);
       await e15.ev(`window.location.hash = '#compare'`);
       await waitFor(e15, `!document.getElementById('compare-empty').hidden`);
       check('the compare asks for a drawing when none exists', true);
@@ -2201,7 +2150,7 @@ async function main() {
       await m16.ev(`document.getElementById('env-run').click()`);
       await waitFor(m16, `document.getElementById('nav-env-count').textContent !== ''`);
       const edges = {};
-      for (const view of ['latest', 'environment', 'queue', 'compare', 'list']) {
+      for (const view of ['latest', 'environment', 'compare', 'list']) {
         await m16.ev(`window.location.hash = '#${view}'`);
         await sleep(300);
         edges[view] = await m16.ev(
@@ -2577,8 +2526,8 @@ async function main() {
     }
 
     // 19-4: no connection: the saved systems stay on screen with the line and
-    // "Try again", the queue and the compare say the same, and the first page
-    // says the server is away once. The data lives in the worker now, so the
+    // "Try again", the compare says the same, and the first page says the
+    // server is away once. The data lives in the worker now, so the
     // honest way to be offline is a server that fails every data ask: the
     // worker's fetch of /data/ answers 500, which the worker turns into the
     // network error a dead server gives. The page's own files still load, so
@@ -2622,24 +2571,6 @@ async function main() {
         'the first page tells the failure once',
         (st1.appBanner.match(/The data files could not be loaded/g) || []).length === 1,
         st1.appBanner
-      );
-      await off.ev(`window.location.hash = '#queue'`);
-      await sleep(500);
-      const qLine = await off.ev(`(() => {
-        const shown = (id) => { const n = document.getElementById(id); return !!n && !n.hidden; };
-        const text = (id) => { const n = document.getElementById(id); return n ? n.textContent : null; };
-        return {
-          text: text('queue-offline'),
-          shown: shown('queue-offline'),
-          needs: shown('queue-needs'),
-          retry: shown('queue-offline-retry'),
-        };
-      })()`);
-      check(
-        'the queue says the same line',
-        qLine.shown === true && qLine.retry === true && qLine.needs === false &&
-          qLine.text === 'The data files could not be loaded. Your systems are safe in this browser.',
-        JSON.stringify(qLine)
       );
       await off.ev(`window.location.hash = '#compare'`);
       await sleep(500);
@@ -2695,9 +2626,8 @@ async function main() {
     }
 
     // 20. Task 46: the first system opens its card, the keyboard in the
-    // drawing, the patched row of the queue, the sentences of the effect
-    // line, Save beside Open, the words of the screen reader, and the three
-    // leftovers of the repairs.
+    // drawing, the sentences of the effect line, Save beside Open, the words
+    // of the screen reader, and the three leftovers of the repairs.
     const t46 = await open(base + '/?theme=light#environment', { w: 1440, h: 1000 });
     try {
       await waitFor(t46, `!document.getElementById('env-empty').hidden`);
@@ -2773,55 +2703,6 @@ async function main() {
       check('removing a system leaves the focus on the Undo', afterRemove.key === 'undo' || afterRemove.key === 'env-undo', JSON.stringify(afterRemove));
     } finally {
       t46.close();
-    }
-
-    // 20-3: the queue: Done leaves one patched line with the focus on its
-    // Undo, and the Undo brings the row, the version and the headline back
-    const q46 = await open(base + '/?theme=light#environment', { w: 1440, h: 1000 });
-    try {
-      await waitFor(q46, `!document.getElementById('env-empty').hidden`);
-      await q46.ev(`document.getElementById('empty-example').click()`);
-      await waitFor(q46, `document.querySelectorAll('#run-list .sys').length > 0`);
-      await q46.ev(`window.location.hash = '#queue'`);
-      await waitFor(q46, `document.querySelectorAll('.q-row').length > 0`, 9000);
-      await sleep(400);
-      const headBefore = await q46.ev(`document.getElementById('queue-line1').textContent + ' ' + document.getElementById('queue-line2').textContent`);
-      const nameBefore = await q46.ev(`document.querySelector('.q-row .q-name').textContent`);
-      const versionBefore = await q46.ev(`document.querySelector('.q-row .q-sub').childNodes[0].textContent.trim()`);
-      await q46.ev(`document.querySelector('.q-done').click()`);
-      await waitFor(q46, `document.querySelector('.q-patched') !== null`, 6000);
-      await waitFor(q46, `/gone\\./.test(document.querySelector('.q-patched').textContent)`, 6000);
-      const patched = await q46.ev(`(() => {
-        const line = document.querySelector('.q-patched');
-        const a = document.activeElement;
-        return { text: line.textContent, focusOnUndo: !!(a && a.closest('.q-patched') && a.textContent === 'Undo') };
-      })()`);
-      check('the row stays as one patched line', /set to [\d.]+\./.test(patched.text) && /CVEs? (is|are) gone\./.test(patched.text), patched.text);
-      check('the focus sits on the Undo of the patched line', patched.focusOnUndo, JSON.stringify(patched));
-      // the answer for the new version came later and built the rows again
-      await sleep(800);
-      const kept = await q46.ev(`document.activeElement.dataset.focusKey || document.activeElement.tagName`);
-      check('the Undo keeps the focus when the answer arrives', /^q-unpatch-/.test(kept), kept);
-      await q46.ev(`document.querySelector('.q-patched button').click()`);
-      await waitFor(
-        q46,
-        `(() => { const n = document.querySelector('.q-row .q-name'); return !!n && n.textContent === ${JSON.stringify(nameBefore)}; })()`,
-        9000
-      );
-      const versionBack = await q46.ev(`document.querySelector('.q-row .q-sub').childNodes[0].textContent.trim()`);
-      check('the Undo brings the row and the version back', versionBack === versionBefore, versionBefore + ' -> ' + versionBack);
-      await sleep(800);
-      const headAfter = await q46.ev(`document.getElementById('queue-line1').textContent + ' ' + document.getElementById('queue-line2').textContent`);
-      check('the Undo brings the headline back', headAfter === headBefore, headBefore + ' -> ' + headAfter);
-      // 20-6: the counts of the queue speak in words
-      const labels = await q46.ev(`[...document.querySelectorAll('.q-row .q-count')].map((n) => n.getAttribute('aria-label'))`);
-      check(
-        'the queue counts say words, never tier keys',
-        labels.length > 0 && labels.every((l) => / (attacked|severe and likely|severe|likely|can wait|not rated yet)$/.test(l)),
-        labels.join('|')
-      );
-    } finally {
-      q46.close();
     }
 
     // 20-4: the effect line says what an action did, from the dock and from
@@ -2993,7 +2874,6 @@ async function main() {
       for (const [hash, want] of [
         ['#latest', 'CVEQue'],
         ['#environment', 'Your environment - CVEQue'],
-        ['#queue', 'Fix queue - CVEQue'],
         ['#compare', 'Compare - CVEQue'],
         ['#list', 'Your list - CVEQue'],
       ]) {
@@ -3002,10 +2882,20 @@ async function main() {
         const got = await t48.ev(`document.title`);
         check('the view has its own title at ' + hash, got === want, got);
       }
+      // the fix queue is gone (task 65): an old #queue bookmark opens Your
+      // environment, with its title
+      await t48.ev(`window.location.hash = '#queue'`);
+      await sleep(250);
+      const queued = await t48.ev(`({ view: document.body.dataset.view, title: document.title })`);
+      check(
+        'an old #queue bookmark opens Your environment',
+        queued.view === 'environment' && queued.title === 'Your environment - CVEQue',
+        JSON.stringify(queued)
+      );
       const desc = await t48.ev(`document.querySelector('meta[name=description]').content`);
       check(
         'the description in index.html fits the whole product',
-        /queue/i.test(desc) && /systems/i.test(desc) && /compare/i.test(desc) && /rank/i.test(desc),
+        /systems/i.test(desc) && /compare/i.test(desc) && /rank/i.test(desc) && !/queue/i.test(desc),
         desc
       );
       await t48.ev(`window.location.hash = '#latest'`);
@@ -3178,21 +3068,7 @@ async function main() {
       await sleep(500);
       const listsHead = await h5.ev(`getComputedStyle(document.getElementById('env-title')).fontSize`);
       check('the environment headline is 52 px in Lists', listsHead === '52px', listsHead);
-      // the queue and the compare
-      await h5.ev(`window.location.hash = '#queue'`);
-      await waitFor(h5, `document.querySelectorAll('.q-row').length > 0`);
-      await sleep(400);
-      const qHead = await h5.ev(`(() => {
-        const h = document.getElementById('queue-h1');
-        const a = h.querySelector('.q-answer');
-        return { size: getComputedStyle(h).fontSize, quiet: getComputedStyle(h).color, answer: a ? getComputedStyle(a).color : null };
-      })()`);
-      check(
-        'the queue headline is the two-tone 52 px',
-        qHead.size === '52px' && qHead.quiet === 'rgb(86, 90, 98)' && qHead.answer === 'rgb(180, 18, 58)',
-        JSON.stringify(qHead)
-      );
-      flatCheck('the chosen rows lie in a white flat card', await cards5(h5, ['.queue-panel']));
+      // the compare
       await h5.ev(`window.location.hash = '#compare'`);
       await waitFor(h5, `document.querySelectorAll('#cmp-list li').length > 0`);
       await sleep(400);
@@ -3229,9 +3105,10 @@ async function main() {
     } finally {
       h5.close();
     }
-    // 48-6: the repairs wording, the bar length, the hidden slider, the phone handle
-    // two systems the mock answers with a generated lookup: one update repairs
-    // every CVE ("repairs all"), the other only some, and the bar lengths differ
+    // 48-6: the repairs wording in the environment's lists: two systems the
+    // mock answers with a generated lookup: one update repairs every CVE
+    // ("repairs all"), the other only some. The bar length, the hidden slider
+    // and the phone handle were the queue's own and went with it (task 65).
     const seed6 = async (pg) => {
       await pg.send('Page.addScriptToEvaluateOnNewDocument', {
         source: `localStorage.setItem('cveque-environment', JSON.stringify({
@@ -3246,76 +3123,25 @@ async function main() {
       });
       await pg.send('Page.reload');
     };
-    const q6 = await open(base + '/?theme=light#queue', { w: 1440, h: 900 });
+    const e6 = await open(base + '/?theme=light#environment', { w: 1440, h: 900 });
     try {
-      await seed6(q6);
-      await waitFor(q6, `document.querySelectorAll('.q-row').length > 0`, 9000);
+      await seed6(e6);
+      await waitFor(e6, `document.querySelectorAll('#fix-list .fix-group').length > 0`, 15000);
+      await e6.ev(`document.getElementById('form-lists').click()`);
       await sleep(400);
-      const bars6 = await q6.ev(`(() => {
-        const rows = [...document.querySelectorAll('.q-row')];
-        const bars = rows.map((r) => {
-          const total = [...r.querySelectorAll('.q-count b')].reduce((n, b) => n + Number(b.textContent.replace(/,/g, '')), 0);
-          return { total, w: r.querySelector('.q-bar').getBoundingClientRect().width };
-        });
-        const repairs = [...document.querySelectorAll('.q-repairs')].map((n) => n.textContent);
-        return { bars, repairs };
-      })()`);
+      const texts6 = await e6.ev(`[...document.querySelectorAll('.fix-head-update')].map((n) => n.textContent)`);
       check(
-        'the queue says "repairs all", never "all" alone',
-        bars6.repairs.length > 0 &&
-          bars6.repairs.some((t) => /^repairs all \d+$/.test(t)) &&
-          !bars6.repairs.some((t) => /^all /.test(t)),
-        JSON.stringify(bars6.repairs)
-      );
-      const badBars = bars6.bars.filter((b) => Math.abs(b.w - Math.max(60, Math.round(Math.sqrt(b.total) * 16))) > 3);
-      check(
-        'the bar length follows the number of CVEs, square root, at least 60 px',
-        bars6.bars.length > 0 && badBars.length === 0,
-        JSON.stringify(bars6.bars)
-      );
-      await q6.ev(`document.getElementById('queue-range').focus()`);
-      await sleep(150);
-      const slider6 = await q6.ev(`(() => {
-        const r = document.getElementById('queue-range').getBoundingClientRect();
-        const handle = document.getElementById('queue-handle');
-        return { w: r.width, h: r.height, focus: handle.classList.contains('q-focus'), ring: getComputedStyle(handle).boxShadow };
-      })()`);
-      check(
-        'the native slider stays out of sight and the ring is on the handle',
-        slider6.w <= 2 && slider6.h <= 2 && slider6.focus && slider6.ring !== 'none',
-        JSON.stringify(slider6)
+        'the environment says "repairs all", never "all" alone',
+        texts6.length > 0 &&
+          texts6.some((t) => /repairs all \d+/.test(t)) &&
+          !texts6.some((t) => / all \d/.test(t.replaceAll('repairs all', ''))),
+        JSON.stringify(texts6)
       );
     } finally {
-      q6.close();
+      e6.close();
     }
-    const ph6 = await open(base + '/?theme=light#queue', { w: 390, h: 844 });
-    try {
-      await seed6(ph6);
-      await waitFor(ph6, `document.querySelectorAll('.q-row').length > 0`, 9000);
-      await sleep(400);
-      const stick = [];
-      for (const y of [0, 300, 700]) {
-        await ph6.ev(`window.scrollTo(0, ${y})`);
-        await sleep(250);
-        stick.push(
-          await ph6.ev(`(() => {
-            const l = document.getElementById('queue-line').getBoundingClientRect();
-            const h = document.getElementById('queue-handle').getBoundingClientRect();
-            return { bottom: Math.round(l.bottom), ih: window.innerHeight, hh: Math.round(h.height) };
-          })()`)
-        );
-      }
-      check(
-        'on the phone the handle sticks to the bottom of the window',
-        stick.every((s) => Math.abs(s.bottom - s.ih) <= 2 && s.hh >= 44),
-        JSON.stringify(stick)
-      );
-    } finally {
-      ph6.close();
-    }
-    // 48-7: nothing entered, in the queue and in the compare
+    // 48-7: nothing entered, in the compare
     for (const [view, emptyId, panelSel, rowsSel] of [
-      ['queue', 'queue-empty', '#queue-empty .env-empty-panel', '.q-row'],
       ['compare', 'compare-empty', '#compare-empty .env-empty-panel', '#cmp-list li'],
     ]) {
       const e7 = await open(base + '/?theme=light#' + view, { w: 1440, h: 900 });
@@ -3344,7 +3170,7 @@ async function main() {
         );
         check(
           'the empty ' + view + ' is a centred panel that says there is nothing yet',
-          p7.h1 === (view === 'compare' ? 'Nothing to compare yet' : 'Nothing to patch yet') && !!p7.sub && p7.sub.length > 0 && p7.centred,
+          p7.h1 === 'Nothing to compare yet' && !!p7.sub && p7.sub.length > 0 && p7.centred,
           JSON.stringify(p7)
         );
         check(
@@ -3367,7 +3193,7 @@ async function main() {
     // 48-8: the loading state of the first page, on the slow mock. The state
     // is watched from the first document, because the answer lands inside the
     // time the page takes to open.
-    const l8 = await open('http://127.0.0.1:' + slowPort + '/?theme=light#queue', { w: 1440, h: 900 });
+    const l8 = await open('http://127.0.0.1:' + slowPort + '/?theme=light#compare', { w: 1440, h: 900 });
     try {
       await l8.send('Page.addScriptToEvaluateOnNewDocument', {
         source: `window.__busyLog = [];
@@ -3429,11 +3255,6 @@ async function main() {
         return { now, old };
       })()`);
       check('the compare picture paints the new p1 and not the old', paint9.now > 0 && paint9.old === 0, JSON.stringify(paint9));
-      await g9.ev(`window.location.hash = '#queue'`);
-      await waitFor(g9, `document.querySelectorAll('.q-row').length > 0`);
-      await sleep(300);
-      const handle9 = await g9.ev(`document.getElementById('queue-handle').getBoundingClientRect().height`);
-      check('the queue handle is at least 44 px high', handle9 >= 44, String(handle9));
     } finally {
       g9.close();
     }
@@ -3892,106 +3713,6 @@ async function main() {
       );
     } finally {
       env60b.close();
-    }
-
-    // 60-3: the queue: the "Check by hand" part under the rows, one row per
-    // system with a P1+ or P1 to check, and the CSV with "check by hand" in
-    // the certain column.
-    const q60 = await open(base + '/?debug&theme=light#queue', { w: 1440, h: 1000 });
-    try {
-      await seed60(q60, draw60);
-      await waitFor(q60, `document.querySelectorAll('.q-row').length > 0 && document.querySelectorAll('.q-hand-row').length > 0`, 15000);
-      await sleep(600);
-      const q60state = await q60.ev(`(() => ({
-        rows: document.querySelectorAll('.q-row').length,
-        handRows: [...document.querySelectorAll('.q-hand-row')].map((r) => ({
-          text: r.textContent,
-          open: !!r.querySelector('button'),
-        })),
-        title: (document.querySelector('.q-hand-title') || {}).textContent || '',
-        line1: document.getElementById('queue-line1').textContent,
-        csv: window.__cpvExport.data(),
-      }))()`);
-      check('the queue keeps its certain rows', q60state.rows === 1, 'rows ' + q60state.rows);
-      check(
-        'the queue has a "Check by hand" part with one row per system',
-        q60state.title === 'Check by hand' && q60state.handRows.length === 2,
-        JSON.stringify(q60state.handRows.map((r) => r.text))
-      );
-      const winRow = q60state.handRows.find((r) => r.text.includes('Windows Server 2008'));
-      check(
-        'the hand row carries the name, version, what to do, the counts and Open',
-        !!winRow &&
-          winRow.text.includes('6.1.7601') &&
-          winRow.text.includes('Compare your version with the vendor’s advisory') &&
-          winRow.text.includes('4') &&
-          winRow.open,
-        winRow ? winRow.text : 'no row'
-      );
-      check(
-        'the queue headline is not moved by the hand rows',
-        /^Patch/.test(q60state.line1),
-        q60state.line1
-      );
-      const qCsv = q60state.csv;
-      const qLines = qCsv.csv.split('\r\n').filter(Boolean);
-      const qHeader = qLines[0].split(',');
-      check(
-        'the queue CSV carries the hand rows with "check by hand" in the certain column',
-        qHeader.includes('Certain') &&
-          qCsv.count === qLines.length - 1 &&
-          qLines.some((l) => l.includes('CVE-2019-0708') && l.endsWith(',check by hand')),
-        'count ' + qCsv.count + ' lines ' + (qLines.length - 1)
-      );
-      // "Open" goes to the system in the environment
-      await q60.ev(`(() => { const b = [...document.querySelectorAll('.q-hand-row button')].find((x) => x.textContent === 'Open' && x.getAttribute('aria-label').includes('Windows Server 2008')); b.click(); })()`);
-      await sleep(800);
-      const open60 = await q60.ev(`(() => ({
-        view: document.body.dataset.view,
-        card: !document.getElementById('map-card').hidden,
-        name: (document.querySelector('#map-card h2') || {}).textContent || '',
-      }))()`);
-      check(
-        '"Open" goes to the system in the environment',
-        open60.view === 'environment' && open60.card && open60.name === 'Windows Server 2008',
-        JSON.stringify(open60)
-      );
-    } finally {
-      q60.close();
-    }
-
-    // 60-4: the queue with no certain rows at all: the headline is the ones
-    // to check by hand, never an empty page.
-    const q60b = await open(base + '/?theme=light#queue', { w: 1440, h: 1000 });
-    try {
-      await seed60(q60b, draw60b);
-      await waitFor(q60b, `document.querySelectorAll('.q-hand-row').length > 0`, 15000);
-      await sleep(600);
-      const q60bstate = await q60b.ev(`(() => ({
-        line1: document.getElementById('queue-line1').textContent,
-        sub: document.getElementById('queue-subline').textContent,
-        lineHidden: document.getElementById('queue-line').hidden,
-        handRows: document.querySelectorAll('.q-hand-row').length,
-        doText: (document.querySelector('.q-hand-do') || {}).textContent || '',
-      }))()`);
-      check(
-        'with no certain rows the headline is the systems to check by hand',
-        q60bstate.line1 === 'Check 1 system by hand.',
-        q60bstate.line1
-      );
-      check(
-        'and below it the attacked CVEs that may apply',
-        q60bstate.sub === '4 attacked CVEs may apply.',
-        q60bstate.sub
-      );
-      check('the hand part stands and the patch line is away', q60bstate.handRows === 1 && q60bstate.lineHidden === true, JSON.stringify(q60bstate));
-      check(
-        'the row says what to do with the version',
-        q60bstate.doText === 'Compare your version with the vendor’s advisory',
-        q60bstate.doText
-      );
-    } finally {
-      q60b.close();
     }
 
     // 60-5: the compare draws the CVEs to check too, hollow, with "check by

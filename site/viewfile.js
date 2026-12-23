@@ -16,7 +16,11 @@ export const VIEW_VERSION = 1;
 export const MAX_VIEW_FILE_LENGTH = 1024 * 1024; // 1 MiB of text
 const MAX_NOTE = 500;
 const MAX_FIELD = 64;
-const KNOWN_VIEWS = ['latest', 'environment', 'queue', 'compare', 'list'];
+// The views this version knows. An older view file may name a view that is
+// gone (a file saved as the queue, task 65): it is not known here, and
+// readViewFile falls back to 'environment', so the file still opens as Your
+// environment and keeps everything it holds.
+const KNOWN_VIEWS = ['latest', 'environment', 'compare', 'list'];
 
 function cutNote(note) {
   if (note == null) return null;

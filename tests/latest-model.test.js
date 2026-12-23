@@ -54,6 +54,8 @@ test('the hash carries the view and the period, and falls back quietly', () => {
   assert.deepEqual(parseHash('#latest/now/week'), { view: 'latest', layout: 'rank', period: 'week' });
   assert.deepEqual(parseHash('#latest/saas/year'), { view: 'latest', layout: 'saas', period: 'year' });
   assert.deepEqual(parseHash('#environment'), { view: 'environment' });
+  // the fix queue is gone: an old #queue bookmark opens Your environment
+  assert.deepEqual(parseHash('#queue'), { view: 'environment' });
   assert.deepEqual(parseHash('#list'), { view: 'list' });
   assert.equal(latestHash('rank', 'month'), '#latest/rank/month');
   assert.equal(latestHash('nope', 'nope'), '#latest/rank/week');

@@ -26,12 +26,6 @@ test('repairsText is the number of repairs, "repairs all" only when they equal t
   assert.equal(repairsText({ version: '1.0' }), '');
 });
 
-test('the queue re-exports the same text', async () => {
-  const queue = await import('../site/queue/model.js');
-  assert.equal(queue.updateText({ version: '8.4.8', later_than: true }), 'Update to later than 8.4.8');
-  assert.equal(queue.repairsText({ repairs: 1, of: 2 }), 'repairs 1 of 2');
-});
-
 test('the second answer never shortens "later than X" to X', () => {
   const near = { version: '8.0.45', later_than: true, repairs: 219, of: 220 };
   assert.equal(otherText(near), 'later than 8.0.45: repairs 219 of 220');

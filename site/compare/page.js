@@ -6,7 +6,7 @@
 
 import { el, iconNode, glyph, fmtDate, fmtInt } from '../env-page/dom.js';
 import { builtInAxes, comparePoints, offeredAxes, tickMarks, axisScale, headlineParts, DEADLINE_WORDS, PRIORITY_ORDER } from './model.js';
-import { specialReason, OFFLINE_LINE } from '../queue/model.js';
+import { specialReason, OFFLINE_LINE } from '../words.js';
 import { pct, LEGEND } from '../latest/model.js';
 import { canSentence } from '../env/does.js';
 

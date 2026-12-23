@@ -209,7 +209,7 @@ async function main() {
     await phoneMap.shot(path.join(SHOTS, 'map-start-light-390.webp'), true);
     phoneMap.close();
 
-    // the fix queue and the compare: light and dark at 1440, 768 and 390
+    // the compare: light and dark at 1440, 768 and 390
     for (const theme of ['light', 'dark']) {
       for (const [width, height] of [[1440, 1000], [768, 1000], [390, 1400]]) {
         const pg = await open(base + '/?theme=' + theme + '#environment', { w: width, h: height });
@@ -225,13 +225,6 @@ async function main() {
           if (await pg.ev(`document.getElementById('nav-env-count').textContent !== ''`)) break;
         }
         const tag = theme + '-' + width;
-        await pg.ev(`window.location.hash = '#queue'`);
-        for (let i = 0; i < 60; i++) {
-          await sleep(150);
-          if (await pg.ev(`document.querySelectorAll('.q-row').length > 0`)) break;
-        }
-        await sleep(400);
-        await pg.shot(path.join(SHOTS, 'queue-' + tag + '.webp'), true);
         await pg.ev(`window.location.hash = '#compare'`);
         for (let i = 0; i < 60; i++) {
           await sleep(150);

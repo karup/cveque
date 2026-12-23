@@ -9,7 +9,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorker, splitAnswer, FUNCTIONS } from '../site/local/worker.js';
 import { LOAD_FAILED_LINE } from '../site/local/errors.js';
-import { OFFLINE_LINE } from '../site/queue/model.js';
+import { OFFLINE_LINE } from '../site/words.js';
 import {
   buildScores,
   buildNames,

@@ -302,21 +302,12 @@ body[data-view=environment] #latest-view,
 body[data-view=environment] #start-screen,
 body[data-view=environment] #results-screen,
 body[data-view=environment] #banner{display:none}
-body[data-view=queue] #latest-view,
-body[data-view=queue] #env-view,
-body[data-view=queue] #start-screen,
-body[data-view=queue] #results-screen,
-body[data-view=queue] #compare-view,
-body[data-view=queue] #banner,
 body[data-view=compare] #latest-view,
 body[data-view=compare] #env-view,
 body[data-view=compare] #start-screen,
 body[data-view=compare] #results-screen,
-body[data-view=compare] #queue-view,
 body[data-view=compare] #banner{display:none}
-body[data-view=queue] #queue-view,
 body[data-view=compare] #compare-view{display:block}
-body[data-view=queue] #queue-view[hidden],
 body[data-view=compare] #compare-view[hidden]{display:none}
 body[data-view=list] #env-view,
 body[data-view=list] #latest-view{display:none}
@@ -327,8 +318,8 @@ body[data-view=latest] #results-screen{display:none}
 /* the empty environment: a centred panel */
 .env-empty{display:grid;place-items:center;padding-block:clamp(2rem,9vh,5.5rem)}
 .env-empty-panel{width:min(40rem,100%);display:grid;gap:1.1rem;justify-items:center;text-align:center}
-/* the queue and the compare use the same centred panel for nothing entered */
-#queue-empty-main,#compare-empty-main{display:grid;gap:1.1rem;justify-items:center}
+/* the compare uses the same centred panel for nothing entered */
+#compare-empty-main{display:grid;gap:1.1rem;justify-items:center}
 .env-empty-sub{color:var(--ink-2);max-width:46ch;text-wrap:balance}
 .env-empty-combo{width:min(30rem,100%)}
 .env-empty-acts{display:flex;gap:.6rem;flex-wrap:wrap;justify-content:center;margin:0}
@@ -337,23 +328,20 @@ body[data-view=latest] #results-screen{display:none}
 /* the environment view runs the full width of the window with 32 px at the
    sides, as the design does; the list keeps its centred column */
 /* every view starts at the same outer margin: latest, environment and list pad
-   their wrap to 32; the queue and compare hold their own wrap at 0 and take
-   the 32 from #main, so the two wraps never add up */
-/* every view starts at the same outer margin: latest, environment and list pad
-   their own wrap; the queue and the compare pad the main and the foot, and the
-   inner wrap of the view adds nothing, so the two never add up */
-body[data-view=environment] .wrap,body[data-view=latest] .wrap,body[data-view=list] .wrap,body[data-view=queue] #main,body[data-view=compare] #main,body[data-view=queue] footer,body[data-view=compare] footer{max-width:none;padding-inline:32px}
-body[data-view=queue] #queue-view .wrap,body[data-view=compare] #compare-view .wrap{max-width:none;padding-inline:0}
+   their own wrap; the compare pads the main and the foot, and the inner wrap
+   of the view adds nothing, so the two never add up */
+body[data-view=environment] .wrap,body[data-view=latest] .wrap,body[data-view=list] .wrap,body[data-view=compare] #main,body[data-view=compare] footer{max-width:none;padding-inline:32px}
+body[data-view=compare] #compare-view .wrap{max-width:none;padding-inline:0}
 /* the foot stands at the bottom of the window when the view is short */
-body[data-view=queue],body[data-view=compare]{display:flex;flex-direction:column;min-height:100dvh}
+body[data-view=compare]{display:flex;flex-direction:column;min-height:100dvh}
 /* the views are a flex column now: the wraps are their items, and the auto
    margins would keep them at their content width instead of the window's */
-body[data-view=queue] .wrap,body[data-view=compare] .wrap{margin-inline:0}
-body[data-view=queue] #main,body[data-view=compare] #main{flex:1 0 auto}
-body[data-view=queue] footer,body[data-view=compare] footer{margin-top:auto}
+body[data-view=compare] .wrap{margin-inline:0}
+body[data-view=compare] #main{flex:1 0 auto}
+body[data-view=compare] footer{margin-top:auto}
 /* the header is the same in every view: the logo and the links never touch the
-   edge, and the logo has the same x in all five. The queue and compare hold
-   their wrap at 0 for the page, but the header keeps the margin. */
+   edge, and the logo has the same x in all four. Compare holds its wrap at 0
+   for the page, but the header keeps the margin. */
 body[data-view] header.bar{padding-inline:32px;width:100%;max-width:none}
 
 /* the work view: the headline row, then the counters, then the two columns */
@@ -805,7 +793,7 @@ body.no-motion .tile,body.no-motion .tile-sugg{animation:none}
    never cut a word */
 @media(max-width:860px){
   body[data-view=latest] .wrap,body[data-view=list] .wrap,body[data-view=environment] .wrap{padding-inline:16px}
-  body[data-view=queue] #main,body[data-view=compare] #main{padding-inline:16px}
+  body[data-view=compare] #main{padding-inline:16px}
   /* the header keeps the same margin as the page in every view */
   body[data-view] header.bar{padding-inline:16px}
   .latest-hero{grid-template-columns:minmax(0,1fr);row-gap:14px;padding:10px 0 12px}
@@ -835,84 +823,17 @@ body.no-motion .tile,body.no-motion .tile-sugg{animation:none}
 
 @media(prefers-reduced-motion:reduce){*{transition:none !important}}
 
-/* --- the fix queue and the compare ------------------------------------- */
+/* --- the compare --------------------------------------------------------- */
 /* The same quiet style as the first page: the large headline with the
    answer, the white panels, the same rows. The priority signs the points and
    the rows; the deadline is text and sorts inside a priority. */
 /* the card of a view: white, flat, the one radius of the tokens, in every view */
-.queue-wrap,.compare-wrap{padding-top:12px;padding-bottom:40px;padding-inline:0}
-#queue-view h1,#compare-view h1{font-size:clamp(1.875rem,3.7vw,3.25rem);line-height:1.06;font-weight:690;letter-spacing:-.033em;color:var(--ink-2);margin:0 0 .6rem}
-.queue-lede,.compare-lede{color:var(--ink-2);margin:0 0 18px;max-width:62ch}
-#queue-empty p,#compare-empty p{color:var(--ink-2);margin:0 0 12px;max-width:62ch}
-/* the headline is the answer: the first line in the quiet ink, the second in
-   the attacked colour */
-#queue-view h1 .q-answer{color:var(--p1x)}
-.queue-nofix{color:var(--ink-2);margin:0 0 14px;font-size:14.5px}
-/* the systems whose attacked CVEs have no fix, as links that open the row */
-.q-nofix-link{border:0;background:none;padding:0;color:var(--ink);font:inherit;font-weight:650;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
-/* the chosen rows lie in one panel; the rest below it without a panel */
-.queue-panel{background:var(--panel);border-radius:14px;padding:6px 18px}
-#queue-lower{padding:0 18px}
-/* name and update stand beside each other from 1000 px; a row is about 74 px
-   so the line is visible without scrolling for the example company */
-.q-row{display:grid;grid-template-columns:44px minmax(0,1fr) minmax(0,1fr) minmax(0,1.2fr) auto;gap:18px;align-items:center;border-top:1px solid var(--line);padding:9px 0;min-height:74px}
-.q-row:first-child{border-top:0}
-#queue-lower .q-row:first-child{border-top:0}
-/* the patched row of this visit: one quiet line with its Undo */
-.q-patched{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;border-top:1px solid var(--line);padding:12px 0}
-.q-patched-line{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
-.q-patched-text{color:var(--ink-2);font-size:14.5px}
-#queue-lower .q-patched:first-child{border-top:0}
-/* the "Check by hand" part under the rows: one row per system with a P1+ or
-   P1 to check, with the icon, the name and version, what to do, the counts
-   and "Open"; not moved by the line (task 60) */
-.q-hand{border-top:1px solid var(--line);margin-top:10px;padding:12px 0 4px}
-.q-hand-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
-.q-hand-title{font-weight:680;font-size:15px}
-.q-hand-count{color:var(--ink-2);font-size:13.5px}
-.q-hand-row{display:grid;grid-template-columns:34px minmax(0,1fr) auto auto;gap:14px;align-items:center;border-top:1px solid var(--line);padding:9px 0;min-height:60px}
-.q-hand-head+.q-hand-row{border-top:0}
-.q-hand-text{display:flex;flex-direction:column;gap:2px;min-width:0}
-.q-hand-name{font-weight:680;font-size:15px;overflow-wrap:anywhere}
-.q-hand-do{color:var(--ink-2);font-size:13.5px}
-.q-hand-counts{display:flex;gap:12px;flex-wrap:wrap}
-.q-hand-count-item{display:inline-flex;align-items:center;gap:5px;font-size:13px;color:var(--ink-2)}
-.q-hand-count-item b{color:var(--ink);font-weight:650}
-.q-open{border:0;background:none;padding:0;cursor:pointer;display:inline-flex;border-radius:12px}
-.q-open svg{width:34px;height:34px}
-.q-text{display:flex;flex-direction:column;gap:4px;min-width:0}
-.q-nameline{display:flex;flex-direction:column;gap:2px;min-width:0}
-.q-name{font-weight:680;font-size:16.5px}
-.q-sub{color:var(--ink-2);font-size:13.5px;min-width:0}
-.q-triage{color:var(--triage);font-weight:600}
-.q-update{display:flex;flex-direction:column;gap:2px;min-width:0}
-.q-update-to{font-weight:650;font-size:14.5px}
-.q-repairs,.q-nofix{color:var(--ink-2);font-size:13.5px}
-.q-link{color:var(--ink);text-underline-offset:3px}
-.q-barbox{display:flex;flex-direction:column;gap:7px;min-width:0}
-.q-bar{display:flex;height:8px;border-radius:999px;overflow:hidden;background:var(--line);max-width:100%}
-/* every priority with at least one CVE gets a visible piece, at least 4 px, so
-   a single P1+ among hundreds is still seen (GitLab: 1 of 350) */
-.q-seg{height:100%;min-width:4px}
-.q-counts{display:flex;gap:14px;flex-wrap:wrap}
-.q-count{display:inline-flex;align-items:center;gap:5px;font-size:13px;color:var(--ink-2)}
-.q-count b{color:var(--ink);font-weight:650}
-.q-sign{display:inline-flex}
-.q-sign svg{width:12px;height:12px}
-.q-right{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
-.q-done{justify-self:end}
-.q-opened{grid-column:2/-1;display:flex;flex-direction:column;gap:8px;padding:10px 0 4px}
-.q-cve{display:flex;flex-direction:column;gap:2px}
-.q-cve-head{display:inline-flex;align-items:center;gap:7px;font-weight:620;font-size:14px}
-.q-cve-id{font-family:ui-monospace,monospace;font-size:13px}
-.q-cve-tip,.q-cve-kev{color:var(--ink-2);font-size:12.5px}
-.q-cve-triage{color:var(--triage);font-size:12.5px;font-weight:600}
-.q-askver{grid-column:2/-1;display:flex;gap:8px;align-items:center;padding-top:6px}
-.q-askver input{min-height:38px;border-radius:10px;border:1px solid var(--edge);background:var(--panel);color:var(--ink);padding:6px 10px}
-/* the quiet line under the lead: "or 9.2.26: all 13" in the small grey style */
-.q-alt{color:var(--ink-2);font-size:12.5px;font-weight:400}
-/* the in-row choice when a row has two answers or a "later than": which
-   version runs now, the versions as buttons and a field */
+.compare-wrap{padding-top:12px;padding-bottom:40px;padding-inline:0}
+#compare-view h1{font-size:clamp(1.875rem,3.7vw,3.25rem);line-height:1.06;font-weight:690;letter-spacing:-.033em;color:var(--ink-2);margin:0 0 .6rem}
+.compare-lede{color:var(--ink-2);margin:0 0 18px;max-width:62ch}
+#compare-empty p{color:var(--ink-2);margin:0 0 12px;max-width:62ch}
+/* the in-row choice that asks which version runs now: the versions as buttons
+   and a field. The map card's "Fix" opens it (site/version-choice.js). */
 .q-choose{grid-column:2/-1;display:flex;flex-direction:column;gap:8px;padding-top:8px}
 .q-choose-q{margin:0;font-weight:650;font-size:13.5px;color:var(--ink)}
 .q-choose-opts{display:flex;gap:8px;flex-wrap:wrap}
@@ -920,16 +841,6 @@ body.no-motion .tile,body.no-motion .tile-sugg{animation:none}
 .q-choose input{min-height:38px;border-radius:10px;border:1px solid var(--edge);background:var(--panel);color:var(--ink);padding:6px 10px;flex:1;min-width:140px}
 /* the field and its Set side by side, no wider than a version needs */
 .q-choose-own{display:flex;gap:8px;max-width:340px}
-/* the line between the rows: a rule with a handle that can be dragged */
-.queue-line{position:relative;height:44px;margin:6px 0;display:flex;align-items:center}
-/* the native slider carries the keyboard and the screen reader, and never
-   shows: the ring of the focus is on the handle */
-#queue-range{position:absolute !important;width:1px !important;height:1px !important;margin:-1px !important;padding:0 !important;border:0 !important;overflow:hidden !important;clip-path:inset(50%) !important;opacity:0}
-.queue-rule{position:absolute;left:0;right:0;top:50%;height:2px;background:var(--ink-2);opacity:.5}
-.queue-handle{position:absolute;top:50%;transform:translate(-50%,-50%);border:0;background:var(--ink);color:var(--page);border-radius:999px;padding:8px 16px;font-weight:650;font-size:14px;min-height:44px;cursor:grab;white-space:nowrap;touch-action:none}
-.queue-handle.q-focus{box-shadow:0 0 0 3px var(--act)}
-body.no-motion .queue-panel{transition:none}
-.queue-acts{display:flex;gap:10px;margin-top:18px;flex-wrap:wrap}
 .compare-controls{display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin-bottom:14px}
 .compare-controls label{display:flex;gap:8px;align-items:center;color:var(--ink-2);font-weight:600}
 .compare-controls select{min-height:40px;border-radius:10px;border:1px solid var(--edge);background:var(--panel);color:var(--ink);padding:6px 10px}
@@ -973,23 +884,8 @@ body.no-motion .queue-panel{transition:none}
 .cmp-key-item{display:inline-flex;align-items:center;gap:6px}
 .cmp-key-item svg{width:12px;height:12px;flex:none}
 @media(max-width:860px){
-  .q-row{grid-template-columns:44px minmax(0,1fr);grid-template-areas:"open text" "open upd" "open bar" "open right"}
-  .q-open{grid-area:open;align-self:start}
-  .q-text{grid-area:text}
-  .q-update{grid-area:upd}
-  .q-barbox{grid-area:bar}
-  .q-right{grid-area:right;align-items:flex-start}
-  .q-opened,.q-askver,.q-choose{grid-column:2/-1}
-  /* the "Check by hand" rows stack on the phone: name and what to do on one
-     column, the counts and Open under it */
-  .q-hand-row{grid-template-columns:34px minmax(0,1fr)}
-  .q-hand-counts,.q-hand-row .btn{grid-column:2}
-  .q-hand-row .btn{justify-self:start}
-  /* on the phone the line stands at the bottom of the window, so the handle
-     is under the thumb whatever the rows above do */
-  .queue-line{position:fixed;left:0;right:0;bottom:0;z-index:6;margin:0;background:var(--page);border-top:1px solid var(--line)}
-  #queue-body{padding-bottom:60px}
-  body[data-view=queue] footer,body[data-view=compare] footer{padding-inline:16px}
+  .q-choose{grid-column:2/-1}
+  body[data-view=compare] footer{padding-inline:16px}
   .compare-cols{grid-template-columns:minmax(0,1fr)}
   .compare-box{height:340px}
   /* on a phone the list comes first and the page scrolls it: no window of its own */
@@ -1004,7 +900,6 @@ body.no-motion .queue-panel{transition:none}
 
 /* the environment view only shows in the environment view, even when the map
    is open (the map-open rule above would otherwise win the tie) */
-body[data-view=queue] #env-view,
 body[data-view=compare] #env-view,
 body[data-view=latest] #env-view,
 body[data-view=list] #env-view{display:none}

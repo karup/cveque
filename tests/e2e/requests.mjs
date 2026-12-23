@@ -156,10 +156,7 @@ async function main() {
     check('the tour: a search is typed in the dock', dockSearch === true);
     await sleep(600);
 
-    // --- the queue and the compare ----------------------------------------
-    await page.ev(`window.location.hash = '#queue'`);
-    await happened('the queue has rows', async () => await page.ev(`document.querySelectorAll('.q-row').length > 0`));
-    await sleep(400);
+    // --- the compare --------------------------------------------------------
     await page.ev(`window.location.hash = '#compare'`);
     await happened('the compare has rows', async () => await page.ev(`document.querySelectorAll('#cmp-list .cmp-row').length > 0`));
     await sleep(400);

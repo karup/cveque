@@ -1,9 +1,9 @@
-// The small in-row choice that asks which version runs now. The queue's Done
-// and the map card's "Fix all of it" both open it, so the two are one component
-// and not a copy. It shows the question, the candidate versions as buttons, and
-// a field for a version of its own; onPick(version) runs when a version is
-// chosen, by a button or by the field with its Set (or Enter). The caller owns
-// closing the choice and setting the version.
+// The small in-row choice that asks which version runs now. The map card's
+// "Fix" opens it when the library only knows the fix is above a version. It
+// shows the question, the candidate versions as buttons, and a field for a
+// version of its own; onPick(version) runs when a version is chosen, by a
+// button or by the field with its Set (or Enter). The caller owns closing the
+// choice and setting the version.
 
 import { el } from './env-page/dom.js';
 
