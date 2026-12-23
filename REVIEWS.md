@@ -64,7 +64,7 @@ self-review from the three seats.
 | Low | `refresh()` drew the first page again on every lookup and took the keyboard focus with it | Fixed: it draws only when the layouts change |
 | Low | The two big-phone shots grew from 0.2 MB webp to 1.2 MB png | Fixed: the first 6,000 px of a page too tall for webp are kept, as webp |
 
-Checked with the full export (721 files, 342,000 CVEs): every view in light, dark and phone, 2,768 asks, all
+Checked with the full export (451,456 CVEs): every view in light, dark and phone, 2,768 asks, all
 GET, no console errors. npm test 401 pass with real data (387 pass, 14 skipped without). npm run e2e: 407
 checks and the 18 of the request proof.
 
