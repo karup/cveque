@@ -1809,7 +1809,7 @@ function applyOpenView(v) {
     } catch {
       restored = null;
     }
-    if (restored && envPage) envPage.ctx.setDrawing(() => restored, 'the view was opened');
+    if (restored && envPage) envPage.ctx.setDrawing(() => restored, 'View opened');
   }
   if (v.cves && $('cve-text')) $('cve-text').value = v.cves.join('\n');
   if (v.view) window.location.hash = '#' + v.view;

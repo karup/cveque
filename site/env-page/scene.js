@@ -332,7 +332,9 @@ export function createScene(ctx) {
         if (signs.length > MAX_SIGNS) {
           g.fillStyle = colors.ink2;
           g.font = '11px system-ui';
-          g.fillText('+' + (signs.length - MAX_SIGNS), p.x + side / 2, p.y - side / 2);
+          // outside the ring, clear of the "?" at the corner of the tile
+          g.textAlign = 'left';
+          g.fillText('+' + (signs.length - MAX_SIGNS), p.x + ringR + 9, p.y + 4);
         }
       }
     }
