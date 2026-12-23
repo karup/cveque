@@ -3,9 +3,8 @@
 // sentence for the screen: no path, no file name, no data, never exception text.
 
 /**
- * ApiError is the error the page client (site/local.js) raises: the same class
- * the old site/api.js carried, so every catch in the page keeps working. It
- * lives here now that site/api.js is gone.
+ * ApiError is the error the page client (site/local.js) raises: every catch
+ * in the page works with it.
  * - status: the HTTP-like status (0 for a worker or network failure).
  * - code: one of ERROR_CODES below.
  * - message: a plain sentence, safe to show.
@@ -21,7 +20,7 @@ export class ApiError extends Error {
 
 /**
  * LocalError is the one error class of the local reader.
- * - code: one of ERROR_CODES below, the same words the API uses.
+ * - code: one of ERROR_CODES below, the same words the contract uses.
  * - message: a plain sentence, safe to show.
  */
 export class LocalError extends Error {

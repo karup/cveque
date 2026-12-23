@@ -6,7 +6,7 @@
 // the cpe list of its kind from the knowledge.
 //
 // "tags" are the reader's own words for a system ("production", "team blue"),
-// at most 8. They stay in the browser: never sent to the API, and they have
+// at most 8. They stay in the browser: they never leave it, and they have
 // no influence on the priority.
 //
 // "uses" points from a system to what it uses or hands traffic to: a web

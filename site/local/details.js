@@ -93,9 +93,10 @@ export async function findCvePart(dataFiles, index, table, cve, signal) {
 }
 
 /**
- * getDetails(dataFiles, index, table, cve, options) gives the answer of
- * GET /cves/{id} for one CVE, or null when the snapshot does not know it (the
- * API answers a 404 then). options: {signal, thresholds, facts, weakness}.
+ * getDetails(dataFiles, index, table, cve, options) gives the detail of
+ * GET /cves/{id} for one CVE, or null when the snapshot does not know it (a
+ * 404 then, as the contract names). options: {signal, thresholds, facts,
+ * weakness}.
  *
  * The answer is the Result of a list, then the c/ part fills what a list
  * leaves null: cvss.vector, cvss.source, published, and description. vendor,

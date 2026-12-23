@@ -1,11 +1,11 @@
-// The local API: the same functions, parameters, answers and errors as the
-// old server client, worked out in a module worker from the export files of
-// the site. This file only sends messages: no fetch, no parsing of the data,
-// no rules. The worker is site/local/worker.js, which starts from a file of
-// the site (script-src 'self', no blob, no eval).
+// The local API: the functions, parameters, answers and errors of the data,
+// worked out in a module worker from the export files of the site. This file
+// only sends messages: no fetch, no parsing of the data, no rules. The worker
+// is site/local/worker.js, which starts from a file of the site (script-src
+// 'self', no blob, no eval).
 //
 // getSources and the metrics of lookup are not here: the page does not use
-// them any more.
+// them.
 
 import { ApiError, LOAD_FAILED_LINE } from './local/errors.js';
 import { chunk } from './logic.js';
@@ -38,8 +38,8 @@ function defaultMakeWorker({ baseUrl }) {
 
 /**
  * createLocalApi({baseUrl, makeWorker}) builds the local client. It answers
- * like createApi: the same functions, the same parameters, the same answers
- * and the same errors (ApiError with status and code).
+ * with the functions, parameters, answers and errors of the contract
+ * (docs/api-contract.md): the same ApiError with status and code.
  */
 export function createLocalApi({ baseUrl, makeWorker } = {}) {
   if (typeof baseUrl !== 'string' || baseUrl === '') {
@@ -199,7 +199,8 @@ export function createLocalApi({ baseUrl, makeWorker } = {}) {
   return {
     /**
      * {"status": "ok", "refreshing": false} while the data is there; with no
-     * server or no files it throws the network error of today (task 42).
+     * data address or no files it throws the one network error of
+     * site/local/errors.js.
      */
     getHealth(signal) {
       return send('getHealth', [], signal);
@@ -242,7 +243,7 @@ export function createLocalApi({ baseUrl, makeWorker } = {}) {
     },
 
     /**
-     * Score ids. Above maxPerRequest the ids are sent as several messages and
+     * Score ids. Above maxPerRequest the ids go as several messages and
      * the answers are merged in request order. thresholds carries
      * cvss_threshold and epss_threshold; the CVSS version is the one the files
      * hold per CVE, so it is not asked for.

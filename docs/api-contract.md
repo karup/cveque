@@ -1,6 +1,9 @@
 # API contract, v1
 
-JSON over HTTP, prefix `/api/v1`. Open an issue before proposing a change.
+These answers are worked out in the browser now: the module worker of
+`site/local.js` gives them from the public data files, and no server answers
+any more. The shapes below are the ones the local module keeps, so the page,
+the tests and this file read the same words. Open an issue before proposing a change.
 All answers come from the local snapshot, so scoring is synchronous: no job IDs or polling.
 
 ## GET /health

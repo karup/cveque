@@ -50,7 +50,7 @@ const STALE_MS = 48 * 60 * 60 * 1000;
 // measures the longest block).
 const DEFAULT_PART_ROWS = 2000;
 
-// The status the API gives each error code (docs/api-contract.md).
+// The status the contract gives each error code (docs/api-contract.md).
 const STATUS_BY_CODE = Object.freeze({
   network: 0,
   not_found: 404,
@@ -450,7 +450,7 @@ export function createWorker(options = {}) {
   }
 
   // The thresholds a request asked for, with the defaults of the set filled
-  // in for what it left out (the backend does the same).
+  // in for what it left out.
   function thresholdsOf(input, idx) {
     const base = {
       cvss_threshold: idx.defaults.cvss_threshold,
@@ -478,8 +478,8 @@ export function createWorker(options = {}) {
     try {
       await ensureIndex();
     } catch (err) {
-      // No server or no files: the same network error the page client throws
-      // (site/local.js).
+      // No data address or no files: the same network error the page client
+      // throws (site/local.js).
       if (
         (err instanceof WorkerError && err.code === 'no_data') ||
         (err instanceof LocalError &&
@@ -601,7 +601,7 @@ export function createWorker(options = {}) {
         thresholds: opts.thresholds ? thresholdsOf(opts.thresholds, idx) : null,
       });
     } catch (err) {
-      // The lookup over its bounds: the API names this one too_many_results.
+      // The lookup over its bounds: the contract names this one too_many_results.
       if (err instanceof LocalError && err.code === ERROR_CODES.TOO_MANY_CVES) {
         throw new WorkerError(422, 'too_many_results', err.message);
       }

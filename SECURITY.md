@@ -15,16 +15,22 @@ Please include:
 
 ## What is in scope
 
+- The worker and the reading of the data (`site/local/` and `site/local.js`):
+  checksums, sizes and paths of the data files, the error sentences, and
+  anything that could make data leave the browser or the page show something
+  it did not read.
 - The page in `site/`: XSS, data leaking past the page's boundaries, anything
-  that makes a submitted CVE list leave the machine other than to the API it
-  talks to.
+  that makes a submitted CVE list, a drawing or a search leave the machine.
+  Nothing the reader types or runs leaves the browser; the page only loads
+  public data files.
 - The dev server in `dev.mjs`: path traversal, caching or exposing answers it
-  should not, CSP bypasses.
+  should not, CSP bypasses, the loopback-only rule.
 - The tests and tooling, where a flaw would hide a real problem.
 
 ## What is out of scope
 
-- The API server itself. It is a separate project; report there instead.
+- The library that makes the data files (CVEQue-lib, `python -m cveque_lib
+  export`): a separate project; report there instead.
 - Bugs in the CVE data itself, or disagreement with a ranking.
 - Reports from automated scanners without a reproduction.
 

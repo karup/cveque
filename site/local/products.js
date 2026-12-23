@@ -12,7 +12,7 @@ import { LocalError, ERROR_CODES } from './errors.js';
 const MAX_ENTRIES = 100000;
 
 // The search box text: the query is lower cased and matched word by word, so
-// a very long text only costs time. The API's own product search asks for 2
+// a very long text only costs time. The product search asks for 2
 // to 64 characters; this is looser (a word of one letter is a fair question)
 // but bounded, so a huge text cannot hang the page.
 const MAX_QUERY = 256;

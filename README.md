@@ -1,229 +1,141 @@
 # CVEQue
 
-The front end for the CVE prioritizer: three views. The first is the newest
-CVEs, ranked, for everyone; the second is your environment — what you run,
-which CVEs matter there, and how soon; and the third takes a list of CVE IDs
-and shows them ranked on a severity/likelihood map and a sortable table.
+Which CVEs should you fix first? CVEQue ranks them by known attacks (CISA),
+likelihood (EPSS) and severity (CVSS), and tells you which ones concern the
+systems you run. It is a static page: your browser works everything out from
+public data files, and what you type stays there.
 
-Plain ES modules, no framework, no bundler, no npm packages.
-
-## Screens
+- **Latest**: the newest CVEs, ranked, and where they hit a SaaS, an app, a
+  company or its dependencies.
+- **Your environment**: draw what you run, with versions, and see what applies.
+- **Fix queue**: which updates remove the most, first.
+- **Compare**: your CVEs on two axes of your choice.
+- **Your list**: paste CVE IDs or drop a scanner's report.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/screens/results-dark-1360.webp">
-  <img src="docs/screens/results-light-1360.webp" alt="The results screen: a headline with the number of exploited CVEs, a summary panel, a severity/likelihood map with quadrant labels, and a sortable table of CVEs" width="900">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screens/latest-dark-1440.webp">
+  <img src="docs/screens/latest-light-1440.webp" alt="The first page: how many CVEs are new this week, which ones to fix first, a severity and likelihood plot, and the ranked list" width="900">
 </picture>
 
-More screenshots live in `docs/screens/`: the start screen, a 620-CVE list and
-the 390 px phone layout, each in both themes. The environment view is there
-too — the empty page, the example company and one system opened, in both
-themes at 1440 and 390 px. And the first page: its six views in both themes
-at 1440, 390 and 360 px.
+More screenshots live in `docs/screens/`: the start screen, a 620-CVE list
+and the 390 px phone layout, each in both themes.
 
-## The first page
+Plain ES modules, no framework, no bundler, no npm packages. Data reaches the
+page as text, never as markup.
 
-`#latest`, the default route. The headline counts the CVEs of the period —
-published, or added to CISA's list, inside it — with the period a select
-inside it, and the line under it says what the period counts and the order:
-"New, or newly seen in attacks, since 15 Dec. Attacked ones first, then the
-most likely." A row whose CVE is older than the period and that CISA listed
-inside it says so quietly: "seen in attacks since 16 Dec".
+## Privacy
 
-- The views: Ranked (every CVE a dot, severity by likelihood), the layouts
-  the answer brings — SaaS, App, Company, Way in — and Dependencies (a flaw,
-  its package, your app). The tabs name them; the hash carries the view and
-  the period (`#latest/saas/year`) and Back works. Ranked starts on the week,
-  the layouts on the year until someone chooses.
-- The list beside a layout holds what the picture shows, counted in its
-  heading ("In this picture 259"); the button beside it leads to the ranked
-  view for the whole list. Pressing a place filters the list to its rows;
-  pressing it again or "Show all places" ends that.
-- "I run something like this" builds the environment from the starting
-  drawing the layout brings, with the internet as its fixed first system; a
-  layout without one has no button. When the environment already holds a
-  drawing the page asks first: add to it, replace it (undo works), or cancel.
-- The diamonds are the P1+ rows and the circles the P1, so red and orange
-  never differ by colour alone; the legend under a layout carries its signs.
-  A layout never changes a priority, it only arranges.
+Your list, your systems and your searches stay in this browser. The page only
+loads public data files. The host of the page can see which of 256 product
+files and which blocks of 1,000 CVEs a browser loads. That hints at what
+someone looks at; the list, the versions and the searches never reach it. A
+public host should keep no access log for `/data/p/` and `/data/c/`. The
+footer says the first sentence, from one constant (`site/privacy.js`). The
+drawing stays in `localStorage` (`cveque-environment`), with your two
+limits (`cveque-thresholds`) and how the drawing is shown (`cveque-env-form`,
+`cveque-env-arrange`). There are no cookies,
+no analytics and no third-party requests; the only external links are the NVD
+links in the row details and the credit link in the footer, which you click
+yourself.
 
-## The environment view
+## Try it
 
-The header switches between the first page (`#latest`, the default),
-`#environment` and `#list`. The priority leads: every finding carries the P1+
-to P4 the lookup gave, and the rows, the counters and the groups all sort by
-it. The environment can
-only answer how likely a flaw is, so a system nobody reaches from outside
-counts as not likely, which lowers it one step (P1 to P2, P3 to P4); P1+ never
-changes and a priority never goes up. CISA's deadline stays as extra
-information on each row, but it no longer decides the order.
+You need Node 22 or newer; there is nothing to install, the repo has no
+dependencies.
 
-The environment view is for what you run:
+    node dev.mjs --mock
 
-- Say what you run in the "Add a system" field (it searches the knowledge and
-  the NVD product names), start with an example company, or open a
-  docker-compose file or a saved environment.
-- Each system gets a version field. The page asks the API which CVEs that
-  version is affected by (`POST /lookup`) and groups them by system, most
-  urgent first, each with its CISA deadline (BOD 26-04: 3 days, 14 days,
-  60 days, or at the next upgrade).
-- The counters above the columns filter the list; "Check by hand" holds the
-  flaws the lookup is not sure about, never mixed into the sure counts.
-- Open a system to see its connections, whether the internet reaches it and
-  why (naming the system it is reached through), what would help (a firewall,
-  a sign-in or a backup in front), and what the system does to the deadlines
-  of the others.
-- Each system is one line from 700 px: its icon, the name with the
-  reachability small under it, the counts as coloured signs, the version field
-  and a chevron, in fixed columns so every row lines up. "What to fix first"
-  shows one group per system and three CVEs at a time.
+Open <http://127.0.0.1:5173>. The dev server serves `site/` and the data of a
+small real set at `/data/`: 1,528 CVEs, packed in `mock/data.json.gz`. Press
+"Try a sample" to rank nine CVEs. URL parameters: `?theme=light|dark` pins
+the colour scheme, `?sample` loads the sample and ranks it straight away.
+`npm run dev` is the same as `node dev.mjs --mock`.
 
-The drawing stays in your browser: it is saved in `localStorage` under
-`cveque-environment` and never sent. Only the product names and versions you
-type go to the API, in the lookup request. "Save file" downloads it as JSON;
-"Start again" clears it, and that can be undone. What was saved under the old
-`cpv-` keys is still read, so a drawing or a setting survives the new name.
+With a full set of real export files, point the dev server at it:
 
-Product icons in `site/env-page/icons.js` come from Simple Icons
-(<https://simpleicons.org>), CC0; the trademarks belong to their owners.
+    CVEQUE_EXPORT=<folder> node dev.mjs
 
-## The fix queue and the compare
+The dev modes:
 
-`#queue` and `#compare`, both after an environment with a drawing; without one
-each asks for it. The priority leads in both: the order, the signs and the
-counters follow P1+ to P4, and the deadline is text that sorts inside a
-priority, never a sign.
+| Flag             | Effect                                                   |
+|------------------|----------------------------------------------------------|
+| `--mock`         | serve the small real set from `mock/data.json.gz`        |
+| `--mock=slow`    | the data with a delay, to see the loading state          |
+| `--mock=error`   | the data that fails every ask (500)                      |
+| `--mock=no_data` | no `index.json` yet (404), like a set still loading      |
+| `--port=N`       | listen on port N (default 5173)                          |
 
-- The fix queue (`#queue`): one row per system to patch, the most urgent
-  first. Each row names the update that repairs it and what it repairs, the
-  deadline as words, the reason in a few words, and the CVEs with their
-  priority signs. The line chooses how many systems you can patch and the
-  page simulates what those updates take away ("Patch 2 systems: 4 of 17 P1+
-  and P1 are gone, 13 are left."). "Done" sets the version through the
-  environment and can be undone. "Copy as text" and "Download CSV" stay in
-  the browser; the CSV guards against formulas.
-- The compare (`#compare`): one point per finding on the two axes you choose
-  (attack likelihood across, CVSS up by default), the priority sign on every
-  point, the unknown values in a strip of their own with their count, and the
-  deadline filter beside them. The keyboard walks the points, the Enter shows
-  the detail. The plugin metrics of the axes come from `GET /sources` and the
-  lookup's `metrics`; a metric a record does not know stays unknown.
+`CVEQUE_DEV_RECORD=1` keeps a log of every ask for the request proof of the
+end-to-end run. There is no `/api/` any more: the dev server answers 404 for
+it, and the page talks to its worker (`site/local.js`), never to a server.
 
-## Taking a view with you
+## Run it for real
 
-The Export menu sits in the same place in every view. "CSV of what you see"
-downloads the rows of the current view, with their count, as UTF-8 with a BOM
-so Excel shows the names; "Copy as text" puts the same rows on the clipboard;
-and "Save view" writes one `cveque-view` file with the input and the view, not
-the results. Opening that file, by the button or by dropping it anywhere,
-brings the view back and asks first when something is there; it is judged with
-the data of the day, and no request carries the file's content.
+It is a static site. Serve the content of `site/`, and at `/data/`, beside
+`index.html`, the files the library makes (a separate project, CVEQue-lib):
 
-## Quick start
+    python -m cveque_lib export <folder>
 
-Works from a fresh clone on Windows, macOS and Linux. You need Node 22 or
-newer; there is nothing to install, the repo has no dependencies.
+Any static server does. It must send `index.json` with `cache-control:
+no-cache` (the set can change), may cache the other data files for good (their
+names carry a hash), and should send the security headers of `dev.mjs`:
 
-### Look at it alone
+    Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'; object-src 'none'
+    X-Content-Type-Options: nosniff
+    Referrer-Policy: no-referrer
 
-    npm run dev
+Pack the files (gzip or brotli) if the server can: the first list loads 4.0 MB
+packed (measured with gzip over `scores.bin`, `names.bin`, `names.txt`,
+`weakness.bin` and `kev.json`); unpacked, those five files are 14,754,380
+bytes (about 14.1 MiB) in the full set (451,456 CVEs).
 
-Open <http://127.0.0.1:5173>. The dev server serves `site/` and answers
-`/api/*` from `mock/` with contract-shaped data, so no backend is needed.
-Press "Try a sample" to rank nine CVEs.
-
-### With real data
-
-The API server is a separate project. Follow its quick start:
-<https://github.com/karup/cve_prioritizer_serve>. With both repositories
-checked out next to each other, this one command serves this folder:
-
-    python -m cve_prioritizer_serve --site ../cve_prioritizer_view/site
-
-For development against a running API, the dev server can proxy instead of
-mock: `node dev.mjs --api=http://127.0.0.1:8765`.
-
-## How ranking works
-
-The API assigns every CVE a priority; the page only shows it, with the
-API's reason for each row.
-
-| Priority   | Meaning                                                        |
-|------------|----------------------------------------------------------------|
-| P1+        | Listed in the CISA KEV catalog: attackers are known to use it. |
-| P1         | Severe and likely: CVSS and EPSS both at or above your limits. |
-| P2         | Severe but unlikely: EPSS below your limit.                    |
-| P3         | Likely but less severe: CVSS below your limit.                 |
-| P4         | Below both of your limits.                                     |
-| Unscored   | Not enough data to rank: check by hand.                        |
-
-The limits are yours: CVSS from 6.0 and EPSS from 20% by default, changed on
-the page by typing, by dragging the map's lines, or with the arrow keys.
-
-## Options
-
-Dev server (`node dev.mjs`):
-
-| Flag            | Effect                                                      |
-|-----------------|-------------------------------------------------------------|
-| `--mock`        | answer `/api/*` from `mock/`, no backend needed             |
-| `--mock=slow`   | mock with a delay, to see the loading state                 |
-| `--mock=error`  | mock where every `/api` call fails                          |
-| `--mock=no_data`| mock where the API says it has no data yet                  |
-| `--port=N`      | listen on port N (default 5173)                             |
-| `--api=URL`     | proxy `/api/*` to URL instead of mocking                    |
-
-URL parameters: `?theme=light|dark` pins the colour scheme, `?sample` loads
-the nine sample CVEs and ranks them straight away.
-
-Tests: `CHROME_PATH` points the e2e run at a Chrome install; `E2E_ALLOW_SKIP=1`
-lets `npm run e2e` pass without Chrome (CI does not set it, so a missing
-Chrome fails there).
-
-## Browsers
-
-The end-to-end checks run in Chrome, and that is where the page is tested.
-The layout's oldest requirement is CSS container queries, which means Chrome
-and Edge 105+, Firefox 110+ and Safari 16+ (late 2022 and early 2023
-releases). Older browsers still get the page and the table; the stacked
-card layout for narrow screens and a few modern input states need the
-versions above. Typed-limit error styling and the sort buttons carry
-fallbacks, so they work without the newest features.
-
-## Development notes
-
-    site/index.html    the page skeleton; data only ever lands as text nodes
-    site/styles.css    design tokens and layout, light and dark
-    site/logic.js      pure functions: extract, sort, filter, CSV, chunking, gate
-    site/api.js        the only file that calls fetch
-    site/app.js        the list view's DOM code and the switch between views
-    site/env/          the environment's brain: knowledge, graph, files,
-                       judge, store — no DOM in any of them
-    site/env-page/     the environment view's DOM: page, empty, systems,
-                       fixes, files, the combobox and small helpers
-    site/version-text.js  the one text of an update ("Update to X", "repairs
-                       N of M", "later than X"), shared by the queue, the
-                       map card and the fixes headline
-    site/version-choice.js  the one in-row choice of a version, shared by the
-                       queue's Done and the map card's Fix
-    site/fonts/        Hanken Grotesk, with its OFL license text
-    dev.mjs            dev server: static site/, proxy or mock /api/*, strict CSP
-    mock/*.json        contract-shaped answers for the mock server
-    tests/             unit tests (node --test) and the e2e run (Chrome, CDP)
-    docs/              API contract, the screenshots, and docs/mocks/ with
-                       the original design the page was built against
-
-The API shape is documented in `docs/api-contract.md`. The mock server is
-the one place that holds a copy of the priority ladder, so re-scoring with
-new thresholds is visible; the page itself never computes a priority.
-
-Tests:
+## Tests
 
     node --test tests/    unit tests, no browser needed
     npm run e2e           end-to-end checks in a real Chrome
     npm run shots         rewrites the screenshots in docs/screens/
 
-The dev server sends a strict Content-Security-Policy; the page has no
-inline scripts, styles or handlers.
+`CHROME_PATH` points the e2e run at a Chrome install; `E2E_ALLOW_SKIP=1` lets
+`npm run e2e` pass without Chrome (CI does not set it, so a missing Chrome
+fails there).
+
+## The folder layout
+
+    site/index.html    the page skeleton; data only ever lands as text nodes
+    site/styles.css    design tokens and layout, light and dark
+    site/app.js        the list view's DOM code and the switch between views
+    site/local.js      the local API: messages to the worker, nothing else
+    site/local/        the worker and the rules of the data: reading files,
+                       versions, priority, scores
+    site/env/          the environment's brain: knowledge, graph, files,
+                       store, no DOM in any of them
+    site/env-page/     the environment view's DOM
+    site/latest/       the first page
+    site/queue/        the fix queue
+    site/compare/      the compare
+    site/privacy.js    the one privacy sentence of the footer
+    dev.mjs            dev server: static site/, /data/ from the packed set
+                       or CVEQUE_EXPORT, strict CSP
+    mock/              the small real set (data.json.gz) and the files the
+                       tests read
+    tests/             unit tests (node --test) and the e2e run (Chrome, CDP)
+    docs/              the contract of the local answers (api-contract.md),
+                       the screenshots, and docs/mocks/ with the original
+                       design the page was built against
+
+`mock/` holds the small real set the dev server serves (`data.json.gz`, packed
+by `mock/make-data.py` from a real snapshot) and the files the tests and the
+browser checks read: the example company (`environment.json`), a real lookup
+of 13 systems (`lookup-example.json`), the knowledge and its search cases
+(`entities.json`, `search_cases.json`) and one overview file
+(`overview-week.json`). `mock/make-data.py` rebuilds the set from a real
+snapshot and names the CVE IDs the other `*.json` carry; `mock/make-environment.mjs`
+builds `environment.json` from `entities.json` and `mock/make-products.mjs`
+builds `products.json` from it. Nothing serves them over HTTP: the dev server
+serves only `data.json.gz` at `/data/`.
+
+The shape of the answers lives in `docs/api-contract.md`; it describes the
+local module `site/local.js`.
 
 ## Data sources
 
@@ -234,23 +146,17 @@ inline scripts, styles or handlers.
 This product uses data from the NVD API but is not endorsed or certified by
 the NVD.
 
-## Privacy
+## Browsers
 
-Your files are read in this browser. CVE IDs, product names and versions are
-sent to the server of this page to look them up; nothing is stored. The footer
-says this in one sentence, from one constant (`site/privacy.js`), because it
-changes when the lookup moves into the browser. The drawing itself stays in
-`localStorage` (`cveque-environment`). The page keeps nothing else on your
-machine except your three threshold values, in `localStorage`. There are no
-cookies, no analytics and no third-party requests; the only external links are
-the NVD links in the row details and the credit link in the footer, which you
-click yourself.
+The end-to-end checks run in Chrome, and that is where the page is tested.
+The layout's oldest requirement is CSS container queries, which means Chrome
+and Edge 105+, Firefox 110+ and Safari 16+ (late 2022 and early 2023
+releases). Older browsers still get the page and the table.
 
 ## Licence and credit
 
 BSD 3-Clause, see `LICENSE`. Built on CVE_Prioritizer by Mario Rojas Chinchilla
 (BSD 3-Clause): <https://github.com/TURROKS/CVE_Prioritizer>. CVE is a
 trademark of The MITRE Corporation. CVEQue is not affiliated with MITRE or the
-CVE Program. The page font is Hanken
-Grotesk, licensed under the SIL Open Font License; the license text is in
-`site/fonts/OFL.txt`.
+CVE Program. The page font is Hanken Grotesk, licensed under the SIL Open Font
+License; the license text is in `site/fonts/OFL.txt`.

@@ -3,6 +3,72 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: the words say what is true now, task 53, 2026-12-22
+
+The page works everything out in the browser and loads only public data
+files, but many texts still said things are sent to a server. The footer's one
+sentence is now "Your list, your systems and your searches stay in this
+browser. The page only loads public data files." (`site/privacy.js`), the two
+start-screen lines say "Your systems stay in this browser." and "Reports are
+read in your browser and stay there." (`site/index.html`), and the "How it
+ranks" help adds the honest rest: "The host of this page sees which of 256
+product files and which blocks of 1,000 CVEs are loaded, never which product,
+version or CVE." The README is rebuilt for someone new (try it, run it for
+real with the measured sizes, the dev modes, the tests, the layout), the
+contract file says at its top that it describes the local module
+`site/local.js`, SECURITY.md names the worker, the reading of the files and
+the dev server as in scope, and `tests/words.test.js` watches the old
+sentences ("sent to the server", "are sent", "/api/v1") out of `site/` and
+`README.md`. Comments that carried the old model were rewritten; comments
+that explain history were removed. Developer self-review from the three seats.
+
+### Product
+
+| Severity | Finding | Result |
+|---|---|---|
+| Low | The honest rest sits only in the "How it ranks" panel of the start screen; the results screen explains the ranking too but has no such title | Named: the task says "the 'How it ranks' help or the footer's details, whichever is there"; the start screen is where the page explains itself before use, and the footer carries the one sentence everywhere |
+| Low | "No account, no API key." on the start screen holds the word "API" | Kept: it is true now (the page needs no account and no key at all), and the sweep asks for what is true, not for the word gone |
+| Low | The boot branch for `health.refreshing` ("The first data download is running.") can never fire: the local worker always answers `refreshing: false` | Named: it is the contract shape of the answer and costs nothing; removing it is a code change, not a word, and stays out of this task |
+| Low | The footer sentence wraps to three lines at 390 px | Checked in the shots at 1440 and 390, light and dark: it reads, no overlap, no sideways scroll |
+
+### Security
+
+| Severity | Finding | Result |
+|---|---|---|
+| Medium | The honest rest promises the host never sees which product, version or CVE; a wrong promise is worse than none | Checked: the worker asks only for index.json and names from it (the reader refuses paths, queries and fragments), and the request proof of the e2e run shows the 88 asks of its tour are all GETs of the site or of names of the set, with no typed word in any address; the 256 product files (`p/`) and the blocks of 1,000 CVEs (`c/`, 452 of them in the full set) were counted in the export, so the sentence is exact |
+| Low | The words test could miss a text file (a svg, the license text) or pass a binary | Checked: it walks every `.js`, `.html`, `.css`, `.txt` and `.svg` under `site/` plus `README.md`; the binaries (png, woff2) hold no text; it passed on the rewritten tree and its phrases are the five places the sweep found in the old tree |
+| Low | SECURITY.md still put "the API server itself" out of scope and the page's leak clause pointed at an API that is gone | Fixed: in scope is now the worker and the reading of the files, the page and the dev server; out of scope is the library that makes the data (CVEQue-lib) |
+| Low | The new help line is static text; it could have been read as carrying data | Checked: one constant string in `index.html`, set as text, no data of the reader in it |
+
+### Code
+
+| Severity | Finding | Result |
+|---|---|---|
+| Medium | The README numbers could have been copied from the old text instead of measured | Fixed: measured, not copied. The packed 4.0 MB is the gzip sum of `scores.bin`, `names.bin`, `names.txt`, `weakness.bin` and `kev.json` (4,017,411 bytes); the unpacked size of those five files is 14,754,380 bytes (about 14.1 MiB) in the full export (451,456 CVEs); the mock set is 1,528 CVEs, read from `mock/data.json.gz`; the CSP policy is copied from `dev.mjs` |
+| Medium | The comment of `site/latest/model.js` said the server cuts descriptions at 330 characters; the files do not (the mock holds up to 1,000, cut mid-word) | Fixed: the comment now says the data can hold a description cut in the middle of a word and that the page ends a long one at a word with an ellipsis |
+| Low | Rewritten comments could have drifted from the code they name | Checked: every one names what the code does today (the worker, the data address, the contract), and the unit tests of the local module pass unchanged |
+| Low | The new test could fail on a false positive (a word inside another word) | Checked: the phrases are three exact strings; a sweep of `site/` with the case-insensitive form found no variant beyond the five rewritten places |
+
+### Checks
+
+- npm test: 422 tests, 408 pass, 0 fail, 14 skipped (the export- and oracle-gated ones) without the environment; 422 tests, 422 pass, 0 fail, 0 skipped with `CVEQUE_EXPORT` and `CVEQUE_ORACLE` set. Node 24, Windows.
+- npm run e2e: run twice, both times "e2e: all checks passed" then "requests: all checks passed" (the last line of the run).
+- npm run shots: written to docs/screens/.
+- The footer, the "How it ranks" help and the start pages were looked at at 1440 and 390, light and dark, from shots of my own in a temp folder (the repo's shots take the start screen at 1360): the one sentence, the honest rest and the two start lines read in both themes and widths, no overlap and no sideways scroll; the environment empty page at 390 shows "Your systems stay in this browser." and the footer.
+- Not tested in Firefox or Safari.
+
+### Maintainer check
+
+The table above describes the state the developer handed over; these points were changed after it.
+
+| Severity | Finding | Result |
+|---|---|---|
+| High | The README told people to put `data/` in the wrong place, so a hosted copy would have loaded nothing | Fixed: serve the content of `site/`, with the data at `/data/` beside `index.html` |
+| Medium | "never which product, version or CVE" promised too much: the 256 product files and the blocks of 1,000 CVEs hint at what someone looks at (security review of the beta) | Fixed: the help says that the host can see these files and that this is a hint, and that the list, the versions and the searches never reach it. The README gives advice on logs for whoever hosts it |
+| Low | The README named only some of the keys kept in the browser's storage, and opened with an old picture | Fixed: all four keys, the five views and a picture of the first page |
+
+Unit tests with real data after these changes: 422 passed. The browser checks: all 450 passed.
+
 ## Unreleased: the one load shows itself, task 55, 2026-12-22
 
 The first list or the first lookup of a visit loads a few large files from

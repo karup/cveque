@@ -166,7 +166,7 @@ export function createStore({
   const state = {
     ready: false, // the environment is loaded
     loading: false, // start() is running
-    error: null, // {message} when the API could not be reached
+    error: null, // {message} when the data files could not be loaded
     broken: null, // the text of a saved drawing that could not be read
     knowledge: null,
     environment: null,

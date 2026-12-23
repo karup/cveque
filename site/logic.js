@@ -1,6 +1,6 @@
 // Pure helpers for the CVE prioritizer page. No DOM, no fetch, no globals.
-// Priority and reason always come from the API; this file only orders, filters
-// and formats what it received.
+// Priority and reason always come from the data, worked out in the local
+// worker; this file only orders, filters and formats what it received.
 
 const CVE_RE = /CVE-\d{4}-\d{4,19}(?!\d)/gi;
 
@@ -252,7 +252,7 @@ export function sentenceCase(value) {
 /**
  * What the vendor column shows: vendor and product from their own fields,
  * vendor in plain ink and product greyed. With neither, say why: the status
- * in sentence case, "Not found in NVD" when the API says not found, else
+ * in sentence case, "Not found in NVD" when the lookup says not found, else
  * "Vendor not listed".
  */
 export function vendorCell(row) {
@@ -481,8 +481,8 @@ function cvssScore(row) {
 }
 
 /**
- * Split ids into chunks of at most max. Above limits.max_cves the page sends
- * several requests and merges the answers.
+ * Split ids into chunks of at most max. Above the limit of the call the ids
+ * go as several messages and the answers are merged in order.
  */
 export function chunk(ids, max) {
   if (!Number.isInteger(max) || max < 1) {

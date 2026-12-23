@@ -2,13 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PRIVACY_NOTE } from '../site/privacy.js';
 
-test('the privacy note is one constant and says what is sent today', () => {
+test('the privacy note is one constant and says what is true now', () => {
   assert.equal(
     PRIVACY_NOTE,
-    'Your files are read in this browser. CVE IDs, product names and versions are sent to the server of this page to look them up; nothing is stored.'
+    'Your list, your systems and your searches stay in this browser. The page only loads public data files.'
   );
 });
 
-test('the privacy note no longer claims only CVE IDs are sent', () => {
-  assert.ok(!/Only CVE IDs are sent/.test(PRIVACY_NOTE));
+test('the privacy note no longer claims anything is sent', () => {
+  assert.ok(!/sent/.test(PRIVACY_NOTE), 'the note still speaks of sending');
 });

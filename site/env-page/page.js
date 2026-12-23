@@ -300,10 +300,10 @@ export function startEnvPage({ api, onState, saveView } = {}) {
     renderFoot(st);
   }
 
-  // The banner is for errors only: the API down, and a broken saved drawing.
-  // Loading, notes and the like are quiet lines, not banners. With systems
-  // saved, the line says they are safe in this browser and the button offers
-  // to try again.
+  // The banner is for errors only: the data files could not load, and a
+  // broken saved drawing. Loading, notes and the like are quiet lines, not
+  // banners. With systems saved, the line says they are safe in this browser
+  // and the button offers to try again.
   function renderBanner(st) {
     const banner = $('env-banner');
     const text = $('env-banner-text');

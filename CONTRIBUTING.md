@@ -24,15 +24,17 @@ Please run both before proposing a change.
 
 ## Rules that matter
 
-- The view holds no priority rules. It shows what the API returns and never
-  calls NVD, EPSS or KEV itself.
+- The priority and version rules live in `site/local/` only, the local
+  worker. The rest of the page shows what it answers and never calls NVD,
+  EPSS or KEV itself.
 - All data reaches the page as text, never as markup. No `innerHTML`, no
   inline scripts or styles; the page runs under a strict
   Content-Security-Policy.
 - Keep the no-dependency style: Node built-ins for tools, browser standards
   for the page.
-- The API shape lives in `docs/api-contract.md`. A change to it needs the
-  server side updated in the same change.
+- The shape of the answers lives in `docs/api-contract.md`; it describes the
+  local module `site/local.js`. A change to it needs `site/local/` updated in
+  the same change.
 
 ## Proposing a change
 

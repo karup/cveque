@@ -306,7 +306,7 @@ function judgeOne(systems, ways, info, exposure, finding, knowledge) {
 
 // The answers of the table, with the unknown ones filled the way CISA does:
 // automatable no, impact total. The names of what was filled go into
-// estimated, next to what the backend already worked out. sighted counts
+// estimated, next to what the lookup already worked out. sighted counts
 // like kev. EPSS and account play no part here.
 function factsOf(finding) {
   const estimated = [...(finding.estimated || [])];

@@ -1,5 +1,6 @@
-// The answer of POST /lookup, worked out in the browser: the systems and the
-// public files of the set to the same answer the API gives. The version rules
+// The answer of the lookup, worked out in the browser: the systems and the
+// public files of the set to the same answer the contract names
+// (docs/api-contract.md). The version rules
 // live in versions.js and the priority rules in rules.js; this file reads the
 // product files, judges the rows, merges them per CVE, leaves the rejected
 // CVEs out, works out the update, the near and the repaired_by of every
@@ -26,7 +27,7 @@ import { openAt } from './repairs.js';
 import { scoreList } from './scores.js';
 
 // The bounds of one request. The description bounds the work: at most 30,000
-// named CVEs and 2,000,000 judged rows. docs/api-contract.md of the API names the request shape:
+// named CVEs and 2,000,000 judged rows. docs/api-contract.md names the request shape:
 // at most 100 systems and 10 products per system in one request; the caller
 // splits larger drawings. The error codes are the ones errors.js has.
 const MAX_SYSTEMS = 100;

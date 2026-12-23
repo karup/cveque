@@ -58,6 +58,12 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Changed
 
+- Task 53, the words say what is true now: the footer's one sentence, the two
+  start-screen lines and the README no longer say anything is sent to a
+  server; the "How it ranks" help adds that the host sees only which of 256
+  product files and which blocks of 1,000 CVEs load; the contract file says at
+  its top that it describes the local module; and a test watches the old
+  sentences out of site/ and README.md.
 - Task 54, the dock search finds every product: the built-in things at once,
   the products of the data when the search answers, and the last chip always
   "Add '…' without a product"; a click, Enter, Space or a drag adds a data

@@ -186,9 +186,10 @@ function capFirst(text) {
   return s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
 }
 
-// The server cuts a long description at 330 characters, in the middle of a
-// word. A cut one ends at a word and with an ellipsis, like the mock; one
-// that was not cut stays as it is, even without a full stop.
+// A description of the data can be cut in the middle of a word, without an
+// ellipsis, as the export leaves the longest ones. Here a long one ends at a
+// word and with an ellipsis; one that was not cut stays as it is, even
+// without a full stop.
 const CUT_AT = 329;
 const TERMINAL = /[.!?…"'`]$/;
 
