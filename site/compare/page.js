@@ -6,6 +6,7 @@
 
 import { el, iconNode, glyph, fmtDate, fmtInt, exploitTag } from '../env-page/dom.js';
 import { builtInAxes, comparePoints, offeredAxes, tickMarks, axisScale, headlineParts, DEADLINE_WORDS, PRIORITY_ORDER } from './model.js';
+import { priorityText } from '../logic.js';
 import { specialReason, OFFLINE_LINE } from '../words.js';
 import { pct, LEGEND, exportRow } from '../latest/model.js';
 import { canSentence } from '../env/does.js';
@@ -388,7 +389,7 @@ export function startComparePage({ env, lineIcons, onSay, getWorld, worldIcon })
       nameLine.append(el('span', 'cmp-row-name', (onWorld || p.could ? '' : 'in ') + systemName(p.system)));
       const chip = el('span', 'cmp-chip');
       chip.append(glyph(PRIORITY_SIGN[p.priority] ? PRIORITY_SIGN[p.priority][0] : 'none'));
-      chip.append(el('b', null, p.priority || 'not rated yet'));
+      chip.append(el('b', null, priorityText(p.priority)));
       nameLine.append(chip);
       // the quiet "Public exploit" label (task 69), beside the priority; a P1+
       // row has the attacked word alone, and the row wraps when there is no
