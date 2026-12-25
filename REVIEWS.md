@@ -3,6 +3,79 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: "Show mine" offers common stacks, task 71, 2026-12-25
+
+On a phone the hint of "Show mine" squeezed the first page to a strip: the narrow rule of the hero reset the headline,
+the field, the lede and the line under it to the one column, but not the hint, so the hint opened a second column. It
+is fixed where it belongs, in `site/styles.css`, and the other grids of the page were looked at for the same trap (the
+columns of the first page, the flow of the Dependencies view, the environment head, the empty panel and its world
+list, the two columns of the environment, the system rows, the fix rows and the CVE panel: every other grid either
+resets its children in the narrow rule, spans both columns, hides the child for good or places every child with an
+area). The common stacks of the task now stand in the new `site/env/stacks.js` (the table and the one function
+`stacksFor`): the names come from the environment data, never typed twice, and a product the data does not know is
+left out of its stack. The first page's field and the empty environment open their list with the group "Common
+stacks" on focus, on the arrow down and on "Show mine"; typing offers the stacks a text matches, after the exact
+product. Choosing a stack adds its systems in one step with one Undo, leaves the products already in the drawing
+alone, joins the links through `connect()` (a refused link is left out) and says "WordPress site added, 5 systems.
+Remove what you do not have and give the versions.". A text without CVE IDs at commas, semicolons or line ends joins
+every first hit in one step with one Undo and names the parts without a hit ("Not found: foo, bar."); no hit at all
+says today's note with all the parts; while typing, the list offers for the last part. The phone keeps the list
+inside the window and the first screen of the environment shows the sentence and the counters.
+
+### Product
+
+| Severity | Finding | Result |
+|---|---|---|
+| High | The hint of "Show mine" was missing from the narrow hero rule, so on a phone it opened a second column and squeezed the page to a strip | Fixed: the hint joins the narrow rule. The e2e presses "Show mine" with a real mouse at 360, 390, 600, 820, 1000 and 1440 px: the widths of the headline, the field and the tabs are the same before and after, and nothing scrolls sideways |
+| Medium | A person on the empty page had no way to see the common stacks | Fixed: both fields open the "Common stacks" group (the seven stacks of the task, each with the systems it holds, named by the data); each joins by mouse and by keyboard in the e2e, in one step with one Undo |
+| Low | The holds text reads the names of the data as they stand ("Apache HTTP, PHP, MySQL, WordPress, Ubuntu"), while the task's example said "Apache, ..." | The rule "names from the environment data, never typed twice" governs; the example in the task shows the shape, not the exact words |
+| Low | The sentence of a stack over a drawing that already holds one of its systems counts every system of the stack ("JavaScript web app added, 6 systems." with nginx already there) | Decided: the sentence says the size the stack has in the drawing; the e2e holds that nginx stands once and the Undo keeps it |
+| Low | The split path does not dedupe two parts that find the same product ("nginx, nginx" adds it twice) | Faithful to "each part takes the same first hit the field takes today for that word", and the field today adds a duplicate as well; noted, not changed |
+
+### Security
+
+| Severity | Finding | Result |
+|---|---|---|
+| None | The stack names, the holds text and the sentences could have reached the page as markup | Checked: every one is text set with `textContent` (the repo rule); the table and the function hold data and ids only |
+| None | The stacks or the split could have added a network ask | Checked: the stacks resolve from the knowledge the page already holds and the split is pure; the lookup of a part is the same ask the field makes for a typed word, capped by the 20-part limit |
+| None | A pasted list could have grown without bound | Checked: 2 to 20 parts, each at most 64 characters; outside them the text is one word, not a list (unit test) |
+| None | Anything typed or pasted could have stood in an address or a log | Checked: the request tour of `requests.mjs` still passes; no CVE list is logged |
+
+### Code
+
+| Severity | Finding | Result |
+|---|---|---|
+| Medium | The stacks on focus raced the typing flows: the old list stayed in the hidden listbox, so a wait for "options" passed at once, and the search of the empty field could land after the first key and reopen the stacks | Fixed in `combobox.js`: the input closes the list and takes its options away, and an answer for a text that changed while it ran is dropped. The e2e keyboard-add checks of task 20 found it |
+| Medium | The hint of "Show mine" was wiped the moment the stacks list landed | Fixed: the search leaves the note alone while the field is empty, so the hint stands beside the stacks it opened |
+| Low | The effect tail put a second period after a change text that already ends a sentence ("Not found: foo..") | Fixed: the tail reads a text that ends a sentence as one and stands after it (unit test) |
+| Low | `applyLayoutStart` dedupes by system id and pushes links without asking the drawing, so it does not fit a stack | Decided: the stack path reuses its pattern (the internet first, one change, one Undo) but dedupes by kind and joins every link through `connect()`, so a refused link is left out |
+| Low | The keyboard step of task 20 pressed the arrow down and, with one product option, landed on the stack that stands after it | Updated: the check presses Enter on the highlighted exact product; the arrow walk stays covered by the keyboard check of task 20 and the new one of task 71 |
+
+### Maintainer check with real data
+
+| Severity | Finding | Result |
+|---|---|---|
+| High | Microsoft Office could never be checked: it names 17 products, the browser lookup took 10 (the library takes 40) | Fixed: the browser takes 40 too; a test holds every product of the data against the limit |
+| High | One system the lookup refused left all systems of the drawing unchecked, and the page said "0 CVEs in your systems" | Fixed: after a refusal each system is asked alone, and "1 system could not be checked." stands in the sentence |
+| Low | The list of the environment's fields closed and opened at every key | Fixed: only the stacks of the empty field close when the typing starts |
+| Low | "Not found: foo.. Give its version" | Fixed: one period |
+
+### Checks
+
+- npm test: 527 tests, 509 pass, 0 fail, 18 skipped (the oracle- and export-gated ones). Node 24, Windows.
+- npm run e2e: run.mjs 537 checks, all passed ("e2e: all checks passed"); requests.mjs all passed
+  ("requests: all checks passed").
+- The new browser checks: the hero keeps its widths at six widths under a real mouse press; each of the seven stacks
+  joins by mouse and leaves by one Undo; Escape closes, the arrow reopens and Enter joins one stack; at 390 px the
+  list is inside the window and scrolls in itself and the first screen shows the sentence and the counters; "nginx,
+  postgres" joins in one step and one Undo; "nginx, zzzznope" names the part without a hit; "zzzz, yyyy" says the
+  note of today; a drawing that already has nginx keeps it once under a stack.
+- The first screen of the phone after choosing a stack, in the picture: the headline "Which of these 110 CVEs are
+  yours?", the sentence "110 CVEs to check, version missing. 1 of them is attacked. Containers added, 5 systems.
+  Remove what you do not have and give the versions." with its Undo, the counters (0 P1+ and 110 to check by hand,
+  one of them attacked), and under them "What to fix first" with the nginx CVEs to check by hand.
+- Not tested in Firefox or Safari.
+
 ## Unreleased: the notice about old data stands, task 70, 2026-12-25
 
 The old-data notice ("The data is from 22 Dec 2026 and is older than 48 hours.") was a message, not a state:

@@ -235,7 +235,7 @@ export function createLocalApi({ baseUrl, makeWorker } = {}) {
     /**
      * Look up the CVEs of some systems. systems is [{ref, products, version}];
      * facts asks for the worked-out facts of every result; thresholds carries
-     * the options of /score. At most 100 systems and 10 products per system in
+     * the options of /score. At most 100 systems and 40 products per system in
      * one request; the caller splits larger drawings.
      */
     lookup(systems, { facts = true, thresholds, signal } = {}) {

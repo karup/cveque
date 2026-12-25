@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { createStore, effect, STORAGE_KEY, BROKEN_KEY } from '../site/env/store.js';
 import { addSystem, connect, setVersion, setProducts, emptyDrawing } from '../site/env/graph.js';
 import { toFile } from '../site/env/files.js';
+import { uncheckedLine } from '../site/env-page/sentences.js';
 
 // addSystem gives a new drawing; this returns the drawing and the new id.
 function add(drawing, kind, options) {
@@ -422,6 +423,29 @@ test('too_many_results asks each system alone and marks the ones that fail', asy
   assert.equal(alone.length, 2);
   assert.equal(store.state.systemInfo.get(bad).state, 'too_many');
   assert.equal(store.state.systemInfo.get(b.id).state, 'ok');
+});
+
+test('a system the lookup refuses leaves the answers of the others', async () => {
+  const api = makeApi();
+  const realLookup = api.lookup;
+  api.lookup = async (systems, options) => {
+    if (systems.some((s) => s.ref === 't2')) {
+      const err = new Error('That is more products than one system takes.');
+      err.code = 'validation';
+      throw err;
+    }
+    return realLookup(systems, options);
+  };
+  const { store, clock } = makeStore({ api });
+  await store.start();
+  const net = add(emptyDrawing(), 'internet');
+  const a = add(net.drawing, 'nginx', { version: '1.25.3' });
+  const b = add(connect(a.drawing, net.id, a.id).drawing, 'tomcat', { version: '9.0.80' });
+  store.change(() => connect(b.drawing, net.id, b.id).drawing);
+  await clock.flush();
+  assert.equal(store.state.systemInfo.get(a.id).state, 'failed');
+  assert.equal(store.state.systemInfo.get(b.id).state, 'ok');
+  assert.equal(uncheckedLine(store.state.summary), ' 1 system could not be checked.');
 });
 
 test('a failed system is marked and retry() looks at it again', async () => {

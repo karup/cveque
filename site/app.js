@@ -2092,6 +2092,14 @@ function runOptionInEnv(option) {
   if (envPage && envPage.ctx) envPage.ctx.addFromOption(option, { firstPage: true });
 }
 
+// A typed list of products (task 71): every first hit in one step, with one
+// Undo, and the parts without a hit named in the sentence. The same door as a
+// single suggestion: the environment, and the hash says it.
+function runManyInEnv(options, misses) {
+  window.location.hash = '#environment';
+  if (envPage && envPage.ctx) envPage.ctx.addMany(options, misses);
+}
+
 // "I run something like this": the starting drawing the layout brings, with
 // the internet as its fixed first system. Without a start the layout has no
 // button and this never runs.
@@ -2220,9 +2228,11 @@ function init() {
   latestPage = startLatestPage({
     api,
     env: envPage,
-    search: (text) => envPage.ctx.searchProducts(text),
+    // the stacks of task 71 join the suggestions of the first page too
+    search: (text) => envPage.ctx.searchProducts(text, { stacks: true }),
     onOpenCve: openWorld,
     onChoose: runOptionInEnv,
+    onChooseMany: runManyInEnv,
     onRunLayout: runLayoutInEnv,
     onLayoutAsk: layoutAsk,
     onGoList: goToListWithIds,

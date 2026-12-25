@@ -208,6 +208,42 @@ export function extractCves(text) {
 }
 
 /**
+ * The part of a field's text after the last separator (a comma, a semicolon
+ * or a line end): what the list offers while a list of products is typed, so
+ * "nginx, postgr" offers for "postgr". The whole text when there is no
+ * separator. Pure, no DOM.
+ */
+export function lastProductPart(text) {
+  const s = String(text ?? '');
+  const at = Math.max(s.lastIndexOf(','), s.lastIndexOf(';'), s.lastIndexOf('\n'), s.lastIndexOf('\r'));
+  return at === -1 ? s : s.slice(at + 1);
+}
+
+// The limits of a list of products (task 71): 2 to 20 parts, each at most 64
+// characters. Outside them the text is one word, not a list.
+const MIN_PARTS = 2;
+const MAX_PARTS = 20;
+const MAX_PART_LENGTH = 64;
+
+/**
+ * Split the text of a field into products (task 71): commas, semicolons and
+ * line ends separate, also when pasted; each part is trimmed and the empty
+ * ones fall away. Gives the parts, or null when the text is no list: one
+ * part, more than MAX_PARTS, or a part longer than MAX_PART_LENGTH. A text
+ * with CVE IDs is never split here; the caller checks that first with
+ * extractCves.
+ */
+export function splitProducts(text) {
+  const parts = String(text ?? '')
+    .split(/[,;\n\r]+/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  if (parts.length < MIN_PARTS || parts.length > MAX_PARTS) return null;
+  for (const p of parts) if (p.length > MAX_PART_LENGTH) return null;
+  return parts;
+}
+
+/**
  * Incremental extraction for big files read in slices. Each push() takes the
  * next chunk of decoded text. A match that ends exactly at the end of a
  * non-final chunk may be cut short by the slice boundary, so it is held back;

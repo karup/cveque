@@ -473,7 +473,9 @@ export function createStore({
       const answer = await api.lookup(body, lookupOptions());
       applyAnswer(answer, chunk);
     } catch (err) {
-      if (err && err.code === 'too_many_results') {
+      // one system the lookup refuses must not take the others with it
+      const refused = err && (err.code === 'too_many_results' || err.code === 'validation');
+      if (refused) {
         // Ask each system of this request alone, and mark the ones that fail.
         for (const n of chunk) {
           try {

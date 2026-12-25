@@ -834,7 +834,7 @@ body.no-motion .tile,body.no-motion .tile-sugg{animation:none}
   /* the header keeps the same margin as the page in every view */
   body[data-view] header.bar{padding-inline:16px}
   .latest-hero{grid-template-columns:minmax(0,1fr);row-gap:14px;padding:10px 0 12px}
-  .latest-hero h1,.latest-form,.latest-lede,.latest-what{grid-column:1;grid-row:auto}
+  .latest-hero h1,.latest-form,.latest-lede,.latest-what,.latest-note{grid-column:1;grid-row:auto}
   .latest-cols{grid-template-columns:minmax(0,1fr);gap:14px}
   .latest-plot{position:static}
   .latest-plot-box{height:270px}

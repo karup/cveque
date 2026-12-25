@@ -48,6 +48,24 @@ export function knowledgeOptions(knowledge, text) {
 }
 
 /**
+ * The option of one common stack (task 71): the name of the stack, and under
+ * it the systems it holds as a quiet note, the names from the environment
+ * data (never typed twice). The group head "Common stacks" stands on the
+ * first, and the data carries the stack's id, so the pick adds the whole
+ * stack in one step.
+ */
+export function stackOptions(stack) {
+  return {
+    value: 'stack:' + stack.id,
+    label: stack.name,
+    also: (stack.holds || []).join(', '),
+    detail: '',
+    groupLabel: 'Common stacks',
+    data: { kind: 'stack', stack: stack.id },
+  };
+}
+
+/**
  * The last option of an add field: "Add '…' without a product", a way in for
  * a word nobody has. null when the text is empty or is a name the knowledge
  * knows, so the chip never stands beside its own name.

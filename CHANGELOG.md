@@ -9,6 +9,16 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- Task 71, the common stacks: seven ready-made drawings (WordPress site, Python web app, JavaScript web app,
+  Java web app, .NET on Windows, Containers, Office) in the "Common stacks" group of the first page's field and
+  of the empty environment, each with the systems it holds, named by the environment data. Choosing one adds its
+  systems in one step with one Undo, leaves the products already in the drawing alone and says "WordPress site
+  added, 5 systems. Remove what you do not have and give the versions.". A text without CVE IDs at commas,
+  semicolons or line ends joins every first hit in one step with one Undo and names the parts without one
+  ("Not found: foo, bar."); no hit at all says the note of today with all the parts; while typing, the list offers
+  for the last part. The hint of "Show mine" reads "Choose a stack, type a product, paste CVE IDs or drop a file."
+  and opens the stacks, and it no longer squeezes the phone page: the hint was missing from the narrow rule of the
+  hero.
 - Task 69, the label "Public exploit": a quiet tag beside a CVE of every list
   when the data holds the public-exploit bit (512 in the flags of scores.bin,
   `exploit` in `facts`, in an overview entry), never on a P1+ row and never a

@@ -9,6 +9,7 @@
 
 export function createCombobox({ input, listbox, search, pick, minChars = 0, debounceMs = 150 }) {
   let options = [];
+  let shownFor = null; // the text the options answer
   let active = -1;
   let isOpen = false;
   let timer = null;
@@ -109,7 +110,10 @@ export function createCombobox({ input, listbox, search, pick, minChars = 0, deb
       result = [];
     }
     if (mine !== seq) return; // a late answer for an older text
+    // the text changed while the search ran: the answer is not for this field
+    if (text !== input.value.trim()) return;
     options = Array.isArray(result) ? result : [];
+    shownFor = text;
     render();
     // open only while the input still has the focus, so a finished search does
     // not pop a list under someone who has moved on
@@ -125,6 +129,14 @@ export function createCombobox({ input, listbox, search, pick, minChars = 0, deb
   }
 
   input.addEventListener('input', () => {
+    // the common stacks of an empty field (task 71) never stand beside words
+    // that are not their own; between two words the list stays, so it does
+    // not blink at every key
+    if (shownFor === '') {
+      options = [];
+      render();
+      setOpen(false);
+    }
     clearTimeout(timer);
     timer = setTimeout(update, debounceMs);
   });

@@ -8,13 +8,14 @@
 // here belongs to #environment.
 
 import { createStore, BROKEN_KEY } from '../env/store.js';
-import { knowledgeOptions, freeOption } from './options.js';
+import { knowledgeOptions, freeOption, stackOptions, chipSource } from './options.js';
 import { prettyName, joinedNamesText } from './names.js';
+import { stacksFor } from '../env/stacks.js';
 import { INTERNET, addSystem, connect, changeKind, setProducts, rename } from '../env/graph.js';
 import { removeStored } from '../keys.js';
 import { OFFLINE_LINE } from '../words.js';
-import { checkLine, handLine, couldLine, whichHeadline, numbersHeadline, effectParts, effectTail } from './sentences.js';
-import { captureFocus, restoreFocus, makeAnnouncer, el, glyph, fmtInt, fmtDate } from './dom.js';
+import { checkLine, handLine, uncheckedLine, couldLine, whichHeadline, numbersHeadline, effectParts, effectTail } from './sentences.js';
+import { captureFocus, restoreFocus, makeAnnouncer, el, glyph, fmtInt, fmtDate, plural } from './dom.js';
 import { createEmpty } from './empty.js';
 import { createSystems } from './systems.js';
 import { createFixes } from './fixes.js';
@@ -83,6 +84,7 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld }
     currentFilter: () => filter,
     searchProducts,
     addFromOption,
+    addMany,
     showNote,
     loadExample: () => files.loadExample(),
     openFile: () => files.openFile(),
@@ -124,15 +126,16 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld }
 
   // --- the shared pieces the views call ----------------------------------
 
-  // The search behind every "add a system" field, in three groups: "Common
+  // The search behind every "add a system" field, in four groups: "Common
   // systems" (our own knowledge) first, then "More products" (the rest, with
-  // their number of CVEs), then "Add '…' without a product". An option found
-  // by an alias or a tag says so, and a product the library cannot look up
-  // says "not looked up". The last group, and the group heads, are for the
-  // environment's add fields (opts.addFree); the first page's product search
-  // gets the plain list, so a word that finds nothing still says so. The
-  // first group and the last chip come from the same helpers the dock uses
-  // (env-page/options.js), so every field answers the same.
+  // their number of CVEs), then "Common stacks" (the common stacks of task
+  // 71, when opts.stacks is given), then "Add '…' without a product". An
+  // option found by an alias or a tag says so, and a product the library
+  // cannot look up says "not looked up". The last group, and the group heads,
+  // are for the environment's add fields (opts.addFree); the first page's
+  // product search gets the plain list, so a word that finds nothing still
+  // says so. The first group and the last chip come from the same helpers the
+  // dock uses (env-page/options.js), so every field answers the same.
   async function searchProducts(text, opts = {}) {
     const knowledge = store.state.knowledge;
     const { options: out, labels } = knowledgeOptions(knowledge, text);
@@ -166,6 +169,12 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld }
         // the NVD search may fail; the knowledge results stand on their own
       }
     }
+    // the common stacks (task 71): the whole list on an empty field, the
+    // stacks the text matches while typing, after the exact products and the
+    // other groups, and before the "without a product" way in
+    if (opts.stacks) {
+      for (const stack of stacksFor(knowledge, text)) out.push(stackOptions(stack));
+    }
     // the last group: add the text as a system without a product, unless the
     // text is a name we already know. Only for the environment's add fields.
     if (opts.addFree) {
@@ -181,6 +190,11 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld }
   // systems.".
   function addFromOption(option, opts = {}) {
     const data = (option && option.data) || {};
+    // a common stack (task 71): the whole stack in one step, with one Undo
+    if (data.kind === 'stack') {
+      addStack(data.stack);
+      return;
+    }
     if (!data.kind) return;
     const name = data.name || option.label;
     // the id the system will get: the internet first when it is not there yet
@@ -205,6 +219,89 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld }
       },
       name + (opts.firstPage ? ' added to your systems' : ' added'),
       { focusVersion: true, kind: 'add', systemId: addedId }
+    );
+  }
+
+  // Add a common stack (task 71), in one step with one Undo: the internet
+  // first when it is not there, then the systems of the stack the data knows,
+  // in the order of the table, and the links through connect(), so a link the
+  // rules of the drawing refuse is left out and nothing breaks. Products
+  // already in the drawing (by kind) are not added twice, and nothing is
+  // asked. The sentence says what was added and what to do next, and the
+  // cursor goes to the version of the first system of the stack.
+  function addStack(stackId) {
+    const stack = stacksFor(store.state.knowledge, '').find((s) => s.id === stackId);
+    if (!stack || !stack.systems.length) return;
+    const total = stack.systems.length;
+    // the id the first system of the stack has or will get, for the cursor
+    let seq = store.state.drawing.seq;
+    if (!store.state.drawing.systems.some((s) => s.kind === INTERNET)) seq += 1;
+    const haveFirst = store.state.drawing.systems.find((s) => s.kind === stack.systems[0].id);
+    const firstId = haveFirst ? haveFirst.id : 't' + (seq + 1);
+    setDrawing(
+      (drawing) => {
+        let next = drawing;
+        if (!next.systems.some((s) => s.kind === INTERNET)) {
+          next = addSystem(next, INTERNET, { name: 'Internet' });
+        }
+        const map = new Map([[INTERNET, next.systems.find((s) => s.kind === INTERNET).id]]);
+        for (const sys of stack.systems) {
+          const have = next.systems.find((s) => s.kind === sys.id);
+          if (have) {
+            map.set(sys.id, have.id);
+            continue;
+          }
+          next = addSystem(next, sys.id, { name: sys.name });
+          map.set(sys.id, next.systems[next.systems.length - 1].id);
+        }
+        for (const [from, to] of stack.links) {
+          const a = map.get(from);
+          const b = map.get(to);
+          if (!a || !b || a === b) continue;
+          const linked = connect(next, a, b);
+          if (linked.drawing) next = linked.drawing;
+        }
+        return next;
+      },
+      stack.name + ' added, ' + plural(total, 'system'),
+      { focusVersion: true, kind: 'add', systemId: firstId, guide: true }
+    );
+  }
+
+  // Add several systems in one step, with one Undo: the adds of addFromOption
+  // for every option at once, each on the internet. The sentence names what
+  // was added, and the parts without a hit ("Not found: foo, bar.", task 71)
+  // when there are any. The cursor goes to the version of the last one.
+  function addMany(options, misses) {
+    const adds = (options || []).map((option) => chipSource(option));
+    if (!adds.length) return;
+    let text = adds.map((add) => add.name).join(', ') + ' added';
+    const missing = (misses || []).filter(Boolean);
+    if (missing.length) text += '. Not found: ' + missing.join(', ') + '.';
+    // the id the last system will get, as addFromOption works it out
+    let seq = store.state.drawing.seq;
+    if (!store.state.drawing.systems.some((s) => s.kind === INTERNET)) seq += 1;
+    const lastId = 't' + (seq + adds.length);
+    setDrawing(
+      (drawing) => {
+        let next = drawing;
+        if (!next.systems.some((s) => s.kind === INTERNET)) {
+          next = addSystem(next, INTERNET, { name: 'Internet' });
+        }
+        const netId = next.systems.find((s) => s.kind === INTERNET).id;
+        for (const add of adds) {
+          next = addSystem(next, add.kind || 'box', {
+            name: add.name,
+            products: add.products || null,
+          });
+          const id = next.systems[next.systems.length - 1].id;
+          const linked = connect(next, netId, id);
+          if (linked.drawing) next = linked.drawing;
+        }
+        return next;
+      },
+      text,
+      { focusVersion: true, kind: 'add', systemId: lastId }
     );
   }
 
@@ -292,6 +389,9 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld }
             text: text || '',
             kind: options.kind || null,
             systemId: options.systemId || null,
+            // a change that brings a starting drawing (a stack, task 71): the
+            // effect line says what to do next instead of what moved
+            guide: !!options.guide,
           }
         : null;
     pendingFocusVersion = !!options.focusVersion;
@@ -540,6 +640,7 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld }
     if (sum.days3) sentence += ' ' + fmtInt(sum.days3) + (sum.days3 === 1 ? ' is' : ' are') + ' due within 3 days by CISA’s rule.';
     // the attacked ones that need a check by hand are never silent (task 60)
     sentence += handLine(sum);
+    if (real) sentence += uncheckedLine(sum);
     if (real && maybe && lookedUp(st).length) sentence += couldLine(maybe, could.attacked, false);
     const eff = st.lastEffect;
     const showEffect = !!eff && !!lastChange;
@@ -563,6 +664,7 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld }
         allNew: !!eff.new && eff.new === sum.cves && parts.length === 1,
         addClause,
         nothingYet: !lookedUp(st).length && maybe > 0,
+        guide: !!lastChange.guide,
       });
     }
     line.hidden = false;

@@ -158,8 +158,20 @@ export function couldLine(n, attacked, alone) {
 }
 
 /**
+ * The systems the lookup could not check, never silent: without this line
+ * "0 CVEs in your systems" would read as good news.
+ */
+export function uncheckedLine(summary) {
+  const systems = (summary && summary.systems) || {};
+  const n = (systems.failed || 0) + (systems.too_many || 0);
+  if (!n) return '';
+  return ' ' + fmtInt(n) + (n === 1 ? ' system' : ' systems') + ' could not be checked.';
+}
+
+/**
  * The tail of the effect line, after the first line: what the last change did.
- * The clause of an added system without a version leads when the lookup has
+ * A change that brings a starting drawing (opts.guide) says what to do next
+ * instead. The clause of an added system without a version leads when the lookup has
  * already named CVEs for it ("Tomcat added. Give its version to see which of
  * 274 CVEs apply."); a change with a movement keeps the colon list; a change
  * that moved nothing says so ("Firewall added. No CVE moved."); the undo says
@@ -167,16 +179,22 @@ export function couldLine(n, attacked, alone) {
  */
 export function effectTail(text, parts, opts = {}) {
   if (!text) return '';
+  // a change that brings a starting drawing (a common stack, task 71): the
+  // sentence says what to do next, whatever the lookup did before
+  if (opts.guide) return ' ' + text + '. Remove what you do not have and give the versions.';
   const moved = parts && parts.length;
+  // a text that already ends a sentence (the named parts without a hit of
+  // task 71) gets no second period, and the tail stands as a sentence after
+  const stop = text.endsWith('.') ? '' : '.';
   if (opts.addClause > 0) {
-    if (opts.addClause === 1) return ' ' + text + '. Give its version to see if its 1 CVE applies.';
-    return ' ' + text + '. Give its version to see which of ' + fmtInt(opts.addClause) + ' CVEs apply.';
+    if (opts.addClause === 1) return ' ' + text + stop + ' Give its version to see if its 1 CVE applies.';
+    return ' ' + text + stop + ' Give its version to see which of ' + fmtInt(opts.addClause) + ' CVEs apply.';
   }
   // everything there is came with this change: the first line has the number
-  if (opts.allNew) return ' ' + text + '.';
-  if (moved) return ' ' + text + ': ' + parts.join(', ') + '.';
+  if (opts.allNew) return ' ' + text + stop;
+  if (moved) return ' ' + text + (stop ? ': ' : ' ') + parts.join(', ') + '.';
   if (opts.kind === 'undo') return ' Undone.';
   // before anything is looked up there is nothing that could have moved
-  if (opts.nothingYet) return ' ' + text + '.';
-  return ' ' + text + '. No CVE moved.';
+  if (opts.nothingYet) return ' ' + text + stop;
+  return ' ' + text + stop + ' No CVE moved.';
 }

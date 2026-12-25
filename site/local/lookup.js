@@ -31,10 +31,10 @@ import { prioritize } from './rules.js';
 
 // The bounds of one request. The description bounds the work: at most 30,000
 // named CVEs and 2,000,000 judged rows. docs/api-contract.md names the request shape:
-// at most 100 systems and 10 products per system in one request; the caller
+// at most 100 systems and 40 products per system in one request; the caller
 // splits larger drawings. The error codes are the ones errors.js has.
 const MAX_SYSTEMS = 100;
-const MAX_PRODUCTS = 10;
+export const MAX_PRODUCTS = 40; // as the library: Microsoft Office alone holds 17
 const MAX_NAMED_CVES = 30000;
 const MAX_JUDGED_ROWS = 2000000;
 

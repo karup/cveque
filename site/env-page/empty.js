@@ -9,17 +9,24 @@ import { createCombobox } from './combobox.js';
 export function createEmpty(ctx) {
   const $ = (id) => document.getElementById(id);
 
-  // The one field: a product search that adds the first system.
+  // The one field: a product search that adds the first system. The empty
+  // field opens the common stacks (task 71), so minChars is 0 and a focus on
+  // an empty field asks for them; picking a stack adds the whole stack.
   const combo = createCombobox({
     input: $('empty-q'),
     listbox: $('empty-listbox'),
-    search: (text) => ctx.searchProducts(text, { addFree: true }),
+    search: (text) => ctx.searchProducts(text, { addFree: true, stacks: true }),
     pick: (option) => {
       ctx.addFromOption(option);
       $('empty-q').value = '';
       combo.close();
     },
-    minChars: 1,
+    minChars: 0,
+  });
+
+  // the empty field opens the list of the common stacks on focus
+  $('empty-q').addEventListener('focus', () => {
+    if (!$('empty-q').value) combo.update();
   });
 
   $('empty-example').addEventListener('click', () => ctx.loadExample());

@@ -4,7 +4,7 @@
 // to it. Data reaches the page through the api client only, and as text: no
 // markup strings, no inline handlers.
 
-import { extractCves } from '../logic.js';
+import { extractCves, splitProducts, lastProductPart } from '../logic.js';
 import { createPlot } from './plot.js';
 import { rowIconNode, SVG_NS, exploitTag } from '../env-page/dom.js';
 import { logoForName } from '../env-page/icons.js';
@@ -31,14 +31,16 @@ import {
 const $ = (id) => document.getElementById(id);
 
 /**
- * startLatestPage({api, env, search, onOpenCve, onChoose, onGoList, onError,
- * onSuccess, onSay}) starts the page. route({view, layout, period}) is called
- * by the router on every hash change; it loads the period when it changes and
- * renders the view. env is the environment page, for the product logos, the
- * line icons; search(text) gives the suggestions of the field. The returned
- * object carries reload() for the Retry of the error banner.
+ * startLatestPage({api, env, search, onOpenCve, onChoose, onChooseMany,
+ * onGoList, onError, onSuccess, onSay}) starts the page. route({view, layout,
+ * period}) is called by the router on every hash change; it loads the period
+ * when it changes and renders the view. env is the environment page, for the
+ * product logos, the line icons; search(text) gives the suggestions of the
+ * field. onChoose(option) joins one suggestion, onChooseMany(hits, misses)
+ * joins a typed list of products in one step (task 71). The returned object
+ * carries reload() for the Retry of the error banner.
  */
-export function startLatestPage({ api, env, search, onOpenCve, onChoose, onGoList, onRunLayout, onLayoutAsk, onError, onSuccess, onSay }) {
+export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChooseMany, onGoList, onRunLayout, onLayoutAsk, onError, onSuccess, onSay }) {
   let data = null;
   let dataYear = null; // the year of the data, so a day outside it is told
   let period = 'week';
@@ -53,6 +55,7 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onGoLis
   let active = -1;
   let suggestTimer = 0;
   let suggestPromise = null;
+  let arrowOpens = false; // the arrow asked for the list: the first option highlights
   let hotEls = new Map(); // cve -> the marks and paths of its row
   let pendingAsk = null; // the layout waiting for "Add to mine" or "Replace"
 
@@ -92,7 +95,15 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onGoLis
     });
     $('latest-q').addEventListener('keydown', (event) => {
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-        if (!suggestions.length) return;
+        if (!suggestions.length) {
+          // the arrow down on an empty field opens the common stacks first
+          if (event.key === 'ArrowDown' && !$('latest-q').value.trim()) {
+            event.preventDefault();
+            arrowOpens = true;
+            runSuggest();
+          }
+          return;
+        }
         event.preventDefault();
         active =
           event.key === 'ArrowDown'
@@ -103,6 +114,13 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onGoLis
         renderSuggest();
       } else if (event.key === 'Escape') {
         hideSuggest();
+      }
+    });
+    // the empty field opens the common stacks on focus (task 71)
+    $('latest-q').addEventListener('focus', () => {
+      if (!$('latest-q').value.trim()) {
+        clearTimeout(suggestTimer);
+        runSuggest();
       }
     });
     $('latest-q').addEventListener('blur', () => {
@@ -231,12 +249,37 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onGoLis
     const box = $('latest-listbox');
     const input = $('latest-q');
     box.replaceChildren();
+    let lastGroup = null;
     suggestions.forEach((option, i) => {
+      // a group header when the group changes, as the combobox of the
+      // environment does: the header is not an option, so the arrow keys step
+      // over it (task 71)
+      const group = option.groupLabel || null;
+      if (group && group !== lastGroup) {
+        const head = document.createElement('li');
+        head.setAttribute('role', 'presentation');
+        head.className = 'combo-group';
+        head.textContent = group;
+        box.append(head);
+      }
+      lastGroup = group;
       const li = document.createElement('li');
       li.setAttribute('role', 'option');
       li.id = 'latest-opt-' + i;
       li.setAttribute('aria-selected', String(i === active));
-      li.append(document.createTextNode(option.label));
+      if (option.also) {
+        // the name, and under it the quiet note: the systems a stack holds
+        const main = document.createElement('span');
+        main.className = 'opt-main';
+        main.append(document.createTextNode(option.label));
+        const also = document.createElement('span');
+        also.className = 'opt-also';
+        also.textContent = option.also;
+        main.append(also);
+        li.append(main);
+      } else {
+        li.append(document.createTextNode(option.label));
+      }
       if (option.detail) {
         const detail = document.createElement('span');
         detail.className = 'detail';
@@ -253,27 +296,47 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onGoLis
     input.setAttribute('aria-expanded', String(suggestions.length > 0));
     if (active >= 0 && suggestions[active]) {
       input.setAttribute('aria-activedescendant', 'latest-opt-' + active);
+      const chosen = document.getElementById('latest-opt-' + active);
+      if (chosen && chosen.scrollIntoView) chosen.scrollIntoView({ block: 'nearest' });
     } else {
       input.removeAttribute('aria-activedescendant');
     }
   }
 
   function runSuggest() {
-    const text = $('latest-q').value.trim();
-    if (!text || extractCves(text).length || !search) {
+    const raw = $('latest-q').value;
+    if (extractCves(raw).length || !search) {
       hideSuggest();
       return Promise.resolve();
     }
-    suggestPromise = search(text)
+    // an empty field opens the common stacks; while a list of products is
+    // typed, the list offers for the last part (task 71)
+    const query = lastProductPart(raw).trim();
+    if (!query && raw.trim()) {
+      hideSuggest();
+      return Promise.resolve();
+    }
+    suggestPromise = search(query)
       .then((found) => {
         // typed on while it was in flight: this answer is not for this text
-        if (text !== $('latest-q').value.trim()) return;
+        if (query !== lastProductPart($('latest-q').value).trim()) return;
         suggestions = found || [];
-        active = -1;
+        if (arrowOpens) {
+          arrowOpens = false;
+          active = suggestions.length ? 0 : -1;
+        } else {
+          active = -1;
+        }
         renderSuggest();
-        // nothing found says so, while typing as much as on the Enter
-        if (!suggestions.length) showNote('Nothing found for ' + text + '.');
-        else showNote('');
+        // nothing found says so, while typing as much as on the Enter; the
+        // empty field leaves its note alone, so the hint of "Show mine"
+        // (task 71) stands beside the stacks it opened
+        if (!suggestions.length) {
+          if (query) showNote('Nothing found for ' + query + '.');
+          else showNote('');
+        } else if (query) {
+          showNote('');
+        }
       })
       .catch(() => hideSuggest());
     return suggestPromise;
@@ -294,11 +357,22 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onGoLis
   }
 
   // The field: a suggestion (chosen or the first one) joins the environment;
-  // CVE IDs go to the list; a text that finds nothing says so.
+  // a list of products joins them all in one step; CVE IDs go to the list;
+  // a text that finds nothing says so.
   async function submitField() {
     if (suggestPromise) await suggestPromise;
     const text = $('latest-q').value;
     const trimmed = text.trim();
+    // a list of products (task 71): no CVE IDs and 2 to 20 parts; each part
+    // takes the first hit the field takes today for that word, and all hits
+    // are added in one step with one Undo
+    if (!extractCves(text).length) {
+      const parts = splitProducts(trimmed);
+      if (parts) {
+        await addParts(parts);
+        return;
+      }
+    }
     if (active >= 0 && suggestions[active]) {
       chooseSuggestion(active);
       return;
@@ -318,11 +392,43 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onGoLis
       if (onSay) onSay('Nothing found for ' + trimmed + '.');
       return;
     }
-    // an empty field is not silence: it says what the field takes
-    const ask = 'Type a product, paste CVE IDs or drop a file.';
+    // an empty field is not silence: it says what the field takes, and opens
+    // the common stacks to choose from (task 71)
+    const ask = 'Choose a stack, type a product, paste CVE IDs or drop a file.';
     showNote(ask);
     if (onSay) onSay(ask);
+    arrowOpens = false;
+    runSuggest();
     $('latest-q').focus();
+  }
+
+  // The parts of a typed list (task 71): each takes the first hit the field
+  // takes today for that word; the hits go to the environment in one step,
+  // with one Undo, and the parts without a hit are named in its sentence. No
+  // hit at all says today's note, with all the parts in it.
+  async function addParts(parts) {
+    const hits = [];
+    const misses = [];
+    for (const part of parts) {
+      let found = [];
+      try {
+        found = (await search(part)) || [];
+      } catch {
+        found = [];
+      }
+      if (found.length) hits.push(found[0]);
+      else misses.push(part);
+    }
+    if (!hits.length) {
+      const ask = 'Nothing found for ' + parts.join(', ') + '.';
+      showNote(ask);
+      if (onSay) onSay(ask);
+      return;
+    }
+    hideSuggest();
+    showNote('');
+    $('latest-q').value = '';
+    if (onChooseMany) onChooseMany(hits, misses);
   }
 
   // --- the rows ---------------------------------------------------------------
