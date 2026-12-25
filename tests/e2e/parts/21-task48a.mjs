@@ -93,6 +93,10 @@ export default async function ({ open, check, servers, ports }) {
       // list does not hold yet, opens that row
       const mockWeek = JSON.parse(readFileSync(path.join(REPO, 'mock', 'overview-week.json'), 'utf8'));
       const ninth = mockWeek.first[8];
+      // the dot chart is the Ranked tab now, not the default, so open it first
+      await t48.ev(`window.location.hash = '#latest/rank/week'`);
+      await waitFor(t48, `(document.querySelector('.latest-plot').hidden === false)`);
+      await sleep(250);
       const box48 = await t48.ev(`(() => { const r = document.getElementById('latest-plot-box').getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; })()`);
       const sd48 = seed48(ninth.cve);
       const px48 = box48.x + 6 + Math.cbrt(ninth.epss) * (box48.w - 22) + (rnd48(sd48) - 0.5) * 8;

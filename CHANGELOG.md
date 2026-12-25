@@ -9,6 +9,13 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- Task 76, the levels first page: the first page is now the levels view, the default tab on the week. Three floors
+  (Outside, How they get in, What they hit) with a tile for every way and place that holds a CVE, the count in a red
+  badge, lines from the outside to the way and from the way to the place whose width grows with their CVEs, the signs
+  of the CVEs circling the tiles, and a spotlight that walks the ranks every 4.8 s with a sentence under the picture.
+  A tile pressed filters the list; a drag moves a tile and "Tidy up" puts it back; "Pause" and reduced motion stop the
+  frames. The rules are a pure `site/latest/levels-model.js` with unit tests. The "Way in" tab is gone: an old
+  `#latest/way/...` opens Levels and `#latest/rank/...` still opens the dot chart.
 - Task 73, the three things the new product data showed: the "not rated yet" counter
   (`summary.unscored`) after P4 and before "check by hand", shown only above 0, with the
   hollow ink sign, pressed it lists exactly the CVEs the data has not rated; one function

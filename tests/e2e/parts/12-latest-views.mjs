@@ -16,11 +16,12 @@ export default async function ({ open, check, servers, ports }) {
         `[...document.querySelectorAll('#latest-lens button')].some((b) => b.textContent === 'SaaS')`
       );
       const tabTexts = await lvp.ev(`[...document.querySelectorAll('#latest-lens button')].map((b) => b.textContent)`);
-      // the set holds the SaaS, App, Company and Way in layouts; the tabs are
-      // ranked, those four and the Dependencies view, in the order above
+      // Levels is the first page and the default, Ranked the dot chart, then
+      // the answer's layouts and the Dependencies view, in the order above;
+      // the old "Way in" is gone (Levels says the same and more)
       check(
         'the tabs come in order from the layouts',
-        tabTexts.join('|') === 'Ranked|SaaS|App|Dependencies|Company|Way in',
+        tabTexts.join('|') === 'Levels|Ranked|SaaS|App|Dependencies|Company',
         tabTexts.join('|')
       );
       const rankFirst = await lvp.ev(

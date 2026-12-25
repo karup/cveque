@@ -3,6 +3,65 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: the levels first page, task 76, 2026-12-25
+
+The first page is now the levels view: three floors (Outside, How they get in, What they hit), a tile for every
+way and place that holds a CVE, lines from the outside to the way and from the way to the place, the signs of the
+CVEs around the tiles, and a spotlight that walks the ranks with a sentence under the picture. The rules live in a
+pure `site/latest/levels-model.js` with unit tests; the picture in `site/latest/levels.js`. The old "Way in" tab is
+gone (Levels says the same and more); an old `#latest/way/...` address opens Levels and `#latest/rank/...` still
+opens the dot chart. Levels is the default tab and the default period is the week. Developer self-review from the
+three seats.
+
+### Product
+
+| Severity | Finding | Result |
+|---|---|---|
+| None | The default moved from Ranked to Levels; old bookmarks must not break | Checked: `#latest` and `#latest/levels/...` open Levels; `#latest/rank/...` still opens the dot chart; `#latest/way/...` opens Levels. The e2e holds the default tab, the old addresses and the tab order |
+| None | Every CVE must land on one way and one place, or the picture lies | Checked: the pure model maps every row; a unit test holds it against the three mock overviews and made-up kinds; the e2e holds the way and place badge sums equal the row count |
+| Low | The spotlight must not scroll the page or the list for a row | Checked: `show` marks the row and writes the sentence without scrolling; the e2e hovers a row and holds the sentence on it |
+| Low | A dragged tile should stay, and "Tidy up" should put it back, and a drag must never filter | Checked: the e2e drags by mouse, holds that the tile moved, a neighbour moved, no filter applied, "Tidy up" appears and returns it |
+
+### Security
+
+| Severity | Finding | Result |
+|---|---|---|
+| None | The new words (tile names, badges, the sentence) could reach the page as markup | Checked: every one is text set with `textContent` and `createElement` (the repo rule); the canvas draws only shapes; no `innerHTML`, no inline handlers, and the CSP is unchanged |
+| None | The picture could add a network ask or leak a list | Checked: the levels view reads the overview the page already loads in its worker; no new request, and no CVE list is logged or sent |
+| None | The drag could trap the pointer or run while hidden | Checked: pointer capture is released on up and cancel; the loop stops when the tab is hidden, the picture is out of sight or another view is open |
+
+### Code
+
+| Severity | Finding | Result |
+|---|---|---|
+| Low | The spring and drag could have been duplicated from the environment | Decided: the pure `springStep` is shared from `scene.js`; the drag stays in `levels.js` because `drag.js` is bound to the environment's tiles, bin and hints and would not fit this picture. Said here, as the task asks |
+| Low | Colours read per frame would be slow | Fixed: the palette is read once and again only when the colour scheme changes; the e2e measures 60 fps with the year |
+| Low | A change of period could send dragged tiles home | Fixed: `render` keeps the tiles that keep their key with the place a drag left them; the e2e changes the period and holds the picture |
+| Low | The frame loop could run while paused, hidden or out of sight | Fixed: the loop is gated on pause, `document.hidden`, the IntersectionObserver and the open view; the e2e counts 0 frames paused and at rest |
+
+### Checks
+
+- npm test: 548 tests, 530 pass, 0 fail, 18 skipped. Node 24, Windows.
+- npm run e2e: 590 checks, all passed ("e2e: all checks passed"); requests.mjs all passed. Node 24, Windows, Chrome.
+- The new part (35) holds the default tab, the old addresses, every row placed, press and filter, drag by mouse,
+  Tidy up, Pause and reduced motion with no frames, hover, the panel, a change of period, the box check (no name
+  overlaps another at 320, 360, 390, 600, 820, 1000, 1440 for the week in both themes and the month and year at the
+  phone and the desktop in both themes), the frames per second with the year (60), and no console message.
+- Not tested in Firefox or Safari.
+
+### Lead review, with real data
+
+| Severity | Finding | Result |
+|---|---|---|
+| High | A pressed tile stayed pressed after another view while the list held everything; a new period could keep a tile that holds nothing | Fixed: the page hands the filter to the picture with every new set of rows |
+| High | After a drag by touch the next tap on that tile did nothing | Fixed |
+| Medium | With a filter the lines not in it stayed dark or the lit ones turned pale | Fixed: the lines and tiles the CVEs of the filter use |
+| Medium | Travelling and leading P1 signs were red diamonds | Fixed: orange circles, as everywhere |
+| Medium | The walk stopped for good when the row under the pointer was redrawn | Fixed |
+| Medium | Floors nearly invisible, lines cut at boxes behind the names, the last floor and the sentence below the fold | Fixed: own colour of the planes, rows like bricks, lines leave under the name, the whole picture stands on a 1440 x 900 screen |
+| Medium | Two checks of the drag could not fail | Replaced: the tile stays where it was dropped, the neighbour is pulled and springs back, Tidy up, a press after a drag |
+| Low | "Nothing urgent this week." for the month and the year too; the phone sizes were never switched on; names touched on phones | Fixed; the box check now covers names, tiles, the edge of the picture and four in a row, at 7 widths and 3 periods |
+
 ## Unreleased: the browser tests in parts, task 75, 2026-12-25
 
 The e2e run was one function of about 5,100 lines running the 546 checks one after another in about 6 minutes. Task 75 cuts it along its own comment heads into 33 parts under `tests/e2e/parts/`, each opening its own pages and relying on nothing an earlier part left behind, with the shared helpers in `tests/e2e/helpers.mjs`. The runner (`tests/e2e/run.mjs`) starts the shared servers once, then runs the parts in separate node processes, at most `E2E_JOBS` (default 4) at once and the longest first, and prints their lines together in part order. No product code changed.

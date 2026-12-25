@@ -2,7 +2,7 @@
    the default, a prefers-color-scheme fallback, then the ?theme= override. */
 :root{
   color-scheme:light dark;
-  --page:#f3f3f1; --panel:#fff; --sunk:#f3f3f1; --floor:#f9f9f7;
+  --page:#f3f3f1; --panel:#fff; --sunk:#f3f3f1; --floor:#f9f9f7; --plane:#eaeae8;
   --ink:#16171a; --ink-2:#565a62; --line:#dfdfdc;
   --edge:#7d8088;
   --p1x:#b4123a; --p1:#d95a10; --p2:#7650c8; --p3:#1a8db3; --p4:#7b7f87;
@@ -12,7 +12,7 @@
 }
 @media (prefers-color-scheme:dark){
   :root{
-    --page:#111214; --panel:#1a1b1e; --sunk:#232428; --floor:#1e2024;
+    --page:#111214; --panel:#1a1b1e; --sunk:#232428; --floor:#1e2024; --plane:#1c1d21;
     --ink:#f0f0ee; --ink-2:#a9adb5; --line:#313339;
     --edge:#7a7e87;
     --p1x:#d8365a; --p1:#d9822a; --p2:#8468e6; --p3:#27a3b8; --p4:#7d828b;
@@ -22,7 +22,7 @@
 }
 :root[data-theme=light]{
   color-scheme:light;
-  --page:#f3f3f1; --panel:#fff; --sunk:#f3f3f1; --floor:#f9f9f7;
+  --page:#f3f3f1; --panel:#fff; --sunk:#f3f3f1; --floor:#f9f9f7; --plane:#eaeae8;
   --ink:#16171a; --ink-2:#565a62; --line:#dfdfdc;
   --edge:#7d8088;
   --p1x:#b4123a; --p1:#d95a10; --p2:#7650c8; --p3:#1a8db3; --p4:#7b7f87;
@@ -31,7 +31,7 @@
 }
 :root[data-theme=dark]{
   color-scheme:dark;
-  --page:#111214; --panel:#1a1b1e; --sunk:#232428; --floor:#1e2024;
+  --page:#111214; --panel:#1a1b1e; --sunk:#232428; --floor:#1e2024; --plane:#1c1d21;
   --ink:#f0f0ee; --ink-2:#a9adb5; --line:#313339;
   --edge:#7a7e87;
   --p1x:#d8365a; --p1:#d9822a; --p2:#8468e6; --p3:#27a3b8; --p4:#7d828b;
@@ -730,6 +730,29 @@ body.no-motion .tile,body.no-motion .tile-sugg{animation:none}
 .latest-lens button[aria-pressed=true]{background:var(--act);color:var(--act-ink)}
 .latest-plot{grid-column:1;grid-row:1}
 .latest-layout{grid-column:1;grid-row:1;position:sticky;top:16px;display:grid;gap:22px;min-width:0}
+/* the levels picture: the floors and lines on a canvas, the tiles as real
+   buttons above it, the sentence under; the same column as the plot */
+.latest-levels{grid-column:1;grid-row:1;min-width:0}
+.lv-bar{display:flex;justify-content:flex-end;gap:8px;height:40px;margin-bottom:-40px;position:relative;z-index:4}
+.lv-bar button{border:1px solid var(--edge);background:var(--page);border-radius:999px;min-height:40px;padding:7px 15px;color:var(--ink);font-weight:620;cursor:pointer}
+.lv-pic{position:relative;height:clamp(512px,calc(100dvh - 388px),600px);user-select:none;-webkit-user-select:none;touch-action:pan-y}
+.lv-c{position:absolute;inset:0;width:100%;height:100%}
+.lv-nodes{position:absolute;inset:0}
+.lv-tile{position:absolute;left:0;top:0;width:54px;height:54px;margin:-27px 0 0 -27px;padding:0;border:1px solid var(--line);border-radius:16px;background:var(--panel);color:var(--ink);cursor:grab;touch-action:none;display:grid;place-items:center;box-shadow:0 2px 8px rgb(28 35 51 / .09);transition:box-shadow .2s,opacity .25s;will-change:transform}
+.lv-tile svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+.lv-pic.slim .lv-tile{width:48px;height:48px;margin:-24px 0 0 -24px;border-radius:13px}
+.lv-pic.slim .lv-tile svg{width:22px;height:22px}
+.lv-name{position:absolute;top:calc(100% + 8px);left:50%;translate:-50% 0;width:var(--name-w,92px);text-align:center;font-size:12.5px;line-height:1.2;font-weight:620;pointer-events:none;text-shadow:0 0 3px var(--plane),0 0 3px var(--plane),0 0 3px var(--plane),0 0 5px var(--plane)}
+.lv-pic.slim .lv-name{font-size:12px}
+.lv-badge{position:absolute;right:-9px;top:-9px;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:var(--p1x);color:#fff;font-style:normal;font-weight:650;font-size:12px;line-height:22px;text-align:center;pointer-events:none}
+.lv-tile.src{background:var(--act);color:var(--act-ink);cursor:grab}
+.lv-tile.src .lv-name{color:var(--ink)}
+.lv-tile.on{box-shadow:0 0 0 2.5px var(--p1x),0 4px 14px rgb(28 35 51 / .12)}
+.lv-tile.pale{opacity:.35}
+.lv-tile.drag{cursor:grabbing;z-index:3;box-shadow:0 12px 28px rgb(28 35 51 / .24)}
+.lv-say{min-height:4.3em;margin-top:8px;color:var(--ink-2)}
+.lv-say strong{display:block;color:var(--ink)}
+.lv-say .lv-cve{border:0;background:none;padding:0;font:inherit;font-weight:650;color:var(--ink);text-decoration:underline;text-decoration-thickness:1.5px;text-underline-offset:3px;cursor:pointer}
 .latest-list{grid-column:2;grid-row:1}
 .lt-from{justify-self:center;font-weight:620;color:var(--ink-2);font-size:15px;position:relative;margin-bottom:-6px;padding-bottom:4px}
 .lt-tier{display:grid;gap:12px;position:relative}
@@ -798,6 +821,9 @@ body.no-motion .tile,body.no-motion .tile-sugg{animation:none}
 .lt-rank{color:var(--ink-2);font-weight:650;font-variant-numeric:tabular-nums;text-align:right}
 .lt-open{width:100%;border:0;background:none;color:inherit;font:inherit;text-align:start;display:grid;grid-template-columns:var(--rank-w,1ch) 44px 1fr auto;gap:14px;align-items:center;padding:11px 8px 11px 0;cursor:pointer;border-radius:12px;min-height:44px}
 .lt-row.hot .lt-open{box-shadow:inset 0 0 0 1.5px var(--edge)}
+/* the row the levels spotlight walks to, marked without scrolling to it */
+.lt-row.spot{position:relative}
+.lt-row.spot::before{content:'';position:absolute;left:-12px;top:9px;bottom:9px;width:3px;border-radius:2px;background:var(--p1x)}
 .latest-list .icon,.env-world .icon{width:44px;height:44px;border-radius:14px;background:var(--panel);box-shadow:0 1px 2px rgb(28 35 51 / .12),0 8px 22px rgb(28 35 51 / .18);display:grid;place-items:center;font-weight:700;color:var(--ink-2);font-size:15px}
 .latest-list .icon svg,.env-world .icon svg{width:54%;height:54%}
 .lt-mid{min-width:0}
@@ -853,6 +879,9 @@ body.no-motion .tile,body.no-motion .tile-sugg{animation:none}
   .lt-nm{row-gap:2px}
   .lt-product{order:1;flex-basis:100%}
   .latest-plot,.latest-layout,.latest-list{grid-column:1;grid-row:auto}
+  .latest-levels{grid-column:1;grid-row:auto}
+  .lv-bar{margin-bottom:0}
+  .lv-pic{height:660px}
   .latest-lens{margin-inline:-16px;padding-inline:16px;margin-top:10px}
   .latest-layout{position:static;gap:16px}
   .lt-tier{gap:8px}

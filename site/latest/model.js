@@ -13,25 +13,32 @@ export const PERIOD_WORDS = {
   year: 'this year',
 };
 
-// The views of the page, in the order the tabs show them. The layouts come
-// from the environment answer; "deps" is built from the rows themselves.
-export const LAYOUT_IDS = ['rank', 'saas', 'app', 'deps', 'office', 'way'];
-export const DEFAULT_LAYOUT = 'rank';
+// The views of the page, in the order the tabs show them. "levels" is the
+// first page (the picture of ways and places); "rank" is the dot chart; the
+// layouts come from the environment answer; "deps" is built from the rows
+// themselves. "way" is gone as a tab (Levels says the same and more) but an
+// old "#latest/way/..." address still opens Levels.
+export const LAYOUT_IDS = ['levels', 'rank', 'saas', 'app', 'deps', 'office'];
+export const DEFAULT_LAYOUT = 'levels';
 export const DEFAULT_PERIOD = 'week';
 
-// The name of a tab: the ranked view is ours, the layouts are named by the
-// answer, and "deps" is the Dependencies view.
+// The old addresses that still open a view under a new name.
+const LAYOUT_ALIAS = { way: 'levels' };
+
+// The name of a tab: the levels and ranked views are ours, the layouts are
+// named by the answer, and "deps" is the Dependencies view.
 export function tabName(id, layouts) {
+  if (id === 'levels') return 'Levels';
   if (id === 'rank') return 'Ranked';
   if (id === 'deps') return 'Dependencies';
   const layout = (layouts || []).find((l) => l.id === id);
   return layout ? layout.name : id;
 }
 
-// The period a view starts on: the ranked view on the week, the others on the
-// year until someone chooses.
+// The period a view starts on: the levels and ranked views on the week, the
+// others on the year until someone chooses.
 export function defaultPeriod(layout) {
-  return layout === 'rank' ? 'week' : 'year';
+  return layout === 'rank' || layout === 'levels' ? 'week' : 'year';
 }
 
 // The way in, from the CVSS vector, as the data's `way` values.
@@ -84,7 +91,9 @@ export function parseHash(hash) {
   if (parts[0] === 'queue') return { view: 'environment' };
   if (parts[0] === 'compare') return { view: 'compare' };
   if (parts[0] === 'list') return { view: 'list' };
-  const layout = LAYOUT_IDS.includes(parts[1]) ? parts[1] : DEFAULT_LAYOUT;
+  // an old "#latest/way/..." opens Levels, so a bookmark still lands true
+  const asked = LAYOUT_ALIAS[parts[1]] || parts[1];
+  const layout = LAYOUT_IDS.includes(asked) ? asked : DEFAULT_LAYOUT;
   const period = PERIODS.includes(parts[2]) ? parts[2] : null;
   return { view: 'latest', layout, period };
 }

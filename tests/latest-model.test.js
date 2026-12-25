@@ -44,24 +44,30 @@ function row(over = {}) {
 }
 
 test('the hash carries the view and the period, and falls back quietly', () => {
-  assert.deepEqual(parseHash(''), { view: 'latest', layout: 'rank', period: null });
-  assert.deepEqual(parseHash('#latest'), { view: 'latest', layout: 'rank', period: null });
+  // the first page is now Levels, on the week
+  assert.deepEqual(parseHash(''), { view: 'latest', layout: 'levels', period: null });
+  assert.deepEqual(parseHash('#latest'), { view: 'latest', layout: 'levels', period: null });
   assert.deepEqual(parseHash('#latest/rank/month'), { view: 'latest', layout: 'rank', period: 'month' });
   assert.deepEqual(parseHash('#latest/rank/year'), { view: 'latest', layout: 'rank', period: 'year' });
   // an unknown period or layout falls back to the defaults, never to an error
   assert.deepEqual(parseHash('#latest/rank/day'), { view: 'latest', layout: 'rank', period: null });
-  // an unknown layout falls back to Ranked; the period is kept when it is one
-  assert.deepEqual(parseHash('#latest/now/week'), { view: 'latest', layout: 'rank', period: 'week' });
+  // an unknown layout falls back to Levels; the period is kept when it is one
+  assert.deepEqual(parseHash('#latest/now/week'), { view: 'latest', layout: 'levels', period: 'week' });
+  // the old "#latest/way/..." opens Levels with that period
+  assert.deepEqual(parseHash('#latest/way/week'), { view: 'latest', layout: 'levels', period: 'week' });
+  assert.deepEqual(parseHash('#latest/way'), { view: 'latest', layout: 'levels', period: null });
   assert.deepEqual(parseHash('#latest/saas/year'), { view: 'latest', layout: 'saas', period: 'year' });
   assert.deepEqual(parseHash('#environment'), { view: 'environment' });
   // the fix queue is gone: an old #queue bookmark opens Your environment
   assert.deepEqual(parseHash('#queue'), { view: 'environment' });
   assert.deepEqual(parseHash('#list'), { view: 'list' });
   assert.equal(latestHash('rank', 'month'), '#latest/rank/month');
-  assert.equal(latestHash('nope', 'nope'), '#latest/rank/week');
-  // the ranked view starts on the week, the layouts on the year
+  assert.equal(latestHash('nope', 'nope'), '#latest/levels/week');
+  // the levels and ranked views start on the week, the layouts on the year
+  assert.equal(defaultPeriod('levels'), 'week');
   assert.equal(defaultPeriod('rank'), 'week');
   assert.equal(defaultPeriod('saas'), 'year');
+  assert.equal(tabName('levels'), 'Levels');
   assert.equal(tabName('rank'), 'Ranked');
   assert.equal(tabName('deps'), 'Dependencies');
   assert.equal(tabName('office', [{ id: 'office', name: 'Company' }]), 'Company');

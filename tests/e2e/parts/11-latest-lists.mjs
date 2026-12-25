@@ -124,15 +124,18 @@ export default async function ({ open, check, servers, ports }) {
   }
 
   {
-    // a layout without a start brings no button: the Way in layout has no
-    // start of its own, so its foot holds no button
+    // the old "#latest/way/..." opens Levels now (the "Way in" tab is gone);
+    // the first page is not a layout that joins the environment, so it has no
+    // layout foot and no run button
     const o14 = await open(servers.main + '/?theme=light#latest/way/year', { w: 1440, h: 1000 });
     try {
-      await waitFor(o14, `document.querySelectorAll('#latest-layout .lt-place').length > 0`);
+      await waitFor(o14, `!document.getElementById('latest-levels').hidden`);
       await sleep(200);
       check(
-        'a layout without a start has no button',
-        (await o14.ev(`document.querySelectorAll('#latest-layout .layout-foot button').length`)) === 0
+        'the old Way in address opens Levels, which has no run button',
+        (await o14.ev(`location.hash`)) === '#latest/way/year' &&
+          (await o14.ev(`document.querySelectorAll('#latest-layout .layout-foot').length`)) === 0 &&
+          (await o14.ev(`document.querySelectorAll('#latest-layout .layout-foot button').length`)) === 0
       );
     } finally {
       o14.close();

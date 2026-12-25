@@ -71,12 +71,12 @@ export default async function ({ open, check, servers, ports }) {
       check('a library row says where it sits', lpLib.includes('Where it sits:'));
       await lp.ev(`document.querySelector('.cp-close').click()`);
       await sleep(300);
-      // keyboard only: Tab from the field reaches a row and opens it. The
-      // view tabs sit between the field and the rows, so the walk counts
-      // them instead of guessing a number.
+      // keyboard only: Tab from the field reaches a row and opens it. The view
+      // tabs and the levels tiles sit between the field and the rows, so the
+      // walk counts them instead of guessing a number.
       await lp.ev(`document.getElementById('latest-q').focus()`);
       let lpSummary = false;
-      for (let i = 0; i < 14 && !lpSummary; i++) {
+      for (let i = 0; i < 40 && !lpSummary; i++) {
         await lp.key('Tab');
         lpSummary = await lp.ev(`document.activeElement.classList.contains('lt-open')`);
       }
@@ -99,7 +99,7 @@ export default async function ({ open, check, servers, ports }) {
       await waitFor(lp, `document.getElementById('latest-h1').textContent.includes('20,797')`);
       const hAfter = await lp.ev(`document.getElementById('latest-h1').getBoundingClientRect().height`);
       check('the headline does not jump when the period changes', Math.abs(hAfter - hBefore) < 2, hBefore + ' -> ' + hAfter);
-      check('the period lives in the hash', (await lp.ev(`location.hash`)) === '#latest/rank/month');
+      check('the period lives in the hash', (await lp.ev(`location.hash`)) === '#latest/levels/month');
       await lp.send('Runtime.evaluate', { expression: 'history.back()' });
       await waitFor(lp, `document.getElementById('latest-h1').textContent.includes('4,818')`);
       check('Back returns to the week', (await lp.ev(`location.hash`)) === '');

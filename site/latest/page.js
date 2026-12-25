@@ -6,6 +6,8 @@
 
 import { extractCves, splitProducts, lastProductPart } from '../logic.js';
 import { createPlot } from './plot.js';
+import { createLevels } from './levels.js';
+import { buildLevels, filterItems } from './levels-model.js';
 import { rowIconNode, SVG_NS, exploitTag } from '../env-page/dom.js';
 import { logoForName } from '../env-page/icons.js';
 import {
@@ -44,7 +46,7 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
   let data = null;
   let dataYear = null; // the year of the data, so a day outside it is told
   let period = 'week';
-  let layoutId = 'rank';
+  let layoutId = 'levels';
   let place = null; // the pressed place: {line, cell}, or null
   let shown = 8;
   let hot = null;
@@ -58,6 +60,11 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
   let arrowOpens = false; // the arrow asked for the list: the first option highlights
   let hotEls = new Map(); // cve -> the marks and paths of its row
   let pendingAsk = null; // the layout waiting for "Add to mine" or "Replace"
+  let levelsComp = null; // the levels picture, built once on mount
+  let levelsData = null; // the ways and places of the current period
+  let levelsFilter = null; // the pressed tile: {kind, value}, or null
+  let levelsInView = false; // whether the picture is in sight
+  let spotCve = null; // the CVE the spotlight walks to
 
   const plot = createPlot($('latest-c'), $('latest-labels'));
   const rowByCve = new Map();
@@ -76,12 +83,17 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
       window.location.hash = latestHash('rank', period);
     });
     plot.mount();
+    mountLevels();
     fit();
     window.addEventListener('resize', () => {
       fit();
-      // the curves of the flow are drawn where the boxes were, so the view is
-      // rebuilt when the window changes
-      if (layoutId !== 'rank' && data) renderLayoutView();
+      // the levels picture re-lays itself but keeps where its tiles were put;
+      // the other views are drawn where the boxes were, so they are rebuilt
+      if (layoutId === 'levels') {
+        if (levelsComp) levelsComp.sizeTo();
+      } else if (layoutId !== 'rank' && data) {
+        renderLayoutView();
+      }
     });
     $('latest-form').addEventListener('submit', (event) => {
       event.preventDefault();
@@ -155,6 +167,125 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
     plot.sizeTo(Math.max(50, r.width), Math.max(50, r.height));
   }
 
+  // --- the levels picture --------------------------------------------------
+
+  // The picture is built once. It calls back when the spotlight changes (to
+  // write the sentence and mark the row), when a tile is pressed (to narrow
+  // the list), and when a drag has moved a tile (to offer "Tidy up"). It draws
+  // only while the levels view is open and the picture is in sight.
+  function mountLevels() {
+    levelsComp = createLevels({
+      pic: $('lv-pic'),
+      onSpot: onLevelsSpot,
+      onFilter: onLevelsFilter,
+      onTidy: () => {
+        $('lv-tidy').hidden = false;
+      },
+      reducedMotion: () => window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+    });
+    const pauseBtn = $('lv-pause');
+    const syncPause = () => {
+      pauseBtn.textContent = levelsComp.isPaused() ? 'Play' : 'Pause';
+    };
+    pauseBtn.addEventListener('click', () => {
+      levelsComp.setPaused(!levelsComp.isPaused());
+      syncPause();
+    });
+    syncPause();
+    $('lv-tidy').addEventListener('click', () => {
+      levelsComp.tidy();
+      $('lv-tidy').hidden = true;
+    });
+    // the picture is drawn only in sight: an observer tells when it enters or
+    // leaves, and the loop stops when it is out
+    const pic = $('lv-pic');
+    if ('IntersectionObserver' in window) {
+      new IntersectionObserver(
+        (entries) => {
+          levelsInView = entries.some((e) => e.isIntersecting);
+          syncLevels();
+        },
+        { threshold: 0 }
+      ).observe(pic);
+    } else {
+      levelsInView = true;
+    }
+  }
+
+  // The levels view is open and in sight: the picture lives and walks; else it
+  // is told to stop so no timer or frame runs.
+  function syncLevels() {
+    if (!levelsComp) return;
+    levelsComp.setVisible(layoutId === 'levels' && levelsInView && document.body.dataset.view === 'latest');
+  }
+
+  // The spotlight landed on a CVE: write the sentence under the picture and
+  // mark its row when the row stands, never scrolling for it.
+  function onLevelsSpot(it) {
+    spotCve = it ? it.row.cve : null;
+    renderSay(it);
+    markSpot();
+  }
+
+  function renderSay(it) {
+    const say = $('lv-say');
+    say.replaceChildren();
+    if (!it) {
+      // an empty period says so on its empty floors; loading says nothing yet
+      say.textContent = data ? 'Nothing urgent ' + (PERIOD_WORDS[data.period] || PERIOD_WORDS[period]) + '.' : '';
+      return;
+    }
+    const way = (levelsData && levelsData.ways.find((w) => w.id === it.way)) || { name: it.way, sub: '' };
+    const strong = document.createElement('strong');
+    const cveBtn = document.createElement('button');
+    cveBtn.type = 'button';
+    cveBtn.className = 'lv-cve';
+    cveBtn.setAttribute('aria-haspopup', 'dialog');
+    cveBtn.textContent = (it.i + 1) + '. ' + it.row.cve;
+    cveBtn.addEventListener('click', () => {
+      if (onOpenCve) onOpenCve(it.row);
+    });
+    strong.append(cveBtn, document.createTextNode(', ' + (it.row.name || it.row.cve)));
+    const line = document.createElement('span');
+    const canText = it.row.can
+      ? 'Attackers can ' + it.row.can + '.'
+      : it.row.priority === 'P1+'
+        ? 'Attackers already use it.'
+        : 'Severe and likely.';
+    line.textContent = way.name + ': ' + way.sub + '. ' + canText;
+    say.append(strong, line);
+  }
+
+  function markSpot() {
+    for (const [cve, node] of rowByCve) {
+      node.classList.toggle('spot', cve === spotCve);
+    }
+  }
+
+  // A tile pressed: the list holds its CVEs and the heading names it; pressed
+  // again (filter null) the list holds all.
+  function onLevelsFilter(f) {
+    levelsFilter = f || null;
+    shown = 8;
+    renderList();
+  }
+
+  function levelName(f) {
+    if (!levelsData || !f) return '';
+    if (f.kind === 'way') {
+      const w = levelsData.ways.find((x) => x.id === f.value);
+      return w ? w.name : f.value;
+    }
+    const p = levelsData.places.find((x) => x.id === f.value);
+    return p ? p.name : f.value;
+  }
+
+  // A row hovered or focused holds the walk on the levels view; leaving lets
+  // it go on. On the other views this does nothing.
+  function holdLevels(cve) {
+    if (layoutId === 'levels' && levelsComp) levelsComp.setHold(cve);
+  }
+
   async function load(next) {
     const mine = ++token;
     period = next;
@@ -221,7 +352,10 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
   function route(r) {
     mount();
     if (r.view !== 'latest') return;
-    layoutId = r.layout || 'rank';
+    const nextLayout = r.layout || 'levels';
+    // a tile filter belongs to the picture it was pressed on; a new view drops it
+    if (nextLayout !== layoutId) levelsFilter = null;
+    layoutId = nextLayout;
     pendingAsk = null;
     // the ranked view starts on the week, the layouts on the year, until
     // someone chooses a period; the hash carries it once it was chosen
@@ -510,10 +644,24 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
     likely.textContent = 'likely';
     pc.append(likely);
     summary.append(place, box, mid, pc);
-    summary.addEventListener('pointerenter', () => setHot(model.cve));
-    summary.addEventListener('pointerleave', () => setHot(null));
-    summary.addEventListener('focusin', () => setHot(model.cve));
-    summary.addEventListener('focusout', () => setHot(null));
+    // the row answers the pointer and the keyboard, and on the levels view it
+    // holds the spotlight walk while it is hovered or focused
+    summary.addEventListener('pointerenter', () => {
+      setHot(model.cve);
+      holdLevels(model.cve);
+    });
+    summary.addEventListener('pointerleave', () => {
+      setHot(null);
+      holdLevels(null);
+    });
+    summary.addEventListener('focusin', () => {
+      setHot(model.cve);
+      holdLevels(model.cve);
+    });
+    summary.addEventListener('focusout', () => {
+      setHot(null);
+      holdLevels(null);
+    });
     summary.addEventListener('click', () => {
       if (onOpenCve) onOpenCve(t);
     });
@@ -592,6 +740,12 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
   // shows, or the chosen place. The list and the click of the picture read it.
   function currentFiltered() {
     const all = rowsOf(data);
+    // the levels view: the pressed tile narrows the list, else the whole list
+    if (layoutId === 'levels') {
+      return levelsFilter && levelsData
+        ? filterItems(levelsData.items, levelsFilter).map((it) => it.row)
+        : all;
+    }
     const layout = currentLayout();
     const ranked = layoutId === 'rank' || (layoutId !== 'deps' && !layout);
     if (ranked) return all;
@@ -616,6 +770,8 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
   }
 
   function renderList() {
+    // the row under the pointer is about to go, and a row that goes sends no leave
+    holdLevels(null);
     const head = $('latest-count');
     const clear = $('latest-clear');
     const allBtn = $('latest-all');
@@ -648,15 +804,16 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
     const filtered = currentFiltered();
     // the list is always the same thing, the order to fix in; a place only
     // narrows it, and a picture that cannot place every CVE says how many
-    const title = cell ? 'Fix first: ' + cell.name : 'Fix first';
-    const part = !ranked && !cell && filtered.length < all.length;
+    const lvName = layoutId === 'levels' && levelsFilter ? levelName(levelsFilter) : '';
+    const title = lvName ? 'Fix first: ' + lvName : cell ? 'Fix first: ' + cell.name : 'Fix first';
+    const part = !ranked && !cell && !lvName && filtered.length < all.length;
     head.textContent = data
       ? filtered.length.toLocaleString('en-US') + (part ? ' of ' + all.length.toLocaleString('en-US') : '')
       : '';
-    clear.hidden = !cell;
-    clear.textContent = 'Show all places';
+    clear.hidden = !cell && !lvName;
+    clear.textContent = 'Show all';
     // the rest of the list stays readable at the button of the head
-    allBtn.hidden = !data || ranked || !!cell;
+    allBtn.hidden = !data || ranked || !!cell || !!lvName;
     allBtn.textContent = data ? 'Show all ' + all.length.toLocaleString('en-US') : 'Show all';
     if (!data) return;
     // the list paginates in every view; the head button of a layout carries
@@ -686,10 +843,11 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
     if (!filtered.length) {
       const quiet = document.createElement('p');
       quiet.className = 'lt-rest';
-      quiet.textContent = emptyText(cell ? cell.name : '');
+      quiet.textContent = emptyText(lvName || (cell ? cell.name : ''));
       rows.append(quiet);
     }
     $('latest-list-title').textContent = title;
+    markSpot();
   }
 
   // --- the layouts: the tabs, the tiers of places and the flow of a library ---
@@ -707,8 +865,10 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
   function renderLens() {
     const box = $('latest-lens');
     const have = currentLayouts().map((l) => l.id);
-    const ids = ['rank', 'saas', 'app', 'deps', 'office', 'way'].filter(
-      (id) => id === 'rank' || id === 'deps' || have.includes(id)
+    // Levels first and Ranked second always; the answer's layouts after; the
+    // old "Way in" is gone (Levels says the same and more)
+    const ids = ['levels', 'rank', 'saas', 'app', 'deps', 'office'].filter(
+      (id) => id === 'levels' || id === 'rank' || id === 'deps' || have.includes(id)
     );
     box.replaceChildren();
     for (const id of ids) {
@@ -747,8 +907,28 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
     hotEls = new Map();
     const plotSec = document.querySelector('.latest-plot');
     const box = $('latest-layout');
+    const levelsSec = $('latest-levels');
+    const isLevels = layoutId === 'levels';
     const ranked = layoutId === 'rank';
     if (plotSec) plotSec.hidden = !ranked;
+    if (levelsSec) levelsSec.hidden = !isLevels;
+    if (isLevels) {
+      box.hidden = true;
+      if (data) {
+        levelsData = buildLevels(rowsOf(data));
+        // a pressed tile the new period does not hold is let go
+        if (!filterItems(levelsData.items, levelsFilter).length) levelsFilter = null;
+        levelsComp.render(levelsData, levelsFilter);
+      } else {
+        levelsData = null;
+        levelsComp.render(null);
+      }
+      syncLevels();
+      markSpot();
+      return;
+    }
+    levelsData = null;
+    syncLevels();
     if (ranked || !data) {
       box.hidden = true;
       return;
@@ -1052,6 +1232,10 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
   }
 
   $('latest-clear').addEventListener('click', () => {
+    if (layoutId === 'levels' && levelsComp) {
+      levelsComp.setFilter(null);
+      return;
+    }
     place = null;
     shown = 8;
     render();

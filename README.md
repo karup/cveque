@@ -5,8 +5,9 @@ likelihood (EPSS) and severity (CVSS), and tells you which ones concern the
 systems you run. It is a static page: your browser works everything out from
 public data files, and what you type stays there.
 
-- **Latest**: the newest CVEs, ranked, and where they hit a SaaS, an app, a
-  company or its dependencies.
+- **Latest**: the newest CVEs. The first page is the levels view, how the CVEs
+  get in and what they hit; beside it the ranked list, and tabs for the dot
+  chart (Ranked), a SaaS, an app, the dependencies and a company.
 - **Your environment**: draw what you run, with versions, and see what applies.
 - **Compare**: your CVEs on two axes of your choice.
 - **Your list**: paste CVE IDs or drop a scanner's report.
