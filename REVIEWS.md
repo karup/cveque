@@ -3,6 +3,110 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: "I don't have PHP", task 72, 2026-12-25
+
+A list of the products a person does not have, kept in this browser only under its own localStorage key
+(`cveque-not-mine`, `site/env/not-mine.js`). "I don't have PHP" stands beside "I run this" in the CVE panel of
+every world row, and on a CVE of one's own system it takes the system off the drawing and puts its product on the
+list. The rows of a hidden product are out of the levels picture, the ranked list, the layout boxes, the headline
+number, "Could be yours", the world list of the empty page and the world rows of the compare; the big number of
+all new CVEs and the cloud of points stay, and Your list keeps every row a person submitted. Wherever rows are left
+out the page says how many and offers them back: a line with "Show again" (one "Show" per product, "Show all") and
+a toast with Undo. The rules live in the one pure module; every view asks it.
+
+### Product
+
+| Severity | Finding | Result |
+|---|---|---|
+| None | "I run this" existed and its opposite did not; hiding must never lose a row silently | Checked: every place that leaves rows out shows the count and offers them back (the line with "Show again", the toast with Undo); Your list keeps every submitted row (e2e part 37) |
+| Low | The product name on the button can be too long | Fixed: above 24 characters the whole button says "I don't have this" (`hideText`); unit holds both forms and the e2e holds both on the page |
+| Low | Hiding must change no priority, and an attacked CVE of a hidden product is hidden too | Checked: `split` only divides rows; the toast counts the attacked among the hidden ("2 of them attacked"); the red headline number counts the shown rows (e2e: 538 to 536 on the year) |
+| Low | A product on the list must come off when the person runs it, and a name must never hide a part of another name | Checked: "I run this", the search, a stack, a layout and a file all take the entry off (e2e for the first two, unit for the rule); "PHP" does not hide "phpMyAdmin" (unit) |
+| Medium | Two tabs of one browser | Fixed in the final review: the module could follow the `storage` event, but the page never gave it the window, so a second tab kept the old rows until a reload. `app.js` passes it now; e2e part 37 changes the list from a second document of the same site |
+
+### Security
+
+| Severity | Finding | Result |
+|---|---|---|
+| None | The list must never leave the browser | Checked: its own localStorage key, never in a request and never in the address; `tests/e2e/requests.mjs` hides a product on its tour and holds that no ask carries the name, the id or the key |
+| None | Names from the storage or the data could reach the page as markup | Checked: every name is set with `textContent` and `createElement`; no `innerHTML`, no inline handlers, and the CSP is unchanged |
+| Low | Broken or foreign content in the storage | Fixed: `readList` answers an empty list for broken text, a non-array and foreign shapes; names are trimmed and cut at 100 characters and the list at 200 entries (unit) |
+
+### Code
+
+| Severity | Finding | Result |
+|---|---|---|
+| Low | Every view could hold a rule of its own about what is hidden | Fixed: the one pure module (`read`, `write`, `add`, `remove`, `belongs(row)`, `split(rows)`) and the one small line module; the views only ask, and the ids of an entity product come from the environment data through one `idsOf` |
+| Low | The focus after a row is taken away | Fixed: `focusNextAfter` in `site/cve-panel.js` reads the opener's place before the redraw and hands the focus to the row that stands there, or to the heading of the list when no row is left; the e2e holds the next-row case |
+| Low | The toast had no way to offer an action | Fixed: `toast(text, action)` stays until the action runs or another toast comes, and a toast with a control is not hidden from the reader; the plain toast still goes after four seconds |
+| Low | The keyboard check could not fail for the wrong reason | Fixed: the part sends Enter the way a keyboard sends it, with the carriage-return text; without it Chrome does not activate the button and the check would pass over a dead button |
+
+### Checks
+
+- npm test: 564 tests, 546 pass, 0 fail, 18 skipped. Node 24, Windows.
+- npm run e2e: 623 checks, all passed ("e2e: all checks passed"); requests.mjs all passed. Node 24, Windows, Chrome.
+- The new part (37) holds: the hide from the first page with a real mouse press (rows, the red number, the count,
+  the line, the toast with the attacked count, the focus on the next row, the storage key), the reload, "Show again"
+  with one "Show" per product and "Show all", the Undo; the own system of the example leaving the drawing with its
+  links and version on the Undo, by the keyboard; the line and the count of the world list of the empty page;
+  "I run this" and the search taking a product off; the compare world rows with the short line; Your list keeping
+  its row; a keyboard hide; and the phone at 390 px.
+- The view file ("Save") keeps its format; carrying the list would mean a field in the view file, a question like
+  the limits question, and the view file's tests. Said in the report, as the task asks.
+- Not tested in Firefox or Safari.
+
+## Unreleased: the second review of "I don't have PHP", task 72, 2026-12-25
+
+The review of the first pass found seven things in the hidden-list feature: an Undo that could roll back a later
+edit, an empty page that stopped following the list, a world list on a blank drawing that still showed the hidden
+rows, a line that counted the products rather than the hidden CVEs, an Undo toast that stayed up for ever, a small
+list with no focus handling and no way to close it with Escape or a press outside, and an `entityIds` that walked
+every product on every row. All seven are fixed here, each with a check that can fail. The rules still live in the
+one pure module; `restoreSystem` and `lineText` are pure and unit tested, and the memoized `entityIds` is measured.
+
+### Product
+
+| Severity | Finding | Result |
+|---|---|---|
+| High | The Undo of a hide on one's own system rolled back the store's last change, so after anything touched the drawing in between (another system added) it took that away instead of bringing the hidden system back | Fixed: `hideOwnSystem` keeps the drawing before and after; the Undo takes the product off the list and, while the drawing is still the one after the hide, uses the store's undo, and after a change in between puts the system back into the present drawing with `restoreSystem`, leaving the later change alone. The e2e adds redis in between and holds that the Undo brings the system back with its version and leaves redis |
+| Medium | The world list of the empty page was filled once and stopped following the hidden list: a hide, a Show, a Show all, an Undo or another tab left its rows and its count stale | Fixed: `fillWorld` in `empty.js` fills again when the hidden list changes (its JSON as the key), not on every render, and the count and "See all N" read the shown rows. The e2e hides from a row of that list and holds the count fall 37 to 36 and the row gone, and "Show all" brings both back |
+| Medium | The "Worldwide this week" of a blank drawing showed the rows of a hidden product | Fixed: `map.js` gives the world list the shown rows only (`notMine.split(rows).shown`) and draws the short line from the split's counts; `cveList` gained a `line` option that carries the line node. The e2e holds the hidden row out of the blank drawing's list with the short line, "Show again" bringing it back and "I run this" on it taking the product off |
+| Medium | The line counted the products hidden, not the CVEs: "1 hidden: PHP" where two CVEs were out | Fixed: the pure `lineText(entries, counts, short)` in `not-mine.js` counts the hidden CVEs and the attacked among them from the `split()` of exactly those rows: "2 CVEs hidden: PHP. 2 of them attacked.", the short form for the environment and the compare, and the none-in-list form ("Hidden: PHP. None of its CVEs is in this list."). The views pass the split's counts; the unit holds `lineText` and the e2e holds the year and the week |
+| Low | The Undo toast stayed up for ever, covering the bottom of a phone | Fixed: the toast with an action goes after twelve seconds, stays while the pointer stands on it or the focus is in it, and goes four seconds after both leave; the plain toast still goes after four seconds, and the toast with a control is not hidden from the reader, so the Undo can be reached |
+| Low | The small list of "Show again" had no focus handling and could not be closed with Escape or by a press outside | Fixed: `not-mine-line.js` puts the focus after a "Show" on the next "Show", else "Show again", else the heading of the list when the line is gone; Escape closes it and focuses "Show again"; a press outside closes it, read from a `pointerdown` flag because a redraw takes the clicked button away before the click reaches the document. The e2e holds the focus to the next "Show" and to the heading, Escape and the outside press |
+
+Found by the final review and fixed by the maintainer:
+
+| Severity | Finding | Result |
+|---|---|---|
+| Medium | "Show again" closed again at once when a screen reader sent the click, because an inside press was known only from a pointer or a key | Fixed: the click's own path says whether it was inside; e2e part 37 sends a click without a pointer |
+| Low | The toast of a hide was not read out to a screen reader | Fixed: the page announces the same sentence in its live region |
+
+### Security
+
+| Severity | Finding | Result |
+|---|---|---|
+| None | The repairs could have added a surface: `restoreSystem` rebuilds links, and the line and the toast name products | Checked: `restoreSystem` is pure and works on the person's own drawing in the browser only; the line and the toast are text set with `textContent`; the list still never leaves the browser, and `requests.mjs` holds that no ask carries the name, the id or the key |
+
+### Code
+
+| Severity | Finding | Result |
+|---|---|---|
+| Medium | `entityIds` walked every product and its cpes on every (entry, row) pair, so a split over a full list and a year of rows cost about 98 ms on every redraw | Fixed: `app.js` keeps one map of id to the cpe list, built once per environment object and kept until that object changes. Measured over 25 runs of the split of the 538 year rows and a full list of 200 entries: 2.76 ms median (2.64 to 3.61), against 97.7 ms before, about 35 times faster and well under the 10 ms the task names |
+
+### Checks
+
+- npm test: 570 tests, 552 pass, 0 fail, 18 skipped. Node 24, Windows.
+- npm run e2e: run.mjs 635 checks, all passed ("e2e: all checks passed"); requests.mjs all passed ("requests: all
+  checks passed"). Node 24, Windows, Chrome.
+- The second review's checks: the unit holds `restoreSystem` (a no-op when the id stands, the links in both ways,
+  the closed-up links taken out, alive-only links, no loop, the place and the version back) and `lineText` (the
+  whole, the short and the none-in-list forms, the attacked sentence, the thousands); part 37 (43 checks) holds the
+  change-in-between Undo, the empty page following the list, the blank drawing's world list filtered with the short
+  line, the line counting the CVEs of one and of two products, the focus to the next "Show" and to the heading,
+  Escape and the outside press, and the none-in-list line on the week.
+- Not tested in Firefox or Safari.
+
 ## Unreleased: the levels first page, task 76, 2026-12-25
 
 The first page is now the levels view: three floors (Outside, How they get in, What they hit), a tile for every

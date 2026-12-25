@@ -9,6 +9,18 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- Task 72, "I don't have PHP": a list of the products a person does not have, kept in this browser only under its
+  own localStorage key. "I don't have PHP" (or "I don't have this" when the name does not fit) stands beside
+  "I run this" in the CVE panel of every world row, and on a CVE of one's own system it takes the system off the
+  drawing, links rejoined as its own remove rejoins them, and puts the product on the list. The rows of a hidden
+  product are out of the levels picture and its tiles, the ranked list, the layout boxes, the red headline number,
+  "Could be yours", the world list of the empty page and the world rows of the compare; the big number of all new
+  CVEs and the cloud of points stay, the data does not say whose they are, and Your list keeps every row a person
+  submitted. Where rows are left out the page says how many and offers them back: a line with "Show again" (one
+  "Show" per product, "Show all") and a toast with Undo that brings back everything, the system with its links and
+  version too. "I run this", the search, a stack, a layout and a file take a product off the list again. The rules
+  are the one pure `site/env/not-mine.js` with unit tests; the exports hold what the list shows and the view file
+  keeps its format.
 - Task 76, the levels first page: the first page is now the levels view, the default tab on the week. Three floors
   (Outside, How they get in, What they hit) with a tile for every way and place that holds a CVE, the count in a red
   badge, lines from the outside to the way and from the way to the place whose width grows with their CVEs, the signs
@@ -344,6 +356,14 @@ The nine corrections of 22 December, after the checkpoint commit:
 
 ### Fixed
 
+- Task 72, the second review of "I don't have PHP": the line counts the hidden CVEs and the attacked among them, not
+  the products ("2 CVEs hidden: PHP. 2 of them attacked.", with the short form for the environment and the compare
+  and the none-in-list form); the toast with Undo goes after twelve seconds and stays while the pointer or the focus
+  is in it, so it never covers a phone for ever; the "Worldwide this week" of a blank drawing leaves the hidden
+  products out with the same short line; the Undo of a hide on one's own system brings the system back with its
+  links, its place and its version even after a change in between, leaving the later change alone (`restoreSystem`
+  in `site/env/graph.js`); and the world list of the empty page follows the hidden list, its rows and its count
+  filling again when the list changes.
 - Task 74, the six small repairs of "Your environment": a pressed counter narrows
   the open card's list to that counter's CVEs of the system, the heading naming the
   counter ("Its CVEs, P2  1,922") and a system without any saying it in words

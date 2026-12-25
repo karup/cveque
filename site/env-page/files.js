@@ -63,6 +63,8 @@ export function createFiles(ctx) {
       try {
         const text = await file.text();
         const loaded = readCompose(text, knowledge);
+        // the products the file brings take their entry off the list (task 72)
+        ctx.takeOffForDrawing(loaded.drawing);
         ctx.setDrawing(() => loaded.drawing, file.name + ' opened');
         // the notes of the file stand after the change they came with (task 61)
         if (loaded.notes.length) {
@@ -86,6 +88,8 @@ export function createFiles(ctx) {
           // the knowledge is passed when it is loaded, so a saved drawing
           // with an unknown kind opens with a note (task 62)
           const loaded = fromFile(text, ctx.knowledge());
+          // the products the file brings take their entry off the list (task 72)
+          ctx.takeOffForDrawing(loaded.drawing);
           ctx.setDrawing(() => loaded.drawing, file.name + ' opened');
           // the notes of the file stand after the change they came with (task 61)
           if (loaded.notes.length) {
@@ -142,6 +146,8 @@ export function createFiles(ctx) {
       if (!res.ok) throw new Error('The example could not be loaded');
       const text = await res.text();
       const loaded = fromFile(text);
+      // the products the example brings take their entry off the list (task 72)
+      ctx.takeOffForDrawing(loaded.drawing);
       ctx.setDrawing(() => loaded.drawing, 'Example company loaded');
       // the notes of the example stand after the change they came with (task 61)
       if (loaded.notes.length) {

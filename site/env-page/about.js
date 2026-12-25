@@ -5,7 +5,9 @@
 
 import { el, iconNode } from './dom.js';
 import { pct, rowModel } from '../latest/model.js';
-import { partLine } from '../cve-panel.js';
+import { partLine, focusNextAfter } from '../cve-panel.js';
+import { systemProduct } from './names.js';
+import { hideText } from '../env/not-mine.js';
 import { canSentence } from '../env/does.js';
 
 const DUE = { 3: 'within 3 days', 14: 'within 14 days', 60: 'within two months' };
@@ -73,7 +75,9 @@ export function openWorldCve(panel, t, opts = {}) {
 
 /**
  * Open a CVE of the reader's own systems. `row` is a finding of the store,
- * certain or to check by hand; opts: {lineIcons}, {actions}.
+ * certain or to check by hand; opts: {lineIcons}, {actions}, {hideOwn} the
+ * action of task 72: "I don't have PHP" takes the system off the drawing and
+ * puts its product on the list, when the page gives the function.
  */
 export function openOwnCve(panel, state, row, opts = {}) {
   const result = state.byCve.get(row.cve) || {};
@@ -112,6 +116,21 @@ export function openOwnCve(panel, state, row, opts = {}) {
   if (row.estimated && row.estimated.length) {
     parts.push(partLine('Worked out instead of known', row.estimated.map((e) => ESTIMATED_WORDS[e] || e).join(', ') + '.'));
   }
+  // "I don't have PHP" of task 72: the system leaves the drawing and its
+  // product goes on the list. The focus is read before the drawing changes and
+  // the lists redraw, so it lands on the next row of the list.
+  const actions = (opts.actions || []).slice();
+  const product = systemProduct(system, state);
+  if (product && typeof opts.hideOwn === 'function') {
+    actions.push({
+      text: hideText(product.name),
+      run: (from) => {
+        const refocus = focusNextAfter(from);
+        opts.hideOwn(system, product);
+        refocus();
+      },
+    });
+  }
   panel.open(row.cve, {
     priority: row.priority,
     note: hand ? 'check by hand' : row.base && row.base !== row.priority ? 'was ' + row.base : '',
@@ -119,6 +138,6 @@ export function openOwnCve(panel, state, row, opts = {}) {
     icon: system ? iconNode(system.kind, system.name, opts.lineIcons) : null,
     can: canSentence(result.facts, state.does),
     parts,
-    actions: opts.actions,
+    actions,
   });
 }

@@ -35,13 +35,21 @@ export function createEmpty(ctx) {
   $('empty-blank').addEventListener('click', () => ctx.startBlank());
 
   // Without systems the page still says which CVEs matter: the ones to fix
-  // first in the world this week, the same rows as the first page.
+  // first in the world this week, the same rows as the first page. The rows of
+  // the products the person does not have are out (task 72), and the count
+  // counts the rows that stand. The list is drawn again when the list of the
+  // hidden products changes (a hide, a Show, a Show all, an Undo, another
+  // tab), and not on every render.
   let filled = false;
+  let filledKey = null; // the hidden products the world list was drawn from
   function fillWorld(world) {
-    if (filled || !world || !(world.first || []).length || !ctx.fillWorld) return;
+    if (!world || !(world.first || []).length || !ctx.fillWorld) return;
+    const key = ctx.notMine ? JSON.stringify(ctx.notMine.read()) : '';
+    if (filled && filledKey === key) return;
     filled = true;
-    const total = world.first_total || world.first.length;
-    ctx.fillWorld($('env-world-rows'), world, 6);
+    filledKey = key;
+    const shownCount = ctx.fillWorld($('env-world-rows'), world, 6);
+    const total = typeof shownCount === 'number' ? shownCount : world.first_total || world.first.length;
     $('env-world-count').textContent = fmtInt(total);
     $('env-world-all').textContent = 'See all ' + fmtInt(total);
     $('env-world').hidden = false;

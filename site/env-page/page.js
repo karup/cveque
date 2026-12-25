@@ -9,15 +9,16 @@
 
 import { createStore, BROKEN_KEY } from '../env/store.js';
 import { knowledgeOptions, freeOption, stackOptions, chipSource } from './options.js';
-import { prettyName, joinedNamesText, idName } from './names.js';
+import { prettyName, joinedNamesText, idName, systemProduct } from './names.js';
 import { stacksFor } from '../env/stacks.js';
-import { INTERNET, addSystem, connect, changeKind, setProducts, rename } from '../env/graph.js';
+import { INTERNET, addSystem, connect, changeKind, setProducts, rename, removeSystem, restoreSystem } from '../env/graph.js';
 import { removeStored } from '../keys.js';
 import { OFFLINE_LINE } from '../words.js';
 import { versionWord, loneDigitTail } from '../logic.js';
 import { normalizeVersion, versionFormFit } from '../local/versions.js';
 import { checkLine, handLine, uncheckedLine, couldLine, whichHeadline, numbersHeadline, effectParts, effectTail } from './sentences.js';
-import { captureFocus, restoreFocus, makeAnnouncer, el, glyph, fmtInt, fmtDate, plural } from './dom.js';
+import { captureFocus, restoreFocus, makeAnnouncer, el, glyph, fmtInt, fmtDate, plural, toast } from './dom.js';
+import { createNotMineLine } from '../env/not-mine-line.js';
 import { createEmpty } from './empty.js';
 import { createSystems } from './systems.js';
 import { createFixes } from './fixes.js';
@@ -41,7 +42,7 @@ const COUNTERS = [
   { key: 'hand', label: 'check by hand', glyph: 'none' },
 ];
 
-export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld } = {}) {
+export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld, notMine = null } = {}) {
   const $ = (id) => document.getElementById(id);
   const say = makeAnnouncer($('env-status')).say;
 
@@ -83,6 +84,7 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld }
     iconOf,
     lineIcons,
     nvdKind,
+    notMine,
     setDrawing,
     goToListWithCves,
     isPhone: () => window.matchMedia('(max-width: 700px)').matches,
@@ -102,9 +104,12 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld }
     fillWorld: fillWorld || null,
     world: () => world,
     could: () => could,
+    couldHidden: () => couldHidden,
+    takeOffForDrawing,
     // a CVE opens in the one panel of the page: one of the reader's systems,
     // or one of the world that could be about a system
-    openCve: (row, actions) => openOwnCve(panel, store.state, row, { lineIcons, actions }),
+    openCve: (row, actions) =>
+      openOwnCve(panel, store.state, row, { lineIcons, actions, hideOwn: notMine ? hideOwnSystem : null }),
     openWorldCve: (t, system) =>
       openWorld(
         t,
@@ -117,6 +122,103 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld }
       ),
     setProduct,
   };
+
+  // The line under the world list of the empty page (task 72): the short form,
+  // because the line there stands beside the count of the list.
+  const worldLine = notMine ? createNotMineLine({ notMine, short: true, heading: '#env-world-title' }) : null;
+  if (worldLine) {
+    const rows = $('env-world-rows');
+    if (rows) rows.before(worldLine.node);
+  }
+
+  // --- the list of task 72 --------------------------------------------------
+
+  // The rows the list hides are not "could be yours": every view asks the one
+  // list, and the marks of the drawing follow the rows that stand. The counts
+  // of what the list took out of these rows stand for the line of the group.
+  let couldHidden = { hidden: 0, attacked: 0 };
+  function filterCould(out) {
+    if (!notMine) return out;
+    const split = notMine.split(out.rows);
+    couldHidden = { hidden: split.hidden.length, attacked: split.attackedHidden };
+    if (!split.hidden.length) return out;
+    const keep = new Set(split.shown.map((row) => row.cve));
+    const bySystem = new Map();
+    for (const [id, rows] of out.bySystem) {
+      const kept = rows.filter((row) => keep.has(row.cve));
+      if (kept.length) bySystem.set(id, kept);
+    }
+    return {
+      bySystem,
+      rows: split.shown,
+      attacked: split.shown.filter((row) => row.priority === 'P1+').length,
+    };
+  }
+
+  // The products that just arrived in the drawing take their entry off the
+  // list: "I run this", the search, a stack, a layout, a file. One place for
+  // every way a system joins, and the rule stays in site/env/not-mine.js.
+  function takeOffForDrawing(drawing) {
+    if (!notMine || !drawing) return;
+    for (const system of drawing.systems || []) {
+      if (system.kind === INTERNET) continue;
+      const product = systemProduct(system, store.state);
+      if (product) notMine.takeOff(product);
+    }
+  }
+
+  function takeOffOption(option) {
+    if (!notMine) return;
+    const data = (option && option.data) || {};
+    // a common stack takes its own products off in addStack
+    if (data.kind === 'stack') return;
+    const product = systemProduct(
+      { kind: data.kind || 'box', products: data.products || null, name: data.name },
+      store.state
+    );
+    if (product) notMine.takeOff(product);
+  }
+
+  // "I don't have PHP" on a CVE of one's own system (task 72): the system
+  // leaves the drawing, as its own remove does and with its links rejoined the
+  // same way, and its product goes on the list. The undo brings the system
+  // back with its links and version: while nothing has touched the drawing
+  // since, the store's own undo; after a change in between, the system goes
+  // back into the present drawing with restoreSystem, and the later changes
+  // stay.
+  function hideOwnSystem(system, product) {
+    const st = store.state;
+    const rows =
+      st.findings.filter((r) => r.system === system.id).length +
+      (st.unsure || []).filter((r) => r.system === system.id).length;
+    const attacked =
+      st.findings.filter((r) => r.system === system.id && r.priority === 'P1+').length +
+      (st.unsure || []).filter((r) => r.system === system.id && r.priority === 'P1+').length;
+    const before = st.drawing;
+    const removed = before.systems.find((s) => s.id === system.id) || null;
+    setDrawing((drawing) => removeSystem(drawing, system.id, st.knowledge), system.name + ' removed');
+    const after = st.drawing;
+    notMine.add(product);
+    toast(
+      (product.name || 'This product') +
+        ' is hidden, ' +
+        fmtInt(rows) +
+        (rows === 1 ? ' CVE' : ' CVEs') +
+        (attacked > 0 ? ', ' + fmtInt(attacked) + ' of them attacked' : '') +
+        '.',
+      {
+        text: 'Undo',
+        run: () => {
+          notMine.remove(product);
+          if (store.state.drawing === after) {
+            store.undo();
+          } else if (removed) {
+            store.change((drawing) => restoreSystem(drawing, removed, before), '');
+          }
+        },
+      }
+    );
+  }
 
   const empty = createEmpty(ctx);
   const systems = createSystems(ctx);
@@ -266,6 +368,7 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld }
       return;
     }
     if (!data.kind) return;
+    takeOffOption(option);
     const name = data.name || option.label;
     const { version, refused } = versionFor(data);
     // the id the system will get: the internet first when it is not there yet
@@ -307,6 +410,11 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld }
     const stack = stacksFor(store.state.knowledge, '').find((s) => s.id === stackId);
     if (!stack || !stack.systems.length) return;
     const total = stack.systems.length;
+    // the products the stack brings take their entry off the list of task 72
+    for (const sys of stack.systems) {
+      const product = systemProduct({ kind: sys.id, products: null, name: sys.name }, store.state);
+      if (product && notMine) notMine.takeOff(product);
+    }
     // the id the first system of the stack has or will get, for the cursor
     let seq = store.state.drawing.seq;
     if (!store.state.drawing.systems.some((s) => s.kind === INTERNET)) seq += 1;
@@ -362,6 +470,14 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld }
     if (missing.length) text += '. Not found: ' + missing.join(', ') + '.';
     const refused = adds.filter(({ refused }) => refused).map(({ add }) => add.name);
     if (refused.length) text += '. Not a version the data knows: ' + refused.join(', ') + '.';
+    // the products of the list take their entry off the list of task 72
+    for (const { add } of adds) {
+      const product = systemProduct(
+        { kind: add.kind || 'box', products: add.products || null, name: add.name },
+        store.state
+      );
+      if (product && notMine) notMine.takeOff(product);
+    }
     // the id the last system will get, as addFromOption works it out
     let seq = store.state.drawing.seq;
     if (!store.state.drawing.systems.some((s) => s.kind === INTERNET)) seq += 1;
@@ -462,6 +578,8 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld }
       system.name + ' runs ' + product.name,
       { focusVersion: true, kind: 'add', systemId: system.id }
     );
+    // naming the product is saying "I run this": the entry of task 72 goes
+    if (notMine) notMine.takeOff({ product: product.id, name: product.name });
   }
 
   // Change the drawing through the store, remember what the change was for
@@ -544,12 +662,16 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld }
     if (has) blank = false;
     else if (st.ready && document.body.dataset.view === 'environment') askWorld();
     if (has && awaited(st).length) askYear();
-    could = couldBeYours(st, year);
+    could = filterCould(couldBeYours(st, year));
     const work = has || (blank && st.drawing.systems.length > 0);
     $('env-empty').hidden = work;
     $('env-work').hidden = !work;
     if (work) renderWork(st);
     else empty.render(st);
+    if (worldLine) {
+      const split = world && notMine ? notMine.split(world.first || []) : null;
+      worldLine.render(split ? { hidden: split.hidden.length, attacked: split.attackedHidden } : { hidden: 0, attacked: 0 });
+    }
     restoreFocus();
     // the focus of a change goes after the restore, so it is not put back on
     // the field that asked for the change: in the drawing the card of the

@@ -8,6 +8,7 @@ import { extractCves, splitProducts, lastProductPart } from '../logic.js';
 import { createPlot } from './plot.js';
 import { createLevels } from './levels.js';
 import { buildLevels, filterItems } from './levels-model.js';
+import { createNotMineLine } from '../env/not-mine-line.js';
 import { rowIconNode, SVG_NS, exploitTag } from '../env-page/dom.js';
 import { logoForName } from '../env-page/icons.js';
 import {
@@ -40,9 +41,12 @@ const $ = (id) => document.getElementById(id);
  * product logos, the line icons; search(text) gives the suggestions of the
  * field. onChoose(option) joins one suggestion, onChooseMany(hits, misses)
  * joins a typed list of products in one step (task 71). The returned object
- * carries reload() for the Retry of the error banner.
+ * carries reload() for the Retry of the error banner. notMine is the list of
+ * task 72: the rows of the products it holds are out of the tiles, the counts,
+ * the list and the exports, and the line under the list heading says how many
+ * and offers them back.
  */
-export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChooseMany, onGoList, onRunLayout, onLayoutAsk, onError, onSuccess, onSay }) {
+export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChooseMany, onGoList, onRunLayout, onLayoutAsk, onError, onSuccess, onSay, notMine = null }) {
   let data = null;
   let dataYear = null; // the year of the data, so a day outside it is told
   let period = 'week';
@@ -69,6 +73,18 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
   const plot = createPlot($('latest-c'), $('latest-labels'));
   const rowByCve = new Map();
 
+  // The rows the list counts and draws (task 72): the rows of the answer with
+  // the products the person does not have taken out. The big number of all new
+  // CVEs and the cloud of points stay: the data does not say whose they are.
+  function shownRowsOf(d) {
+    const rows = rowsOf(d);
+    return notMine ? notMine.split(rows).shown : rows;
+  }
+
+  // The line under the list heading: how many products are hidden, their names
+  // in the whole form, and "Show again" to bring them back.
+  const hiddenLine = notMine ? createNotMineLine({ notMine, heading: '#latest-list-title' }) : null;
+
   // the model of a raw row, with the period so an old CVE can say so
   function modelOf(t) {
     return rowModel(t, data && data.since, dataYear);
@@ -79,6 +95,10 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
   function mount() {
     if (started) return;
     started = true;
+    if (hiddenLine) {
+      const rowsBox = $('latest-rows');
+      if (rowsBox) rowsBox.before(hiddenLine.node);
+    }
     $('latest-all').addEventListener('click', () => {
       window.location.hash = latestHash('rank', period);
     });
@@ -704,7 +724,13 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
     });
     when.append(select);
     h1.append(when, document.createElement('br'), document.createElement('em'));
-    h1.lastChild.textContent = headlineFew(data.first_total);
+    // the red number counts the rows that are shown (task 72): the products
+    // the person does not have are out of it, the big number of the headline
+    // stays as it was when nothing is hidden
+    const all = rowsOf(data);
+    const shown = shownRowsOf(data);
+    const urgent = shown.filter((t) => t.priority === 'P1+' || t.priority === 'P1').length;
+    h1.lastChild.textContent = headlineFew(shown.length !== all.length ? urgent : data.first_total);
   }
 
   function renderKey() {
@@ -738,8 +764,9 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
 
   // The rows the list holds now: the whole ranked list, or what the picture
   // shows, or the chosen place. The list and the click of the picture read it.
+  // The rows of the hidden products are out of it (task 72).
   function currentFiltered() {
-    const all = rowsOf(data);
+    const all = shownRowsOf(data);
     // the levels view: the pressed tile narrows the list, else the whole list
     if (layoutId === 'levels') {
       return levelsFilter && levelsData
@@ -796,7 +823,7 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
       return;
     }
     rows.removeAttribute('aria-busy');
-    const all = rowsOf(data);
+    const all = shownRowsOf(data);
     const layout = currentLayout();
     const ranked = layoutId === 'rank' || (layoutId !== 'deps' && !layout);
     const cell =
@@ -915,7 +942,9 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
     if (isLevels) {
       box.hidden = true;
       if (data) {
-        levelsData = buildLevels(rowsOf(data));
+        // the picture is built from the rows that are shown (task 72): no tile
+        // for a way or place left without a CVE
+        levelsData = buildLevels(shownRowsOf(data));
         // a pressed tile the new period does not hold is let go
         if (!filterItems(levelsData.items, levelsFilter).length) levelsFilter = null;
         levelsComp.render(levelsData, levelsFilter);
@@ -964,7 +993,7 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
   }
 
   function buildTiers(box, layout) {
-    const rows = rowsOf(data);
+    const rows = shownRowsOf(data);
     if (layout.top) {
       const from = document.createElement('div');
       from.className = 'lt-from';
@@ -1102,7 +1131,7 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
   // The Dependencies view: a flaw, its package, your app, with a curve for
   // every way, and the libraries that cannot be placed counted in words.
   function buildFlow(box) {
-    const rows = rowsOf(data);
+    const rows = shownRowsOf(data);
     const split = depsSplit(rows);
     const flow = document.createElement('div');
     flow.className = 'lt-flow';
@@ -1206,7 +1235,8 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
     }
     const foot = document.createElement('div');
     foot.className = 'layout-foot';
-    const few = (data && data.first_total) || 0;
+    // the count of the rows that are shown, as the list beside it counts them
+    const few = shownRowsOf(data).length;
     // task 61: a lock file or an SBOM is refused, so the foot does not offer
     // one; it says where the libraries really come from and what shows which
     // of them are yours
@@ -1228,6 +1258,10 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
     renderLens();
     renderLayoutView();
     renderList();
+    if (hiddenLine) {
+      const split = notMine ? notMine.split(rowsOf(data)) : null;
+      hiddenLine.render(split ? { hidden: split.hidden.length, attacked: split.attackedHidden } : { hidden: 0, attacked: 0 });
+    }
     plot.setData(data);
   }
 
@@ -1242,14 +1276,18 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
   });
 
   // The first rows of the world, for a view that has no systems yet: the same
-  // rows as here, most urgent first, in any list element.
+  // rows as here, most urgent first, in any list element. The rows of the
+  // hidden products are out (task 72); the number of the rows that stand comes
+  // back, for the count of the list that holds them.
   function fillWorld(host, answer, n) {
-    const list = rowsOf(answer).slice(0, n);
+    const all = shownRowsOf(answer);
+    const list = all.slice(0, n);
     const year = newestYear(rowsOf(answer));
     host.style.setProperty('--rank-w', String(list.length).length + 'ch');
     host.replaceChildren(
       ...list.map((t, i) => rowNode(rowModel(t, answer.since, year), t, i + 1))
     );
+    return all.length;
   }
 
   return {
@@ -1262,7 +1300,12 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
     // the layouts arrive with the environment, after the first page has
     // already drawn its tabs: this re-draws them when they land
     refresh,
-    exportRows: () => (data ? rowsOf(data).map(exportRow) : []),
+    // the list of task 72 changed: draw everything again from the rows that
+    // are shown, wherever the view stands
+    redraw: () => render(),
+    // the raw rows of the current period, for the toast that counts a hide
+    rows: () => (data ? rowsOf(data) : []),
+    exportRows: () => (data ? shownRowsOf(data).map(exportRow) : []),
     askLayout: (layout) => {
       pendingAsk = layout;
       renderLayoutView();

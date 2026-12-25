@@ -16,6 +16,7 @@ import {
   reaches,
   removeSystem,
   rename,
+  restoreSystem,
   setProducts,
   setVersion,
   settle,
@@ -373,4 +374,99 @@ test('no function changes the drawing it gets', () => {
   reaches(frozen, frozen.systems[0].id, frozen.systems[8].id);
   hostOf(frozen, frozen.systems[9].id, knowledge);
   assert.deepEqual(frozen.systems, drawing.systems); // nothing moved
+});
+
+// --- restoreSystem: the Undo of a hide after a change in between (task 72) --
+
+// A drawing of internet, G, T and U: U uses G, G uses T.
+function guardDrawing() {
+  let d = emptyDrawing();
+  d = addSystem(d, 'internet', { name: 'Internet' });
+  d = addSystem(d, 'gw', { name: 'G' });
+  d = addSystem(d, 'box', { name: 'T' });
+  d = addSystem(d, 'box', { name: 'U' });
+  d = connect(d, 't4', 't2').drawing;
+  d = connect(d, 't2', 't3').drawing;
+  return d;
+}
+
+test('restoreSystem: nothing when the id stands already', () => {
+  const d = guardDrawing();
+  const g = d.systems[1];
+  assert.equal(restoreSystem(d, g, emptyDrawing()), d); // the same drawing, untouched
+  assert.equal(restoreSystem(d, null, emptyDrawing()), d);
+});
+
+test('restoreSystem: the system comes back with its links in both directions', () => {
+  const before = guardDrawing();
+  const g = before.systems[1];
+  const gone = removeSystem(before, g.id, null);
+  assert.equal(usersOf(gone, before.systems[3].id).length, 0); // U lost the link
+  const back = restoreSystem(gone, g, before);
+  assert.deepEqual(back, before); // the same order, the same links, the same seq
+});
+
+test('restoreSystem: the connections the removal closed up are taken out again', () => {
+  const guards = { get: () => ({ inFront: true }) };
+  const before = guardDrawing();
+  const g = before.systems[1];
+  const gone = removeSystem(before, g.id, guards);
+  // the guard was closed up: U now uses T directly
+  assert.deepEqual(gone.systems[2].uses, [g.uses[0]]);
+  const back = restoreSystem(gone, g, before);
+  // the closed-up link to T is gone and the link to G is back
+  assert.deepEqual(back.systems.find((s) => s.id === gone.systems[2].id).uses, [g.id]);
+});
+
+test('restoreSystem: links only to the systems that still stand', () => {
+  let d = emptyDrawing();
+  d = addSystem(d, 'internet', { name: 'Internet' });
+  d = addSystem(d, 'gw', { name: 'G' });
+  d = addSystem(d, 'box', { name: 'T' });
+  d = addSystem(d, 'box', { name: 'X' });
+  const g = d.systems[1];
+  const t = d.systems[2];
+  const x = d.systems[3];
+  d = { systems: d.systems.map((s) => (s.id === g.id ? { ...s, uses: [t.id, x.id] } : s)), seq: d.seq };
+  const before = d;
+  const goneDrawing = removeSystem(before, g.id, null);
+  const gone = removeSystem(goneDrawing, x.id, null);
+  const gBack = before.systems.find((s) => s.id === g.id);
+  const back = restoreSystem(gone, gBack, before);
+  // the link to X is gone with X, the one to T stands
+  assert.deepEqual(back.systems.find((s) => s.id === g.id).uses, [t.id]);
+});
+
+test('restoreSystem: a connection that would make a loop is left out', () => {
+  let d = emptyDrawing();
+  d = addSystem(d, 'internet', { name: 'Internet' });
+  d = addSystem(d, 'gw', { name: 'G' });
+  d = addSystem(d, 'box', { name: 'U' });
+  const g = d.systems[1];
+  const u = d.systems[2];
+  // a loop by hand: G uses U and U uses G, so the removal and the restoring
+  // must not build one back
+  d = { systems: d.systems.map((s) => (s.id === g.id ? { ...s, uses: [u.id] } : s)), seq: d.seq };
+  const before = d;
+  const gone = removeSystem(before, g.id, null);
+  const back = restoreSystem(gone, before.systems.find((s) => s.id === g.id), before);
+  assert.equal(usersOf(back, g.id).length, 0); // U stays unlinked: that would loop
+  assert.equal(reaches(back, u.id, g.id), false);
+});
+
+test('restoreSystem: later changes stay, the version and the place come back', () => {
+  let d = guardDrawing();
+  d = setVersion(d, d.systems[1].id, '1.2');
+  const before = d;
+  const g = before.systems[1];
+  const gone = removeSystem(d, g.id, null);
+  let later = addSystem(gone, 'box', { name: 'New' }); // a later add
+  later = rename(later, gone.systems[2].id, 'Renamed'); // a later rename
+  const back = restoreSystem(later, g, before);
+  const gBack = back.systems.find((s) => s.id === g.id);
+  assert.equal(gBack.version, '1.2'); // the version comes back
+  assert.equal(back.systems[1].id, g.id); // and its place in the list
+  assert.ok(back.systems.some((s) => s.name === 'New')); // the later add stays
+  assert.equal(back.systems.find((s) => s.name === 'Renamed').id, gone.systems[2].id);
+  assert.equal(usersOf(back, g.id).length, 1); // the link back
 });

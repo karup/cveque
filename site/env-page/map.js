@@ -30,6 +30,7 @@ import { specialReason } from '../words.js';
 import { priorityText } from '../logic.js';
 import { updateText, repairsText } from '../version-text.js';
 import { versionChoice } from '../version-choice.js';
+import { createNotMineLine } from '../env/not-mine-line.js';
 
 // The label of each counter, as the counters in page.js name them, for the
 // heading of the card list a pressed counter narrows and the sentence of a
@@ -87,6 +88,9 @@ export function createMap(ctx) {
   const tiles = createTiles(ctx);
   const dock = createDock(ctx);
   const drag = createDrag(ctx);
+  // The short line of the world list of an empty drawing (task 72): the same
+  // line as elsewhere, under the head of that list.
+  const worldLine = ctx.notMine ? createNotMineLine({ notMine: ctx.notMine, short: true, heading: '#map-first-title' }) : null;
 
   // --- what the tiles, the dock and the drag ask of the page --------------
 
@@ -630,7 +634,13 @@ export function createMap(ctx) {
 
   function firstRows(state) {
     const real = state.drawing.systems.some((s) => s.kind !== INTERNET);
-    if (!real) return (ctx.world() && ctx.world().first) || [];
+    if (!real) {
+      // the world's rows as they are, with the products the person does not
+      // have left out (task 72): the short line of that list says how many
+      const world = ctx.world();
+      const rows = (world && world.first) || [];
+      return ctx.notMine ? ctx.notMine.split(rows).shown : rows;
+    }
     const filter = ctx.currentFilter ? ctx.currentFilter() : null;
     if (filter === 'hand') return state.unsure || [];
     if (filter === 'unscored') {
@@ -679,12 +689,14 @@ export function createMap(ctx) {
   }
 
   // A list with its head, its one line of why, the first 20 and "Show all".
-  function cveList(box, { title, id, why, rows, node, key, again }) {
+  // opts.line puts a node (the line of task 72) under the head.
+  function cveList(box, { title, id, why, rows, node, key, again, line }) {
     const head = el('div', 'map-first-head');
     const h = el('h2', null, title);
     if (id) h.id = id;
     head.append(h, el('span', 'latest-count', fmtInt(rows.length)));
     box.append(head);
+    if (line) box.append(line);
     if (why) box.append(el('p', 'map-first-why', why));
     // an order of work, so an ordered list; the role keeps it a list in
     // browsers that drop it with the list style
@@ -734,6 +746,12 @@ export function createMap(ctx) {
     if (rows.length) {
       const byId = new Map(state.drawing.systems.map((s) => [s.id, s]));
       const world = !state.drawing.systems.some((s) => s.kind !== INTERNET);
+      // the short line of the world list: the counts of its own rows (task 72)
+      if (world && worldLine) {
+        const answer = ctx.world();
+        const split = ctx.notMine && answer ? ctx.notMine.split(answer.first || []) : null;
+        worldLine.render(split ? { hidden: split.hidden.length, attacked: split.attackedHidden } : { hidden: 0, attacked: 0 });
+      }
       const filter = ctx.currentFilter ? ctx.currentFilter() : null;
       const urgent = rows[0].priority === 'P1+' || rows[0].priority === 'P1';
       cveList(box, {
@@ -754,6 +772,7 @@ export function createMap(ctx) {
         why: world
           ? 'Attacked ones first, then the most likely.'
           : 'Attacked ones first, then the shortest deadline, then what most systems depend on.',
+        line: world && worldLine ? worldLine.node : null,
         rows,
         key: 'first',
         again,

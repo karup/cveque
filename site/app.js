@@ -8,15 +8,16 @@ import { createLocalApi } from './local.js';
 import { LOAD_FAILED_LINE } from './local/errors.js';
 import { startLoadBar } from './load-bar.js';
 import { toast, exploitTag, hasExploitTag } from './env-page/dom.js';
-import { rowProductName } from './env-page/names.js';
+import { rowProductName, prettyName } from './env-page/names.js';
 import { startEnvPage } from './env-page/page.js';
 import { startLatestPage } from './latest/page.js';
 import { startComparePage } from './compare/page.js';
-import { createCvePanel, partLine } from './cve-panel.js';
+import { createCvePanel, partLine, focusNextAfter } from './cve-panel.js';
 import { openWorldCve } from './env-page/about.js';
 import { parseHash, pct } from './latest/model.js';
 import { INTERNET, addSystem } from './env/graph.js';
 import { readStored, writeStored } from './keys.js';
+import { createNotMine, hideText, rowBelongs } from './env/not-mine.js';
 import { PRIVACY_NOTE } from './privacy.js';
 import { toFile, fromFile, environmentFileName } from './env/files.js';
 import { buildViewFile, readViewFile, isViewFile, viewFileName } from './viewfile.js';
@@ -62,6 +63,41 @@ let latestPage = null;
 let comparePage = null;
 // what a CVE is, in one panel for every view
 const cvePanel = createCvePanel({ api });
+// The list of the products a person does not have (task 72): its own key in
+// this browser, never in a request and never in the address. Every view asks
+// it; the ids of an entity product come from the environment data, so all of
+// them count. The page redraws the views when the list changes, also after
+// the storage event of another tab.
+// The ids of one entity product, as the environment data knows them: one map
+// of id to the cpe list of its product, built once per environment object and
+// kept until that object changes, so a split over a full list and a year of
+// rows does not walk every product per row.
+let idsMap = null;
+let idsMapFor = null;
+function entityIds(id) {
+  const st = envPage && envPage.store ? envPage.store.state : null;
+  const env = st && st.environment;
+  if (!env) return null;
+  if (idsMapFor !== env) {
+    idsMapFor = env;
+    idsMap = new Map();
+    for (const product of env.products || []) {
+      for (const cpe of product.cpe || []) idsMap.set(cpe, product.cpe);
+    }
+  }
+  return idsMap.get(id) || null;
+}
+const notMine = createNotMine({
+  storage: window.localStorage,
+  idsOf: entityIds,
+  win: window, // a change in another tab of this browser
+  onChange: () => redrawForNotMine(),
+});
+function redrawForNotMine() {
+  if (envPage) envPage.render();
+  if (latestPage) latestPage.redraw();
+  if (comparePage && envPage) comparePage.render(envPage.store.state);
+}
 const $ = (id) => document.getElementById(id);
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -1885,7 +1921,11 @@ function applyOpenView(v) {
     } catch {
       restored = null;
     }
-    if (restored && envPage) envPage.ctx.setDrawing(() => restored, 'View opened');
+    if (restored && envPage) {
+      // the products the file brings take their entry off the list of task 72
+      envPage.ctx.takeOffForDrawing(restored);
+      envPage.ctx.setDrawing(() => restored, 'View opened');
+    }
   }
   if (v.cves && $('cve-text')) $('cve-text').value = v.cves.join('\n');
   if (v.view) window.location.hash = '#' + v.view;
@@ -2063,13 +2103,90 @@ function updateEnvNav(st) {
 }
 
 // A CVE of the world, opened from any view. A box of the drawing that could be
-// it gives its own button; everywhere else the button is "I run this".
+// it gives its own button; everywhere else the button is "I run this". Beside
+// them both stands "I don't have PHP" of task 72 when the row names a product.
 function openWorld(t, opts = {}) {
+  const actions = opts.actions
+    ? opts.actions.slice()
+    : [{ text: 'I run this', main: true, run: () => runThisInEnv(t) }];
+  const hide = worldHideAction(t);
+  if (hide) actions.push(hide);
   openWorldCve(cvePanel, t, {
     icon: latestPage ? latestPage.iconOf(t.name, t.kind) : null,
     note: opts.note,
-    actions: opts.actions || [{ text: 'I run this', main: true, run: () => runThisInEnv(t) }],
+    actions,
   });
+}
+
+// The product of a world row as the button and the list name it: the row's own
+// name when the data gives one, else the name the environment data writes for
+// its product. '' when the row names nothing.
+function worldNameOf(t) {
+  const own = typeof t.name === 'string' ? t.name.trim() : '';
+  if (own && own !== t.cve) return own;
+  if (t.product) {
+    const hit = entityIds(t.product)
+      ? (envPage.store.state.environment.products || []).find((p) => (p.cpe || []).includes(t.product))
+      : null;
+    if (hit && hit.name) return String(hit.name);
+    return prettyName(String(t.product).split(':').pop());
+  }
+  return '';
+}
+
+function worldHideAction(t) {
+  const name = worldNameOf(t);
+  // a row without a product and without a real name names nothing, so it gets
+  // no button ("No product named")
+  if (!t.product && !name) return null;
+  return {
+    text: hideText(name),
+    run: (from) => {
+      // the focus is read before the rows go away and the lists redraw
+      const refocus = focusNextAfter(from);
+      hideWorldProduct(t, name);
+      refocus();
+    },
+  };
+}
+
+// The rows the toast of a hide counts: the first page's rows when they are
+// loaded, else the "could be yours" rows, else the world list.
+function worldRowsNow() {
+  if (latestPage) {
+    const rows = latestPage.rows();
+    if (rows.length) return rows;
+  }
+  const ctx = envPage && envPage.ctx;
+  if (ctx) {
+    const could = ctx.could().rows;
+    if (could.length) return could;
+    const world = ctx.world();
+    if (world && world.first) return world.first;
+  }
+  return [];
+}
+
+// "I don't have PHP": the product goes on the list, its rows go away with the
+// line that says how many and offers them back, and the toast says it and
+// offers Undo. Undo takes the entry off again and every row comes back. It
+// changes no priority: an attacked CVE of a hidden product is hidden too, and
+// the toast says how many of them were attacked.
+function hideWorldProduct(t, name) {
+  const entry = { product: t.product || null, name };
+  const mine = worldRowsNow().filter((row) => rowBelongs(entry, row, entityIds));
+  const attacked = mine.filter((row) => row.priority === 'P1+').length;
+  notMine.add(entry);
+  const n = mine.length;
+  const said =
+    (name || 'This product') +
+    ' is hidden, ' +
+    fmtInt(n) +
+    (n === 1 ? ' CVE' : ' CVEs') +
+    (attacked > 0 ? ', ' + fmtInt(attacked) + ' of them attacked' : '') +
+    '.';
+  announce(said);
+  toast(said, { text: 'Undo', run: () => notMine.remove(entry) });
 }
 
 // "I run this": the product joins the environment and the cursor lands in its
@@ -2143,6 +2260,8 @@ function startDrawingOf(layout) {
 function applyLayoutStart(layout, mode) {
   if (!envPage || !envPage.ctx || !layout.start) return;
   const start = startDrawingOf(layout);
+  // the products the layout brings take their entry off the list of task 72
+  envPage.ctx.takeOffForDrawing(start);
   envPage.ctx.setDrawing((drawing) => {
     if (mode === 'replace') return start;
     let next = drawing;
@@ -2224,6 +2343,7 @@ function init() {
     fillWorld: (host, world, n) => latestPage && latestPage.fillWorld(host, world, n),
     panel: cvePanel,
     openWorld,
+    notMine,
   });
   comparePage = startComparePage({
     env: envPage,
@@ -2231,6 +2351,7 @@ function init() {
     onSay: announce,
     getWorld: () => api.getOverview('week'),
     worldIcon: (name, kind) => latestPage.iconOf(name, kind),
+    notMine,
   });
   latestPage = startLatestPage({
     api,
@@ -2243,6 +2364,7 @@ function init() {
     onRunLayout: runLayoutInEnv,
     onLayoutAsk: layoutAsk,
     onGoList: goToListWithIds,
+    notMine,
     onError: (message, retry) => {
       loadBar.fail();
       showBanner(message, { retry });

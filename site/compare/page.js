@@ -10,6 +10,7 @@ import { priorityText } from '../logic.js';
 import { specialReason, OFFLINE_LINE } from '../words.js';
 import { pct, LEGEND, exportRow } from '../latest/model.js';
 import { canSentence } from '../env/does.js';
+import { createNotMineLine } from '../env/not-mine-line.js';
 
 const PRIORITY_SIGN = { 'P1+': ['p1x', true], P1: ['p1', false], P2: ['p2', false], P3: ['p3', false], P4: ['p4', false] };
 const SHORT_ROWS = 8; // the same number as in styles.css
@@ -18,12 +19,17 @@ const FILTERS = ['all', 'P1+', 'P1', 'P2', 'P3', 'P4'];
 // The first letter of a sentence capitalised, so the row's second line reads
 // as a sentence whichever way it is filled: "Attackers can …" or, when the
 // library has no words for the flaw, "Attackers use it".
+// The counts a split gives, for the line of the list.
+function splitCounts(split) {
+  return { hidden: split.hidden.length, attacked: split.attackedHidden };
+}
+
 function capFirst(text) {
   const s = String(text ?? '');
   return s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
 }
 
-export function startComparePage({ env, lineIcons, onSay, getWorld, worldIcon }) {
+export function startComparePage({ env, lineIcons, onSay, getWorld, worldIcon, notMine = null }) {
   const $ = (id) => document.getElementById(id);
   let axes = builtInAxes();
   let xId = 'epss';
@@ -38,6 +44,14 @@ export function startComparePage({ env, lineIcons, onSay, getWorld, worldIcon })
   let asked = false;
   const worldKind = new Map(); // product name -> what it is, for its icon
   let hit = []; // the drawn points, for the pointer and the keyboard
+
+  // The line above the list (task 72): the short form, because it stands
+  // beside the world rows and their count.
+  const hiddenLine = notMine ? createNotMineLine({ notMine, short: true, heading: '#cmp-h1' }) : null;
+  if (hiddenLine) {
+    const list = $('cmp-list');
+    if (list) list.before(hiddenLine.node);
+  }
 
   function valueText(axis, v) {
     if (v === null || v === undefined) return axis.id === 'kev' ? 'not listed' : 'unknown';
@@ -90,9 +104,15 @@ export function startComparePage({ env, lineIcons, onSay, getWorld, worldIcon })
 
   // Without systems the compare still has something to say: the CVEs to fix
   // first in the world, each with the product it is in. They carry no version
-  // and no way in, so there is no deadline and nothing to check by hand.
+  // and no way in, so there is no deadline and nothing to check by hand. The
+  // rows of the products the person does not have are out (task 72).
+  function shownWorld(rows) {
+    const list = rows || [];
+    return notMine ? notMine.split(list).shown : list;
+  }
+
   function collectWorld() {
-    findings = worldRows(world.first || [], false);
+    findings = worldRows(shownWorld(world.first || []), false);
   }
 
   // Rows of the world as points. `could` marks the ones that could be about a
@@ -495,6 +515,19 @@ export function startComparePage({ env, lineIcons, onSay, getWorld, worldIcon })
   }
 
   function render(st) {
+    if (hiddenLine) {
+      // the counts of the rows this list stands at: the world rows while they
+      // stand, the "could be yours" rows behind them, and none of the hidden
+      // products in the reader's own findings
+      const counts = onWorld
+        ? notMine && world
+          ? splitCounts(notMine.split(world.first || []))
+          : { hidden: 0, attacked: 0 }
+        : env.ctx.couldHidden
+          ? env.ctx.couldHidden()
+          : { hidden: 0, attacked: 0 };
+      hiddenLine.render(counts);
+    }
     const empty = $('compare-empty');
     const body = $('compare-body');
     const systems = st && st.drawing ? st.drawing.systems.filter((s) => s.kind !== 'internet') : [];
@@ -650,9 +683,14 @@ export function startComparePage({ env, lineIcons, onSay, getWorld, worldIcon })
   // in the picture.
   return {
     render,
-    // the rows of the world while they are what the picture shows, else null
+    // the rows of the world while they are what the picture shows, else null;
+    // the exports hold what the list shows, the hidden products are out
     worldRows: () => {
-      const rows = onWorld ? world.first || [] : findings.length && findings.every((f) => f.could) ? env.ctx.could().rows : null;
+      const rows = onWorld
+        ? shownWorld(world.first || [])
+        : findings.length && findings.every((f) => f.could)
+          ? shownWorld(env.ctx.could().rows)
+          : null;
       return rows && rows.filter((t) => filter === 'all' || t.priority === filter).map(exportRow);
     },
     exportRows: () => {

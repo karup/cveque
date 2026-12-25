@@ -74,6 +74,31 @@ export function rowProductName(vendor, product) {
   return [vendor, product].filter(Boolean).join(' ');
 }
 
+/**
+ * The product of a system on the drawing, for the list of task 72 and for its
+ * button: the ids it runs (its own, else the cpe list of its kind from the
+ * knowledge) and the name the environment data writes for them, or the last
+ * part of the id as people write it. null when the system runs no product at
+ * all. `state` is the store's state; pure.
+ */
+export function systemProduct(system, state) {
+  if (!system) return null;
+  const own = Array.isArray(system.products)
+    ? system.products.filter((id) => typeof id === 'string' && id)
+    : [];
+  const entry = state && state.knowledge ? state.knowledge.get(system.kind) : null;
+  const ids = own.length ? own : ((entry && entry.cpe) || []).filter((id) => typeof id === 'string' && id);
+  if (!ids.length) return null;
+  const env = state && state.environment;
+  if (env && Array.isArray(env.products)) {
+    for (const id of ids) {
+      const hit = env.products.find((p) => (p.cpe || []).includes(id));
+      if (hit && hit.name) return { product: ids[0], name: String(hit.name) };
+    }
+  }
+  return { product: ids[0], name: prettyName(ids[0].split(':').pop()) };
+}
+
 // The readable words of one joined name, an id of the data such as
 // "todd_miller:sudo": the vendor and the product, each as people write it, and
 // one word when the two are the same ("sudo:sudo" reads "Sudo", not

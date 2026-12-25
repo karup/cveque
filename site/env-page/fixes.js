@@ -20,6 +20,7 @@ import { updateText, repairsText } from '../version-text.js';
 import { specialReason } from '../words.js';
 import { WHY_WORDS } from './about.js';
 import { pct } from '../latest/model.js';
+import { createNotMineLine } from '../env/not-mine-line.js';
 
 // The priorities each counter stands for, as the data writes them.
 const FILTER_PRIORITY = { p1: 'P1', p2: 'P2', p3: 'P3', p4: 'P4' };
@@ -59,6 +60,10 @@ export function createFixes(ctx) {
   let couldShownAll = false; // the "Could be yours" list in full
   let handShownAll = false; // the "Check by hand" list in full
   let pendingFocus = null; // a focus key to put the cursor on after a render
+
+  // The line inside the "Could be yours" group (task 72): the short form,
+  // because the group stands beside the count of its rows.
+  const couldLine = ctx.notMine ? createNotMineLine({ notMine: ctx.notMine, short: true, heading: '#fix-title' }) : null;
 
   function matchesFilter(row, filter) {
     if (!filter || filter === 'hand') return true;
@@ -252,6 +257,10 @@ export function createFixes(ctx) {
     );
     head.append(text, el('span', 'fix-head-deadline', plural(rows.length, 'CVE')));
     section.append(head);
+    if (couldLine) {
+      couldLine.render(ctx.couldHidden ? ctx.couldHidden() : { hidden: 0, attacked: 0 });
+      section.append(couldLine.node);
+    }
     const ul = el('ul', 'fix-cves');
     for (const row of couldShownAll ? rows : rows.slice(0, HAND_STEP)) {
       const li = el('li', 'fix-cve');

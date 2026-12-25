@@ -361,24 +361,69 @@ export function cssEscape(value) {
 // where one looks. The live region still carries it for the reader.
 
 let toastTimer = null;
+let toastHover = false;
+let toastFocus = false;
 
-export function toast(text) {
+// The toast with an action (the Undo of task 72) goes after twelve seconds, so
+// it never covers the bottom of a phone for ever; while the pointer stands on
+// it or the focus is in it, it stays, and four seconds after they both leave it
+// goes. A toast without an action goes after four seconds, as before.
+function scheduleToast(ms) {
+  clearTimeout(toastTimer);
+  const node = document.getElementById('cpv-toast');
+  if (!node || node.hidden) return;
+  toastTimer = setTimeout(() => {
+    node.hidden = true;
+  }, ms);
+}
+
+export function toast(text, action) {
   let node = document.getElementById('cpv-toast');
   if (!node) {
     node = el('div', 'cpv-toast');
     node.id = 'cpv-toast';
+    document.body.append(node);
+    node.addEventListener('mouseenter', () => {
+      toastHover = true;
+      clearTimeout(toastTimer);
+    });
+    node.addEventListener('mouseleave', () => {
+      toastHover = false;
+      if (!toastFocus) scheduleToast(4000);
+    });
+    node.addEventListener('focusin', () => {
+      toastFocus = true;
+      clearTimeout(toastTimer);
+    });
+    node.addEventListener('focusout', () => {
+      toastFocus = false;
+      if (!toastHover) scheduleToast(4000);
+    });
+  }
+  node.replaceChildren();
+  node.append(document.createTextNode(text));
+  toastHover = false;
+  toastFocus = false;
+  node.hidden = false;
+  if (action) {
+    // the undo of a hide: the toast stays until it is used or its time goes. A
+    // toast with a control is not hidden from the reader.
+    const button = el('button', 'link', action.text);
+    button.type = 'button';
+    button.addEventListener('click', () => {
+      clearTimeout(toastTimer);
+      node.hidden = true;
+      action.run();
+    });
+    node.append(' ', button);
+    node.removeAttribute('aria-hidden');
+    scheduleToast(12000);
+  } else {
     // the reader is told through the live region already; this is the part
     // where one looks, so it stays out of the reader's way
     node.setAttribute('aria-hidden', 'true');
-    node.hidden = true;
-    document.body.append(node);
+    scheduleToast(4000);
   }
-  node.textContent = text;
-  node.hidden = false;
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => {
-    node.hidden = true;
-  }, 4000);
 }
 
 // --- the live region ------------------------------------------------------

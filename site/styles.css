@@ -789,6 +789,15 @@ body.no-motion .tile,body.no-motion .tile-sugg{animation:none}
 /* the visible confirmation of a save or a copy: four seconds at the bottom,
    where one looks, and not only to a screen reader */
 .cpv-toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:70;max-width:min(560px,calc(100vw - 32px));background:var(--panel);border:1px solid var(--edge);border-radius:999px;padding:8px 16px;box-shadow:0 2px 4px rgb(28 35 51 / .14),0 12px 30px rgb(28 35 51 / .22);font-size:14px;color:var(--ink-2);text-align:center}
+.cpv-toast button.link{min-height:30px;padding:2px 4px}
+/* the line of task 72: what the list of the products one does not have hides,
+   and "Show again" with its small list to bring them back */
+.nm-line{position:relative;display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:2px 0 8px;color:var(--ink-2);font-size:14px}
+.nm-line .nm-text{font-weight:600}
+.nm-pop{position:absolute;z-index:30;top:100%;left:0;min-width:220px;max-width:min(320px,calc(100vw - 32px));display:flex;flex-direction:column;gap:2px;background:var(--panel);border:1px solid var(--edge);border-radius:10px;padding:8px 10px;box-shadow:0 2px 4px rgb(28 35 51 / .14),0 12px 30px rgb(28 35 51 / .22)}
+.nm-pop-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.nm-pop-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nm-pop .link,.nm-line .link{min-height:36px}
 .lt-flow{position:relative;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) auto;column-gap:clamp(34px,6vw,80px);align-items:center}
 .lt-flow svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
 .lt-flow path{fill:none;stroke-width:1.5;opacity:.38}

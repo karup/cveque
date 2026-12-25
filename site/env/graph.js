@@ -82,6 +82,59 @@ export function removeSystem(drawing, id, knowledge) {
 }
 
 /**
+ * Put a system back into the present drawing after it left and the drawing was
+ * changed since (the Undo of task 72). Pure. The system comes back with its
+ * version, its products and its place in the list, and its links come back in
+ * both directions, but only to the systems that still stand: the connections
+ * the removal closed up again (what it used, handed to its users directly) are
+ * taken out again when they were not there before, a connection that would
+ * make a loop is left out, and when the id stands already nothing happens.
+ * `before` is the drawing from before the system left.
+ */
+export function restoreSystem(drawing, system, before) {
+  if (!system || typeof system !== 'object') return drawing;
+  if (systemOf(drawing, system.id)) return drawing;
+  const old = (before && Array.isArray(before.systems) && before.systems) || [];
+  const usesOf = (id) => {
+    const row = old.find((s) => s.id === id);
+    return row && Array.isArray(row.uses) ? row.uses : [];
+  };
+  // the systems that used this one before it left, in the order of `before`
+  const formerUsers = old.filter((s) => (s.uses || []).includes(system.id)).map((s) => s.id);
+  const alive = new Set(drawing.systems.map((s) => s.id));
+  // the connections the removal closed up again: what the removed system used,
+  // given to its users directly, and not in their uses before
+  const closedOf = new Map();
+  for (const id of formerUsers) {
+    const was = new Set(usesOf(id));
+    const closed = (system.uses || []).filter((t) => !was.has(t));
+    if (closed.length) closedOf.set(id, closed);
+  }
+  let systems = drawing.systems.map((s) => {
+    const closed = closedOf.get(s.id);
+    if (!closed || !s.uses.some((u) => closed.includes(u))) return s;
+    return { ...s, uses: s.uses.filter((u) => !closed.includes(u)) };
+  });
+  // the system itself, at its place in the list, with its links to the systems
+  // that still stand
+  const at = Math.max(0, Math.min(old.findIndex((s) => s.id === system.id), systems.length));
+  const restored = {
+    ...system,
+    uses: (system.uses || []).filter((t) => t !== system.id && alive.has(t)),
+  };
+  systems = [...systems.slice(0, at), restored, ...systems.slice(at)];
+  let next = { systems, seq: drawing.seq };
+  // the links back, one by one, and none that would make a loop
+  for (const from of formerUsers) {
+    const now = systemOf(next, from);
+    if (!now || now.uses.includes(system.id)) continue;
+    const linked = connect(next, from, system.id);
+    if (linked.drawing) next = linked.drawing;
+  }
+  return next;
+}
+
+/**
  * "from" now uses "to". Refuses a system that uses itself and a connection
  * that would make a loop, and gives the reason. On success the reason is
  * null and the drawing is the new one; on refusal the drawing is null.

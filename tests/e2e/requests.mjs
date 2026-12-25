@@ -115,6 +115,20 @@ async function main() {
 
   const page = await open(base + '/#list');
   try {
+    // --- the compare world: hide a product, so the log holds the tour of it --
+    await page.ev(`window.location.hash = '#compare'`);
+    await happened('the compare has world rows', async () => await page.ev(`document.querySelectorAll('#cmp-list .cmp-row').length > 0`));
+    await page.ev(`document.querySelector('#cmp-list .cmp-row').click()`);
+    await happened('the detail of a world CVE opens', async () => await page.ev(`document.querySelector('#cve-panel .cp-foot button') !== null`));
+    const hideIdx = await page.ev(
+      `[...document.querySelectorAll('#cve-panel .cp-foot button')].findIndex((b) => b.textContent.includes("I don't have"))`
+    );
+    check('the tour: the panel offers the hide', hideIdx >= 0);
+    await page.ev(`document.querySelectorAll('#cve-panel .cp-foot button')[${hideIdx}].click()`);
+    await sleep(400);
+    await page.ev(`window.location.hash = '#list'`);
+    await happened('the list view is back', async () => await page.ev(`!document.getElementById('start-screen').hidden || !document.getElementById('results-screen').hidden`));
+
     // --- the list: paste a list, open a file, open a CVE, export -----------
     await page.ev(`(() => { const i = document.getElementById('cve-text'); i.value = 'CVE-2021-44228\\nCVE-2024-3094\\nCVE-2019-0708\\nCVE-2023-4863'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
     await page.ev(`document.getElementById('rank-btn').click()`);
@@ -171,6 +185,16 @@ async function main() {
     const badTyped = typedInAddresses(requests);
     check('every ask is allowed (GET, site files, names of the set)', badRule.length === 0, badRule.slice(0, 5).join(' | '));
     check('no typed word stands in an address', badTyped.length === 0, badTyped.slice(0, 3).join(' | '));
+    // the list of task 72: its product and its key never stand in an address
+    const hidden = await page.ev(`(() => { try { return JSON.parse(localStorage.getItem('cveque-not-mine') || '[]'); } catch { return []; } })()`);
+    check('the tour hid a product', Array.isArray(hidden) && hidden.length > 0, JSON.stringify(hidden));
+    const hiddenNames = (Array.isArray(hidden) ? hidden : [])
+      .flatMap((e) => [e && e.name, e && e.product])
+      .filter(Boolean);
+    const badHidden = requests.filter(
+      (r) => hiddenNames.some((n) => r.url.includes(n) || r.url.includes(encodeURIComponent(n))) || r.url.includes('cveque-not-mine')
+    );
+    check('the hidden product never stands in an address', badHidden.length === 0, badHidden.slice(0, 3).map((r) => r.url).join(' | '));
     // the page's own asks, as the browser saw them: none goes to another host
     const away = page.requests.map((r) => r.url).filter((u) => /^(https?|wss?):/.test(u) && !u.startsWith(base + '/'));
     check('no ask goes to another address', page.requests.length > 0 && away.length === 0, away.slice(0, 3).join(' | '));
