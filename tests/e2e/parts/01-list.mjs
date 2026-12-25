@@ -228,7 +228,13 @@ export default async function ({ open, check, servers, ports }) {
   const panelBox = await page.ev(`(() => { const p = document.getElementById('cve-panel'); const b = p.getBoundingClientRect(); const f = p.querySelector('.cp-foot').getBoundingClientRect(); return { right: Math.round(b.right), wide: document.documentElement.clientWidth, foot: f.height > 40 && f.bottom <= window.innerHeight + 1, named: p.getAttribute('aria-labelledby') === 'cve-panel-title', focus: p.contains(document.activeElement) }; })()`);
   check('the panel stands at the side with its buttons in sight, named, with the focus in it', Math.abs(panelBox.right - panelBox.wide) <= 1 && panelBox.foot && panelBox.named && panelBox.focus, JSON.stringify(panelBox));
   const epss1 = await page.ev(panelFact('Chance of attack'));
-  check('the chance reads plainly at the top', epss1 === 'More than 99.9% in the next 30 days. Higher than 99.9% of all CVEs.', epss1);
+  // task 79: after the text stands the "How EPSS works" link, so the row's
+  // text ends with its words
+  check(
+    'the chance reads plainly at the top',
+    epss1 === 'More than 99.9% in the next 30 days. Higher than 99.9% of all CVEs. How EPSS works',
+    epss1
+  );
   // task 69: the panel says the public exploit as a fact, P1+ too (this row
   // is attacked, and the line stands beside it)
   const exploit1 = await page.ev(panelFact('Exploit'));
@@ -244,8 +250,9 @@ export default async function ({ open, check, servers, ports }) {
   const epss2 = await page.ev(panelFact('Chance of attack'));
   check(
     'the chance reads plainly below the top',
-    // the real set's percentile for CVE-2022-0001 is 44.9%, not the old mock's 78.0%
-    epss2 === '0.51% in the next 30 days. Higher than 44.9% of all CVEs.',
+    // the real set's percentile for CVE-2022-0001 is 44.9%, not the old mock's 78.0%;
+    // task 79 adds the "How EPSS works" link after the text
+    epss2 === '0.51% in the next 30 days. Higher than 44.9% of all CVEs. How EPSS works',
     epss2
   );
   const exploit2 = await page.ev(panelFact('Exploit'));

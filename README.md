@@ -35,8 +35,11 @@ drawing stays in `localStorage` (`cveque-environment`), with your two
 limits (`cveque-thresholds`) and how the drawing is shown (`cveque-env-form`,
 `cveque-env-arrange`). There are no cookies,
 no analytics and no third-party requests; the only external links are the NVD
-links in the row details and the credit link in the footer, which you click
-yourself.
+link in the row details, the CISA and EPSS links of the CVE panel, the five
+links of the "How this works" page (NVD, the CISA list, EPSS, OSV and the
+directive) and the credit links in the footer, which you click yourself. The
+page follows none of them itself, and the request proof of the end-to-end run
+holds that.
 
 ## Try it
 

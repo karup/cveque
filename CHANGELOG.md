@@ -9,6 +9,20 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- Task 79, "How this works, and what it cannot tell you": a page of its own at `#how`, static text that
+  stands before any data is there. It says the order and its rule with the signs of every view, what the
+  page does with your systems, what it cannot tell you, the look back over the 60 flaws CISA listed after
+  25 June 2026, and where the data comes from, with the date of the data from the same source as the
+  header, the loading words as there. The ways in are the first link of the foot in every view and the
+  last line of both "What do CVSS, EPSS and KEV mean?" boxes; the focus goes to its heading, the title
+  names it, and Back leads back to where one was with the scroll place the browser keeps. The Export
+  button is off there with its reason, as on the views that hold no list. The CVE panel gains its two
+  links out (the CISA list for an attacked CVE, "How EPSS works" after the chance of attack) and, for
+  P2, P3 and P4 the data does not list, the sentence "'No known attacks' does not mean safe." as a link to
+  the page, once per panel. The drawing's class no longer leaks into the other views: at a wide window a
+  resize used to put the environment under the page, hide the foot and clip the main; the class stands
+  only while the environment view is in front.
+
 - Task 78, the order inside P2: CISA's two answers, that the attack can be automated and that it
   gives full control, pick the P2 rows attacked later out better than EPSS does. Those come first
   inside P2, with the quiet label "Easy to automate, full control" beside the id, and the "Public

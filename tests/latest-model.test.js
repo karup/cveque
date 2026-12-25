@@ -61,6 +61,9 @@ test('the hash carries the view and the period, and falls back quietly', () => {
   // the fix queue is gone: an old #queue bookmark opens Your environment
   assert.deepEqual(parseHash('#queue'), { view: 'environment' });
   assert.deepEqual(parseHash('#list'), { view: 'list' });
+  // the how page (task 79): its own view, and nothing after the word matters
+  assert.deepEqual(parseHash('#how'), { view: 'how' });
+  assert.deepEqual(parseHash('#how/anything'), { view: 'how' });
   assert.equal(latestHash('rank', 'month'), '#latest/rank/month');
   assert.equal(latestHash('nope', 'nope'), '#latest/levels/week');
   // the levels and ranked views start on the week, the layouts on the year

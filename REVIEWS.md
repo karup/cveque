@@ -3,6 +3,74 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: "How this works, and what it cannot tell you", task 79, 2026-12-25
+
+Task 79, the how page: `#how` opens one column of plain text, static and readable before any data is there: the
+order and its rule with the signs of every view, what the page does with your systems, what it cannot tell you,
+the look back over the 60 flaws CISA listed after 25 June 2026, and where the data comes from. The ways in are
+the first link of the foot in every view and the last line of both terms boxes; the focus goes to the heading,
+the title names the page, and Back keeps the scroll place. The Export button is off there with its reason. The
+CVE panel gains the CISA list link for an attacked CVE, the "How EPSS works" link after the chance of attack,
+and the sentence "'No known attacks' does not mean safe." as a link to the page for P2, P3 and P4 the data does
+not list. Developer self-review from the three seats; the maintainer's final pass is still to come.
+
+### Product
+
+| Severity | Finding | Result |
+|---|---|---|
+| None | The page must say how the order comes about and where it is blind, in the lead's words | Checked: every sentence of the task stands word for word; the e2e holds the h1, the six priorities with their signs, the six limits, the table of the look back and the five sources, and the whole text on a server with no data |
+| Low | The ways in must stand in every view and Back must lead back to where one was | Checked: the foot link stands first in all four views, opens the page and Back returns with the scroll place the browser keeps (158 -> 158 in the e2e) |
+| Low | The Export button must be off with the reason where there is no list | Fixed: the button is disabled and the reason stands as its title and aria-description. Named in the report: no such "off" behaviour existed in the code before this task |
+| Low | The date of the data must stand in the page from the one source as the header, the loading words as there | Fixed: the span mirrors the header's slot, without its "Data from" prefix and its full stop, so the sentence reads "The data on this page is from 22 Dec 2026, older than 48 hours."; while the files come the slot holds the loading words and the span shows them |
+| Low | Print must work: black on white, all text | Checked: the e2e emulates print in the dark theme and holds black ink, a white page and every word of the section, nothing hidden |
+
+### Security
+
+| Severity | Finding | Result |
+|---|---|---|
+| None | The new links could carry the reader's window or referrer out | Checked: every outside link of the panel and of the page carries `target="_blank" rel="noopener noreferrer"` and the page's no-referrer policy stays over them; the e2e holds href, rel and target of all five page links and of the panel's two |
+| None | The page could add a network ask or follow a link itself | Checked: the section is static text and the page loads nothing new; the request proof passes and the tour's asks are all GETs of site files and names of the set; the README names every external link and says the page follows none of them |
+| None | The reason sentence and the links could reach the page as markup | Checked: all text is set with `textContent` through `el()`; no innerHTML, no inline handler, no style attribute; the CSP is unchanged |
+
+### Code
+
+| Severity | Finding | Result |
+|---|---|---|
+| High | The drawing's class (`map-open`) leaked into every view: at a wide window any resize put the environment under the how page, hid the foot and made `#main` overflow:hidden | Fixed at its owner (`site/env-page/map.js`): the class stands only while the environment view is in front, and the view change re-runs `applyForm`, so leaving the environment takes it off; the e2e holds a resize keeps the how page alone, with its foot |
+| Low | The page's plain `dl` rule laid the definition list out in columns of its own | Fixed: `.how-order` names its display (block); the pictures and the e2e hold one row per priority, with its sign |
+| Low | The results table's row-header nowrap hit the table's group column and pushed the page sideways at 320, so Chrome zoomed the phone page out | Fixed: `.how-table tbody th` wraps again; the e2e holds no sideways scroll at 320, 390 and 1440, light and dark, measured against the layout viewport |
+| Low | The chance row of the panel gained a link, and the old exact-text checks of part 01 held the text alone | Fixed: those two checks now hold the text plus the "How EPSS works" link the task adds |
+| Low | `name.test.js` held the old name out of every site text, and the task's credit sentence names the project | Fixed: the credit sentence "CVE_Prioritizer by Mario Rojas Chinchilla" is allowed beside the credit line in the foot |
+
+### Final review (maintainer)
+
+| Severity | Finding | Result |
+|---|---|---|
+| Low | With no data loaded the page said "The data on this page is from ." | Fixed: the sentence is left out until a day is known; the e2e holds it |
+| Low | Web addresses stood in brackets behind the links, and the links wore the browser's blue | Fixed: the links alone, in the page's colours; the addresses are added on paper only |
+| Low | The heading wore a focus frame although it is no control; the page linked to itself in its own footer; its title was written unlike the other views | Fixed |
+
+Tried with the real data at 1280 and 390 px: the link in the footer opens the page at its top, Back returns to the
+same place in the list, an attacked and a P2 CVE show their links and the sentence.
+
+### Checks
+
+- npm test: 579 tests, 561 pass, 0 fail, 18 skipped (the export- and oracle-gated ones). Node 24, Windows.
+- npm test with real data (`CVEQUE_EXPORT=…\work\export8`, `CVEQUE_ORACLE=…\work\oracle8`): 579 tests,
+  579 pass, 0 fail.
+- npm run e2e: run.mjs 707 checks, all passed ("e2e: all checks passed", 144.0 s); requests.mjs all passed
+  ("requests: all checks passed"). Node 24, Windows, Chrome.
+- The new part (39, 57 checks) holds: the address and its focus and title, the section standing alone with no
+  menu entry current, the definition list with its six signs, the table, the Export button off with its reason,
+  the date from the one source, a resize keeping the page alone with its foot, the foot link of all four views
+  with Back and its scroll place, the text without data, no sideways scroll at 320, 390 and 1440 light and dark,
+  print black on white, the five links with their addresses and noopener, the terms boxes' last line, and the
+  panel's two links and sentence for an attacked and a P2 CVE.
+- The pictures in the work folder's `shots79` (how-light-1440, how-dark-1440, how-light-390,
+  how-dark-390) were taken one after the other and looked at: one column, the signs and the table whole, the
+  foot link first, no sideways scroll.
+- Not tested in Firefox or Safari.
+
 ## Unreleased: the order inside P2, task 78, 2026-12-25
 
 Task 78, the order inside P2: CISA's two answers, "the attack can be automated" and "total control", pick the P2

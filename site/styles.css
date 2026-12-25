@@ -318,6 +318,13 @@ body[data-view=list] #latest-view{display:none}
 body[data-view=latest] #env-view,
 body[data-view=latest] #start-screen,
 body[data-view=latest] #results-screen{display:none}
+/* the how page (task 79): a view of its own, shown only there; the compare
+   hides itself with its hidden attribute, as always */
+body[data-view=how] #latest-view,
+body[data-view=how] #env-view,
+body[data-view=how] #compare-view,
+body[data-view=how] #start-screen,
+body[data-view=how] #results-screen{display:none}
 
 /* the empty environment: a centred panel */
 .env-empty{display:grid;place-items:center;padding-block:clamp(2rem,9vh,5.5rem)}
@@ -365,7 +372,7 @@ body[data-view] header.bar{padding-inline:32px;width:100%;max-width:none}
 .view-limits .link{min-height:0;padding:0;display:inline;vertical-align:baseline}
 .env-head-acts{display:flex;gap:.25rem;flex-wrap:wrap;align-items:center}
 .quiet{border:0;background:none;color:var(--ink-2);font-weight:600;min-height:40px;padding:.4rem .8rem;border-radius:10px;cursor:pointer;white-space:nowrap}
-.quiet:hover{color:var(--ink);background:var(--sunk)}
+.quiet:hover:not(:disabled){color:var(--ink);background:var(--sunk)}
 .env-file-btn{display:none}
 .env-file-pop{margin:0;border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:.3rem;box-shadow:0 8px 24px rgb(0 0 0 / .18)}
 .env-file-pop button{display:block;width:100%;text-align:start;border:0;background:none;padding:.6rem .8rem;min-height:44px;border-radius:8px;cursor:pointer;color:inherit;font:inherit}
@@ -988,6 +995,64 @@ body.no-motion .tile,body.no-motion .tile-sugg{animation:none}
 body[data-view=compare] #env-view,
 body[data-view=latest] #env-view,
 body[data-view=list] #env-view{display:none}
+
+/* --- the how page (task 79) ---------------------------------------------- */
+/* One column of plain text: the page's own type and colours, plain headings,
+   no cards, at most 68 characters a line, centred in the page's column. */
+#how-view{display:none;max-width:68ch;margin-inline:auto;padding-block:.5rem 2rem}
+body[data-view=how] #how-view{display:block}
+#how-view h1{margin-bottom:.8rem}
+/* the heading takes the focus for the reader of a screen reader; it is no
+   control, so it wears no frame */
+#how-title:focus{outline:none}
+#how-view a{color:var(--ink);text-underline-offset:3px;text-decoration-color:var(--edge)}
+#how-view a:hover{text-decoration-color:var(--ink)}
+#how-view h2{margin-block:1.7rem .55rem}
+#how-view p{margin-block:0 .85rem}
+#how-view .how-lede{color:var(--ink-2);font-size:1.125rem}
+#how-view p.small{color:var(--ink-2);font-size:.85rem}
+#how-view ul{margin:0 0 .85rem;padding-inline-start:1.4rem;display:grid;gap:.5rem}
+/* the priorities as a definition list, each with its sign, the shapes every
+   view uses; the display is named because the page's plain dl rule above
+   would lay the list out in columns of its own */
+.how-order{display:block;margin:0 0 .85rem}
+.how-order>div{display:grid;grid-template-columns:10.5rem minmax(0,1fr);gap:.15rem 1rem;padding:.5rem 0;border-bottom:1px solid var(--line)}
+.how-order dt{display:flex;align-items:center;gap:.5rem;font-weight:650;color:var(--ink)}
+.how-order dt .g{width:18px;height:18px;flex:none}
+.how-order dd{margin:0}
+@media(max-width:560px){
+  .how-order>div{grid-template-columns:1fr;gap:.1rem}
+}
+/* the table of the look back: four plain columns, the numbers tabular */
+.how-table{width:100%;border-collapse:collapse;margin:0 0 .85rem;font-size:.9375rem}
+.how-table caption{caption-side:top;text-align:start;color:var(--ink-2);font-size:.85rem;padding-block:0 .45rem}
+.how-table th,.how-table td{padding:.45rem .75rem .45rem 0;border-bottom:1px solid var(--line);text-align:start;vertical-align:top}
+.how-table thead th{color:var(--ink-2);font-weight:650}
+/* the row headers name groups of many words and must wrap, against the
+   nowrap of the results table's row headers above */
+.how-table tbody th{font-weight:650;white-space:normal}
+.how-table td{font-variant-numeric:tabular-nums}
+/* the way into the page from the footer: the first line of the foot, not on
+   the page itself */
+body[data-view=how] .foot-how{display:none}
+footer .foot-how{color:var(--ink);font-weight:600}
+/* the last line inside the two "What do CVSS, EPSS and KEV mean?" boxes */
+.terms-how{margin:.5rem 0 0}
+/* the Export button is off on the views that hold no list (task 79) */
+.quiet:disabled{opacity:.5;cursor:default}
+/* the links the panel gains in task 79, and the reason sentence: text links
+   in the page's colours */
+.cp-body a{color:var(--ink);text-underline-offset:3px;text-decoration-color:var(--edge)}
+.cp-body a:hover{text-decoration-color:var(--ink)}
+/* the how page prints black on white, and every word of it prints */
+@media print{
+  body[data-view=how],body[data-view=how] #how-view{background:#fff;color:#000}
+  body[data-view=how] #how-view :is(h1,h2,p,li,dt,dd,th,caption,span){color:#000}
+  body[data-view=how] #how-view a{color:#000}
+  /* on paper a link is of use only with its address */
+  body[data-view=how] #how-view a[href^=http]::after{content:" (" attr(href) ")"}
+  body[data-view=how] header.bar,body[data-view=how] footer{color:#000}
+}
 
 /* the panel of one CVE, the same in every view: it slides in from the side,
    and from below on a phone */

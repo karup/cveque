@@ -300,8 +300,10 @@ export function createMap(ctx) {
         refresh();
       });
     });
-    // leaving the view stops the drawing; coming back starts it again
+    // leaving the view stops the drawing and takes the class off; coming back
+    // starts it again and puts it on, so the page follows the view
     new MutationObserver(() => {
+      applyForm();
       if (ctx.visible && ctx.visible()) scene.kick();
       else scene.stop();
     }).observe(document.body, { attributes: true, attributeFilter: ['data-view'] });
@@ -339,6 +341,11 @@ export function createMap(ctx) {
 
   function applyForm() {
     const drawing = currentForm() === 'drawing';
+    // The class means "the drawing is open on screen": it stands only while
+    // the environment view is the one in front. On the other views the foot,
+    // the scroll and the widths of the page stay as they are (task 79: the
+    // how page stands in every width, and its foot carries its link).
+    const open = drawing && !!(ctx.visible && ctx.visible());
     document.getElementById('form-drawing').setAttribute('aria-pressed', String(form ? form === 'drawing' : drawing));
     document.getElementById('form-lists').setAttribute('aria-pressed', String(form ? form === 'lists' : !drawing));
     document.getElementById('env-map').hidden = !drawing;
@@ -347,11 +354,11 @@ export function createMap(ctx) {
     // bar stays with the lists, because it holds the way back to the drawing
     document.getElementById('map-bar').hidden = window.innerWidth < 700;
     document.getElementById('map-mean').hidden = !drawing;
-    document.body.classList.toggle('map-open', drawing);
+    document.body.classList.toggle('map-open', open);
     for (const el of document.querySelectorAll('#map-bar .seg:has([data-arrange]), #map-pause')) {
       el.hidden = !drawing;
     }
-    if (drawing) scene.kick();
+    if (open) scene.kick();
     else scene.stop();
   }
 

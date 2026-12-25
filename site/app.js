@@ -127,6 +127,7 @@ const VIEW_TITLES = {
   environment: 'Your environment - CVEQue',
   compare: 'Compare - CVEQue',
   list: 'Your list - CVEQue',
+  how: 'How this works - CVEQue',
 };
 const PAGE_SIZE = 100;
 const MAX_FILE_BYTES = 200 * 1024 * 1024;
@@ -1697,6 +1698,26 @@ function csvName(view) {
   return 'cveque-' + (view === 'list' || view === 'latest' ? 'list' : view) + '.csv';
 }
 
+// The reason the Export button stands off on the views that hold no list:
+// the how page (task 79) is text only, so there is nothing to export. The
+// button is disabled and the reason stands where one looks: its title and
+// its aria-description.
+const EXPORT_OFF_REASON = 'There is nothing to export in this view.';
+
+function syncExportButton(view) {
+  const btn = $('export-btn');
+  if (!btn) return;
+  const off = view === 'how';
+  btn.disabled = off;
+  if (off) {
+    btn.title = EXPORT_OFF_REASON;
+    btn.setAttribute('aria-description', EXPORT_OFF_REASON);
+  } else {
+    btn.removeAttribute('title');
+    btn.removeAttribute('aria-description');
+  }
+}
+
 function wireExportMenu() {
   const btn = $('export-btn');
   const pop = $('export-pop');
@@ -2052,6 +2073,14 @@ function applyView() {
   }
   // every view names itself, so the tab and the history tell them apart
   document.title = VIEW_TITLES[route.view] || 'CVEQue';
+  // the how page (task 79) takes the focus on its heading when it opens, and
+  // its Export button is off: the page holds no list to export, and the
+  // button says why where one looks
+  if (route.view === 'how') {
+    const heading = $('how-title');
+    if (heading) heading.focus();
+  }
+  syncExportButton(route.view);
   if (latestPage) latestPage.route(route);
   if (route.view === 'compare' && comparePage && envPage) comparePage.render(envPage.store.state);
   // the environment asks for the world's CVEs only once someone opens it
@@ -2343,6 +2372,31 @@ function init() {
   // the one privacy sentence, from the one constant
   const note = $('privacy-note');
   if (note) note.textContent = PRIVACY_NOTE;
+  // The how page (task 79) tells the date of the data from the same source
+  // as the header: whatever the header's date slot shows, the how page shows.
+  // The header's line is "Data from <day>[, older than 48 hours]."; the
+  // how page's sentence already says "is from" and closes with its own full
+  // stop, so the span holds the day and the age, without the prefix and
+  // without the stop. While the slot holds no day (the files still come, or
+  // never came), the sentence is left out.
+  const howDate = $('how-data-from');
+  const howLine = $('how-date-line');
+  const headDate = $('data-from');
+  if (howDate && howLine && headDate && typeof MutationObserver === 'function') {
+    const mirrorDate = () => {
+      let rest = headDate.textContent;
+      howLine.hidden = !rest.startsWith('Data from ');
+      if (rest.startsWith('Data from ')) rest = rest.slice('Data from '.length);
+      if (rest.endsWith('.')) rest = rest.slice(0, -1);
+      howDate.textContent = rest;
+    };
+    mirrorDate();
+    new MutationObserver(mirrorDate).observe(headDate, {
+      childList: true,
+      characterData: true,
+      subtree: true,
+    });
+  }
   envPage = startEnvPage({
     api,
     onState: updateEnvNav,

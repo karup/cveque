@@ -22,8 +22,13 @@ test('the old name lives only in the credit line and in the code that reads old 
     const text = fs.readFileSync(file, 'utf8');
     text.split(/\r?\n/).forEach((line, i) => {
       if (!OLD.test(line)) return;
-      // the credit line, and the code that still reads the old saved keys
-      const allowed = line.includes('Built on') || line.includes('OLD_PREFIX') || line.includes("'cpv-");
+      // the credit line, the credit sentence of the how page (task 79), and
+      // the code that still reads the old saved keys
+      const allowed =
+        line.includes('Built on') ||
+        line.includes('CVE_Prioritizer by Mario Rojas Chinchilla') ||
+        line.includes('OLD_PREFIX') ||
+        line.includes("'cpv-");
       if (!allowed) bad.push(path.basename(file) + ':' + (i + 1) + ': ' + line.trim().slice(0, 60));
     });
   }

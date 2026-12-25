@@ -290,6 +290,7 @@
             <div><dt>KEV</dt><dd>CISA's list of flaws that attackers already use. The due date is CISA's deadline for US federal agencies, a good target for everyone else.</dd></div>
             <div><dt>Your limits</dt><dd>A CVE at or above both limits is P1. We start at CVSS 6.0 and EPSS 20%, the defaults of the project this is built on (the credit is below). Change them to fit your policy.</dd></div>
           </dl>
+          <p class="terms-how"><a href="#how">How this works, and what it cannot tell you</a></p>
         </details>
         <p class="host-note">The host of this page can see which of 256 product files and which blocks of 1,000 CVEs your browser loads. That hints at what you look at. Your list, your versions and your searches never reach it.</p>
       </section>
@@ -338,6 +339,7 @@
             <div><dt>Public exploit</dt><dd>Working attack code can be downloaded. It does not change the priority.</dd></div>
             <div><dt>Easy to automate, full control</dt><dd>CISA says so. Such a CVE comes first inside P2. It does not change the priority.</dd></div>
           </dl>
+          <p class="terms-how"><a href="#how">How this works, and what it cannot tell you</a></p>
         </details>
       </section>
 
@@ -370,9 +372,70 @@
   </section>
 
   <div class="visually-hidden" id="status" role="status" aria-live="polite"></div>
+
+  <section id="how-view" aria-labelledby="how-title">
+    <h1 id="how-title" tabindex="-1">How this works, and what it cannot tell you</h1>
+    <p class="how-lede">CVEQue sorts published security flaws (CVEs) by what to fix first. It uses three public answers: do attackers already use it, how likely is an attack in the next 30 days, and how bad would it be.</p>
+
+    <h2>The order</h2>
+    <dl class="how-order">
+      <div><dt><svg class="g" viewBox="0 0 22 22" aria-hidden="true"><path d="M11 1 21 11 11 21 1 11Z" fill="var(--p1x)"/></svg>P1+</dt><dd>Attackers already use it. CISA, the US cyber security agency, lists it as attacked. Nothing else matters then.</dd></div>
+      <div><dt><svg class="g" viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="8" fill="var(--p1)"/></svg>P1</dt><dd>Severe and likely: severity (CVSS) 6.0 or more and a chance of attack (EPSS) of 20% or more.</dd></div>
+      <div><dt><svg class="g" viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="8" fill="var(--p2)"/></svg>P2</dt><dd>Severe, but an attack is less likely.</dd></div>
+      <div><dt><svg class="g" viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="8" fill="var(--p3)"/></svg>P3</dt><dd>Likely, but less severe.</dd></div>
+      <div><dt><svg class="g" viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="8" fill="var(--p4)"/></svg>P4</dt><dd>Neither.</dd></div>
+      <div><dt><svg class="g" viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="var(--p4)" stroke-width="2.5" stroke-dasharray="4 3"/></svg>Not rated yet</dt><dd>A score is still missing. That is not good news, it is no news.</dd></div>
+    </dl>
+    <p>This rule comes from CVE_Prioritizer by Mario Rojas Chinchilla. We do not mix the numbers into one score, because nobody could say what such a score means.</p>
+    <p>Inside a priority the likelier ones come first. P2 is by far the largest group, so there the ones that CISA calls easy to automate with full control come before the rest.</p>
+
+    <h2>Your systems</h2>
+    <p>When you draw what you run, the page checks each product and version against the known affected versions, in your browser. The deadlines are those CISA gives US federal agencies (directive BOD 26-04): 3 days, 14 days, 60 days or the next upgrade. They are a good target for everyone else.</p>
+    <p>What stands in front of a system can change a CVE's place there. The page then says what it was before.</p>
+    <p>"Check by hand" means that the data cannot decide. It never means no.</p>
+
+    <h2>What it cannot tell you</h2>
+    <ul class="how-limits">
+      <li>"No known attacks" does not mean safe. It means that CISA has not listed one. Many attacks are never reported.</li>
+      <li>The chance of attack is for the whole internet, not for you. If someone wants to get into your company in particular, it says little.</li>
+      <li>New flaws have little data. Scores come days or weeks after a flaw is published and change afterwards.</li>
+      <li>A flaw that is not on your list can still be yours: the public data names products and versions late, in different words, or not at all.</li>
+      <li>Linux distributions often repair a flaw without changing the version number you see. The page can then call a repaired system affected. Your distribution's own notice is right.</li>
+      <li>It does not look at your network or your computers, and it does not know which system matters most to you.</li>
+    </ul>
+
+    <h2>How good is the order?</h2>
+    <p>We looked back. On 25 June 2026, 60 flaws that had a score were not known to be attacked yet, and CISA listed them as attacked in the six months after.</p>
+    <table class="how-table">
+      <caption>Where those 60 stood on 25 June 2026</caption>
+      <thead>
+        <tr><th scope="col">Group</th><th scope="col">CVEs in it</th><th scope="col">Attacked later</th><th scope="col">That is one in</th></tr>
+      </thead>
+      <tbody>
+        <tr><th scope="row">P1</th><td>7,588</td><td>13</td><td>about 580</td></tr>
+        <tr><th scope="row">P2, easy to automate with full control</th><td>11,952</td><td>11</td><td>about 1,090</td></tr>
+        <tr><th scope="row">The rest of P2</th><td>209,098</td><td>31</td><td>about 6,700</td></tr>
+        <tr><th scope="row">P3, P4 or no score</th><td>112,872</td><td>5</td><td>about 22,600</td></tr>
+      </tbody>
+    </table>
+    <p>So P1 is the best place to start, and P2 is not a group to forget. Another 180 flaws that CISA listed in those months had not even been published on that day: what is new this week matters as much as the order.</p>
+    <p class="small">The severity and CISA's two answers are today's values, some may have been set after the attack. 60 is a small number. CISA's list does not hold every attack.</p>
+
+    <h2>Where the data comes from</h2>
+    <ul class="how-sources">
+      <li>Flaws, severity and products: <a href="https://nvd.nist.gov/" target="_blank" rel="noopener noreferrer">NVD</a>, and the products the reporters name in the CVE list.</li>
+      <li>Known attacks, ease of automation, control: <a href="https://www.cisa.gov/known-exploited-vulnerabilities-catalog" target="_blank" rel="noopener noreferrer">CISA's list of known exploited vulnerabilities</a> and its assessments.</li>
+      <li>Chance of attack: <a href="https://www.first.org/epss/" target="_blank" rel="noopener noreferrer">EPSS by FIRST</a>.</li>
+      <li>Libraries: <a href="https://osv.dev/" target="_blank" rel="noopener noreferrer">OSV</a>.</li>
+      <li>Deadlines: <a href="https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk" target="_blank" rel="noopener noreferrer">CISA directive BOD 26-04</a>.</li>
+    </ul>
+    <p><span id="how-date-line" hidden>The data on this page is from <span id="how-data-from"></span>. </span>If a source stops, the page keeps the last answers and shows how old they are.</p>
+    <p>This page is a starting point, not a promise. The decision is yours.</p>
+  </section>
 </main>
 
 <footer class="wrap">
+  <a class="foot-how" href="#how">How this works, and what it cannot tell you</a>
   <span class="foot-date" id="data-from-foot"></span>
   <span><span id="privacy-note"></span> Built on <a href="https://github.com/TURROKS/CVE_Prioritizer">CVE_Prioritizer</a> by Mario Rojas Chinchilla (BSD 3-Clause). CVE is a trademark of The MITRE Corporation. CVEQue is not affiliated with MITRE or the CVE Program.</span>
   <span id="notice"></span>
