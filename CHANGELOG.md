@@ -9,6 +9,20 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- Task 73, the three things the new product data showed: the "not rated yet" counter
+  (`summary.unscored`) after P4 and before "check by hand", shown only above 0, with the
+  hollow ink sign, pressed it lists exactly the CVEs the data has not rated; one function
+  (`idName`) writes the name of a product known only by its id, "Linux Kernel" when the
+  product begins with the vendor's name and "Glibc (GNU)" when it does not, for the search
+  and for every row that has only ids, while a name the data gives in words stays as it is
+  and the exports keep the raw values; "linux kernel 6.12.100" is a product with its
+  version in one text in the first page's field and in "Add a system", the whole text
+  always first, a lone digit no version, and the version through the version field's own
+  check, one it refuses left empty and named in the sentence; and every number a person
+  sees counts a CVE once (headline, sentence, counters, the red number at the menu,
+  "due within 3 days"), the lists keep one row per system, a CVE certain in one system
+  and to check in another counts as certain only, and the hand heading says both numbers
+  when the counter says fewer.
 - Task 71, the common stacks: seven ready-made drawings (WordPress site, Python web app, JavaScript web app,
   Java web app, .NET on Windows, Containers, Office) in the "Common stacks" group of the first page's field and
   of the empty environment, each with the systems it holds, named by the environment data. Choosing one adds its

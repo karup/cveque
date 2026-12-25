@@ -2,6 +2,8 @@
 // Priority and reason always come from the data, worked out in the local
 // worker; this file only orders, filters and formats what it received.
 
+import { idName, fromIds } from './env-page/names.js';
+
 // --- CVE IDs in text -------------------------------------------------------
 //
 // A CVE ID is "CVE-" + a 4 digit year + "-" + 4 to 19 digits. Word and PDFs
@@ -217,6 +219,32 @@ export function lastProductPart(text) {
   const s = String(text ?? '');
   const at = Math.max(s.lastIndexOf(','), s.lastIndexOf(';'), s.lastIndexOf('\n'), s.lastIndexOf('\r'));
   return at === -1 ? s : s.slice(at + 1);
+}
+
+// A version word carries a separator (1.25.3, 6.12.100) or two or more digits
+// (16). A lone digit is no version here: "log4j 2" is a product name, not a
+// product and a version (task 73).
+function looksLikeVersion(word) {
+  if (!/^v?\d/i.test(word)) return false;
+  return /[._+\-~]/.test(word) || (word.match(/\d/g) || []).length >= 2;
+}
+
+/**
+ * The version at the end of a field's text (task 73): "linux kernel 6.12.100"
+ * is no product name, but its last word is a version. Gives {word, rest} when
+ * the last word reads as a version (it begins with a digit, or with a v and a
+ * digit, and carries a separator or two or more digits) and something stands
+ * before it; null for anything else, so the whole text always comes first.
+ * Pure, no DOM.
+ */
+export function versionWord(text) {
+  const s = String(text ?? '').trim();
+  const at = s.lastIndexOf(' ');
+  if (at < 0) return null;
+  const word = s.slice(at + 1);
+  const rest = s.slice(0, at).trim();
+  if (!word || !rest || !looksLikeVersion(word)) return null;
+  return { word, rest };
 }
 
 // The limits of a list of products (task 71): 2 to 20 parts, each at most 64
@@ -464,11 +492,16 @@ export function sentenceCase(value) {
 
 /**
  * What the vendor column shows: vendor and product from their own fields,
- * vendor in plain ink and product greyed. With neither, say why: the status
- * in sentence case, "Not found in NVD" when the lookup says not found, else
- * "Vendor not listed".
+ * vendor in plain ink and product greyed. A row whose name is only the two
+ * halves of a product id says the one name the search writes for it (task
+ * 73), never the raw id twice ("linux linux kernel"). With neither, say why:
+ * the status in sentence case, "Not found in NVD" when the lookup says not
+ * found, else "Vendor not listed".
  */
 export function vendorCell(row) {
+  if (fromIds(row.vendor, row.product)) {
+    return [{ text: idName(row.vendor, row.product), sub: false }];
+  }
   const vendor = fixUnderscores(row.vendor);
   const product = fixUnderscores(row.product);
   if (vendor || product) {

@@ -116,14 +116,17 @@ test('the source of an add is the option data or a bare kind, in one door', () =
 
 test('the source a chip adds carries the data, the name or the label', () => {
   const nvd = { value: 'moodle:moodle', label: 'Moodle (Moodle)', data: { kind: 'box', name: 'moodle', products: ['moodle:moodle'] } };
-  assert.deepEqual(chipSource(nvd), { kind: 'box', name: 'moodle', products: ['moodle:moodle'] });
+  assert.deepEqual(chipSource(nvd), { kind: 'box', name: 'moodle', products: ['moodle:moodle'], version: null });
   // a built-in thing: the name of the knowledge, no products of its own
   const builtIn = { value: 'nginx', label: 'nginx', data: { kind: 'nginx', name: 'nginx', products: null } };
-  assert.deepEqual(chipSource(builtIn), { kind: 'nginx', name: 'nginx', products: null });
+  assert.deepEqual(chipSource(builtIn), { kind: 'nginx', name: 'nginx', products: null, version: null });
   // the last chip: the word, as a box without a product
   const { labels } = knowledgeOptions(knowledge, 'waf');
   const last = chipSource(freeOption('zz', labels));
-  assert.deepEqual(last, { kind: 'box', name: 'zz', products: null });
+  assert.deepEqual(last, { kind: 'box', name: 'zz', products: null, version: null });
   // an option without data still gives a box and its label
-  assert.deepEqual(chipSource({ label: 'Something' }), { kind: 'box', name: 'Something', products: null });
+  assert.deepEqual(chipSource({ label: 'Something' }), { kind: 'box', name: 'Something', products: null, version: null });
+  // a version the option brings (task 73) travels with the chip
+  const withVersion = { value: 'x', label: 'X 1.2.3', data: { kind: 'box', name: 'X', products: ['x:x'], version: '1.2.3' } };
+  assert.deepEqual(chipSource(withVersion), { kind: 'box', name: 'X', products: ['x:x'], version: '1.2.3' });
 });

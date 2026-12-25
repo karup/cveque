@@ -107,8 +107,8 @@ export function effectParts(eff) {
  * is judged; while everything is "check by hand" the zero would read as
  * nothing there, so the line says the number to check and, when a version is
  * missing, says so: "274 CVEs to check, version missing." The count is of
- * the findings, one CVE on two systems counted twice, as the counters count
- * it, so the number here and the sum of the counters are the same.
+ * the CVEs, each once, as the counters count it (task 73), so the number here
+ * and the sum of the counters are the same.
  */
 export function checkLine(sum, missingVersion) {
   const s = sum || { cves: 0, unsure: 0 };

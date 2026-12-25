@@ -119,7 +119,8 @@ export function sourceOf(source) {
 
 /**
  * The source a chip adds: the option's data, the name of the data or the
- * label of the option, and the products of the data or null.
+ * label of the option, the products of the data or null, and the version the
+ * option brings (task 73) or null.
  */
 export function chipSource(option) {
   const data = (option && option.data) || {};
@@ -127,5 +128,6 @@ export function chipSource(option) {
     kind: data.kind || 'box',
     name: data.name || (option && option.label),
     products: data.products || null,
+    version: data.version || null,
   };
 }

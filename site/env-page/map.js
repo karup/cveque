@@ -523,6 +523,9 @@ export function createMap(ctx) {
     const have = new Set();
     if (filter === 'hand') {
       for (const row of state.unsure) have.add(row.system);
+    } else if (filter === 'unscored') {
+      // the CVEs the data has not rated (task 73)
+      for (const row of state.findings) if (!row.priority || row.priority === 'Unscored') have.add(row.system);
     } else {
       const want = { p1plus: 'P1+', p1: 'P1', p2: 'P2', p3: 'P3', p4: 'P4' }[filter];
       if (!want) return null;
@@ -605,6 +608,9 @@ export function createMap(ctx) {
     if (!real) return (ctx.world() && ctx.world().first) || [];
     const filter = ctx.currentFilter ? ctx.currentFilter() : null;
     if (filter === 'hand') return state.unsure || [];
+    if (filter === 'unscored') {
+      return state.findings.filter((r) => !r.priority || r.priority === 'Unscored');
+    }
     const want = { p1plus: 'P1+', p1: 'P1', p2: 'P2', p3: 'P3', p4: 'P4' }[filter];
     if (want) return state.findings.filter((r) => r.priority === want);
     const urgent = state.findings.filter((r) => r.priority === 'P1+' || r.priority === 'P1');
@@ -706,11 +712,13 @@ export function createMap(ctx) {
           ? 'Worldwide this week'
           : filter === 'hand'
             ? 'Check by hand'
-            : filter
-              ? rows[0].priority
-              : urgent
-                ? 'Fix first'
-                : 'Nothing urgent, the rest',
+            : filter === 'unscored'
+              ? 'Not rated yet'
+              : filter
+                ? rows[0].priority
+                : urgent
+                  ? 'Fix first'
+                  : 'Nothing urgent, the rest',
         id: 'map-first-title',
         // why a row stands where it stands, so a lower chance above a higher
         // one is no riddle: in a drawing the deadline and the dependents lead

@@ -24,6 +24,56 @@ export function prettyName(text) {
     .join(' ');
 }
 
+// The two halves of a product id ("linux:linux_kernel"): the data writes them
+// as lower-case slugs of letters, digits and the marks an id may hold. A name
+// the data gives in words ("Linux Kernel", "Red Hat Polkit", as CISA writes
+// them) is not written like that, and is told apart from an id by it.
+const ID_PART_RE = /^[a-z0-9][a-z0-9_.+/-]*$/;
+
+/**
+ * Whether a vendor/product pair is only the two halves of a product id: both
+ * sides present and both written the way the data writes an id. Such a row has
+ * no name of its own, and says the name the search writes for the id (task
+ * 73); a name the data gives in words stays as it is.
+ */
+export function fromIds(vendor, product) {
+  return (
+    typeof vendor === 'string' &&
+    vendor !== '' &&
+    typeof product === 'string' &&
+    product !== '' &&
+    ID_PART_RE.test(vendor) &&
+    ID_PART_RE.test(product)
+  );
+}
+
+/**
+ * The name a product known only by its id gets, as the search writes it (task
+ * 73): the product on its own when it begins with the vendor's name ("linux"
+ * and "linux_kernel" read "Linux Kernel", never "linux linux kernel"), and the
+ * vendor in brackets when it does not ("gnu" and "glibc" read "Glibc (GNU)").
+ * One function for the search and for every row that has only ids, so a
+ * product never says two names.
+ */
+export function idName(vendor, product) {
+  const v = prettyName(vendor);
+  const p = prettyName(product);
+  if (!p) return v;
+  if (!v) return p;
+  if (p.toLowerCase().startsWith(v.toLowerCase())) return p;
+  return p + ' (' + v + ')';
+}
+
+/**
+ * The name a row of the list gives its product: the id-name when the row has
+ * only the halves of a product id, else the vendor and the product as the data
+ * writes them, one after another, as today.
+ */
+export function rowProductName(vendor, product) {
+  if (fromIds(vendor, product)) return idName(vendor, product);
+  return [vendor, product].filter(Boolean).join(' ');
+}
+
 // The readable words of one joined name, an id of the data such as
 // "todd_miller:sudo": the vendor and the product, each as people write it, and
 // one word when the two are the same ("sudo:sudo" reads "Sudo", not

@@ -8,6 +8,7 @@ import { createLocalApi } from './local.js';
 import { LOAD_FAILED_LINE } from './local/errors.js';
 import { startLoadBar } from './load-bar.js';
 import { toast, exploitTag, hasExploitTag } from './env-page/dom.js';
+import { rowProductName } from './env-page/names.js';
 import { startEnvPage } from './env-page/page.js';
 import { startLatestPage } from './latest/page.js';
 import { startComparePage } from './compare/page.js';
@@ -1460,7 +1461,10 @@ function openRow(row) {
   if (row.status !== 'ok') parts.push(partLine('Status', sentenceCase(row.status) + '.'));
   cvePanel.open(row.cve, {
     priority: row.priority,
-    name: missing ? '' : [row.vendor, row.product].filter(Boolean).join(' '),
+    // the name the row's product says everywhere: the one name of a product
+    // known by its id (task 73), else the vendor and product as the data
+    // writes them
+    name: missing ? '' : rowProductName(row.vendor, row.product),
     parts,
     // leaving a limit field draws the table again, and the row with it
     from: 'row-' + row.cve,

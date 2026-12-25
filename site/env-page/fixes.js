@@ -12,7 +12,7 @@
 //
 // A row opens its CVE in the panel of the page (site/cve-panel.js).
 
-import { el, glyph, iconNode, plural, ownSentence, exploitTag } from './dom.js';
+import { el, glyph, iconNode, plural, ownSentence, exploitTag, fmtInt } from './dom.js';
 import { judge, inOrder } from '../env/brain.js';
 import { INTERNET } from '../env/graph.js';
 import { updateText, repairsText } from '../version-text.js';
@@ -61,6 +61,8 @@ export function createFixes(ctx) {
   function matchesFilter(row, filter) {
     if (!filter || filter === 'hand') return true;
     if (filter === 'p1plus') return row.priority === 'P1+';
+    // the CVEs the data has not rated (task 73): no priority of a P1+ to P4
+    if (filter === 'unscored') return !row.priority || row.priority === 'Unscored';
     return row.priority === FILTER_PRIORITY[filter];
   }
 
@@ -128,8 +130,10 @@ export function createFixes(ctx) {
       }
     }
 
-    // "Check by hand" at the end, on its own
-    if (st.unsure.length && (!filter || showHand)) {
+    // "Check by hand" at the end, on its own. The "not rated yet" filter
+    // (task 73) lists the certain CVEs the data has not rated, and the hand
+    // rows are a different thing, so it does not reach them.
+    if (st.unsure.length && (!filter || showHand) && filter !== 'unscored') {
       const rows = st.unsure.filter((r) => (showHand ? true : matchesFilter(r, filter)));
       if (rows.length) sections.push(handGroup(st, rows));
     }
@@ -204,7 +208,16 @@ export function createFixes(ctx) {
     const text = el('div', 'fix-head-text');
     text.append(el('span', 'fix-head-name', 'Check by hand'));
     head.append(text);
-    head.append(el('span', 'fix-head-deadline', plural(rows.length, 'CVE') + ' to check'));
+    // the count of the heading: the CVEs once (task 73). When the counter says
+    // fewer CVEs than the list has rows, the heading says both: "15,834 CVEs
+    // in 5 systems".
+    const unique = new Set(rows.map((r) => r.cve)).size;
+    const systems = new Set(rows.map((r) => r.system)).size;
+    const count =
+      unique < rows.length
+        ? fmtInt(unique) + ' CVE' + (unique === 1 ? '' : 's') + ' in ' + plural(systems, 'system') + ' to check'
+        : plural(rows.length, 'CVE') + ' to check';
+    head.append(el('span', 'fix-head-deadline', count));
     section.append(head);
     const ul = el('ul', 'fix-cves');
     // the rows come in order, most urgent first (the store sorts them the

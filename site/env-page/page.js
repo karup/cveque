@@ -9,11 +9,13 @@
 
 import { createStore, BROKEN_KEY } from '../env/store.js';
 import { knowledgeOptions, freeOption, stackOptions, chipSource } from './options.js';
-import { prettyName, joinedNamesText } from './names.js';
+import { prettyName, joinedNamesText, idName } from './names.js';
 import { stacksFor } from '../env/stacks.js';
 import { INTERNET, addSystem, connect, changeKind, setProducts, rename } from '../env/graph.js';
 import { removeStored } from '../keys.js';
 import { OFFLINE_LINE } from '../words.js';
+import { versionWord } from '../logic.js';
+import { normalizeVersion, versionFormFit } from '../local/versions.js';
 import { checkLine, handLine, uncheckedLine, couldLine, whichHeadline, numbersHeadline, effectParts, effectTail } from './sentences.js';
 import { captureFocus, restoreFocus, makeAnnouncer, el, glyph, fmtInt, fmtDate, plural } from './dom.js';
 import { createEmpty } from './empty.js';
@@ -26,12 +28,16 @@ import { couldBeYours, awaited } from './could.js';
 
 // The counters, in the order the task lists them, with the sign of each. The
 // priority leads; P1+ always shows, the rest only when there is something.
+// "not rated yet" stands after P4 and before "check by hand": no colour of a
+// priority and no dashed circle of the hand (they are different things), so
+// it wears the hollow sign of the ink (task 73).
 const COUNTERS = [
   { key: 'p1plus', label: 'P1+', glyph: 'p1x', always: true },
   { key: 'p1', label: 'P1', glyph: 'p1' },
   { key: 'p2', label: 'P2', glyph: 'p2' },
   { key: 'p3', label: 'P3', glyph: 'p3' },
   { key: 'p4', label: 'P4', glyph: 'p4' },
+  { key: 'unscored', label: 'not rated yet', glyph: 'hand' },
   { key: 'hand', label: 'check by hand', glyph: 'none' },
 ];
 
@@ -45,7 +51,7 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld }
   let lastChange = null;
   let pendingFocusVersion = false;
   let pendingFocusSystem = null;
-  let filter = null; // 'p1plus' | 'p1' | 'p2' | 'p3' | 'p4' | 'hand' | null
+  let filter = null; // 'p1plus' | 'p1' | 'p2' | 'p3' | 'p4' | 'unscored' | 'hand' | null
   let noteBanner = null; // {text} after a file or the example was loaded
   let mapsBuilt = false;
   let blank = false; // the empty drawing was asked for: only the internet in it
@@ -137,6 +143,42 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld }
   // says so. The first group and the last chip come from the same helpers the
   // dock uses (env-page/options.js), so every field answers the same.
   async function searchProducts(text, opts = {}) {
+    let { options: out, labels } = await productOptions(text);
+    // the version in one text (task 73): "linux kernel 6.12.100" is no product
+    // name. When the whole text finds nothing and its last word is a version,
+    // the text without it finds the product, and every hit carries the version
+    // behind its name. The whole text always comes first, so "Windows 11" and
+    // "Office 2019" never reach here.
+    if (!out.length) {
+      const word = versionWord(text);
+      if (word) {
+        const found = await productOptions(word.rest);
+        out = found.options.map((option) => ({
+          ...option,
+          label: option.label + ' ' + word.word,
+          data: { ...option.data, version: word.word },
+        }));
+      }
+    }
+    // the common stacks (task 71): the whole list on an empty field, the
+    // stacks the text matches while typing, after the exact products and the
+    // other groups, and before the "without a product" way in
+    if (opts.stacks) {
+      for (const stack of stacksFor(store.state.knowledge, text)) out.push(stackOptions(stack));
+    }
+    // the last group: add the text as a system without a product, unless the
+    // text is a name we already know. Only for the environment's add fields.
+    if (opts.addFree) {
+      const last = freeOption(text, labels);
+      if (last) out.push(last);
+    }
+    return out;
+  }
+
+  // The product and knowledge hits of one text, the first two groups of the
+  // field: the knowledge's own entries, then the NVD products, each named the
+  // way the search names a product known by its id (task 73).
+  async function productOptions(text) {
     const knowledge = store.state.knowledge;
     const { options: out, labels } = knowledgeOptions(knowledge, text);
     const seen = new Set(out.map((option) => option.value));
@@ -151,9 +193,10 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld }
           const n = typeof p.cves === 'number' ? fmtInt(p.cves) : null;
           out.push({
             value: p.id,
-            // the name as people write it, the vendor in brackets, and the
-            // number of CVEs at the right: "Tomcat Native (Apache)  8 CVEs"
-            label: prettyName(p.product) + (p.vendor ? ' (' + prettyName(p.vendor) + ')' : ''),
+            // the name as people write it, the vendor in brackets when the
+            // product does not carry it, and the number of CVEs at the right:
+            // "Tomcat Native (Apache)  8 CVEs"
+            label: idName(p.vendor, p.product),
             detail: n ? n + (n === '1' ? ' CVE' : ' CVEs') : null,
             // the other names of a joined group, as a quiet note under the
             // name (task 64); empty when the hit stands for one name only
@@ -169,25 +212,41 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld }
         // the NVD search may fail; the knowledge results stand on their own
       }
     }
-    // the common stacks (task 71): the whole list on an empty field, the
-    // stacks the text matches while typing, after the exact products and the
-    // other groups, and before the "without a product" way in
-    if (opts.stacks) {
-      for (const stack of stacksFor(knowledge, text)) out.push(stackOptions(stack));
+    return { options: out, labels };
+  }
+
+  // The version a field's option brings (task 73): the text as the version
+  // field takes it, through the same check the version field's value goes
+  // through in the lookup: the library's own reading of it, and the version
+  // form of the product when the product has one. A version the form refuses
+  // is left empty, and the sentence says so.
+  function versionFor(data) {
+    const raw = data && data.version;
+    if (!raw) return { version: null, refused: null };
+    const given = normalizeVersion(raw);
+    const knowledge = store.state.knowledge;
+    const forms = [];
+    const own = data.kind && data.kind !== 'box' && knowledge ? knowledge.get(data.kind) : null;
+    if (own && own.versions) forms.push(own.versions);
+    for (const id of (data && data.products) || []) {
+      const kind = nvdKind.get(id);
+      const entry = kind && knowledge ? knowledge.get(kind) : null;
+      if (entry && entry.versions) forms.push(entry.versions);
     }
-    // the last group: add the text as a system without a product, unless the
-    // text is a name we already know. Only for the environment's add fields.
-    if (opts.addFree) {
-      const last = freeOption(text, labels);
-      if (last) out.push(last);
+    if (given !== null) {
+      for (const form of forms) {
+        if (!versionFormFit(given, form).ok) return { version: null, refused: raw };
+      }
     }
-    return out;
+    return { version: raw, refused: null };
   }
 
   // Add one system from a combobox option, on the internet, and open the work
   // view with the cursor in its version field. opts.firstPage marks the adds
   // that come from the first page, whose sentence says "added to your
-  // systems.".
+  // systems.". A version the option brings (task 73) goes through the same
+  // check the version field's value goes through; one the data refuses is
+  // left empty, and the sentence says so.
   function addFromOption(option, opts = {}) {
     const data = (option && option.data) || {};
     // a common stack (task 71): the whole stack in one step, with one Undo
@@ -197,10 +256,13 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld }
     }
     if (!data.kind) return;
     const name = data.name || option.label;
+    const { version, refused } = versionFor(data);
     // the id the system will get: the internet first when it is not there yet
     let seq = store.state.drawing.seq;
     if (!store.state.drawing.systems.some((s) => s.kind === INTERNET)) seq += 1;
     const addedId = 't' + (seq + 1);
+    let text = name + (opts.firstPage ? ' added to your systems' : ' added');
+    if (refused) text += ', but its version ' + refused + ' does not look like the ones in the data';
     setDrawing(
       (drawing) => {
         let next = drawing;
@@ -211,13 +273,14 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld }
         const added = addSystem(next, data.kind, {
           name: data.name || option.label,
           products: data.products || null,
+          version,
         });
         next = added;
         const id = next.systems[next.systems.length - 1].id;
         const linked = connect(next, netId, id);
         return linked.drawing || next;
       },
-      name + (opts.firstPage ? ' added to your systems' : ' added'),
+      text,
       { focusVersion: true, kind: 'add', systemId: addedId }
     );
   }
@@ -271,13 +334,23 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld }
   // Add several systems in one step, with one Undo: the adds of addFromOption
   // for every option at once, each on the internet. The sentence names what
   // was added, and the parts without a hit ("Not found: foo, bar.", task 71)
-  // when there are any. The cursor goes to the version of the last one.
+  // when there are any. The versions the options bring go through the same
+  // check as the single add (task 73), and the parts whose version the data
+  // refuses are named in the sentence. The cursor goes to the version of the
+  // last one.
   function addMany(options, misses) {
-    const adds = (options || []).map((option) => chipSource(option));
+    const adds = (options || []).map((option) => {
+      const add = chipSource(option);
+      const checked = versionFor(add);
+      add.version = checked.version;
+      return { add, refused: checked.refused };
+    });
     if (!adds.length) return;
-    let text = adds.map((add) => add.name).join(', ') + ' added';
+    let text = adds.map(({ add }) => add.name).join(', ') + ' added';
     const missing = (misses || []).filter(Boolean);
     if (missing.length) text += '. Not found: ' + missing.join(', ') + '.';
+    const refused = adds.filter(({ refused }) => refused).map(({ add }) => add.name);
+    if (refused.length) text += '. Not a version the data knows: ' + refused.join(', ') + '.';
     // the id the last system will get, as addFromOption works it out
     let seq = store.state.drawing.seq;
     if (!store.state.drawing.systems.some((s) => s.kind === INTERNET)) seq += 1;
@@ -289,10 +362,11 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld }
           next = addSystem(next, INTERNET, { name: 'Internet' });
         }
         const netId = next.systems.find((s) => s.kind === INTERNET).id;
-        for (const add of adds) {
+        for (const { add } of adds) {
           next = addSystem(next, add.kind || 'box', {
             name: add.name,
             products: add.products || null,
+            version: add.version,
           });
           const id = next.systems[next.systems.length - 1].id;
           const linked = connect(next, netId, id);
@@ -675,7 +749,8 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld }
   // The counters as buttons that filter, each with its own sign. The "check
   // by hand" chip carries the attacked ones behind a P1+ sign when there are
   // any, with a name for the screen reader; the other chips stay certain
-  // ones only (task 60).
+  // ones only (task 60). "not rated yet" shows only when there are CVEs the
+  // data has not rated, and pressed it lists exactly those (task 73).
   function renderCounters(st) {
     const wrap = $('env-counters');
     const sum = st.summary || { p1plus: 0, p1: 0, p2: 0, p3: 0, p4: 0, unscored: 0, unsure: 0 };
@@ -686,6 +761,7 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld }
       p2: sum.p2,
       p3: sum.p3,
       p4: sum.p4,
+      unscored: sum.unscored,
       hand: sum.unsure,
     };
     const real = st.drawing.systems.some((s) => s.kind !== INTERNET);

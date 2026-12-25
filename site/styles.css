@@ -676,7 +676,7 @@ body.no-motion .tile,body.no-motion .tile-sugg{animation:none}
   .counter .counter-label{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
 }
 /* on the narrowest phones one counter per row, so the numbers never cut; at
-   360 and 390 two per row, so the six chips do not fill the screen */
+   360 and 390 two per row, so the seven chips do not fill the screen */
 @media(max-width:359px){
   .counters{grid-template-columns:1fr}
 }

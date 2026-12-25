@@ -373,9 +373,9 @@ async function main() {
     const cells = await page.ev(
       `[...document.querySelectorAll('#table-body tr.row .c-v span')].map((s)=>(s.className||'plain')+':'+s.textContent).join('|')`
     );
-    // the real set holds CVE-2024-34000 as moodle/moodle, the old mock had it as
-    // palo alto networks/pan-os; the split is what this checks, the values are the set's
-    check('vendor cell splits vendor and product', cells === 'plain:moodle|sub:moodle', cells);
+    // the real set holds CVE-2024-34000 as moodle/moodle, an id pair: the row
+    // says the one name the search writes for it (task 73), never the id twice
+    check('vendor cell splits vendor and product', cells === 'plain:Moodle', cells);
 
     // 9. a UTF-16 file with a dashed id, a broken id and a space-shaped id
     // ranks straight away (task 61: the en dash and the space are read)
@@ -653,7 +653,7 @@ async function main() {
     // --- the environment view ------------------------------------------
     // E1: the empty page, the example, what would help, undo, a version
     // change, a filter and a reload, on one page, undoing each change.
-    const env = await open(base + '/#environment');
+    const env = await open(base + '/?debug#environment');
     try {
       await waitFor(env, `!document.getElementById('env-empty').hidden`);
       const emptyState = await env.ev(`(() => ({
@@ -722,8 +722,9 @@ async function main() {
       await sleep(300);
       const filtered = await env.ev(`document.querySelector('[data-focus-key="filter-p1plus"]').getAttribute('aria-pressed')`);
       check('a counter marks itself pressed', filtered === 'true', String(filtered));
-      // the number in the counter equals the rows it filters to: expand every
-      // "show more" so all matching rows are on screen, then count them
+      // the number in the counter counts the CVEs once (task 73), and the list
+      // keeps one row per system: expand every "show more" so all matching
+      // rows are on screen, then count them
       const p1plusN = await env.ev(`document.querySelector('[data-focus-key="filter-p1plus"] .counter-n').textContent`);
       for (let i = 0; i < 40; i++) {
         const hasMore = await env.ev(`(() => { const b = document.querySelector('#fix-list .fix-more'); if (b) { b.click(); return true; } return false; })()`);
@@ -731,7 +732,12 @@ async function main() {
         await sleep(120);
       }
       const p1plusRows = await env.ev(`document.querySelectorAll('#fix-list .fix-cve').length`);
-      check('the P1+ counter equals the rows it filters to', p1plusN.replace(/,/g, '') === String(p1plusRows), p1plusN + ' vs ' + p1plusRows);
+      const p1plusOnce = await env.ev(`String(window.__cpv.store.state.summary.p1plus)`);
+      check(
+        'the P1+ counter counts the CVEs once and the list keeps the rows',
+        p1plusN.replace(/,/g, '') === p1plusOnce && p1plusRows >= p1plusOnce,
+        p1plusN + ' vs ' + p1plusRows + ' vs ' + p1plusOnce
+      );
       await env.ev(`document.querySelector('[data-focus-key="filter-p1plus"]').click()`);
       await sleep(300);
 
@@ -3415,7 +3421,7 @@ async function main() {
     // The CVEs of the environment by name: the world's while it is empty, the
     // own ones beside the drawing, each opening to what it is; the empty
     // drawing; and a click on the empty part that lets the selection go.
-    const n67 = await open(base + '/?theme=light#environment', { w: 1440, h: 900 });
+    const n67 = await open(base + '/?theme=light&debug#environment', { w: 1440, h: 900 });
     try {
       await waitFor(n67, `document.querySelectorAll('#env-world-rows .lt-row').length > 0`, 9000);
       const w67 = await n67.ev(`(() => ({ n: document.querySelectorAll('#env-world-rows .lt-row').length, count: document.getElementById('env-world-count').textContent, ranks: [...document.querySelectorAll('#env-world-rows .lt-rank')].map((r) => r.textContent).join(), over: document.documentElement.scrollWidth - window.innerWidth }))()`);
@@ -3433,9 +3439,18 @@ async function main() {
       await sleep(600);
       const f67 = await n67.ev(`(() => {
         const head = document.getElementById('env-title').textContent.match(/\\d+/g).map(Number);
-        return { count: Number(document.querySelector('#map-first .latest-count').textContent), sum: head.reduce((a, b) => a + b, 0) };
+        const sum = window.__cpv.store.state.summary;
+        return {
+          count: Number(document.querySelector('#map-first .latest-count').textContent),
+          headline: head.reduce((a, b) => a + b, 0),
+          once: sum.p1plus + sum.p1,
+        };
       })()`);
-      check('the list beside the drawing holds what the headline counts', f67.count > 0 && f67.count === f67.sum, JSON.stringify(f67));
+      check(
+        'the headline counts the CVEs once and the list beside the drawing keeps the rows',
+        f67.count > 0 && f67.headline === f67.once && f67.count >= f67.once,
+        JSON.stringify(f67)
+      );
       await n67.ev(`document.querySelector('.map-first-row').click()`);
       const open67 = await waitFor(n67, `(() => { const w = document.querySelector('#cve-panel .cp-what'); return document.getElementById('cve-panel').open && !!w && w.textContent.length > 40 && !w.textContent.startsWith('Loading'); })()`);
       const a67 = await n67.ev(`(() => { const a = document.getElementById('cve-panel'); const f = a.querySelector('.cp-foot').getBoundingClientRect(); return { text: a.textContent, foot: f.height, nvd: a.querySelector('.cp-foot a').href }; })()`);
@@ -3457,8 +3472,12 @@ async function main() {
       check('a click on the empty part lets the selection go', (await n67.ev(`document.getElementById('map-card').hidden && !document.getElementById('map-first').hidden`)) === true);
       await n67.ev(`[...document.querySelectorAll('.counter')].find((b) => /P2/.test(b.textContent)).click()`);
       await sleep(300);
-      const p67 = await n67.ev(`({ title: document.getElementById('map-first-title').textContent, count: document.querySelector('#map-first .latest-count').textContent, chip: document.querySelector('.counter[aria-pressed=true] .counter-n').textContent })`);
-      check('a pressed counter shows its CVEs', p67.title === 'P2' && p67.count === p67.chip, JSON.stringify(p67));
+      const p67 = await n67.ev(`({ title: document.getElementById('map-first-title').textContent, count: document.querySelector('#map-first .latest-count').textContent, chip: document.querySelector('.counter[aria-pressed=true] .counter-n').textContent, once: String(window.__cpv.store.state.summary.p2) })`);
+      check(
+        'a pressed counter counts the CVEs once and its list keeps the rows',
+        p67.title === 'P2' && p67.chip.replace(/,/g, '') === p67.once && Number(p67.count.replace(/,/g, '')) >= Number(p67.once),
+        JSON.stringify(p67)
+      );
     } finally {
       n67.close();
     }
@@ -3889,13 +3908,20 @@ async function main() {
 
       // 54-6: the data chip of moodle: the label, the count of CVEs in the
       // title and the name a reader gets, the last chip last, and the status
-      // line says how many were found (once per answer, not on every key)
+      // line says how many were found (once per answer, not on every key).
+      // The label is the one name the search writes for a product known by
+      // its id (task 73): the product begins with the vendor's name, so the
+      // chip says "Moodle", never the raw id twice.
       await t54.ev(`(() => { const i = document.querySelector('.dock-q'); i.focus(); i.value = 'moodle'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
-      const moodleChip = await waitFor(t54, `(() => { const chips = [...document.querySelectorAll('.dock-chip')].filter((c) => c.offsetParent); return chips.some((c) => c.textContent.includes('Moodle (Moodle)')); })()`, 9000);
+      const moodleChip = await waitFor(
+        t54,
+        `(() => { const chips = [...document.querySelectorAll('.dock-chip')].filter((c) => c.offsetParent); return chips.some((c) => (c.querySelector('.dock-name') || {}).textContent === 'Moodle'); })()`,
+        9000
+      );
       check('moodle in the dock gives the data chip', moodleChip);
       const order54 = await t54.ev(`(() => {
         const chips = [...document.querySelectorAll('.dock-chip')].filter((c) => c.offsetParent);
-        const moodle = chips.find((c) => c.textContent.includes('Moodle (Moodle)'));
+        const moodle = chips.find((c) => (c.querySelector('.dock-name') || {}).textContent === 'Moodle');
         const line = document.querySelector('.map-dock [role=status]');
         return {
           first: chips[0].querySelector('.dock-name').textContent,
@@ -3907,7 +3933,7 @@ async function main() {
       })()`);
       check(
         'the data chip shows the label and the count of CVEs, the last chip is the way in',
-        order54.first === 'Moodle (Moodle)' && /without a product/.test(order54.last) && order54.aria === 'Add Moodle (Moodle), 638 CVEs' && order54.title === 'Add Moodle (Moodle), 638 CVEs',
+        order54.first === 'Moodle' && /without a product/.test(order54.last) && order54.aria === 'Add Moodle, 638 CVEs' && order54.title === 'Add Moodle, 638 CVEs',
         JSON.stringify(order54)
       );
       check('the status line says how many were found, once per answer', order54.status === '1 found', String(order54.status));
@@ -3915,7 +3941,7 @@ async function main() {
       // 54-7: a drag of the data chip onto the picture adds it with its
       // products (the drawing already holds the Moodles of 54-1 and 54-5)
       const beforeDrag = await t54.ev(tiles54);
-      const chipPos = await t54.ev(`(() => { const b = [...document.querySelectorAll('.dock-chip')].find((x) => x.textContent.includes('Moodle (Moodle)')); b.scrollIntoView({ block: 'center', inline: 'center' }); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+      const chipPos = await t54.ev(`(() => { const b = [...document.querySelectorAll('.dock-chip')].find((x) => (x.querySelector('.dock-name') || {}).textContent === 'Moodle'); b.scrollIntoView({ block: 'center', inline: 'center' }); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
       await sleep(200);
       const area54 = await t54.ev(`(() => { const r = document.getElementById('map-area').getBoundingClientRect(); return { x: r.x + r.width * 0.2, y: r.y + r.height * 0.8 }; })()`);
       await t54.mouse('mousePressed', chipPos.x, chipPos.y);
@@ -4953,6 +4979,115 @@ async function main() {
       );
     } finally {
       pg71p.close();
+    }
+
+    // --- task 73: the version in one text, and the "not rated yet" counter --
+    // "nginx 1.25.3" is no product name: the field offers the product with
+    // the version behind its name, and the pick adds the system with that
+    // version, by keyboard and by a real mouse press. "log4j 2" stays a
+    // product name, because a lone digit is no version. And the "not rated
+    // yet" counter stands only when there are CVEs the data has not rated,
+    // which the mock set never has.
+
+    // Part 1: the add field ("Add a system") takes "nginx 1.25.3" by keyboard.
+    const pg73a = await open(base + '/?theme=light&debug#environment', { w: 1360, h: 1000 });
+    try {
+      await waitFor(pg73a, `!document.getElementById('env-empty').hidden`);
+      await pg73a.ev(`document.getElementById('empty-q').focus()`);
+      await pg73a.ev(`(() => { const i = document.getElementById('empty-q'); i.value = 'nginx 1.25.3'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+      const offered = await waitFor(
+        pg73a,
+        `(() => {
+          const o = document.querySelector('#empty-listbox [role=option]');
+          return !!o && o.textContent.indexOf('nginx 1.25.3') === 0;
+        })()`,
+        8000
+      );
+      check('the version in one text is offered as the product with its version', offered);
+      await pg73a.key('Enter');
+      const joinedA = await waitFor(pg73a, `!document.getElementById('env-work').hidden`, 9000);
+      const sysA = await pg73a.ev(`(() => {
+        const s = window.__cpv.store.state.drawing.systems.find((x) => x.kind === 'nginx');
+        return s ? { name: s.name, version: s.version } : null;
+      })()`);
+      check(
+        'Enter adds the system with the version the text carried',
+        joinedA && !!sysA && sysA.version === '1.25.3',
+        JSON.stringify(sysA)
+      );
+      const effectA = await pg73a.ev(`document.getElementById('env-effect-text').textContent`);
+      check('the sentence says what was added', /nginx added/.test(effectA), effectA);
+      // the mock set rates every CVE it knows: with nothing to rate, the
+      // "not rated yet" counter stands nowhere, whatever the drawing holds
+      await waitFor(pg73a, `(window.__cpv.store.state.findings || []).length > 0`, 9000);
+      const noUnscored = await pg73a.ev(`!document.querySelector('[data-focus-key="filter-unscored"]')`);
+      check('the "not rated yet" counter stands only when there are CVEs to rate', noUnscored);
+      const logA = pg73a.log.filter((l) => l.startsWith('EXC') || l.startsWith('error'));
+      check('no console errors on the versioned add', logA.length === 0, logA.join(' | '));
+    } finally {
+      pg73a.close();
+    }
+
+    // Part 2: the first page's field takes "nginx 1.25.3" by a real mouse
+    // press, and the system joins with its version, in one step.
+    const pg73b = await open(base + '/?theme=light&debug#latest', { w: 1360, h: 1000 });
+    try {
+      await waitFor(pg73b, `document.querySelectorAll('#latest-rows .lt-row').length > 0`);
+      await pg73b.ev(`document.getElementById('latest-q').focus()`);
+      await pg73b.ev(`(() => { const q = document.getElementById('latest-q'); q.value = 'nginx 1.25.3'; q.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+      const offeredB = await waitFor(
+        pg73b,
+        `(() => {
+          const box = document.getElementById('latest-listbox');
+          return !box.hidden && [...box.querySelectorAll('[role=option]')].some((o) => o.textContent.indexOf('nginx 1.25.3') === 0);
+        })()`,
+        8000
+      );
+      check('the first page offers the version with the product name', offeredB);
+      const idxB = await pg73b.ev(
+        `[...document.querySelectorAll('#latest-listbox [role=option]')].findIndex((o) => o.textContent.indexOf('nginx 1.25.3') === 0)`
+      );
+      const pressedB = idxB >= 0 && (await pressAt(pg73b, '#latest-listbox [role=option]', idxB));
+      check('the mouse press lands on the versioned option', pressedB);
+      const joinedB = await waitFor(pg73b, `document.body.dataset.view === 'environment' && !document.getElementById('env-work').hidden`, 9000);
+      const sysB = await pg73b.ev(`(() => {
+        const s = window.__cpv.store.state.drawing.systems.find((x) => x.kind === 'nginx');
+        return s ? { name: s.name, version: s.version } : null;
+      })()`);
+      const effectB = await pg73b.ev(`document.getElementById('env-effect-text').textContent`);
+      check(
+        'the mouse press adds the system with its version, from the first page',
+        joinedB && !!sysB && sysB.version === '1.25.3' && /nginx added to your systems/.test(effectB),
+        JSON.stringify(sysB) + ' ' + effectB
+      );
+    } finally {
+      pg73b.close();
+    }
+
+    // Part 3: "log4j 2" stays a product name: a lone digit is no version, so
+    // the field finds nothing and says so, never offering "Log4j" with the
+    // version "2" behind it.
+    const pg73c = await open(base + '/?theme=light#latest', { w: 1360, h: 1000 });
+    try {
+      await waitFor(pg73c, `document.querySelectorAll('#latest-rows .lt-row').length > 0`);
+      await pg73c.ev(`document.getElementById('latest-q').focus()`);
+      await pg73c.ev(`(() => { const q = document.getElementById('latest-q'); q.value = 'log4j 2'; q.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+      await sleep(800);
+      const noteC = await pg73c.ev(`(() => {
+        const n = document.getElementById('latest-note');
+        return { hidden: n.hidden, text: n.textContent };
+      })()`);
+      const optsC = await pg73c.ev(`(() => {
+        const box = document.getElementById('latest-listbox');
+        return box.hidden ? [] : [...box.querySelectorAll('[role=option]')].map((o) => o.textContent);
+      })()`);
+      check(
+        'a lone digit is no version: "log4j 2" finds nothing and says so',
+        noteC.hidden === false && noteC.text === 'Nothing found for log4j 2.' && optsC.length === 0,
+        JSON.stringify(noteC) + ' ' + JSON.stringify(optsC)
+      );
+    } finally {
+      pg73c.close();
     }
   } finally {
     page.close();

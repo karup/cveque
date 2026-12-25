@@ -20,6 +20,7 @@ import {
   malformedInChunk,
   epssPosition,
   epssFromPosition,
+  versionWord,
   DEFAULT_OVERLAP,
   PRIORITY_ORDER,
   MAX_ID_LENGTH,
@@ -431,6 +432,45 @@ test('vendorCell styles vendor and product from their own fields', () => {
   assert.deepEqual(vendorCell({ vendor: 'windows_7', product: null, status: 'ok' }), [
     { text: 'windows 7', sub: false },
   ]);
+});
+
+test('vendorCell says the one name of a row that has only a product id', () => {
+  // the product begins with the vendor's name: the product on its own, never
+  // the raw id twice (task 73)
+  assert.deepEqual(vendorCell({ vendor: 'linux', product: 'linux_kernel', status: 'ok' }), [
+    { text: 'Linux Kernel', sub: false },
+  ]);
+  // it does not: the vendor in brackets, as the search writes it
+  assert.deepEqual(vendorCell({ vendor: 'gnu', product: 'glibc', status: 'ok' }), [
+    { text: 'Glibc (GNU)', sub: false },
+  ]);
+  // a name the data gives in words stays as it is, vendor and product apart
+  assert.deepEqual(vendorCell({ vendor: 'Linux', product: 'Kernel', status: 'ok' }), [
+    { text: 'Linux', sub: false },
+    { text: 'Kernel', sub: true },
+  ]);
+  assert.deepEqual(vendorCell({ vendor: 'Red Hat', product: 'Polkit', status: 'ok' }), [
+    { text: 'Red Hat', sub: false },
+    { text: 'Polkit', sub: true },
+  ]);
+});
+
+test('versionWord finds the version at the end of a field text', () => {
+  // the version in one text (task 73): the last word reads as a version and
+  // something stands before it
+  assert.deepEqual(versionWord('linux kernel 6.12.100'), { word: '6.12.100', rest: 'linux kernel' });
+  assert.deepEqual(versionWord('nginx 1.25.3'), { word: '1.25.3', rest: 'nginx' });
+  assert.deepEqual(versionWord('postgres 16'), { word: '16', rest: 'postgres' });
+  assert.deepEqual(versionWord('linux kernel v6.12'), { word: 'v6.12', rest: 'linux kernel' });
+  // a lone digit is no version here: "log4j 2" is a product name, and the
+  // whole text always comes first
+  assert.equal(versionWord('log4j 2'), null);
+  assert.equal(versionWord('apache tomcat 9'), null);
+  // no version at the end, or nothing stands before it
+  assert.equal(versionWord('linux kernel'), null);
+  assert.equal(versionWord('6.12.100'), null);
+  assert.equal(versionWord(''), null);
+  assert.equal(versionWord(null), null);
 });
 
 test('vendorCell says why there is no vendor', () => {

@@ -3,6 +3,74 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: the three things the new product data showed, task 73, 2026-12-25
+
+The new product data (export7) showed three things on "Your environment": 4,285 of the
+6,570 CVEs of Linux kernel 6.12.100 carry no severity and no counter named them; rows
+whose name comes from product ids said "linux linux kernel" and "gnu glibc" while the
+search said "Linux Kernel (Linux)"; and "linux kernel 6.12.100" said "Nothing found" in
+both add fields. With the Office stack the headline counted CVEs while the counter
+counted rows ("15,834" beside "16,029 check by hand"). This task adds the "not rated
+yet" counter (`summary.unscored`, after P4 and before "check by hand", only above 0,
+the hollow ink sign, pressed it lists exactly those CVEs); one function (`idName` in
+`site/env-page/names.js`) writes the name of a product known only by its id, for the
+search and for every row that has only ids; the version in one text in both add fields,
+the whole text always first and a lone digit no version, the version through the version
+field's own check; and every number a person sees counts a CVE once, while the lists keep
+one row per system and the hand heading says both numbers when the counter says fewer.
+
+### Product
+
+| Severity | Finding | Result |
+|---|---|---|
+| High | The sentence counted CVEs the counters never showed: 4,285 of 6,570 had no rating and no counter named them | Fixed: the "not rated yet" counter after P4 and before "check by hand", shown only above 0, the hollow ink sign (never a priority colour, never the dashed circle of the hand); pressed, it lists exactly those CVEs; the keyboard and the screen reader get it like the others (the button with its number and its words). The e2e and the real-data probe press it with a real mouse and with the keyboard |
+| High | The headline counted CVEs while the counters and the hand counter counted rows (one CVE in two systems is two rows) | Fixed: the headline, the sentence, the counters, the red number at the menu and "due within 3 days" count a CVE once; a CVE certain in one system and to check in another counts as certain only; the lists keep one row per system; the hand heading says both numbers when the counter says fewer ("74 CVEs in 2 systems to check" over 148 rows). The e2e and the probe hold the numbers over two identical systems |
+| Medium | Rows whose name comes from product ids said "linux linux kernel" and "gnu glibc", while the search said "Linux Kernel (Linux)": two functions, two names | Fixed: the search's own function (`idName`) now writes every row and chip that has only ids, in Your list, the dock and search chips, the environment and the panel; a name the data gives in words ("Linux Kernel", "Red Hat Polkit") stays as it is; the CSV and JSON exports keep vendor and product as they are; a filter text that matched before still matches (the search key makes space, "_" and "-" one) |
+| Medium | "linux kernel 6.12.100" said "Nothing found" in the first page's field and in "Add a system" | Fixed: the whole text always comes first; when it finds nothing and its last word reads as a version, the text without it finds the product and every hit carries the version behind its name; "Windows 11", "log4j 2" and "Office 2019" stay what they are (a lone digit is no version); the version goes through the version field's own check, and one it refuses is left empty and named in the sentence. It holds for each part of a comma text, the split of task 71 |
+| Low | The task's example writes "Glibc (Gnu)" | Decided: the search's own name table writes GNU, and one function means the search's output governs: "Glibc (GNU)". Named in the report |
+| Low | The search's label for an id row changed ("Linux Kernel (Linux)" to "Linux Kernel") | Decided: one function, one name; the old bracket form repeated the vendor the product already carries. Named in the report, with every place the name changed |
+| Low | The system card, the lists form and the phone were to be looked at for the unrated ones | Found and reported, not changed: the row signs of "What you run" leave the unscored CVEs out (p1x to P4 and the hand only); the list rows say "Unscored" but wear the dashed sign of the hand; the first list beside the drawing stands only over 940 px of map area. The phone holds: the counters wrap in two columns and nothing scrolls sideways at 390 px |
+
+### Security
+
+| Severity | Finding | Result |
+|---|---|---|
+| None | The names, the counter, the sentences and the version could have reached the page as markup | Checked: every one is text set with `textContent` or a text node (the repo rule); the id name and the version word are plain strings; no `innerHTML` in the change |
+| None | The version a text carries could have been anything | Checked: it goes through the version field's own check (`normalizeVersion` and the version form of the product); one the form refuses is left empty and named; a lone digit or a malformed word is no version at all |
+| None | The version path could have added a network ask | Checked: the text without its version is the same ask the field makes for a typed word (`getProducts`), and the lookup is the one the drawing already makes; no call to NVD, EPSS or KEV (the repo rule) |
+| Low | The version field takes any text, while a saved file refuses a version over 64 characters, so an over-long version cannot be reopened | Noted, not changed: pre-existing (the field has no cap since task 64, and the option path follows the field by the task's own words); the file's cap is the file's own limit. Changing either is outside this task |
+
+### Code
+
+| Severity | Finding | Result |
+|---|---|---|
+| Medium | The counters and the sentence counted rows, so the same CVE on two systems was two CVEs in every number | Fixed in `site/env/store.js`: one walk over the findings keeps the most urgent row of each CVE (`byCve`), and the sentence, the counters, the hand and the deadlines read it; the triage and estimated counts stand beside them and still count rows. Unit tests hold the sum, the hand beside the counters, and a CVE certain in one system and to check in another |
+| Low | The gate for "a row has only ids" could have followed the KEV flag or the product list | Decided: the gate is the text of the ids (both sides lowercase slugs), checked against export7: 96,451 id pairs against 785 pairs a human writes, and the two sets do not match exactly, so only the text tells them apart |
+| Low | "log4j 2" and "apache tomcat 9" could have become a product with a version | Fixed: a lone digit is no version (`versionWord`), and the whole text always comes first; unit tests and the e2e hold both |
+| Low | The unscored filter could have listed the hand rows beside its CVEs | Fixed: the hand group stands out of the unscored filter, so the counter lists exactly its CVEs; the map dims and titles the same set. Unit and browser checks |
+| Low | The hand heading counted rows while the counter counts CVEs | Fixed: the heading reads the rows of its own list and says both numbers when the counter says fewer, so it agrees with what the list shows |
+| Low | The e2e pages that read `window.__cpv` stood without `&debug`, the hook is debug-only | Fixed: the four pages open with `&debug`, as the pages that read the hook already did |
+| Low | The e2e of task 54 held the old dock label "Moodle (Moodle)" for a product known by its id | Updated: the chip shows the one name now, "Moodle", with "Add Moodle, 638 CVEs"; the run holds the label, the aria and the drag of the chip |
+| Low | The Enter key of the CDP harness does not press a native button | Noted: the probe presses the counter with the Space key (a button's key) after focusing it; a real browser presses a button with Enter as well, and the page adds no Enter handler of its own |
+
+### Checks
+
+- npm test: 537 tests, 519 pass, 0 fail, 18 skipped (the oracle- and export-gated ones). Node 24, Windows.
+- npm run e2e, the two scripts as separate commands as the task describes: run.mjs
+  546 checks, all passed ("e2e: all checks passed"); requests.mjs all passed
+  ("requests: all checks passed"). Node 24, Windows, Chrome.
+- The real-data probe (export7 on the dev server, port 5173): 22 checks, all passed:
+  the counter's place, number, sign and words; a real mouse press and the keyboard
+  press; its list exactly the 4,285 unrated CVEs and no hand rows; the phone at 390 px;
+  two identical linux kernel systems: 13,428 rows over 6,714 CVEs, the red number 15
+  over 30 urgent rows, "164 are due within 3 days" over 328 rows, and the hand heading
+  "74 CVEs in 2 systems to check" over 148 rows. The two look-and-say findings above
+  stand in its output. The probe and the data scans that decided its drawings live
+  outside the repo, in the work folder of this machine: probe73f.mjs, namescan73.mjs,
+  linscan73.mjs and draw60scan.mjs; the dev server the probe asked was stopped after
+  the run.
+- Not tested in Firefox or Safari.
+
 ## Unreleased: "Show mine" offers common stacks, task 71, 2026-12-25
 
 On a phone the hint of "Show mine" squeezed the first page to a strip: the narrow rule of the hero reset the headline,

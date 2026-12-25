@@ -38,20 +38,18 @@ function answerKey(products, version) {
  * What a change did, from the state before and after: how many findings can
  * wait longer (later), how many got more urgent (sooner), how many are gone,
  * how many are new and how many moved from the sure findings to "check by
- * hand" (toHand). A finding is matched by its system and its CVE, and
- * the words count these pairs, as the counters do.
+ * hand" (toHand). The words count CVEs once, as the line and the counters do
+ * (task 73): a CVE on two systems stands once, by its most urgent row. A CVE
+ * that left the sure findings for "check by hand" is not gone: it still
+ * stands, and the line says "need a check by hand now" (task 60) - while it
+ * stands certain anywhere, it stays certain.
  */
 export function effect(before, after) {
-  const wasRows = (before && before.findings) || [];
-  const nowRows = (after && after.findings) || [];
-  const nowHandRows = (after && after.unsure) || [];
-  const was = keyed(wasRows);
-  const now = keyed(nowRows);
-  // The words count findings, a CVE on a system, as the line and the counters
-  // beside them do: 866 CVEs in the systems of a new drawing are 866 new ones.
-  // A CVE that left the sure findings for "check by hand" is not gone: it
-  // still stands, and the line says "need a check by hand now" (task 60).
-  const nowHand = keyed(nowHandRows);
+  const was = byCve((before && before.findings) || []);
+  const now = byCve((after && after.findings) || []);
+  const nowHand = byCve((after && after.unsure) || []);
+  // A CVE new to the sure findings is one CVE, wherever it stands; the one it
+  // stood beside in "check by hand" is not a second one.
   let fresh = 0;
   for (const key of now.keys()) if (!was.has(key)) fresh += 1;
   let gone = 0;
@@ -111,9 +109,21 @@ function prioRank(value) {
   return rank === undefined ? 5 : rank;
 }
 
-function keyed(findings) {
+// The rows of a list by CVE: one row per CVE, the most urgent of them (the
+// priority leads, then the shorter deadline). Every number a person sees
+// counts a CVE once (task 73), by this row; the lists keep one row per system.
+function byCve(findings) {
   const map = new Map();
-  for (const row of findings || []) map.set(row.system + '\u0000' + row.cve, row);
+  for (const row of findings || []) {
+    const own = map.get(row.cve);
+    if (
+      !own ||
+      prioRank(row.priority) < prioRank(own.priority) ||
+      (prioRank(row.priority) === prioRank(own.priority) && dayRank(row.days) < dayRank(own.days))
+    ) {
+      map.set(row.cve, row);
+    }
+  }
   return map;
 }
 
@@ -356,15 +366,37 @@ export function createStore({
   }
 
   function summarize(info, findings, unsure, notAffected) {
+    // Every number a person sees counts a CVE once (task 73): the certain ones
+    // by their most urgent row, and the ones to check by hand only when no
+    // system holds them as certain - a CVE certain in one system and to check
+    // in another counts as certain only. The lists keep one row per system.
+    const sureByCve = byCve(findings);
+    const handByCve = new Map();
+    for (const row of unsure) {
+      if (sureByCve.has(row.cve)) continue;
+      const own = handByCve.get(row.cve);
+      if (
+        !own ||
+        prioRank(row.priority) < prioRank(own.priority) ||
+        (prioRank(row.priority) === prioRank(own.priority) && dayRank(row.days) < dayRank(own.days))
+      ) {
+        handByCve.set(row.cve, row);
+      }
+    }
     // The ones to check by hand, by priority, and how many systems carry a
     // P1+ or P1 to check (task 60).
     const hand = { p1plus: 0, p1: 0, rest: 0, systems: 0 };
     const handUrgent = new Set();
     for (const row of unsure) {
+      // the rows of a CVE that stands certain anywhere are not the hand's
+      if (sureByCve.has(row.cve)) continue;
+      if (row.priority === 'P1+') handUrgent.add(row.system);
+      else if (row.priority === 'P1') handUrgent.add(row.system);
+    }
+    for (const row of handByCve.values()) {
       if (row.priority === 'P1+') hand.p1plus += 1;
       else if (row.priority === 'P1') hand.p1 += 1;
       else hand.rest += 1;
-      if (row.priority === 'P1+' || row.priority === 'P1') handUrgent.add(row.system);
     }
     hand.systems = handUrgent.size;
     const out = {
@@ -373,16 +405,20 @@ export function createStore({
       days60: 0,
       daysNull: 0,
       triage: 0,
-      unsure: unsure.length,
+      // the number of the "check by hand" counter: the CVEs to check once,
+      // never the rows of the list beside them (task 73)
+      unsure: handByCve.size,
       hand,
       estimated: 0,
       not_affected: notAffected,
       without_products: withoutProducts === null ? 0 : withoutProducts,
       systems: { waiting: 0, ok: 0, no_product: 0, unknown_product: 0, too_many: 0, failed: 0 },
-      // The count of the line and of the counters: one CVE on two systems is
-      // counted twice here, as the counters count it, so the number in the
-      // line and the sum of the counters are the same (task 60).
-      cves: findings.length,
+      // The count of the line and of the counters: a CVE on two systems stands
+      // once here, as the counters count it, so the number in the line and the
+      // sum of the counters are the same (task 73). The triage and estimated
+      // counts stand beside them and are not numbers a person reads; they
+      // count the rows as they always did.
+      cves: sureByCve.size,
       p1plus: 0,
       p1: 0,
       p2: 0,
@@ -394,12 +430,14 @@ export function createStore({
       if (out.systems[entry.state] !== undefined) out.systems[entry.state] += 1;
     }
     for (const row of findings) {
+      if (row.triage) out.triage += 1;
+      if (row.estimated && row.estimated.length) out.estimated += 1;
+    }
+    for (const row of sureByCve.values()) {
       if (row.days === 3) out.days3 += 1;
       else if (row.days === 14) out.days14 += 1;
       else if (row.days === 60) out.days60 += 1;
       else if (row.days === null) out.daysNull += 1;
-      if (row.triage) out.triage += 1;
-      if (row.estimated && row.estimated.length) out.estimated += 1;
       const slot = { 'P1+': 'p1plus', P1: 'p1', P2: 'p2', P3: 'p3', P4: 'p4' }[row.priority];
       if (slot) out[slot] += 1;
       else out.unscored += 1;
