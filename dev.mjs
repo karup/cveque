@@ -6,6 +6,11 @@
 //   node dev.mjs --mock=slow     the data with a delay, to see the loading state
 //   node dev.mjs --mock=error    the data that fails every ask (500)
 //   node dev.mjs --mock=no_data  no index.json yet (404), like a set still loading
+//   node dev.mjs --mock --built-at=<ISO>
+//                                the same, but built_at in the served index is
+//                                this value (task 70): the data has an age of
+//                                its own, so a check does not depend on the day
+//                                it runs. CVEQUE_BUILT_AT works the same.
 //
 // With CVEQUE_EXPORT set, /data/ serves that folder of real export files
 // instead of the mock set. The page reads the data in its worker
@@ -140,13 +145,14 @@ export function createDevServer(options = {}) {
     exportDir = null,
     root = REPO,
     record = false,
+    builtAt = null,
   } = options;
   const site = path.join(root, 'site');
   const data = createDataSource(root, exportDir, mock);
   // the request log for the end-to-end proof: every ask the server sees, the
   // page's and the worker's alike, is kept here and read at /__recorded. It is
   // opt-in so an ordinary dev server does not keep a log.
-  const ctx = { site, root, mock, mockMode, data, requests: record ? [] : null };
+  const ctx = { site, root, mock, mockMode, data, builtAt, requests: record ? [] : null };
 
   const server = http.createServer((req, res) => {
     respond(req, res, ctx).catch((err) => {
@@ -233,11 +239,15 @@ async function serveData(req, res, ctx, rel) {
     sendJson(res, 404, { error: { code: 'not_found', message: 'not found' } });
     return;
   }
-  const bytes = data.get(name);
-  if (bytes === null) {
+  const held = data.get(name);
+  if (held === null) {
     sendJson(res, 404, { error: { code: 'not_found', message: 'not found' } });
     return;
   }
+  // The build date is a value of the test server (task 70): it replaces only
+  // built_at in the index it serves, so no result of a check depends on the
+  // day it runs. A plain dev server (no builtAt) serves the set as it is.
+  const bytes = name === 'index.json' && ctx.builtAt ? withBuiltAt(held, ctx.builtAt) : held;
   const headers = {
     'content-type': MIME[path.extname(name).toLowerCase()] ?? 'application/octet-stream',
     'content-length': bytes.length,
@@ -294,10 +304,23 @@ function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+// The index with its built_at replaced by the given value, as UTF-8 bytes. The
+// index is not a hashed file and no answer verifies its own bytes, so re-serialing
+// it with one field changed is safe; a set that cannot be read is served as it is.
+function withBuiltAt(bytes, builtAt) {
+  try {
+    const index = JSON.parse(Buffer.from(bytes).toString('utf8'));
+    index.built_at = builtAt;
+    return Buffer.from(JSON.stringify(index), 'utf8');
+  } catch {
+    return bytes;
+  }
+}
+
 // --- command line ----------------------------------------------------
 
 function parseArgs(argv) {
-  const options = { mock: false, mockMode: null, port: 5173 };
+  const options = { mock: false, mockMode: null, port: 5173, builtAt: null };
   for (const arg of argv) {
     if (arg === '--mock') options.mock = true;
     else if (arg.startsWith('--mock=')) {
@@ -311,6 +334,7 @@ function parseArgs(argv) {
         process.exit(2);
       }
     } else if (arg.startsWith('--port=')) options.port = Number(arg.slice('--port='.length));
+    else if (arg.startsWith('--built-at=')) options.builtAt = arg.slice('--built-at='.length);
     else {
       console.error('unknown argument: ' + arg);
       process.exit(2);
@@ -326,10 +350,13 @@ if (invokedDirectly) {
   const options = parseArgs(process.argv.slice(2));
   // CVEQUE_EXPORT, when set, points /data/ at a folder of real export files
   // instead of the packed mock set. CVEQUE_DEV_RECORD keeps a log of every ask
-  // for the end-to-end request proof.
+  // for the end-to-end request proof. CVEQUE_BUILT_AT (or --built-at=) replaces
+  // only built_at in the served index, so the test server's data has an age of
+  // its own (task 70); a plain dev server stays as it is.
   const exportDir = process.env.CVEQUE_EXPORT || null;
   const record = process.env.CVEQUE_DEV_RECORD === '1';
-  const server = createDevServer({ ...options, exportDir, record });
+  const builtAt = options.builtAt || process.env.CVEQUE_BUILT_AT || null;
+  const server = createDevServer({ ...options, exportDir, record, builtAt });
   server.listen(options.port, '127.0.0.1', () => {
     const mode = options.mock ? 'mock' + (options.mockMode ? '=' + options.mockMode : '') : 'plain';
     console.log(

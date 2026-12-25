@@ -55,9 +55,10 @@ export function buildSample() {
 
 /**
  * A hand-made finding with every field set, so a test changes only what it
- * cares about. The shape is the one of task 18b: kev, sighted, automatable,
- * impact, estimated, network, weakness, account, epss. The defaults are a
- * whole finding with nothing estimated.
+ * cares about. The shape is the one of task 18b, plus the public exploit of
+ * task 69: kev, sighted, automatable, impact, estimated, network, weakness,
+ * account, exploit, epss. The defaults are a whole finding with nothing
+ * estimated and the exploit unknown.
  */
 export function makeFinding(system, over = {}) {
   return {
@@ -71,6 +72,7 @@ export function makeFinding(system, over = {}) {
     network: true,
     weakness: null,
     account: 'none',
+    exploit: null,
     epss: 0.1,
     ...over,
   };

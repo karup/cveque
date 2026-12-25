@@ -132,6 +132,8 @@ function unknownFinding(system, cve, result) {
     network: null,
     weakness: null,
     account: null,
+    // the public exploit of task 69: unknown here, and never in estimated
+    exploit: null,
     epss: result && result.epss ? result.epss.score : null,
   };
 }
@@ -153,6 +155,9 @@ function findingOf(system, cve, result) {
     network: facts.network,
     weakness: facts.weakness,
     account: null,
+    // carried through to the row (task 69): true or null, and estimated never
+    // names it; the label is the only thing that reads it
+    exploit: facts.exploit === true ? true : null,
     epss: result.epss ? result.epss.score : null,
     priority: result.priority || null,
   };

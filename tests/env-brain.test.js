@@ -98,6 +98,26 @@ test('sighted instead of kev gives the same row', () => {
   }
 });
 
+test('the judge carries the public exploit through and never uses it (task 69)', () => {
+  const net = add(emptyDrawing(), 'internet');
+  const target = add(net.drawing, 'postgres');
+  const drawing = connect(target.drawing, net.id, target.id).drawing;
+  const whole = { kev: true, automatable: true, impact: 'total', network: true };
+  const plain = judge(drawing, [makeFinding(target.id, { ...whole })], knowledge)[0];
+  const carried = judge(drawing, [makeFinding(target.id, { ...whole, exploit: true })], knowledge)[0];
+  // the fact rides to the row: true when known, null when unknown, never
+  // false; and no rule, deadline, count or reason moves beside it
+  assert.equal(carried.exploit, true);
+  assert.equal(plain.exploit, null, 'unknown stays null, never false');
+  assert.equal(carried.days, plain.days);
+  assert.equal(carried.triage, plain.triage);
+  assert.equal(carried.priority, plain.priority);
+  assert.equal(carried.attacked, plain.attacked);
+  assert.deepEqual(carried.estimated, plain.estimated);
+  assert.deepEqual(carried.reasons, plain.reasons);
+  assert.ok(!carried.estimated.includes('exploit'), 'estimated never names it');
+});
+
 test('EPSS 0.99 changes no deadline', () => {
   const net = add(emptyDrawing(), 'internet');
   const target = add(net.drawing, 'postgres');

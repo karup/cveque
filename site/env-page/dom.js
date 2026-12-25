@@ -50,6 +50,28 @@ export function plural(n, word) {
   return n + ' ' + word + (n === 1 ? '' : 's');
 }
 
+// --- the "Public exploit" label (task 69) ---------------------------------
+//
+// One function for every list: the quiet label beside a CVE that a public
+// exploit exists for. It is a fact beside the priority, never a rule: it
+// changes no priority, no order, no count and no deadline. An attacked CVE
+// (P1+) has a stronger word already, so a P1+ row never carries it; a row
+// whose exploit is not known (null) carries nothing, and "no exploit" is
+// never written. The CVE panel says the fact in its own line instead.
+
+// Whether a row shows the label: the exploit is known (true) and the row is
+// not P1+. Pure, so the tests hold it.
+export function hasExploitTag(exploit, priority) {
+  return exploit === true && priority !== 'P1+';
+}
+
+// The label itself: plain text, no icon, no title attribute. null when the
+// row shows none, so the caller appends nothing.
+export function exploitTag(exploit, priority) {
+  if (!hasExploitTag(exploit, priority)) return null;
+  return el('span', 'tag-exploit', 'Public exploit');
+}
+
 // The quiet second sentence of the advised version (task 64), as the lists and
 // the drawing card show it. ownText (site/version-text.js) is the one place the
 // words are worked out; this only puts them on the page. The urgent clause,

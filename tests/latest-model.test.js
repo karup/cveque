@@ -193,6 +193,16 @@ test('a row in words: the can null shows nothing in its place', () => {
   assert.equal(unscored.whyText.includes('severity not rated yet.'), true);
 });
 
+test('a row carries the public exploit as a fact, and only as one (task 69)', () => {
+  assert.equal(rowModel(row({ exploit: true })).exploit, true);
+  // missing in old files, or null: false, and the label function decides
+  // where the label stands from there
+  assert.equal(rowModel(row()).exploit, false);
+  assert.equal(rowModel(row({ exploit: null })).exploit, false);
+  // the model never lets the fact reach the words of the row
+  assert.equal(rowModel(row({ exploit: true })).whyText, rowModel(row()).whyText);
+});
+
 test('a row without a kind or a way says so, and a library counts its packages', () => {
   const m = rowModel(row({ kind: null, way: 'nowhere', packages: [], packages_total: 0 }));
   assert.equal(m.isLib, false);

@@ -256,6 +256,9 @@ export function rowModel(t, since, year) {
     descText: description(t),
     epss: Number(t.epss),
     cvss: t.cvss == null ? null : Number(t.cvss),
+    // the public exploit of task 69, carried from the row: true or false,
+    // and the label function decides where it stands
+    exploit: t.exploit === true,
   };
 }
 

@@ -6,7 +6,7 @@
 
 import { extractCves } from '../logic.js';
 import { createPlot } from './plot.js';
-import { rowIconNode, SVG_NS } from '../env-page/dom.js';
+import { rowIconNode, SVG_NS, exploitTag } from '../env-page/dom.js';
 import { logoForName } from '../env-page/icons.js';
 import {
   PERIODS,
@@ -386,6 +386,10 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onGoLis
     product.className = 'lt-product';
     product.textContent = model.name;
     nm.append(id, product, tag);
+    // the quiet "Public exploit" label (task 69), beside the priority; on a
+    // P1+ row the attacked word stands alone
+    const exploit = exploitTag(model.exploit, model.priority);
+    if (exploit) nm.append(exploit);
     const doLine = document.createElement('span');
     doLine.className = 'lt-do';
     // what attackers can do and, when CISA listed an old CVE inside the

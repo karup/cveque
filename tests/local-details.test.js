@@ -61,8 +61,12 @@ const ENTRY_NOSCORE = {
   product: null,
 };
 
-async function fixture() {
-  const scores = buildScores(ROWS);
+async function fixture({ pokeExploit = false } = {}) {
+  // pokeExploit stands the public-exploit bit (task 69) on the KEV row
+  const rows = ROWS.map((r) =>
+    pokeExploit && r.number === 10000 ? { ...r, flags: r.flags | 512 } : r
+  );
+  const scores = buildScores(rows);
   const part = buildCvePart([ENTRY_KEV, ENTRY_NOSCORE]);
   const names = buildNames([0, NO_NAME]);
   const weakness = buildWeakness([787, 0]);
@@ -98,7 +102,7 @@ async function fixture() {
   const files = createDataFiles({ fetch: server.fetch, baseUrl: BASE });
   const loadedIndex = await files.loadIndex();
   const table = parseScores(await files.getFile(scoresName));
-  return { files, index: loadedIndex, table, server, scoresName, partName };
+  return { files, index: loadedIndex, table, server, scoresName, partName, weakness };
 }
 
 test('a single CVE answers as GET /cves/{id} as far as the files hold it', async () => {
@@ -128,6 +132,20 @@ test('a single CVE answers as GET /cves/{id} as far as the files hold it', async
     description: 'A flaw in the BIG-IP configuration utility.',
     modified: null,
   });
+});
+
+test('the detail facts carry the public exploit as their last key (task 69)', async () => {
+  const { files, index, table, weakness } = await fixture({ pokeExploit: true });
+  // the row with the bit: facts.exploit true, the last key
+  const detail = await getDetails(files, index, table, 'CVE-2026-10000', { facts: true, weakness });
+  assert.equal(detail.facts.exploit, true);
+  assert.equal(Object.keys(detail.facts).at(-1), 'exploit');
+  // the row without the bit: null, never false
+  const plain = await getDetails(files, index, table, 'CVE-2026-10001', { facts: true, weakness });
+  assert.equal(plain.facts.exploit, null);
+  // without the facts ask, no facts key at all, as today
+  const quiet = await getDetails(files, index, table, 'CVE-2026-10000');
+  assert.equal(quiet.facts, undefined);
 });
 
 test('the c/ part fills what a list leaves null, and modified is the one missing field', async () => {

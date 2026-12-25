@@ -7,7 +7,7 @@
 import { createLocalApi } from './local.js';
 import { LOAD_FAILED_LINE } from './local/errors.js';
 import { startLoadBar } from './load-bar.js';
-import { toast } from './env-page/dom.js';
+import { toast, exploitTag, hasExploitTag } from './env-page/dom.js';
 import { startEnvPage } from './env-page/page.js';
 import { startLatestPage } from './latest/page.js';
 import { startComparePage } from './compare/page.js';
@@ -20,6 +20,7 @@ import { PRIVACY_NOTE } from './privacy.js';
 import { toFile, fromFile, environmentFileName } from './env/files.js';
 import { buildViewFile, readViewFile, isViewFile, viewFileName } from './viewfile.js';
 import { viewLimitsOf, limitsDiffer, limitsLine, askQuestion } from './view-limits.js';
+import { staleNotice, dateLine } from './stale.js';
 import { tableText } from './table-text.js';
 import { findingsTable } from './export.js';
 import {
@@ -218,6 +219,17 @@ function writeSettings() {
 
 // --- banners and states ----------------------------------------------
 
+// The notice about old data is a state, not a message (task 70): it stands
+// while the data of the visit is old (state.meta.stale). A message (an error,
+// "Ranking …") may stand in front of it; when that message goes, the notice
+// stands again. A new boot() with fresh data takes it away. The words are the
+// pure ones of site/stale.js; the day is app.js's fmtDate.
+let staleAlertRead = false;
+
+function staleText() {
+  return staleNotice(state.meta, fmtDate);
+}
+
 function showBanner(text, options = {}) {
   const banner = $('banner');
   $('banner-text').textContent = text;
@@ -230,7 +242,32 @@ function showBanner(text, options = {}) {
   banner.hidden = false;
 }
 
+// The old-data notice stands. The first time in a load it is read out
+// (role="alert"); when it returns after a message it is not read again, so the
+// alert is read once per load and never again each time it comes back.
+function showStaleNotice() {
+  const text = staleText();
+  if (!text) return false;
+  const first = !staleAlertRead;
+  staleAlertRead = true;
+  showBanner(text, { alert: first });
+  return true;
+}
+
+// A message goes. The old-data notice stands again while the data is old; with
+// no old data the banner goes away.
 function hideBanner() {
+  if (!showStaleNotice()) {
+    $('banner').hidden = true;
+    $('banner-retry').hidden = true;
+    state.retry = null;
+  }
+}
+
+// A new load clears the banner completely, and the alert of the old-data notice
+// is read out once more in this load.
+function clearBanner() {
+  staleAlertRead = false;
   $('banner').hidden = true;
   $('banner-retry').hidden = true;
   state.retry = null;
@@ -248,7 +285,9 @@ function reachSentence(err) {
 let noDataTimer = null;
 
 async function boot() {
-  hideBanner();
+  // a new load clears the banner completely: the old-data state is read again
+  // from the new meta below, and its alert is read once more in this load
+  clearBanner();
   clearTimeout(noDataTimer);
   let health;
   try {
@@ -284,15 +323,17 @@ async function boot() {
   }
   state.meta = meta;
   $('notice').textContent = meta.notice ?? '';
-  const dateText = meta.built_at ? 'Data from ' + fmtDate(meta.built_at) : '';
+  // the date line says the data is old in words, so the environment and the
+  // compare, which hide the banner, still tell it (task 70)
+  const dateText = dateLine(meta, fmtDate);
   // the date goes through the bar: while its words stand, the date waits for
   // the end (site/load-bar.js)
   loadBar.setDate(dateText);
   const footDate = $('data-from-foot');
   if (footDate) footDate.textContent = dateText;
-  if (meta.stale) {
-    showBanner('The data is from ' + fmtDate(meta.built_at) + ' and is older than 48 hours.', { alert: true });
-  }
+  // the old-data notice is a state: it stands while the data is old and
+  // returns when a message goes (task 70)
+  if (meta.stale) showStaleNotice();
   syncThresholdControls();
   return meta;
 }
@@ -1362,6 +1403,10 @@ function buildRow(row) {
 
   const id = el('th', 'c-id', row.cve);
   id.scope = 'row';
+  // the quiet "Public exploit" label (task 69) beside the CVE id: the facts of
+  // the row carry the bit, and the label function decides where it stands
+  const exploit = exploitTag(row.facts && row.facts.exploit, row.priority);
+  if (exploit) id.append(exploit);
   tr.append(id);
 
   const vendor = el('td', 'c-v');
@@ -1386,7 +1431,12 @@ function buildRow(row) {
   const cell = el('td', 'c-x');
   const button = el('button', 'x');
   button.type = 'button';
-  button.setAttribute('aria-label', 'Details for ' + row.cve);
+  // the name is written by hand, so it carries the label too (task 69):
+  // "Details for CVE-…, public exploit" when the row shows the label
+  button.setAttribute(
+    'aria-label',
+    'Details for ' + row.cve + (hasExploitTag(row.facts && row.facts.exploit, row.priority) ? ', public exploit' : '')
+  );
   button.setAttribute('aria-haspopup', 'dialog');
   button.dataset.focusKey = 'row-' + row.cve;
   button.append(chevron());
@@ -1471,6 +1521,25 @@ function exportRows() {
   return filteredSorted();
 }
 
+// The JSON file holds the rows as the list has always written them (task 69:
+// the CSV and JSON exports are unchanged). The worker now carries the facts
+// in every row, so the file is written from this projection and the facts
+// stay out of it, as they always did.
+function jsonRow(r) {
+  return {
+    cve: r.cve,
+    priority: r.priority,
+    reason: r.reason,
+    status: r.status,
+    cvss: r.cvss,
+    epss: r.epss,
+    kev: r.kev,
+    vendor: r.vendor,
+    product: r.product,
+    published: r.published === undefined ? null : r.published,
+  };
+}
+
 function wireExports() {
   $('copy-csv-btn').addEventListener('click', async () => {
     const csv = toCsv(exportRows());
@@ -1486,7 +1555,7 @@ function wireExports() {
     announce('CSV download started.');
   });
   $('download-json-btn').addEventListener('click', () => {
-    download('cveque.json', JSON.stringify(exportRows(), null, 2), 'application/json');
+    download('cveque.json', JSON.stringify(exportRows().map(jsonRow), null, 2), 'application/json');
     announce('JSON download started.');
   });
   $('prev-page').addEventListener('click', () => goPage(-1, 'prev-page'));

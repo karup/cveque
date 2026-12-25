@@ -4,7 +4,7 @@
 // points as the rows of the first page. The axes come from
 // site/compare/model.js.
 
-import { el, iconNode, glyph, fmtDate, fmtInt } from '../env-page/dom.js';
+import { el, iconNode, glyph, fmtDate, fmtInt, exploitTag } from '../env-page/dom.js';
 import { builtInAxes, comparePoints, offeredAxes, tickMarks, axisScale, headlineParts, DEADLINE_WORDS, PRIORITY_ORDER } from './model.js';
 import { specialReason, OFFLINE_LINE } from '../words.js';
 import { pct, LEGEND, exportRow } from '../latest/model.js';
@@ -110,6 +110,8 @@ export function startComparePage({ env, lineIcons, onSay, getWorld, worldIcon })
         reason: t.kev_added ? 'attackers use it' : '',
         can: t.can ? 'Attackers can ' + t.can : '',
         hand: could,
+        // the public exploit of task 69, as the overview row carries it
+        exploit: t.exploit === true,
         result: {
           epss: { score: t.epss },
           cvss: t.cvss == null ? null : { score: t.cvss },
@@ -157,6 +159,8 @@ export function startComparePage({ env, lineIcons, onSay, getWorld, worldIcon })
         reason: hand ? 'check by hand' : specialReason(r),
         can: canSentence((st.byCve.get(r.cve) || {}).facts, st.does),
         hand: !!hand,
+        // the public exploit of task 69, carried by the judged finding
+        exploit: r.exploit === true,
         result: {
           epss: known.epss || null,
           cvss: known.cvss || null,
@@ -386,6 +390,11 @@ export function startComparePage({ env, lineIcons, onSay, getWorld, worldIcon })
       chip.append(glyph(PRIORITY_SIGN[p.priority] ? PRIORITY_SIGN[p.priority][0] : 'none'));
       chip.append(el('b', null, p.priority || 'not rated yet'));
       nameLine.append(chip);
+      // the quiet "Public exploit" label (task 69), beside the priority; a P1+
+      // row has the attacked word alone, and the row wraps when there is no
+      // room (styles.css), never pushing the id or the chip out
+      const exploit = exploitTag(p.exploit, p.priority);
+      if (exploit) nameLine.append(exploit);
       mid.append(nameLine);
       // the second text line: what attackers can do, and when the record has
       // no words for the flaw, the reason special to it ("attackers use it").

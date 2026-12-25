@@ -9,7 +9,7 @@ import { createScene, springStep } from './scene.js';
 import { createTiles } from './tiles.js';
 import { createDock } from './dock.js';
 import { createDrag } from './drag.js';
-import { el, iconNode, glyph, ownSentence, fmtInt } from './dom.js';
+import { el, iconNode, glyph, ownSentence, fmtInt, exploitTag } from './dom.js';
 import { pct } from '../latest/model.js';
 import { productsOf } from './could.js';
 import { sourceOf } from './options.js';
@@ -613,6 +613,8 @@ export function createMap(ctx) {
 
   // One CVE of a list on this page: its place, its sign, the id, one quiet line
   // and the chance. A press opens the panel. opts: {rank, where, note, open}.
+  // The rows are findings (they carry exploit) or world rows (the overview
+  // entry carries it), so one read serves both (task 69).
   function cveRowNode(row, opts) {
     const li = el('li');
     const btn = el('button', 'map-first-row');
@@ -624,7 +626,13 @@ export function createMap(ctx) {
     sign.setAttribute('aria-hidden', 'true');
     sign.append(glyph(PRIORITY_GLYPH[row.priority] || 'none'));
     const mid = el('span', 'map-first-mid');
-    mid.append(el('b', null, row.cve));
+    // the id and the quiet "Public exploit" label on one line: the label wraps
+    // under the id when there is no room, and never pushes the id out
+    const idLine = el('span', 'map-first-idline');
+    idLine.append(el('b', null, row.cve));
+    const exploit = exploitTag(row.exploit, row.priority);
+    if (exploit) idLine.append(exploit);
+    mid.append(idLine);
     if (opts.where) mid.append(el('span', null, opts.where));
     btn.append(sign, el('span', 'visually-hidden', row.priority || 'not rated yet'), mid);
     const pc = el('span', 'map-first-pc', pct(row.epss));

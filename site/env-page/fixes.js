@@ -12,7 +12,7 @@
 //
 // A row opens its CVE in the panel of the page (site/cve-panel.js).
 
-import { el, glyph, iconNode, plural, ownSentence } from './dom.js';
+import { el, glyph, iconNode, plural, ownSentence, exploitTag } from './dom.js';
 import { judge, inOrder } from '../env/brain.js';
 import { INTERNET } from '../env/graph.js';
 import { updateText, repairsText } from '../version-text.js';
@@ -244,7 +244,11 @@ export function createFixes(ctx) {
       btn.type = 'button';
       btn.setAttribute('aria-haspopup', 'dialog');
       btn.dataset.focusKey = 'could-list-' + row.cve;
-      btn.append(prioritySign(row.priority), el('span', 'fix-cve-id', row.cve), el('span', 'fix-cve-reason', row.name));
+      // the world row carries the public exploit of task 69 as it stands
+      const idSpan = el('span', 'fix-cve-id', row.cve);
+      const exploit = exploitTag(row.exploit, row.priority);
+      if (exploit) idSpan.append(exploit);
+      btn.append(prioritySign(row.priority), idSpan, el('span', 'fix-cve-reason', row.name));
       btn.append(el('span', 'fix-cve-days', pct(row.epss) + ' likely'), el('span', 'fix-cve-pr', row.priority));
       btn.addEventListener('click', () => ctx.openWorldCve(row));
       li.append(btn);
@@ -272,7 +276,13 @@ export function createFixes(ctx) {
     btn.setAttribute('aria-haspopup', 'dialog');
     btn.dataset.focusKey = 'cve-' + row.system + '-' + row.cve;
     btn.append(prioritySign(row.priority));
-    btn.append(el('span', 'fix-cve-id', row.cve));
+    // the id and the quiet "Public exploit" label (task 69) on one span: the
+    // label wraps under the id when there is no room, never pushing the id or
+    // the priority out
+    const idSpan = el('span', 'fix-cve-id', row.cve);
+    const exploit = exploitTag(row.exploit, row.priority);
+    if (exploit) idSpan.append(exploit);
+    btn.append(idSpan);
     if (hand) {
       // the system's name above the doubt, so a row of the shared "Check by
       // hand" list says where its CVE is (task 60)

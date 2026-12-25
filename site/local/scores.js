@@ -2,10 +2,11 @@
 // each, in the order of the id as TEXT ("CVE-2002-20002" before
 // "CVE-2002-2001"), so a binary search compares the rebuilt id as text. The
 // eight columns, the delta encoding, the flag bits (with bit 256 "awaiting
-// analysis"), the exact EPSS and the ranking are exactly as
-// tasks/data-40/format-2.md describes them. names.bin, weakness.bin and the
-// scores share the columnar format and the format number 2. Nothing here
-// invents a rule; the cases and the recorded library answers are the proof.
+// analysis" and bit 512 "public exploit"), the exact EPSS and the ranking are
+// exactly as tasks/data-40/format-2.md describes them. names.bin, weakness.bin
+// and the scores share the columnar format and the format number 2. Nothing
+// here invents a rule; the cases and the recorded library answers are the
+// proof.
 
 import { LocalError, ERROR_CODES } from './errors.js';
 import {
@@ -24,7 +25,9 @@ const NO_EPSS = 0xffffffff; // epss100000: no EPSS score
 const NO_PERCENTILE = 0xffff; // percentile10000: no percentile
 const NO_NAME = 0xffffffff; // names.bin: neither vendor nor product known
 
-// The flag bits of scores.bin. Bit 256 is the format-2 "awaiting analysis".
+// The flag bits of scores.bin. Bit 256 is the format-2 "awaiting analysis"
+// and bit 512 the "public exploit" of task 69; old files never hold it. It
+// stands with every other bit and changes no priority, no order, no count.
 export const FLAGS = Object.freeze({
   KEV: 1,
   AUTOMATABLE: 2,
@@ -35,6 +38,7 @@ export const FLAGS = Object.freeze({
   REJECTED: 64,
   NO_SCORE: 128,
   AWAITING: 256,
+  EXPLOIT: 512,
 });
 
 // The id the contract accepts, the same shape site/logic.js reads out of text.
@@ -284,6 +288,9 @@ export class ScoreTable {
       rejected: !!(flags & FLAGS.REJECTED),
       noScore: !!(flags & FLAGS.NO_SCORE),
       awaiting: !!(flags & FLAGS.AWAITING),
+      // the "public exploit" bit (task 69): a fact beside the priority, never
+      // a rule; old files never hold the bit, so it is false there
+      exploit: !!(flags & FLAGS.EXPLOIT),
       status: flags & FLAGS.REJECTED ? 'rejected' : flags & FLAGS.AWAITING ? 'awaiting analysis' : 'ok',
     };
   }
@@ -415,7 +422,9 @@ const EMPTY_SUMMARY = Object.freeze({
 /**
  * The CISA facts of one row, from its flag bits and the CWE of weakness.bin.
  * null for a rejected CVE (the caller gives that), and weakness is null when
- * the weakness file was not read or the CVE names none.
+ * the weakness file was not read or the CVE names none. The last key, exploit
+ * (task 69), is true when the public-exploit bit stands and null when it does
+ * not: never false, and never a rule. estimated never names it.
  */
 function factsOf(row, weakness) {
   const estimated = [];
@@ -429,6 +438,7 @@ function factsOf(row, weakness) {
     estimated,
     network: row.network,
     weakness: cwe ? 'CWE-' + cwe : null,
+    exploit: row.exploit ? true : null,
   };
 }
 

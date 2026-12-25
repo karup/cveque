@@ -277,6 +277,7 @@ test('scoreList answers in the exact form of POST /score', () => {
     estimated: ['automatable', 'impact'],
     network: true,
     weakness: 'CWE-787',
+    exploit: null,
   });
   // the P3 row, with its names and exact epss
   const a = answer.results[1];
@@ -285,7 +286,7 @@ test('scoreList answers in the exact form of POST /score', () => {
   assert.deepEqual(a.epss, { score: 0.3, percentile: 0.25 });
   assert.equal(a.vendor, null); // row 2 has no name
   assert.equal(a.product, null);
-  assert.deepEqual(a.facts, { kev: false, automatable: false, impact: 'partial', estimated: [], network: false, weakness: null });
+  assert.deepEqual(a.facts, { kev: false, automatable: false, impact: 'partial', estimated: [], network: false, weakness: null, exploit: null });
   // the unknown one, word for word as the library gives it
   const unknown = answer.results[2];
   assert.deepEqual(unknown, {
@@ -332,6 +333,7 @@ test('the facts are null for rejected and unknown, and the weakness comes from t
     estimated: [],
     network: false,
     weakness: 'CWE-89',
+    exploit: null,
   });
   // the no-score row is not rejected, so it gets facts too; its weakness is 0
   assert.deepEqual(answer.results[1].facts, {
@@ -341,9 +343,72 @@ test('the facts are null for rejected and unknown, and the weakness comes from t
     estimated: [],
     network: false,
     weakness: null,
+    exploit: null,
   });
   // the unknown one gets null facts
   assert.equal(answer.results[2].facts, null);
+});
+
+test('the public exploit bit reads as a fact, alone and with others (task 69)', () => {
+  assert.equal(FLAGS.EXPLOIT, 512, 'the bit the task names');
+  const rows = [
+    // the bit alone, on a P2 row: severe, not likely
+    { year: 2026, number: 1, priority: 2, cvss10: 65, cvssVersion: 31, epss100000: 508, percentile10000: 100, flags: FLAGS.EXPLOIT },
+    // the bit with every other fact bit: it stands with all of them
+    { year: 2026, number: 2, priority: 0, cvss10: 98, cvssVersion: 31, epss100000: NO_EPSS, percentile10000: NO_PERCENTILE, flags: FLAGS.KEV | FLAGS.AUTOMATABLE | FLAGS.IMPACT_TOTAL | FLAGS.NETWORK | FLAGS.EXPLOIT },
+    // an old file without the bit: false, never an error
+    { year: 2026, number: 3, priority: 2, cvss10: 70, cvssVersion: 31, epss100000: 1000, percentile10000: 200, flags: 0 },
+    // a rejected row with the bit: it keeps no facts, as today
+    { year: 2026, number: 4, priority: 255, cvss10: 0, cvssVersion: 0, epss100000: NO_EPSS, percentile10000: NO_PERCENTILE, flags: FLAGS.REJECTED | FLAGS.NO_SCORE | FLAGS.EXPLOIT },
+  ];
+  const t = parseScores(buildScores(rows));
+  // the row field reads the bit
+  assert.equal(t.findById('CVE-2026-0001').exploit, true);
+  assert.equal(t.findById('CVE-2026-0002').exploit, true);
+  assert.equal(t.findById('CVE-2026-0003').exploit, false);
+  // the facts carry it as their last key: true, or null when the bit does not
+  // stand; never false, and never a rule
+  const answer = scoreList(t, ['CVE-2026-0001', 'CVE-2026-0002', 'CVE-2026-0003', 'CVE-2026-0004'], { facts: true });
+  assert.equal(answer.results[0].facts.exploit, true);
+  assert.equal(answer.results[1].facts.exploit, true);
+  assert.equal(answer.results[2].facts.exploit, null);
+  assert.equal(answer.results[3].facts, null, 'a rejected row keeps no facts');
+  assert.equal(Object.keys(answer.results[0].facts).at(-1), 'exploit', 'the last key, as the task says');
+  // estimated never names the exploit
+  assert.ok(!answer.results[0].facts.estimated.includes('exploit'));
+  assert.ok(!answer.results[1].facts.estimated.includes('exploit'));
+});
+
+test('the bit changes no order and no count (task 69)', () => {
+  const base = [
+    { year: 2026, number: 1, priority: 2, cvss10: 65, cvssVersion: 31, epss100000: 508, percentile10000: 100, flags: 0 },
+    { year: 2026, number: 2, priority: 0, cvss10: 98, cvssVersion: 31, epss100000: NO_EPSS, percentile10000: NO_PERCENTILE, flags: FLAGS.KEV },
+    { year: 2026, number: 3, priority: 3, cvss10: 55, cvssVersion: 31, epss100000: 30000, percentile10000: 2500, flags: 0 },
+  ];
+  const ids = base.map((r) => idAt(r.year, r.number));
+  const withBit = base.map((r, i) => (i === 0 ? { ...r, flags: r.flags | FLAGS.EXPLOIT } : r));
+  const tPlain = parseScores(buildScores(base));
+  const tBit = parseScores(buildScores(withBit));
+  // the rank order is the same with and without the bit
+  const rankedPlain = tPlain.rankRows(ids.map((id) => tPlain.findById(id)));
+  const rankedBit = tBit.rankRows(ids.map((id) => tBit.findById(id)));
+  assert.deepEqual(
+    rankedBit.map((r) => r.cve),
+    rankedPlain.map((r) => r.cve)
+  );
+  // the /score answer counts the same and answers the same: the facts key is
+  // the one difference the bit makes
+  const aPlain = scoreList(tPlain, [...ids].sort(), { facts: true });
+  const aBit = scoreList(tBit, [...ids].sort(), { facts: true });
+  assert.deepEqual(aBit.summary, aPlain.summary);
+  assert.deepEqual(aBit.invalid, aPlain.invalid);
+  const strip = (results) =>
+    results.map((r) => {
+      const facts = r.facts ? { ...r.facts } : null;
+      if (facts) delete facts.exploit;
+      return { ...r, facts };
+    });
+  assert.deepEqual(strip(aBit.results), strip(aPlain.results));
 });
 
 test('the list limit is the API limit', () => {

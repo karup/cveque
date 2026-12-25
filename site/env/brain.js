@@ -5,11 +5,13 @@
 // directive BOD 26-04. Pure: it reads the drawing and changes nothing.
 //
 // A finding: {system, cve, kev, sighted, automatable, impact, estimated,
-// network, weakness, account, epss}. Null is unknown: automatable counts as
-// no and impact as total (what CISA does), and the name goes into the
-// result's estimated. EPSS never changes a deadline. The account plays no
+// network, weakness, account, exploit, epss}. Null is unknown: automatable
+// counts as no and impact as total (what CISA does), and the name goes into
+// the result's estimated. EPSS never changes a deadline. The account plays no
 // part in the rules: whoever has to sign in first cannot be reached without
-// it, whatever the flaw needs.
+// it, whatever the flaw needs. The exploit of task 69 plays no part either:
+// it is carried through to the row and the label is the only thing that reads
+// it; estimated never names it.
 
 import {
   INTERNET,
@@ -304,6 +306,9 @@ function judgeOne(systems, ways, info, exposure, finding, knowledge) {
     estimated: facts.estimated,
     held: held.held,
     value,
+    // carried through, never used (task 69): true or null, and estimated
+    // never names it
+    exploit: finding.exploit === true ? true : null,
     epss: finding.epss === undefined ? null : finding.epss,
     reasons: reasonsOf(finding, facts, exp, held, own, base, priority),
   };

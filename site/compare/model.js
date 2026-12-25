@@ -206,6 +206,8 @@ export function comparePoints(findings, xId, yId, axes) {
     hand: !!f.hand,
     // a row of the world that could be about a system without a product
     could: !!f.could,
+    // the public exploit of task 69: carried to the row's label, never drawn
+    exploit: !!f.exploit,
     x: axisValue(xAxis, f.result, f.extra),
     y: axisValue(yAxis, f.result, f.extra),
   }));

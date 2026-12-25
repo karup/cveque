@@ -464,6 +464,9 @@ test('getDetail opens one CVE and leaves modified out', async () => {
   assert.equal(detail.cvss.vector, 'CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H');
   assert.equal(detail.cvss.source, 'nvd@nist.gov');
   assert.equal('modified' in detail, false, 'the files do not hold modified');
+  // the facts ride along (task 69): the panel reads the "Public exploit"
+  // fact from them; this row has no bit, so the fact is null, never false
+  assert.equal(detail.facts.exploit, null);
   // the thresholds work the priority out, as in a list
   const other = await worker.dispatch('getDetail', [
     'CVE-2024-0002',
@@ -519,6 +522,7 @@ test('lookup answers the systems, with the index count of without_products', asy
     estimated: [],
     network: false,
     weakness: 'CWE-89',
+    exploit: null,
   });
   assert.equal(answer.results[1].facts.weakness, null);
 });

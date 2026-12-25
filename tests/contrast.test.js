@@ -86,3 +86,23 @@ test('the dark triage line keeps 4.5:1 on the page and on the panel', () => {
   assert.ok(contrast(triage, page) >= 4.5, 'on page: ' + contrast(triage, page).toFixed(2) + ':1');
   assert.ok(contrast(triage, panel) >= 4.5, 'on panel: ' + contrast(triage, panel).toFixed(2) + ':1');
 });
+
+// Task 69: the "Public exploit" label wears the normal text colour, never
+// red (red is only for attacked), and keeps 4.5:1 on the page and on the
+// panel in both themes.
+test('the public exploit label keeps 4.5:1 in both themes', () => {
+  const rule = css.match(/\.tag-exploit\{[^}]*\}/);
+  assert.ok(rule, 'the .tag-exploit rule is in styles.css');
+  assert.match(rule[0], /color:var\(--ink\)/, 'the label wears the normal text colour');
+  const themes = {
+    light: tokensOf(':root{'),
+    dark: tokensOf('@media (prefers-color-scheme:dark){'),
+  };
+  for (const [name, tokens] of Object.entries(themes)) {
+    const ink = hexToRgb(tokens.ink);
+    for (const bgName of ['page', 'panel']) {
+      const ratio = contrast(ink, hexToRgb(tokens[bgName]));
+      assert.ok(ratio >= 4.5, name + ' ink on ' + bgName + ': ' + ratio.toFixed(2) + ':1 is under 4.5:1');
+    }
+  }
+});

@@ -173,6 +173,8 @@ export async function getDetails(dataFiles, index, table, cve, options = {}) {
           estimated,
           network: row.network,
           weakness: cwe ? 'CWE-' + cwe : null,
+          // the last key, as in scores.js (task 69): true or null, never false
+          exploit: row.exploit ? true : null,
         };
   }
   return detail;

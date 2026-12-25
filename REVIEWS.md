@@ -3,6 +3,129 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: the notice about old data stands, task 70, 2026-12-25
+
+The old-data notice ("The data is from 22 Dec 2026 and is older than 48 hours.") was a message, not a state:
+`hideBanner`, the `onSuccess` of the first page, took it away when the list landed, so a person with old data saw
+the warning for a moment only and believed the data was new. It is fixed where it belongs: the notice is a state
+now. `showStaleNotice`, `hideBanner` and `clearBanner` in `site/app.js` hold it, and the pure words are in the new
+`site/stale.js` (`staleNotice`, `dateLine`). A message (an error, "Ranking ...") may stand in front of it; when
+that message goes the notice stands again while `state.meta.stale` is true, and a new `boot()` with fresh data
+takes it away. `role="alert"` is read once per load and never again when the notice returns. The environment and
+the compare hide `#banner` by CSS, so the date line they already have (the header `#data-from`, the foot
+`#data-from-foot`) says the data is old in words ("Data from 22 Dec 2026, older than 48 hours."), no new box. The
+headline moves down once when the notice comes and never up again. The test servers get a build-date value
+(`dev.mjs --built-at=` or `CVEQUE_BUILT_AT`, which replaces only `built_at` in the served index; a plain
+`npm run dev` stays as it is), so no check depends on the day it runs: the ordinary servers build an hour ago, and
+a new part builds 60 hours ago to hold the notice to the fire. Task 69's mock data had broken the overview
+contract (a P2 row in `first`); it is repaired the way the task names: CVE-2022-0001 is out of both overviews
+(first_total 37 and 538), `exploit: true` stands on one P1+ and one P1 of the year and on one P1+ of the week, and
+the flag 512 is added to the year's P1 row in the scores. Developer self-review from the three seats.
+
+### Product
+
+| Severity | Finding | Result |
+|---|---|---|
+| High | The notice about old data showed for a moment only: the first page's `onSuccess` took it away, so a person with old data believed the data was new | Fixed: the notice is a state. It stands after the list has loaded, after a change of period, after going to Your list and back, and after ranking a list; a message may stand in front of it and the notice returns when the message goes (the e2e holds each of these on a server built 60 hours ago) |
+| Low | The environment and the compare hide `#banner` by CSS, so a person there could miss the warning | The date line they already have says it in words ("Data from 22 Dec 2026, older than 48 hours."), no new box; the e2e reads the date line in both views |
+| Low | `role="alert"` could have been read again each time the notice returned, interrupting the person over and over | It is read once per load: the e2e sampler saw the notice with `role="alert"` exactly once while the notice stood and returned three times |
+| Low | The headline could have bounced up and down as the notice came and went | It moves down once when the notice comes and keeps its place after the list, the period and the way back (72 px on a fresh page against 154 px with the notice, and the same 154 px at every step) |
+| Low | Task 69's mock put a P2 row in the overview `first`, breaking its contract (P1+ and P1 only) | Repaired: CVE-2022-0001 is out of both overviews (first_total 37 and 538, the counts in the checks 37 again), and the exploit fact moved to a P1+ and a P1 of the year and a P1+ of the week, so the Latest label check uses the year: the P1 row has the label, the P1+ row has none |
+
+### Security
+
+| Severity | Finding | Result |
+|---|---|---|
+| None | The notice and the date line could have reached the page as markup | Checked: both are text set with `textContent` (the repo rule); the words are pure (`site/stale.js`), the day is handed in as a function, no HTML sink |
+| None | The build-date value could have carried anything into the served data or changed a rule | Checked: `--built-at` / `CVEQUE_BUILT_AT` replaces only `built_at` in the served index and nothing else; a plain `npm run dev` serves the packed date as before; no secret and no CVE list is logged |
+| None | The mock rebuild could have left the packed set inconsistent | Checked: the three changed files are rehashed (new sha256, new hashed name), `index.json` is rehashed to match, and a script over the packed set verified every named file's size and sha256 after the rebuild; the reader verifies the same |
+| None | The notice could have added a network ask | Checked: it is read from the `meta` the page already loads; the e2e request tour still shows every ask a GET of the site or of a name of the set |
+
+### Code
+
+| Severity | Finding | Result |
+|---|---|---|
+| Medium | The notice was worked out in `app.js` words tied to the DOM, so the sentence could not be tested without a page | Fixed: the pure words are in the new `site/stale.js` (`staleNotice`, `dateLine`), and `app.js` hands in the day; the unit tests hold the sentences (old, fresh, no meta, no date) without a clock or DOM |
+| Medium | `hideBanner` took the notice away, and its callers were not all looked at | Fixed: every caller of `showBanner` / `hideBanner` was read; `hideBanner` now restores the notice while the data is old, `clearBanner` (a new `boot()`) clears it completely, and `showStaleNotice` gives back whether the notice stands |
+| Low | The alert flag could have been re-read on each return | Fixed: `staleAlertRead` is set on the first read of a load and reset only by `clearBanner` in a new `boot()`, so the alert is read once per load |
+| Low | The test servers served the packed date, so the run depended on the day it happened | Fixed: `dev.mjs` takes `--built-at=` / `CVEQUE_BUILT_AT` and `withBuiltAt` replaces only `built_at` in the served index; the ordinary e2e servers build an hour ago and the old-data part 60 hours ago |
+| Low | Task 69's mock broke the overview contract and the hashes | Fixed: CVE-2022-0001 is out of both overviews, the exploit fact is on P1+/P1 entries the year already holds and a P1+ of the week, flag 512 is added to the year's P1 row in the scores, and `data.json.gz` is repacked and rehashed (the loose files stay byte-identical to the packed copies) |
+
+### Checks
+
+- npm test: 515 tests, 497 pass, 0 fail, 18 skipped (the oracle- and export-gated ones). Node 24, Windows.
+- npm run e2e: run.mjs 501 checks, all passed ("e2e: all checks passed"); requests.mjs 17 checks, all passed
+  ("requests: all checks passed").
+- The new browser checks, on a server built 60 hours ago: the notice stands after the list, after a change of
+  period, after going to Your list and back and after ranking a list; the alert is read once per load (the sampler
+  saw it once while the notice stood and returned); the headline keeps its place (154 px at every step, 72 px on a
+  fresh page); the environment and the compare date lines say the data is old; a fresh load shows no notice. The
+  ranked year labels its P1 exploit row (CVE-2026-43284) and no attacked row.
+- The mock set after the rebuild: first_total 37 (week) and 538 (year); flag 512 on CVE-2021-44228, CVE-2022-0001,
+  CVE-2023-22522 and CVE-2026-43284; `index.json` rehashed and the three files renamed (a script over the packed
+  set verified all 269 named files after the rebuild).
+- Not tested in Firefox or Safari.
+
+## Unreleased: the label "Public exploit", task 69, 2026-12-25
+
+A severe CVE that nobody attacks yet is P2, also when anybody can download a working exploit (the task's example:
+CVE-2026-145930, Dirty Wrap). The priority stays; the page shows the fact beside it. The data delivers the fact in
+three places (the flags column of scores.bin has bit 512, `facts` gains the last key `exploit`, an overview `first`
+entry may carry `exploit`); until the library task lands, the mock fixtures carry it on three CVEs. The label is one
+function (`exploitTag` in `site/env-page/dom.js`, with the pure `hasExploitTag` beside it): a quiet
+`<span class="tag-exploit">Public exploit</span>`, plain text, no icon, no title attribute, the normal text colour
+and never red, shown on every row that is not P1+ (an attacked CVE has a stronger word already) and never on a row
+whose exploit is not known ("no exploit" is never written). It stands in Latest (the ranked list and the lists of a
+layout box), Your environment (the Lists form, the card's CVE rows, "Could be yours"), Compare (the world and the
+own rows) and Your list (the table and its phone form); a row that is one button carries it in its text, and the
+hand-written `aria-label` of the Details button gains ", public exploit". The CVE panel says the fact in its own
+line ("Exploit: Public, says CISA or NVD"), always, P1+ too, and no line when it is null. The terms of Your list
+gain one entry. The bit changes no priority, no order, no count and no deadline, and the CSV and JSON exports are
+unchanged. Developer self-review from the three seats.
+
+### Product
+
+| Severity | Finding | Result |
+|---|---|---|
+| Low | The label could have read as a rule or as urgency: red, an icon, or a word that moves the priority | Built as the task says: small text, thin border, the normal text colour (`var(--ink)`), no icon, no title, never red; the terms entry says "It does not change the priority." The contrast test holds `var(--ink)` against page and panel in both themes at 4.5:1 or more |
+| Low | A P1+ row with a public exploit could have carried the label beside the attacked word | The task says no: the attacked word stands alone on P1+ rows, and the panel says the fact in its own line there too (the e2e opens the attacked Log4Shell row and reads "Exploit: Public, says CISA or NVD") |
+| Low | A row whose exploit is not known could have said "no exploit" | It says nothing: the fact is `true` or `null`, never false, and the panel draws no line at null (the e2e opens CVE-2024-3094 and reads no Exploit line and no "no exploit" anywhere) |
+| Low | The label could have stood only in some lists and left the others silent | All the places the task names carry it, each proven by a browser check: Latest ranked and layout list, the Lists form, the card's CVE rows, "Could be yours", Compare world and own, Your list table and phone form |
+| Low | Old data files never hold the bit, so an older set shows no label anywhere | Correct by design: the bit stands only where the data puts it; the mock carries it on three CVEs so `npm run dev` shows it (a P2 of the sample list, the example's Confluence P2, and the attacked Log4Shell for the panel line) |
+| Open | The drawing tiles and the search suggestions carry no label | Not named by the task; recorded for the owner. The rows and the panel are where the fact stands |
+
+### Security
+
+| Severity | Finding | Result |
+|---|---|---|
+| None | The label could have reached the page as markup or carried a title | Checked: it is built with `el()` and `textContent` (the repo rule), plain text, no attribute; no CVE list, version or fact is logged or sent anywhere |
+| None | The fact could have added a network ask | Checked: the bit rides in the flags column the scores already load, and the facts ride in the score and detail answers the page already makes; "every list needs it without extra downloads" holds. The request tour still shows every ask a GET of the site or of a name of the set, with no typed word in an address |
+| None | The exports could have gained the fact and carried it into a shared file | Checked: the CSV reads its columns by name (unchanged), and the JSON file is written from a projection (`jsonRow` in `site/app.js`) that keeps the ten keys the file always held; the facts stay out of it |
+| None | The mock fixture change could have carried anything else | Checked: the patch pokes bit 512 on three rows, appends one overview entry built from the set's own row, rehashes the three changed files in `index.json` (the reader verifies the sha256, and all 269 files verify after the patch) |
+
+### Code
+
+| Severity | Finding | Result |
+|---|---|---|
+| Medium | The worker now carries the facts in every score and detail answer (the lists need the fact without another download), and the JSON export had to keep the shape it always had | Fixed before the review: the JSON download writes a projection of the row (`jsonRow`) with the ten keys it always held, in the same order; the CSV was already explicit-column. A browser check reads the CSV of the filtered list; the JSON shape is structural (the same projection before and after) |
+| Low | The e2e table checks read the CVE id out of the cell's text, and the label became part of that text | Fixed: the state helper reads the first text node of the cell (the id), so every order and filter check reads the id alone; a new check reads the label and the `aria-label` of the same rows |
+| Low | The label rule could have lived in several lists and drifted | Fixed: one function (`exploitTag`) and one pure rule (`hasExploitTag`) in `site/env-page/dom.js`; every list imports them, and the unit tests hold the rule (P2 and the other rows carry it, P1+ and unknown carry nothing, the aria suffix) |
+| Low | `estimated` could have grown an "exploit" name | Checked and pinned: the facts builder and the brain never name it, and a unit test asserts it in both |
+| Low | The five week-count checks (37) and the terms check (four terms) follow the fixture: the week's `first` gained the P2 row the task asks for in Latest | Updated with the fixture (38, five terms); the year's `first` and the loose mock files stand in step with the packed set, and the plot-click check reads `first[8]`, untouched by the append |
+| Low (pre-existing, not from this task) | "nothing moves while the line comes and goes" fails: the mock snapshot (built 2026-12-22) is now over 48 hours old, so the stale-data banner shows for a moment on every load and moves the headline (72 px to 154 px) | Corrected by task 70: this was not the data's age only. A detached worktree at HEAD shows the same flash, so the failure predates task 69, but the flash is a real bug in `site/app.js`: `hideBanner`, the `onSuccess` of the first page, took the old-data notice away, so it showed for a moment and the headline moved. The mock's age (over 48 hours) only exposed it. Task 70 fixed the bug (the notice is a state now: it stands, and the headline moves down once) and gave the test server a build-date value, so the check no longer depends on the day it runs |
+
+### Checks
+
+- npm test: 511 tests, 493 pass, 0 fail, 18 skipped (the oracle- and export-gated ones). Node 24, Windows.
+- npm run e2e: run.mjs 489 checks, 488 pass, 1 fail (the pre-existing "nothing moves" above); requests.mjs all
+  checks pass ("requests: all checks passed"). The task's checks all pass: the label in every named place, the P1+
+  and unknown rows without it, the panel line for P1+ and P2 and its absence for the row without the bit, the aria
+  name, the terms entry, and no sideways scroll at 390 px (the layout list and the table both hold their width).
+- The mock set: bit 512 on CVE-2022-0001 (P2), CVE-2023-22522 (P2) and CVE-2021-44228 (P1+); the P2 row appended to
+  the week's and the year's `first` (first_total 38 and 539); `index.json` rehashed and renamed (the reader
+  verifies the sha256, and a script over the packed set verified all 269 files after the patch).
+- Not tested in Firefox or Safari.
+
 ## Unreleased: every CVE opens, and what could be yours stays in sight, 2026-12-23
 
 From the owner's try-out: CVEs could not be opened, the environment began without any, and the CVEs of a layout vanished

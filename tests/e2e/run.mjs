@@ -30,9 +30,13 @@ function pagerIds(count) {
   return ids.slice(0, count);
 }
 
-async function startServer(mode, port) {
+async function startServer(mode, port, builtAt) {
   const args = [path.join(REPO, 'dev.mjs'), '--port=' + port];
   if (mode) args.push('--mock' + (mode === 'plain' ? '' : '=' + mode));
+  // the build date is a value of the test server (task 70): it replaces only
+  // built_at in the served index, so no result depends on the day the run
+  // happens. A server without it serves the packed date.
+  if (builtAt) args.push('--built-at=' + builtAt);
   const child = spawn(process.execPath, args, { stdio: 'ignore' });
   for (let i = 0; i < 60; i++) {
     try {
@@ -61,7 +65,9 @@ const state = `({
   note: document.querySelector('#file-note').textContent,
   bannerHidden: document.querySelector('#banner').hidden,
   bannerText: document.querySelector('#banner-text').textContent,
-  rows: [...document.querySelectorAll('#table-body tr.row .c-id')].map((n) => n.textContent),
+  // the CVE id is the first text of the cell: the "Public exploit" label of
+  // task 69 stands after it as its own span
+  rows: [...document.querySelectorAll('#table-body tr.row .c-id')].map((n) => (n.firstChild ? n.firstChild.textContent : '')),
   invalid: document.querySelector('#invalid-line').textContent,
   pager: getComputedStyle(document.querySelector('#pager')).display,
   scrollX: document.documentElement.scrollWidth - window.innerWidth,
@@ -81,10 +87,16 @@ async function main() {
   const errPort = port + 1;
   const dataPort = port + 2;
   const slowPort = port + 3;
-  const serverMain = await startServer('plain', port);
-  const errServer = await startServer('error', errPort);
-  const noData = await startServer('no_data', dataPort);
-  const slowServer = await startServer('slow', slowPort);
+  const stalePort = port + 6;
+  // The ordinary servers build their data an hour ago (task 70), so the data is
+  // never old and no result depends on the day the run happens. The part about
+  // the old-data notice builds its data 60 hours ago, on its own server.
+  const freshAt = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+  const staleAt = new Date(Date.now() - 60 * 60 * 60 * 1000).toISOString();
+  const serverMain = await startServer('plain', port, freshAt);
+  const errServer = await startServer('error', errPort, freshAt);
+  const noData = await startServer('no_data', dataPort, freshAt);
+  const slowServer = await startServer('slow', slowPort, freshAt);
   const base = 'http://127.0.0.1:' + port;
   const page = await open(base + '/#list');
 
@@ -131,10 +143,38 @@ async function main() {
       `(()=>{const d=document.querySelectorAll('details.terms')[1];return {open:d.open,dts:[...d.querySelectorAll('dt')].map((t)=>t.textContent).join('|')}})()`
     );
     const mapAfter = await page.ev(`document.querySelector('#results-plot').getBoundingClientRect().height`);
-    check('terms open with the four terms', opened.open && opened.dts === 'CVSS|EPSS|KEV|Your limits', JSON.stringify(opened));
+    check('terms open with the five terms', opened.open && opened.dts === 'CVSS|EPSS|KEV|Your limits|Public exploit', JSON.stringify(opened));
     check('the map keeps its size when the terms open', mapBefore === mapAfter, mapBefore + ' -> ' + mapAfter);
     await page.ev(`document.querySelectorAll('details.terms')[1].querySelector('summary').click()`);
     await sleep(150);
+
+    // task 69: the quiet "Public exploit" label in Your list: the P2 row with
+    // the bit carries it in its text and in the hand-written name of the
+    // Details button; the P1+ row and the row without the bit carry nothing
+    const labels69 = await page.ev(`(() => {
+      const rowOf = (id) => [...document.querySelectorAll('#table-body tr.row')].find((r) => r.querySelector('.c-id').firstChild.textContent === id);
+      const info = (id) => {
+        const r = rowOf(id);
+        if (!r) return null;
+        const tag = r.querySelector('.tag-exploit');
+        return { tag: !!tag, tagText: tag ? tag.textContent : null, aria: r.querySelector('button.x').getAttribute('aria-label') };
+      };
+      return { p2: info('CVE-2022-0001'), p1plus: info('CVE-2021-44228'), plain: info('CVE-2024-3094') };
+    })()`);
+    check(
+      'Your list labels the P2 row with the public exploit and no other',
+      !!labels69.p2 &&
+        labels69.p2.tag &&
+        labels69.p2.tagText === 'Public exploit' &&
+        labels69.p2.aria === 'Details for CVE-2022-0001, public exploit' &&
+        !!labels69.p1plus &&
+        !labels69.p1plus.tag &&
+        labels69.p1plus.aria === 'Details for CVE-2021-44228' &&
+        !!labels69.plain &&
+        !labels69.plain.tag &&
+        labels69.plain.aria === 'Details for CVE-2024-3094',
+      JSON.stringify(labels69)
+    );
 
     // 2. group filter
     await page.ev(`document.querySelector('[data-group=P1]').click()`);
@@ -280,6 +320,10 @@ async function main() {
     check('the panel stands at the side with its buttons in sight, named, with the focus in it', Math.abs(panelBox.right - panelBox.wide) <= 1 && panelBox.foot && panelBox.named && panelBox.focus, JSON.stringify(panelBox));
     const epss1 = await page.ev(panelFact('Chance of attack'));
     check('the chance reads plainly at the top', epss1 === 'More than 99.9% in the next 30 days. Higher than 99.9% of all CVEs.', epss1);
+    // task 69: the panel says the public exploit as a fact, P1+ too (this row
+    // is attacked, and the line stands beside it)
+    const exploit1 = await page.ev(panelFact('Exploit'));
+    check('the panel says the public exploit, P1+ too', exploit1 === 'Public, says CISA or NVD', exploit1);
     await page.key('Escape');
     await sleep(400);
     const back = await page.ev(`({ open: document.getElementById('cve-panel').open, at: document.activeElement.className, tag: document.activeElement.tagName })`);
@@ -294,6 +338,24 @@ async function main() {
       // the real set's percentile for CVE-2022-0001 is 44.9%, not the old mock's 78.0%
       epss2 === '0.51% in the next 30 days. Higher than 44.9% of all CVEs.',
       epss2
+    );
+    const exploit2 = await page.ev(panelFact('Exploit'));
+    check('the panel says the public exploit for the P2 row too', exploit2 === 'Public, says CISA or NVD', exploit2);
+    await page.ev(`document.querySelector('.cp-close').click()`);
+    // task 69: a row without the bit says nothing: no Exploit line, and the
+    // words "no exploit" are never written
+    await page.ev(`(()=>{const i=document.querySelector('#filter');i.value='CVE-2024-3094';i.dispatchEvent(new Event('input',{bubbles:true}))})()`);
+    await sleep(300);
+    await page.ev(`document.querySelector('#table-body .x').click()`);
+    await waitFor(page, `document.querySelector('#cve-panel .cp-facts') != null`);
+    const noExploit = await page.ev(`(() => ({
+      fact: [...document.querySelectorAll('#cve-panel dt')].some((d) => d.textContent === 'Exploit'),
+      text: document.getElementById('cve-panel').textContent,
+    }))()`);
+    check(
+      'a row without the bit gets no Exploit line, and never "no exploit"',
+      !noExploit.fact && !noExploit.text.includes('no exploit'),
+      JSON.stringify(noExploit).slice(0, 90)
     );
     await page.ev(`document.querySelector('.cp-close').click()`);
     await page.ev(`(()=>{const i=document.querySelector('#filter');i.value='';i.dispatchEvent(new Event('input',{bubbles:true}))})()`);
@@ -361,6 +423,13 @@ async function main() {
     const phone = await open(base + '/?sample&theme=light#list', { w: 360, h: 800 });
     try {
       await waitFor(phone, `document.querySelectorAll('#table-body tr.row').length > 0`);
+      // task 69: the label stands in the phone form of the table too, and the
+      // row wraps instead of pushing the page sideways
+      const phone69 = await phone.ev(`(() => {
+        const r = [...document.querySelectorAll('#table-body tr.row')].find((x) => x.querySelector('.c-id').firstChild.textContent === 'CVE-2022-0001');
+        return { tagged: !!(r && r.querySelector('.tag-exploit')), scroll: document.documentElement.scrollWidth - window.innerWidth };
+      })()`);
+      check('the phone table carries the label', phone69.tagged, JSON.stringify(phone69));
       const scroll = await phone.ev(`document.documentElement.scrollWidth - window.innerWidth`);
       check('no sideways scroll at 360', scroll <= 0, String(scroll));
     } finally {
@@ -446,6 +515,9 @@ async function main() {
         oneRow(at390) && even(at390) && at390.every((b) => !b.over),
         JSON.stringify(at390)
       );
+      // task 69: at 390 px the page holds its width with the labels in the table
+      const scroll390 = await expPhone.ev(`document.documentElement.scrollWidth - window.innerWidth`);
+      check('no sideways scroll at 390', scroll390 <= 0, String(scroll390));
       // 15-1: the terms list is one column on a phone
       await expPhone.ev(`(()=>{const d=document.querySelectorAll('details.terms')[1];if(!d.open)d.querySelector('summary').click();})()`);
       await sleep(200);
@@ -1282,6 +1354,24 @@ async function main() {
         (await lp.ev(`document.querySelectorAll('#latest-rows .lt-row').length`)) === 8 &&
           (await lp.ev(`[...document.querySelectorAll('#latest-rows button')].some((b) => /Show all 37/.test(b.textContent))`))
       );
+      // task 70: the week holds P1+ only, and its one exploit entry is a P1+,
+      // so the ranked week list carries the label on no row; the attacked word
+      // stands alone. The label itself is proven on the year, in its own check.
+      await lp.ev(`[...document.querySelectorAll('#latest-rows button')].find((b) => /Show all 37/.test(b.textContent)).click()`);
+      const lpAll = await waitFor(lp, `document.querySelectorAll('#latest-rows .lt-row').length === 37`, 8000);
+      const lpTags = await lp.ev(`(() => {
+        const rows = [...document.querySelectorAll('#latest-rows .lt-row')];
+        return {
+          all: rows.length,
+          taggedIds: rows.filter((r) => r.querySelector('.tag-exploit')).map((r) => r.dataset.cve),
+          attackedN: rows.filter((r) => !!r.querySelector('.lt-tag-p1x')).length,
+        };
+      })()`);
+      check(
+        'the ranked week list labels no row, its one exploit being a P1+',
+        lpAll && lpTags.all === 37 && lpTags.taggedIds.length === 0 && lpTags.attackedN > 0,
+        JSON.stringify(lpTags)
+      );
       // a row opens: why it is here, the way in, and for a library where it sits
       await lp.ev(`document.querySelectorAll('#latest-rows .lt-open')[0].click()`);
       await sleep(400);
@@ -1365,6 +1455,55 @@ async function main() {
       check('CVE IDs go to the list, ranked', (await lp.ev(`document.body.dataset.view`)) === 'list');
     } finally {
       lp.close();
+    }
+
+    // task 70: the label is proven on the year, where P1 rows can carry it. The
+    // ranked week above holds P1+ only, and its one exploit is a P1+, so the
+    // label stands on no week row; the year holds P1 too. The year opens on its
+    // own page so the week checks above keep their hash and Back. The year holds
+    // 538 rows: the first 379 are P1+ (attacked), the rest P1. Its one P1+
+    // exploit (CVE-2026-109618, first) carries no label, the attacked word
+    // stands alone; its one P1 exploit (CVE-2026-43284) carries the label; no
+    // attacked row carries it, and no other row does.
+    const yrPage = await open(base + '/#latest/rank/year', { w: 1440, h: 900 });
+    try {
+      const yrUp = await waitFor(yrPage, `document.querySelectorAll('#latest-rows .lt-row').length > 0`, 12000);
+      const yrHead = await yrPage.ev(`(() => {
+        const rows = [...document.querySelectorAll('#latest-rows .lt-row')];
+        const first = rows[0] || null;
+        return {
+          shown: rows.length,
+          first: first ? first.dataset.cve : null,
+          firstP1x: first ? !!first.querySelector('.lt-tag-p1x') : null,
+          firstTag: first ? !!first.querySelector('.tag-exploit') : null,
+          allP1x: rows.every((r) => !!r.querySelector('.lt-tag-p1x')),
+          showAll: [...document.querySelectorAll('#latest-rows button')].some((b) => /Show all 538/.test(b.textContent)),
+        };
+      })()`);
+      check(
+        'the ranked year opens on the year, its first P1+ exploit row carries no label',
+        yrUp && yrHead.shown === 8 && yrHead.first === 'CVE-2026-109618' && yrHead.firstP1x && !yrHead.firstTag && yrHead.allP1x && yrHead.showAll,
+        JSON.stringify(yrHead)
+      );
+      await yrPage.ev(`(() => { const b = [...document.querySelectorAll('#latest-rows button')].find((b) => /Show all 538/.test(b.textContent)); if (b) b.click(); })()`);
+      const yrAll = await waitFor(yrPage, `document.querySelectorAll('#latest-rows .lt-row').length === 538`, 15000);
+      const yrTags = await yrPage.ev(`(() => {
+        const rows = [...document.querySelectorAll('#latest-rows .lt-row')];
+        const p1 = rows.find((r) => r.dataset.cve === 'CVE-2026-43284');
+        return {
+          n: rows.length,
+          p1Tagged: p1 ? !!p1.querySelector('.tag-exploit') : null,
+          attackedTagged: rows.some((r) => !!r.querySelector('.lt-tag-p1x') && !!r.querySelector('.tag-exploit')),
+          taggedTotal: rows.filter((r) => !!r.querySelector('.tag-exploit')).length,
+        };
+      })()`);
+      check(
+        'the ranked year labels its P1 exploit row and no attacked row',
+        yrAll && yrTags.n === 538 && yrTags.p1Tagged === true && !yrTags.attackedTagged && yrTags.taggedTotal === 1,
+        JSON.stringify(yrTags)
+      );
+    } finally {
+      yrPage.close();
     }
 
     // the first page at 1440x900: headline, field, picture and eight rows
@@ -1718,6 +1857,29 @@ async function main() {
         return em.top - when.top >= 20;
       })()`);
       check('the headline keeps its break on the phone', lvHead === true);
+      // task 70: the layout list carries the label too. The week holds two
+      // edge rows, both P1+, and its one exploit entry (CVE-2022-0342) is a
+      // P1+, so the place carries the label on no row, and the page holds its
+      // width
+      await lvPhone.ev(`window.location.hash = '#latest/saas/week'`);
+      await waitFor(lvPhone, `document.querySelectorAll('#latest-layout .lt-place').length > 0`);
+      await lvPhone.ev(`(() => {
+        const p = [...document.querySelectorAll('#latest-layout .lt-place')].find((n) => /Firewall and VPN/.test(n.textContent));
+        if (p) p.click();
+      })()`);
+      await waitFor(lvPhone, `(document.getElementById('latest-list-title') || { textContent: '' }).textContent === 'Fix first: Firewall and VPN'`, 8000);
+      const lay69 = await lvPhone.ev(`(() => ({
+        rows: [...document.querySelectorAll('#latest-rows .lt-row')].map((r) => ({ id: r.dataset.cve, tag: !!r.querySelector('.tag-exploit') })),
+        scrollX: document.documentElement.scrollWidth - window.innerWidth,
+      }))()`);
+      check(
+        'the layout list labels no row of the place, its one exploit being a P1+',
+        lay69.rows.length === 2 &&
+          lay69.rows.some((r) => r.id === 'CVE-2022-0342') &&
+          lay69.rows.every((r) => !r.tag) &&
+          lay69.scrollX <= 0,
+        JSON.stringify(lay69)
+      );
     } finally {
       lvPhone.close();
     }
@@ -2724,6 +2886,34 @@ async function main() {
       await sleep(800);
       const addLine = await s46.ev(`document.getElementById('env-effect-text').textContent`);
       check('an added firewall without a product keeps the CVEs of the world for it', /attacked now\..*Firewall added\./.test(addLine) && !/No CVE moved/.test(addLine), addLine);
+      // task 70: "Could be yours" carries the label too. The year's exploit
+      // entries are not edge rows (one is a server, one a language), so the
+      // firewall's could list, which holds the year's edge rows, labels no row,
+      // and every attacked row carries no label. The rows stand in the card of
+      // the firewall, so its box is pressed first (the card of the system added
+      // before it stays open on its own).
+      await s46.ev(`(() => { const t = [...document.querySelectorAll('#map-area .tile')].find((n) => /Firewall/.test(n.textContent)); if (t) t.click(); })()`);
+      const couldSel = '#map-card .map-first-row';
+      const couldUp = await waitFor(s46, `document.querySelectorAll(${JSON.stringify(couldSel)}).length > 0`, 9000);
+      for (let i = 0; i < 2; i++) {
+        await s46.ev(`(() => { const b = document.querySelector('#map-card [data-focus-key^="more-could-"]'); if (b) b.click(); })()`);
+        await sleep(250);
+      }
+      const could69 = await s46.ev(`(() => {
+        const rows = [...document.querySelectorAll('#map-card .map-first-row')];
+        const attacked = rows.filter((r) => { const h = r.querySelector('.visually-hidden'); return h && h.textContent === 'P1+'; });
+        return {
+          n: rows.length,
+          tagged: rows.filter((r) => !!r.querySelector('.tag-exploit')).length,
+          attackedN: attacked.length,
+          attackedTagged: attacked.some((r) => !!r.querySelector('.tag-exploit')),
+        };
+      })()`);
+      check(
+        '"Could be yours" labels no attacked row',
+        couldUp && could69.n > 0 && could69.attackedN >= 2 && !could69.attackedTagged && could69.tagged === 0,
+        JSON.stringify(could69)
+      );
       // the undo of a change that moved nothing says only Undone
       await s46.ev(`document.getElementById('env-undo').click()`);
       await sleep(500);
@@ -3173,6 +3363,16 @@ async function main() {
       }))()`);
       check('the compare without systems shows the CVEs of the world', w7.rows === 37 && w7.lede.includes('worldwide this week'), JSON.stringify(w7));
       check('it offers the ways to start and only what the world has', w7.start && w7.filters.join() === 'All,P1+,P1' && !w7.axes.includes('deadline') && !w7.axes.includes('value') && !w7.inWord, JSON.stringify(w7));
+      // task 70: the world rows carry the label too, but the week's one exploit
+      // entry is a P1+, so the compare world labels no row
+      const cmp69 = await e7.ev(`(() => {
+        const rows = [...document.querySelectorAll('#cmp-list .cmp-row')];
+        return {
+          n: rows.length,
+          taggedIds: rows.filter((r) => r.querySelector('.tag-exploit')).map((r) => r.querySelector('.cmp-row-cve').textContent),
+        };
+      })()`);
+      check('the compare world rows label no row, its one exploit being a P1+', cmp69.n > 0 && cmp69.taggedIds.length === 0, JSON.stringify(cmp69));
       // a click on a row says what the CVE is, in the panel
       await e7.ev(`document.querySelector('#cmp-list .cmp-row').click()`);
       const said7 = await waitFor(e7, `(() => { const w = document.querySelector('#cve-panel .cp-what'); return document.getElementById('cve-panel').open && !!w && w.textContent.length > 40; })()`);
@@ -3184,6 +3384,13 @@ async function main() {
       await e7.ev(`document.getElementById('cmp-example').click()`);
       const mine7 = await waitFor(e7, `document.getElementById('cmp-lede').textContent.startsWith('Each dot is one CVE') && document.getElementById('cmp-start').hidden && document.querySelectorAll('#cmp-list .cmp-row').length > 40`, 9000);
       check('with systems the compare shows only theirs', mine7 && (await e7.ev(`document.getElementById('cmp-start').hidden`)));
+      // task 69: the own rows carry the label too: the Confluence P2 of the
+      // example has it
+      const ownFound = await waitFor(e7, `[...document.querySelectorAll('#cmp-list .cmp-row')].some((x) => /CVE-2023-22522/.test(x.textContent))`, 9000);
+      const own69 = ownFound
+        ? await e7.ev(`(() => { const r = [...document.querySelectorAll('#cmp-list .cmp-row')].find((x) => /CVE-2023-22522/.test(x.textContent)); return { tag: !!r.querySelector('.tag-exploit') }; })()`)
+        : null;
+      check('the compare own row labels the Confluence P2', !!own69 && own69.tag, JSON.stringify(own69));
     } finally {
       e7.close();
     }
@@ -3237,6 +3444,124 @@ async function main() {
       check('a pressed counter shows its CVEs', p67.title === 'P2' && p67.count === p67.chip, JSON.stringify(p67));
     } finally {
       n67.close();
+    }
+    // task 69: the environment's three row places carry the label, over the
+    // example: the list beside the drawing, the card's CVE rows and the Lists
+    // form. The Confluence P2 (CVE-2023-22522) carries it; an attacked row
+    // carries none, the attacked word stands alone.
+    const x69 = await open(base + '/?theme=light#environment', { w: 1440, h: 1000 });
+    try {
+      await waitFor(x69, `!document.getElementById('env-empty').hidden`);
+      await x69.ev(`document.getElementById('empty-example').click()`);
+      await waitFor(x69, `document.querySelectorAll('#run-list .sys').length > 0`, 9000);
+      await sleep(600); // the lookups land
+      const rowSeen = (sel, cve) =>
+        x69.ev(`[...document.querySelectorAll(${JSON.stringify(sel)})].some((r) => /${cve}/.test(r.textContent))`);
+      const expandUntil = async (sel, cve, moreSel, rounds) => {
+        for (let i = 0; i < rounds; i++) {
+          if (await rowSeen(sel, cve)) return true;
+          await x69.ev(`(() => { const b = document.querySelector(${JSON.stringify(moreSel)}); if (b) b.click(); })()`);
+          await sleep(250);
+        }
+        return rowSeen(sel, cve);
+      };
+
+      // 1. the list beside the drawing: it holds the urgent CVEs while there
+      // are any. The example carries a linux system, so the year's P1 exploit
+      // (CVE-2026-43284, Linux Kernel, task 70) stands here and carries the
+      // label; the attacked (P1+) rows carry none. The P2 counter brings the
+      // Confluence P2 with its label
+      await waitFor(x69, `document.querySelectorAll('.map-first-row').length > 0`, 9000);
+      const urgent69 = await x69.ev(`(() => {
+        const rows = [...document.querySelectorAll('.map-first-row')];
+        const attacked = rows.filter((r) => { const h = r.querySelector('.visually-hidden'); return h && h.textContent === 'P1+'; });
+        const tagged = rows.filter((r) => !!r.querySelector('.tag-exploit'));
+        return {
+          n: rows.length,
+          taggedN: tagged.length,
+          linuxP1: tagged.some((r) => r.textContent.includes('CVE-2026-43284')),
+          attackedN: attacked.length,
+          attackedTagged: attacked.some((r) => !!r.querySelector('.tag-exploit')),
+        };
+      })()`);
+      check(
+        'the urgent list beside the drawing labels the Linux P1 exploit and no attacked row',
+        urgent69.n > 0 && urgent69.taggedN === 1 && urgent69.linuxP1 && urgent69.attackedN > 0 && !urgent69.attackedTagged,
+        JSON.stringify(urgent69)
+      );
+      await x69.ev(`[...document.querySelectorAll('.counter')].find((b) => /P2/.test(b.textContent)).click()`);
+      await waitFor(x69, `(document.getElementById('map-first-title') || { textContent: '' }).textContent === 'P2'`, 6000);
+      await x69.ev(`(() => { const b = document.querySelector('#map-first [data-focus-key="more-first"]'); if (b) b.click(); })()`);
+      await sleep(250);
+      const p2Up = await waitFor(x69, `[...document.querySelectorAll('.map-first-row')].some((r) => /CVE-2023-22522/.test(r.textContent))`, 15000);
+      const map69 = await x69.ev(`(() => {
+        const rows = [...document.querySelectorAll('.map-first-row')];
+        const hit = rows.find((r) => /CVE-2023-22522/.test(r.textContent));
+        return { hit: !!hit, tagged: hit ? !!hit.querySelector('.tag-exploit') : null };
+      })()`);
+      check(
+        'the P2 list beside the drawing labels the Confluence P2',
+        p2Up && map69.hit && map69.tagged,
+        JSON.stringify(map69)
+      );
+      // let the filter go again: the steps below read the whole lists
+      await x69.ev(`[...document.querySelectorAll('.counter')].find((b) => /P2/.test(b.textContent)).click()`);
+      await sleep(300);
+
+      // 2. the card's CVE rows: the Confluence tile opens the card
+      await x69.ev(`document.querySelector('.tile[data-id="t3"]').click()`);
+      await waitFor(x69, `!document.getElementById('map-card').hidden`, 6000);
+      const cardUp = await expandUntil('#map-card .map-first-row', 'CVE-2023-22522', '#map-card [data-focus-key="more-own-t3"]', 3);
+      const card69 = await x69.ev(`(() => {
+        const rows = [...document.querySelectorAll('#map-card .map-first-row')];
+        const hit = rows.find((r) => /CVE-2023-22522/.test(r.textContent));
+        const attacked = rows.filter((r) => { const h = r.querySelector('.visually-hidden'); return h && h.textContent === 'P1+'; });
+        return {
+          hit: !!hit,
+          tagged: hit ? !!hit.querySelector('.tag-exploit') : null,
+          attackedN: attacked.length,
+          attackedTagged: attacked.some((r) => !!r.querySelector('.tag-exploit')),
+        };
+      })()`);
+      check(
+        'the card CVE rows label the Confluence P2 and no attacked row',
+        cardUp && card69.hit && card69.tagged && !card69.attackedTagged,
+        JSON.stringify(card69)
+      );
+
+      // 3. the Lists form
+      await x69.ev(`document.getElementById('form-lists').click()`);
+      await waitFor(x69, `document.querySelectorAll('#fix-list .fix-group').length > 0`, 9000);
+      let listsUp = await rowSeen('#fix-list .fix-cve-row', 'CVE-2023-22522');
+      for (let i = 0; i < 8 && !listsUp; i++) {
+        await x69.ev(`(() => {
+          const moreGroups = document.querySelector('#fix-list [data-focus-key="more-groups"]');
+          if (moreGroups) { moreGroups.click(); return; }
+          const group = [...document.querySelectorAll('#fix-list .fix-group')].find((s) => /Confluence/.test((s.querySelector('.fix-head-name') || { textContent: '' }).textContent));
+          const more = group && group.querySelector('.fix-more');
+          if (more) more.click();
+        })()`);
+        await sleep(250);
+        listsUp = await rowSeen('#fix-list .fix-cve-row', 'CVE-2023-22522');
+      }
+      const lists69 = await x69.ev(`(() => {
+        const rows = [...document.querySelectorAll('#fix-list .fix-cve-row')];
+        const hit = rows.find((r) => /CVE-2023-22522/.test(r.textContent));
+        const attacked = rows.filter((r) => { const p = r.querySelector('.fix-cve-pr'); return p && p.textContent === 'P1+'; });
+        return {
+          hit: !!hit,
+          tagged: hit ? !!hit.querySelector('.tag-exploit') : null,
+          attackedN: attacked.length,
+          attackedTagged: attacked.some((r) => !!r.querySelector('.tag-exploit')),
+        };
+      })()`);
+      check(
+        'the Lists form labels the Confluence P2 and no attacked row',
+        listsUp && lists69.hit && lists69.tagged && lists69.attackedN > 0 && !lists69.attackedTagged,
+        JSON.stringify(lists69)
+      );
+    } finally {
+      x69.close();
     }
     // 48-8: the loading state of the first page, on the slow mock. The state
     // is watched from the first document, because the answer lands inside the
@@ -4105,6 +4430,166 @@ async function main() {
       check('no console errors on the page with the policy', t62p.log.filter((l) => l.startsWith('EXC') || l.startsWith('error')).length === 0, t62p.log.join(' | '));
     } finally {
       t62p.close();
+    }
+
+    // Task 70, section 2: the part about old data. A server whose data was
+    // built 60 hours ago. The notice about old data is a state (section 1), so
+    // it stands after the list has loaded, after a change of period, after going
+    // to Your list and back, and after ranking a list. Its role="alert" is read
+    // once per load and never again when it returns. A message ("Ranking ...")
+    // may stand in front of it; when that message goes the notice stands again.
+    // A new load with fresh data takes it away (the fresh page below never shows
+    // it). The headline moves down once when the notice comes and never up again.
+    // The environment and the compare hide the banner, and their date line says
+    // the data is old in words.
+    const staleServer = await startServer('plain', stalePort, staleAt);
+    try {
+      // the headline top of the old-data page, kept for the fresh page below
+      let staleHeadTop = 0;
+      // A sampler records every change of the banner from the first document, so
+      // the first read of the alert is not missed. It is installed before the
+      // navigation, and the navigation opens a new document with its own query.
+      const sp = await open('http://127.0.0.1:' + stalePort + '/?theme=light#latest', { w: 1440, h: 900 });
+      try {
+        await sp.send('Page.addScriptToEvaluateOnNewDocument', {
+          source: `window.__bnLog = [];
+            const scanBn = () => {
+              const banner = document.getElementById('banner');
+              const text = document.getElementById('banner-text');
+              if (!banner || !text) return;
+              const rec = { hidden: banner.hidden, text: text.textContent, role: text.getAttribute('role') };
+              const last = window.__bnLog[window.__bnLog.length - 1];
+              if (!last || last.hidden !== rec.hidden || last.text !== rec.text || last.role !== rec.role) {
+                window.__bnLog.push(rec);
+              }
+            };
+            new MutationObserver(scanBn).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'role'] });
+            window.setInterval(scanBn, 50);`,
+        });
+        await sp.send('Page.navigate', { url: 'http://127.0.0.1:' + stalePort + '/?theme=light&boot=1#latest' });
+        await sleep(2500);
+
+        // the notice stands after the list has loaded
+        const stUp = await waitFor(sp, `document.querySelectorAll('#latest-rows .lt-row').length > 0`, 12000);
+        await sleep(700);
+        const stList = await sp.ev(`(() => {
+          const banner = document.getElementById('banner');
+          const text = document.getElementById('banner-text');
+          const head = document.getElementById('latest-h1');
+          return { hidden: banner.hidden, text: text.textContent, headTop: Math.round(head.getBoundingClientRect().top) };
+        })()`);
+        check('the old-data notice stands after the list has loaded', stUp && !stList.hidden && /older than 48 hours/.test(stList.text), JSON.stringify(stList));
+        staleHeadTop = stList.headTop;
+
+        // the notice stands after a change of period
+        await sp.ev(`(() => { const s = document.getElementById('latest-when'); s.value = 'month'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+        const stMonth = await waitFor(sp, `document.getElementById('latest-when')?.value === 'month'`, 12000);
+        await sleep(500);
+        const stPeriod = await sp.ev(`(() => {
+          const banner = document.getElementById('banner');
+          const text = document.getElementById('banner-text');
+          const head = document.getElementById('latest-h1');
+          return { hidden: banner.hidden, text: text.textContent, headTop: Math.round(head.getBoundingClientRect().top) };
+        })()`);
+        check('the notice stands after a change of period', stMonth && !stPeriod.hidden && /older than 48 hours/.test(stPeriod.text), JSON.stringify(stPeriod));
+
+        // the notice stands after going to Your list and back
+        await sp.ev(`window.location.hash = '#list'`);
+        await waitFor(sp, `document.body.dataset.view === 'list'`);
+        await sp.ev(`window.location.hash = '#latest'`);
+        await waitFor(sp, `document.body.dataset.view === 'latest'`, 9000);
+        await sleep(700);
+        const stBack = await sp.ev(`(() => {
+          const banner = document.getElementById('banner');
+          const text = document.getElementById('banner-text');
+          const head = document.getElementById('latest-h1');
+          return { hidden: banner.hidden, text: text.textContent, headTop: Math.round(head.getBoundingClientRect().top) };
+        })()`);
+        check('the notice stands after going to Your list and back', !stBack.hidden && /older than 48 hours/.test(stBack.text), JSON.stringify(stBack));
+
+        // the notice stands again after ranking a list: the "Ranking" message
+        // stood in front of it, and when that message went the notice returned,
+        // not read out again
+        await sp.ev(`window.location.hash = '#list'`);
+        await waitFor(sp, `document.body.dataset.view === 'list'`);
+        await sp.ev(`document.getElementById('sample-btn').click()`);
+        const stRanked = await waitFor(sp, `document.querySelectorAll('#table-body tr.row').length > 0`, 12000);
+        await sleep(500);
+        const stRank = await sp.ev(`(() => {
+          const banner = document.getElementById('banner');
+          const text = document.getElementById('banner-text');
+          return { hidden: banner.hidden, text: text.textContent, role: text.getAttribute('role') };
+        })()`);
+        check('the notice stands again after ranking a list, not read out again', stRanked && !stRank.hidden && /older than 48 hours/.test(stRank.text) && stRank.role !== 'alert', JSON.stringify(stRank));
+
+        // the headline keeps its place once the notice stands: its top is the
+        // same after the list, the period and the way back. It moved down once
+        // when the notice came and never up again.
+        check(
+          'the headline keeps its place once the notice stands',
+          stList.headTop === stPeriod.headTop && stPeriod.headTop === stBack.headTop,
+          JSON.stringify([stList.headTop, stPeriod.headTop, stBack.headTop])
+        );
+
+        // the alert of the notice is read once per load: the sampler saw the
+        // notice with role="alert" exactly once, and the "Ranking" message stood
+        // in front of it while the notice waited
+        const bnLog = (await sp.ev(`window.__bnLog`)) || [];
+        const staleRecs = bnLog.filter((r) => !r.hidden && /older than 48 hours/.test(r.text));
+        const alertRecs = staleRecs.filter((r) => r.role === 'alert');
+        check(
+          'the alert of the notice is read once per load',
+          alertRecs.length === 1 && bnLog.some((r) => /Ranking/.test(r.text)),
+          JSON.stringify({ stale: staleRecs.length, alert: alertRecs.length, ranking: bnLog.some((r) => /Ranking/.test(r.text)) })
+        );
+
+        // the environment and the compare hide the banner; their date line says
+        // the data is old in words
+        await sp.ev(`window.location.hash = '#environment'`);
+        await waitFor(sp, `document.body.dataset.view === 'environment'`, 9000);
+        await sleep(500);
+        const stEnv = await sp.ev(`(() => ({
+          banner: getComputedStyle(document.getElementById('banner')).display,
+          date: document.getElementById('data-from').textContent,
+        }))()`);
+        check('the environment hides the banner and its date line says the data is old', stEnv.banner === 'none' && /older than 48 hours/.test(stEnv.date), JSON.stringify(stEnv));
+
+        await sp.ev(`window.location.hash = '#compare'`);
+        await waitFor(sp, `document.body.dataset.view === 'compare'`, 9000);
+        await sleep(500);
+        const stCmp = await sp.ev(`(() => ({
+          banner: getComputedStyle(document.getElementById('banner')).display,
+          date: document.getElementById('data-from').textContent,
+        }))()`);
+        check('the compare hides the banner and its date line says the data is old', stCmp.banner === 'none' && /older than 48 hours/.test(stCmp.date), JSON.stringify(stCmp));
+      } finally {
+        sp.close();
+      }
+
+      // a new load with fresh data takes the notice away: the page of the server
+      // built an hour ago never shows it, and the headline there stands higher
+      // than the pushed-down headline of the old-data page (the notice moves the
+      // headline down once)
+      const freshPage = await open(base + '/?theme=light#latest', { w: 1440, h: 900 });
+      try {
+        const frUp = await waitFor(freshPage, `document.querySelectorAll('#latest-rows .lt-row').length > 0`, 12000);
+        await sleep(700);
+        const fr = await freshPage.ev(`(() => {
+          const banner = document.getElementById('banner');
+          const head = document.getElementById('latest-h1');
+          return { hidden: banner.hidden, headTop: Math.round(head.getBoundingClientRect().top) };
+        })()`);
+        check('a new load with fresh data shows no old-data notice', frUp && fr.hidden, JSON.stringify(fr));
+        check(
+          'the old-data notice moves the headline down once',
+          fr.headTop < staleHeadTop,
+          JSON.stringify({ fresh: fr.headTop, stale: staleHeadTop })
+        );
+      } finally {
+        freshPage.close();
+      }
+    } finally {
+      staleServer.kill();
     }
   } finally {
     page.close();
