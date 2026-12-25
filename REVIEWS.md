@@ -3,6 +3,36 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: the browser tests in parts, task 75, 2026-12-25
+
+The e2e run was one function of about 5,100 lines running the 546 checks one after another in about 6 minutes. Task 75 cuts it along its own comment heads into 33 parts under `tests/e2e/parts/`, each opening its own pages and relying on nothing an earlier part left behind, with the shared helpers in `tests/e2e/helpers.mjs`. The runner (`tests/e2e/run.mjs`) starts the shared servers once, then runs the parts in separate node processes, at most `E2E_JOBS` (default 4) at once and the longest first, and prints their lines together in part order. No product code changed.
+
+### Product
+
+| Severity | Finding | Result |
+|---|---|---|
+| None | The cut could lose or weaken a check, or make one wait less | Checked: the sorted list of the 546 check names before (git HEAD) and after is the same, duplicates counted; every check body moved verbatim into its part and no wait was shortened |
+
+### Security
+
+| Severity | Finding | Result |
+|---|---|---|
+| None | Parts running side by side could share state, or leak the user's list | Checked: each part is its own process with its own Chrome and its own localStorage; the checks run on the mock set; no user list and no secret is logged |
+| None | The free ports asked from the system could expose anything | Checked: they are local loopback ports for the dev servers and the Chrome debug ports; the page still runs under the dev server's strict CSP |
+
+### Code
+
+| Severity | Finding | Result |
+|---|---|---|
+| Medium | Two Chrome at once on one random debug port answered for each other, and a part hung for the whole 3 minutes side by side | Fixed: `cdp.mjs` asks a free port from the system for each Chrome, the way the runner does for the servers |
+| Low | A part that reads the dev server's CSP imported it at the wrong depth and could not load | Fixed: the import is at the right depth for `tests/e2e/parts/` |
+| Low | A crashed or silent part could leave a browser or a server running | Fixed: the runner stops the part tree, the servers and the browsers at the end and at Ctrl+C; a part silent for 3 minutes or crashed is a failure with its name |
+
+### Checks
+
+- npm test: 537 tests, 519 pass, 0 fail, 18 skipped. Windows.
+- Two full e2e runs at 4 jobs (101.7 s and 101.8 s) and one at 1 job (384.1 s): all "e2e: all checks passed", 546 PASS, 0 FAIL. requests.mjs all passed.
+
 ## Unreleased: the three things the new product data showed, task 73, 2026-12-25
 
 The new product data (export7) showed three things on "Your environment": 4,285 of the

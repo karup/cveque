@@ -98,6 +98,10 @@ bytes (about 14.1 MiB) in the full set (451,456 CVEs).
 `npm run e2e` pass without Chrome (CI does not set it, so a missing Chrome
 fails there).
 
+The e2e checks run in parts (`tests/e2e/parts/`) side by side. Pass a word to
+run only the parts whose name holds it (`node tests/e2e/run.mjs stacks`), and
+`E2E_JOBS` (1 to 8, default 4) sets how many parts run at once.
+
 ## The folder layout
 
     site/index.html    the page skeleton; data only ever lands as text nodes

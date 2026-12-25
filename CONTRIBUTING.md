@@ -20,6 +20,16 @@ The e2e run needs Chrome. It finds it through `CHROME_PATH` or the usual
 install places. Without Chrome it exits with an error; set `E2E_ALLOW_SKIP=1`
 to skip it locally instead.
 
+The checks live in `tests/e2e/parts/NN-name.mjs`. The runner
+(`tests/e2e/run.mjs`) starts the servers once, then runs the parts in separate
+node processes, at most `E2E_JOBS` (1 to 8, default 4) at once, the longest
+first. To run only the parts whose name holds a word, pass the word:
+
+    node tests/e2e/run.mjs stacks        # only the parts named *stacks*
+    E2E_JOBS=2 node tests/e2e/run.mjs    # two parts at once
+
+Servers and browsers are stopped in every case, also at Ctrl+C.
+
 Please run both before proposing a change.
 
 ## Rules that matter

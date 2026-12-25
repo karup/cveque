@@ -3,8 +3,20 @@
 // tracking so tests can assert that no request went out.
 import { spawn } from 'node:child_process';
 import { writeFileSync, mkdtempSync, existsSync, rmSync } from 'node:fs';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+
+// A free port, asked from the system: bind a server to port 0, read the port
+// the system gave it, let it go. Never a random guess: two Chrome at once on
+// one random debug port would answer for each other, and the pages would hang.
+async function freePort() {
+  const srv = net.createServer();
+  await new Promise((resolve) => srv.listen(0, '127.0.0.1', resolve));
+  const port = srv.address().port;
+  await new Promise((resolve) => srv.close(resolve));
+  return port;
+}
 
 export function findChrome() {
   // The Chrome of the machine: the standard places of Windows, built from the
@@ -54,7 +66,7 @@ export async function open(url, { w = 1360, h = 1000, dark = false } = {}) {
   let ws = null;
   let target = null;
   for (let attempt = 0; attempt < 4 && !target; attempt++) {
-    const port = 9300 + Math.floor(Math.random() * 500);
+    const port = await freePort();
     profile = mkdtempSync(path.join(os.tmpdir(), 'cdp-'));
     proc = spawn(chrome, [
       '--headless=new',
