@@ -21,6 +21,8 @@ import {
   epssPosition,
   epssFromPosition,
   versionWord,
+  loneDigitTail,
+  priorityText,
   DEFAULT_OVERLAP,
   PRIORITY_ORDER,
   MAX_ID_LENGTH,
@@ -473,6 +475,46 @@ test('versionWord finds the version at the end of a field text', () => {
   assert.equal(versionWord(null), null);
 });
 
+test('loneDigitTail finds the single digit at the end of a field text', () => {
+  // task 74: "log4j 2" ends in a lone digit, which is no version (versionWord
+  // wants a separator or two or more digits) and no part of a product name, so
+  // the search offers the hits of the text without it. The tail is that digit
+  // and the text before it.
+  assert.deepEqual(loneDigitTail('log4j 2'), { word: '2', rest: 'log4j' });
+  assert.deepEqual(loneDigitTail('apache tomcat 9'), { word: '9', rest: 'apache tomcat' });
+  // two or more digits are a version, not a lone digit: versionWord takes
+  // those, and loneDigitTail stays out of the way
+  assert.equal(loneDigitTail('postgres 16'), null);
+  assert.equal(loneDigitTail('nginx 1.25.3'), null);
+  // "Windows 11" and "Office 2019" end in more than one digit, so they never
+  // reach the lone-digit path and stay unchanged
+  assert.equal(loneDigitTail('Windows 11'), null);
+  assert.equal(loneDigitTail('Office 2019'), null);
+  // no digit at the end, a lone digit with nothing before it, or nothing
+  assert.equal(loneDigitTail('log4j'), null);
+  assert.equal(loneDigitTail('2'), null);
+  assert.equal(loneDigitTail(''), null);
+  assert.equal(loneDigitTail(null), null);
+  // a last word that is not one digit: no tail
+  assert.equal(loneDigitTail('log4j 2a'), null);
+  assert.equal(loneDigitTail('tomcat nine'), null);
+});
+
+test('priorityText says "Not rated yet" on the screen and keeps the rest', () => {
+  // task 74: the inner value stays "Unscored" in the data, the exports and the
+  // group filters, but the screen says "Not rated yet". Every other priority
+  // stands as it is, and so does a row with no priority at all.
+  assert.equal(priorityText('Unscored'), 'Not rated yet');
+  assert.equal(priorityText(null), 'Not rated yet');
+  assert.equal(priorityText(undefined), 'Not rated yet');
+  assert.equal(priorityText(''), 'Not rated yet');
+  assert.equal(priorityText('P1+'), 'P1+');
+  assert.equal(priorityText('P1'), 'P1');
+  assert.equal(priorityText('P2'), 'P2');
+  assert.equal(priorityText('P3'), 'P3');
+  assert.equal(priorityText('P4'), 'P4');
+});
+
 test('vendorCell says why there is no vendor', () => {
   assert.deepEqual(vendorCell({ vendor: null, product: null, status: 'ok' }), [
     { text: 'Vendor not listed', sub: true },
@@ -534,6 +576,21 @@ test('filterResults by priorities and text', () => {
   assert.deepEqual(
     filterResults(rows, { text: 'no_such' }),
     []
+  );
+});
+
+test('filterResults finds the not-rated rows by the search text "unscored"', () => {
+  // task 74: the screen says "Not rated yet" but the inner value stays
+  // "Unscored", and the priority is now part of the search, so the search text
+  // "unscored" still finds the CVEs the data has not rated. A priority is
+  // searchable by its own word too.
+  assert.deepEqual(
+    filterResults(rows, { text: 'unscored' }).map((r) => r.cve),
+    ['CVE-2025-99999']
+  );
+  assert.deepEqual(
+    filterResults(rows, { text: 'p2' }).map((r) => r.cve),
+    ['CVE-2022-0001']
   );
 });
 

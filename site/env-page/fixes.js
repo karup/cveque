@@ -12,7 +12,8 @@
 //
 // A row opens its CVE in the panel of the page (site/cve-panel.js).
 
-import { el, glyph, iconNode, plural, ownSentence, exploitTag, fmtInt } from './dom.js';
+import { el, glyph, iconNode, plural, ownSentence, exploitTag, fmtInt, signFor } from './dom.js';
+import { priorityText } from '../logic.js';
 import { judge, inOrder } from '../env/brain.js';
 import { INTERNET } from '../env/graph.js';
 import { updateText, repairsText } from '../version-text.js';
@@ -20,8 +21,7 @@ import { specialReason } from '../words.js';
 import { WHY_WORDS } from './about.js';
 import { pct } from '../latest/model.js';
 
-// The sign of each priority, as on the list page.
-const PRIORITY_GLYPH = { 'P1+': 'p1x', P1: 'p1', P2: 'p2', P3: 'p3', P4: 'p4' };
+// The priorities each counter stands for, as the data writes them.
 const FILTER_PRIORITY = { p1: 'P1', p2: 'P2', p3: 'P3', p4: 'P4' };
 
 // The rows of the "Check by hand" list at a time, then "Show N more", as the
@@ -29,11 +29,13 @@ const FILTER_PRIORITY = { p1: 'P1', p2: 'P2', p3: 'P3', p4: 'P4' };
 const HAND_STEP = 10;
 
 // The sign of one priority, without a number (the row's id and reason carry
-// the rest of the line).
+// the rest of the line). A row the data has not rated wears the hollow sign of
+// the "not rated yet" counter (task 74), never the dashed circle of "check by
+// hand", so the two are told apart at a glance.
 function prioritySign(priority) {
   const span = el('span', 'sign');
   span.setAttribute('aria-hidden', 'true');
-  span.append(glyph(PRIORITY_GLYPH[priority] || 'none'));
+  span.append(glyph(signFor(priority)));
   return span;
 }
 
@@ -262,7 +264,7 @@ export function createFixes(ctx) {
       const exploit = exploitTag(row.exploit, row.priority);
       if (exploit) idSpan.append(exploit);
       btn.append(prioritySign(row.priority), idSpan, el('span', 'fix-cve-reason', row.name));
-      btn.append(el('span', 'fix-cve-days', pct(row.epss) + ' likely'), el('span', 'fix-cve-pr', row.priority));
+      btn.append(el('span', 'fix-cve-days', pct(row.epss) + ' likely'), el('span', 'fix-cve-pr', priorityText(row.priority)));
       btn.addEventListener('click', () => ctx.openWorldCve(row));
       li.append(btn);
       ul.append(li);
@@ -308,7 +310,9 @@ export function createFixes(ctx) {
       btn.append(el('span', 'fix-cve-reason', specialReason(row)));
     }
     btn.append(el('span', 'fix-cve-days', deadlineSmall(row.days)));
-    const pr = el('span', 'fix-cve-pr', row.priority || 'Unscored');
+    // the priority as it stands on the screen: "Not rated yet", never the
+    // inner "Unscored" (task 74); the exports keep the inner value
+    const pr = el('span', 'fix-cve-pr', priorityText(row.priority));
     btn.append(pr);
     if (row.priority && row.base && row.priority !== row.base) {
       btn.append(el('span', 'fix-cve-was', 'was ' + row.base));

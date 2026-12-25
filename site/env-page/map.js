@@ -9,7 +9,7 @@ import { createScene, springStep } from './scene.js';
 import { createTiles } from './tiles.js';
 import { createDock } from './dock.js';
 import { createDrag } from './drag.js';
-import { el, iconNode, glyph, ownSentence, fmtInt, exploitTag } from './dom.js';
+import { el, iconNode, glyph, ownSentence, fmtInt, exploitTag, signFor } from './dom.js';
 import { pct } from '../latest/model.js';
 import { productsOf } from './could.js';
 import { sourceOf } from './options.js';
@@ -27,11 +27,36 @@ import {
 } from '../env/graph.js';
 import { readStored, writeStored } from '../keys.js';
 import { specialReason } from '../words.js';
+import { priorityText } from '../logic.js';
 import { updateText, repairsText } from '../version-text.js';
 import { versionChoice } from '../version-choice.js';
 
-// The sign of each priority, as on the list page.
-const PRIORITY_GLYPH = { 'P1+': 'p1x', P1: 'p1', P2: 'p2', P3: 'p3', P4: 'p4' };
+// The label of each counter, as the counters in page.js name them, for the
+// heading of the card list a pressed counter narrows and the sentence of a
+// system without any (task 74); and the priority each priority counter stands
+// for. The signs of the rows come from signFor (dom.js).
+const COUNTER_LABEL = {
+  p1plus: 'P1+',
+  p1: 'P1',
+  p2: 'P2',
+  p3: 'P3',
+  p4: 'P4',
+  unscored: 'not rated yet',
+  hand: 'check by hand',
+};
+const COUNTER_PRIORITY = { p1plus: 'P1+', p1: 'P1', p2: 'P2', p3: 'P3', p4: 'P4' };
+// The sentence of a system without any of the counter's CVEs (task 74). The
+// priorities follow the counter's own words; "not rated yet" is said the other way round, and "check by hand"
+// is a verb, so its sentence reads "needs a check by hand".
+const COUNTER_NONE = {
+  p1plus: 'None of its CVEs is P1+.',
+  p1: 'None of its CVEs is P1.',
+  p2: 'None of its CVEs is P2.',
+  p3: 'None of its CVEs is P3.',
+  p4: 'None of its CVEs is P4.',
+  unscored: 'All of its CVEs are rated.',
+  hand: 'None of its CVEs needs a check by hand.',
+};
 
 const FORM_KEY = 'cveque-env-form';
 const ARRANGE_KEY = 'cveque-env-arrange';
@@ -630,7 +655,9 @@ export function createMap(ctx) {
     btn.append(el('span', 'lt-rank', String(opts.rank)));
     const sign = el('span', 'sign');
     sign.setAttribute('aria-hidden', 'true');
-    sign.append(glyph(PRIORITY_GLYPH[row.priority] || 'none'));
+    // a row the data has not rated wears the hollow sign of the "not rated
+    // yet" counter (task 74), never the dashed circle of "check by hand"
+    sign.append(glyph(signFor(row.priority)));
     const mid = el('span', 'map-first-mid');
     // the id and the quiet "Public exploit" label on one line: the label wraps
     // under the id when there is no room, and never pushes the id out
@@ -640,7 +667,9 @@ export function createMap(ctx) {
     if (exploit) idLine.append(exploit);
     mid.append(idLine);
     if (opts.where) mid.append(el('span', null, opts.where));
-    btn.append(sign, el('span', 'visually-hidden', row.priority || 'not rated yet'), mid);
+    // the priority in words for the screen reader: "Not rated yet" on the
+    // screen, never the inner "Unscored" (task 74); the exports keep it
+    btn.append(sign, el('span', 'visually-hidden', priorityText(row.priority)), mid);
     const pc = el('span', 'map-first-pc', pct(row.epss));
     pc.append(el('small', null, 'likely'));
     btn.append(pc);
@@ -840,16 +869,38 @@ export function createMap(ctx) {
     if (help) card.append(help);
 
     // its CVEs, in order of priority, the certain ones before the ones to check
-    // by hand: the same rows as the list beside the drawing
+    // by hand: the same rows as the list beside the drawing. A pressed counter
+    // narrows this list to that counter's CVEs of this system (task 74): the
+    // heading names the counter, pressing it again shows all, and a system
+    // without any says so in words.
     const rows = state.findings.filter((r) => r.system === selected);
     const handRows = (state.unsure || []).filter((r) => r.system === selected);
-    if (rows.length || handRows.length) {
+    const filter = ctx.currentFilter ? ctx.currentFilter() : null;
+    const settled = !!system.version || rows.length > 0;
+    let listRows;
+    let title;
+    if (filter) {
+      listRows =
+        filter === 'hand'
+          ? handRows
+          : filter === 'unscored'
+            ? rows.filter((r) => !r.priority || r.priority === 'Unscored')
+            : rows.filter((r) => r.priority === COUNTER_PRIORITY[filter]);
+      title = 'Its CVEs, ' + (COUNTER_LABEL[filter] || filter);
+    } else {
+      listRows = [...rows, ...handRows];
+      title = settled ? 'Its CVEs' : 'Could be yours';
+    }
+    if (filter && !listRows.length) {
       const box = el('div', 'map-card-could');
-      const settled = !!system.version || rows.length > 0;
+      box.append(el('p', 'map-card-none', COUNTER_NONE[filter] || 'None of its CVEs match.'));
+      card.append(box);
+    } else if (listRows.length) {
+      const box = el('div', 'map-card-could');
       cveList(box, {
-        title: settled ? 'Its CVEs' : 'Could be yours',
-        why: settled ? '' : 'Every CVE of ' + system.name + '. Give the version to see only yours.',
-        rows: [...rows, ...handRows],
+        title,
+        why: filter || settled ? '' : 'Every CVE of ' + system.name + '. Give the version to see only yours.',
+        rows: listRows,
         key: 'own-' + selected,
         again: () => renderCard(state),
         node: (row, rank) => {

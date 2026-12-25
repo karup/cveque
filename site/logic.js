@@ -39,6 +39,16 @@ const MAX_SEPS = 3;
 // Order groups appear in the UI. Anything else sorts after them.
 export const PRIORITY_ORDER = ['P1+', 'P1', 'P2', 'P3', 'P4', 'Unscored'];
 
+/**
+ * The priority as it stands on the screen (task 74): "Not rated yet" for the
+ * CVEs the data has not rated, the priority itself for the rest. The inner
+ * value stays "Unscored" in the data, the exports (CSV, JSON) and the group
+ * filters; only the screen says "Not rated yet". Pure, no DOM.
+ */
+export function priorityText(priority) {
+  return !priority || priority === 'Unscored' ? 'Not rated yet' : priority;
+}
+
 // A CVE ID is at most "CVE-" + 4 digit year + "-" + 19 digits = 29 chars.
 export const MAX_ID_LENGTH = 29;
 
@@ -247,6 +257,24 @@ export function versionWord(text) {
   return { word, rest };
 }
 
+/**
+ * The lone digit at the end of a field's text (task 74): "log4j 2" ends in a
+ * digit that is no version (versionWord wants a separator or two or more
+ * digits) and no product name of its own. Gives {word, rest} when the last
+ * word is one digit and something stands before it; null for anything else,
+ * so "Windows 11" and "Office 2019" (whose whole text is a product) and every
+ * other text never reach the search that uses it. Pure, no DOM.
+ */
+export function loneDigitTail(text) {
+  const s = String(text ?? '').trim();
+  const at = s.lastIndexOf(' ');
+  if (at < 0) return null;
+  const word = s.slice(at + 1);
+  const rest = s.slice(0, at).trim();
+  if (!word || !rest || !/^\d$/.test(word)) return null;
+  return { word, rest };
+}
+
 // The limits of a list of products (task 71): 2 to 20 parts, each at most 64
 // characters. Outside them the text is one word, not a list.
 const MIN_PARTS = 2;
@@ -448,8 +476,9 @@ function dateCompare(a, b, sign) {
 /**
  * Filter rows for the table. priorities is an array (or Set) of group names;
  * empty, null or undefined means no group filter. text is matched case
- * insensitively against CVE ID, vendor and product; "_" counts as a space on
- * both sides so "log4j2" and "log_4j2" behave the same.
+ * insensitively against CVE ID, vendor, product and priority, so the search
+ * text "unscored" still finds the CVEs the data has not rated (task 74); "_"
+ * counts as a space on both sides so "log4j2" and "log_4j2" behave the same.
  */
 export function filterResults(rows, { priorities, text } = {}) {
   const active =
@@ -465,7 +494,7 @@ export function filterResults(rows, { priorities, text } = {}) {
     if (active && !active.has(row.priority)) return false;
     if (q) {
       const hay = normalize(
-        [row.cve, row.vendor ?? '', row.product ?? ''].join(' ')
+        [row.cve, row.vendor ?? '', row.product ?? '', row.priority ?? ''].join(' ')
       );
       if (!hay.includes(q)) return false;
     }

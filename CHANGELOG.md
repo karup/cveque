@@ -337,6 +337,19 @@ The nine corrections of 22 December, after the checkpoint commit:
 
 ### Fixed
 
+- Task 74, the six small repairs of "Your environment": a pressed counter narrows
+  the open card's list to that counter's CVEs of the system, the heading naming the
+  counter ("Its CVEs, P2  1,922") and a system without any saying it in words
+  ("None of its CVEs is P2."); the hollow sign of "not rated yet" takes the colour
+  of the text, so a pressed counter never hides it; a counter whose label does not
+  fit its phone column takes the whole row, so no label is cut at 320, 360 and
+  390 px; "Not rated yet" stands on every screen that showed "Unscored" (the rows,
+  the chips, the panel, the announcements, the screen reader line), the exports and
+  the inner value staying `Unscored` and the search text "unscored" still finding
+  the rows; "log4j 2" offers the hits of the text without the lone digit with no
+  version set, the sentence asking for the version as for any system without one;
+  and a row not rated yet wears the sign of its counter, never the dashed circle of
+  "check by hand".
 - Task 70, the notice about old data stays: it is a state, not a message. The first page's `onSuccess` no longer takes it away; a message (an error, "Ranking ...") may stand in front of it and when that message goes the notice stands again while `state.meta.stale` is true, and a new `boot()` with fresh data takes it away. `role="alert"` is read once per load and never again when the notice returns. The environment and the compare hide the banner by CSS, so their date line says the data is old in words ("Data from 22 Dec 2026, older than 48 hours."), no new box. The headline moves down once when the notice comes and never up again. The test servers get a build-date value (`dev.mjs --built-at=` / `CVEQUE_BUILT_AT`, which replaces only `built_at` in the served index), so no browser check depends on the day it runs. The pure words are in the new `site/stale.js`, and task 69's mock data is repaired: CVE-2022-0001 is out of both overviews (first_total 37 and 538), `exploit: true` stands on a year P1+ and P1 entry and a week P1+ entry, the flag 512 is added to the year's P1 row in the scores, and `data.json.gz` is repacked and rehashed.
 - Task 62, the findings of the independent security review: a view's limits hold for that view only and Undo brings them back, "Copy as text" guards every cell, the page carries its own content policy and no referrer, a compose file with a long line of spaces or hash marks is read in one walk, saved drawings take only safe ids and kinds looked up without built-in members, a packed data file is unpacked piece by piece within the cap, the foot credits the data, no machine path stands in the repo, and the workflow actions are pinned by commit hash.
 - The page repairs of task 45: "Start again" keeps its Undo and the first page

@@ -1,7 +1,7 @@
 // Part 33: task 73: the version in one text, and the "not rated yet" counter.
-// estimate: 12 seconds (the runner runs the longest parts first)
+// estimate: 20 seconds (the runner runs the longest parts first)
 
-import { sleep, waitFor } from '../helpers.mjs';
+import { waitFor } from '../helpers.mjs';
 
 export default async function ({ open, check, servers, ports }) {
   // A real mouse press on the nth element of a selector, after scrolling it
@@ -26,10 +26,11 @@ export default async function ({ open, check, servers, ports }) {
     // --- task 73: the version in one text, and the "not rated yet" counter --
     // "nginx 1.25.3" is no product name: the field offers the product with
     // the version behind its name, and the pick adds the system with that
-    // version, by keyboard and by a real mouse press. "log4j 2" stays a
-    // product name, because a lone digit is no version. And the "not rated
-    // yet" counter stands only when there are CVEs the data has not rated,
-    // which the mock set never has.
+    // version, by keyboard and by a real mouse press. "log4j 2" ends in a
+    // lone digit, which is no version: the hits of the text without it are
+    // offered with no version set (task 74). And the "not rated yet" counter
+    // stands only when there are CVEs the data has not rated, which the mock
+    // set never has.
 
     // Part 1: the add field ("Add a system") takes "nginx 1.25.3" by keyboard.
     const pg73a = await open(servers.main + '/?theme=light&debug#environment', { w: 1360, h: 1000 });
@@ -106,28 +107,61 @@ export default async function ({ open, check, servers, ports }) {
       pg73b.close();
     }
 
-    // Part 3: "log4j 2" stays a product name: a lone digit is no version, so
-    // the field finds nothing and says so, never offering "Log4j" with the
-    // version "2" behind it.
-    const pg73c = await open(servers.main + '/?theme=light#latest', { w: 1360, h: 1000 });
+    // Part 3: "log4j 2" is a product name with a lone digit at the end (task
+    // 74): a lone digit is no version, so the whole text finds nothing, and
+    // the field offers the hits of the text without the digit, with no
+    // version set. The press adds the system with no version, and the
+    // sentence asks for the version as for any system without one. "Windows
+    // 11" and "Office 2019" find their whole text and never reach this path.
+    const pg73c = await open(servers.main + '/?theme=light&debug#latest', { w: 1360, h: 1000 });
     try {
       await waitFor(pg73c, `document.querySelectorAll('#latest-rows .lt-row').length > 0`);
       await pg73c.ev(`document.getElementById('latest-q').focus()`);
       await pg73c.ev(`(() => { const q = document.getElementById('latest-q'); q.value = 'log4j 2'; q.dispatchEvent(new Event('input', { bubbles: true })); })()`);
-      await sleep(800);
+      const offeredC = await waitFor(
+        pg73c,
+        `(() => {
+          const box = document.getElementById('latest-listbox');
+          return !box.hidden && [...box.querySelectorAll('[role=option]')].some((o) => o.textContent.indexOf('Log4j') === 0);
+        })()`,
+        8000
+      );
+      check('the hits of the text without the lone digit are offered', offeredC);
       const noteC = await pg73c.ev(`(() => {
         const n = document.getElementById('latest-note');
         return { hidden: n.hidden, text: n.textContent };
       })()`);
-      const optsC = await pg73c.ev(`(() => {
-        const box = document.getElementById('latest-listbox');
-        return box.hidden ? [] : [...box.querySelectorAll('[role=option]')].map((o) => o.textContent);
+      check('and the field does not say "nothing found" while it offers hits', noteC.hidden === true, JSON.stringify(noteC));
+      const idxC = await pg73c.ev(
+        `[...document.querySelectorAll('#latest-listbox [role=option]')].findIndex((o) => o.textContent.indexOf('Log4j') === 0)`
+      );
+      const pressedC = idxC >= 0 && (await pressAt(pg73c, '#latest-listbox [role=option]', idxC));
+      check('the mouse press lands on the offered hit', pressedC);
+      const joinedC = await waitFor(pg73c, `document.body.dataset.view === 'environment' && !document.getElementById('env-work').hidden`, 9000);
+      const sysC = await pg73c.ev(`(() => {
+        const s = window.__cpv.store.state.drawing.systems.find((x) => x.kind === 'log4j');
+        return s ? { name: s.name, version: s.version || null } : null;
       })()`);
       check(
-        'a lone digit is no version: "log4j 2" finds nothing and says so',
-        noteC.hidden === false && noteC.text === 'Nothing found for log4j 2.' && optsC.length === 0,
-        JSON.stringify(noteC) + ' ' + JSON.stringify(optsC)
+        'the press adds the system with no version, as the text carried none',
+        joinedC && !!sysC && !sysC.version,
+        JSON.stringify(sysC)
       );
+      // the sentence asks for the version once the lookup has named CVEs for
+      // the system (they may stand as "check by hand" until a version comes)
+      const askedC = await waitFor(
+        pg73c,
+        `/Give its version/.test(document.getElementById('env-effect-text').textContent)`,
+        15000
+      );
+      const effectC = await pg73c.ev(`document.getElementById('env-effect-text').textContent`);
+      check(
+        'the sentence asks for the version, as for any system without one',
+        askedC,
+        effectC
+      );
+      const logC = pg73c.log.filter((l) => l.startsWith('EXC') || l.startsWith('error'));
+      check('no console errors on the lone-digit add', logC.length === 0, logC.join(' | '));
     } finally {
       pg73c.close();
     }

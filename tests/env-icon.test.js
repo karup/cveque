@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { iconKindFor, lum, logoFill, contrastTo } from '../site/env-page/dom.js';
+import { iconKindFor, lum, logoFill, contrastTo, signFor } from '../site/env-page/dom.js';
 import { logoForName } from '../site/env-page/icons.js';
 import { makeKnowledge } from '../site/env/knowledge.js';
 
@@ -87,4 +87,50 @@ test('a logo keeps 4.5 against the panel, darkened on light, lightened on dark',
   // an already readable logo stays as it is
   assert.equal(logoFill('000000', false), '#000000');
   assert.equal(logoFill('ffffff', true), '#ffffff');
+});
+
+test('signFor gives the not-rated rows the sign of their counter, never the hand (task 74)', () => {
+  // Each priority carries its own sign. A CVE the data has not rated wears the
+  // hollow sign of the "not rated yet" counter, never the dashed circle of
+  // "check by hand", so the two are told apart in the environment's lists.
+  assert.equal(signFor('P1+'), 'p1x');
+  assert.equal(signFor('P1'), 'p1');
+  assert.equal(signFor('P2'), 'p2');
+  assert.equal(signFor('P3'), 'p3');
+  assert.equal(signFor('P4'), 'p4');
+  assert.equal(signFor('Unscored'), 'hand');
+  assert.equal(signFor(null), 'hand');
+  assert.equal(signFor(undefined), 'hand');
+});
+
+test('the hollow sign takes the colour of the text, never a fixed ink (task 74)', async () => {
+  // glyph() draws with document.createElementNS; a small shim holds the pure
+  // rule here: the "hand" sign's stroke is currentColor, so a pressed counter,
+  // whose background is the ink, never hides it, in light and in dark. The
+  // shim is put back, so no other test sees it.
+  const orig = globalThis.document;
+  globalThis.document = {
+    createElementNS: (ns, tag) => ({
+      tag,
+      attrs: {},
+      children: [],
+      setAttribute(k, v) {
+        this.attrs[k] = v;
+      },
+      append(c) {
+        this.children.push(c);
+      },
+    }),
+  };
+  try {
+    const { glyph } = await import('../site/env-page/dom.js');
+    const svg = glyph('hand');
+    const circle = svg.children.find((c) => c.tag === 'circle');
+    assert.ok(circle, 'the hand sign is a circle');
+    assert.equal(circle.attrs.stroke, 'currentColor');
+    assert.equal(circle.attrs.fill, 'none');
+  } finally {
+    if (orig === undefined) delete globalThis.document;
+    else globalThis.document = orig;
+  }
 });

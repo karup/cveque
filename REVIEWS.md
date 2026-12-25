@@ -33,6 +33,87 @@ The e2e run was one function of about 5,100 lines running the 546 checks one aft
 - npm test: 537 tests, 519 pass, 0 fail, 18 skipped. Windows.
 - Two full e2e runs at 4 jobs (101.7 s and 101.8 s) and one at 1 job (384.1 s): all "e2e: all checks passed", 546 PASS, 0 FAIL. requests.mjs all passed.
 
+## Unreleased: the six small repairs of "Your environment", task 74, 2026-12-25
+
+The real data (export7) showed six small things on "Your environment": a pressed
+counter left the open card's list as it was ("Its CVEs 7,037" stayed while
+"4,285 not rated yet" was pressed); the sign of a pressed "not rated yet" stood ink
+on ink; the phone cut "4,285 not rated …" and "467 check …"; "Unscored" still stood
+on screens; "log4j 2" found nothing; and a row the data has not rated wore the
+dashed circle of "check by hand". The card's "Its CVEs" list narrows with the
+pressed counter now: the heading names the counter ("Its CVEs, P2" with its count,
+"Its CVEs, not rated yet" with 4,285), pressing the counter again shows all, and a
+system without any says it in words ("None of its CVEs is P2."). The Lists form
+already narrowed with the pressed counter and was proved to. The hollow sign takes
+the colour of the text (`currentColor`), so no pressed counter hides it. A counter
+whose label does not fit its phone column takes the whole row, measured by the
+label's own box, so no label is cut at any width or number. One pure function
+(`priorityText` in `site/logic.js`) writes "Not rated yet" on every screen that
+showed "Unscored": the rows of Your list, the chips of the Lists form, the CVE
+panel, the announcements and the card rows' screen reader line; the exports (CSV,
+JSON) and the inner value stay `Unscored`, and the search text "unscored" still
+finds the rows, the priority having joined the search key. A lone digit at the end
+of a text is no version and no part of a product name: when the whole text finds
+nothing, the hits of the text without it are offered with no version set, and the
+sentence asks for the version as for any system without one; "Windows 11" and
+"Office 2019" find their whole text and never reach the path. One pure function
+(`signFor` in `site/env-page/dom.js`) gives every row of the environment's lists
+the sign of its counter: the hollow sign of "not rated yet", never the dashed
+circle of "check by hand". Developer self-review from the three seats.
+
+### Product
+
+| Severity | Finding | Result |
+|---|---|---|
+| High | A pressed counter left the open card's list as it was: "Its CVEs 7,037" stayed while "4,285 not rated yet" was pressed | Fixed: the card's list narrows to the pressed counter's CVEs of the system, the heading names the counter ("Its CVEs, P2  1,922", "Its CVEs, not rated yet  4,285"), pressing again shows all, and a system without any says it in words ("None of its CVEs is P3."). The e2e presses the counters with a real mouse and holds the heading, the count and the rows; the real-data run narrows 7,037 to 4,285 and back |
+| High | The sign of a pressed "not rated yet" was ink on ink (its stroke was the ink, and the pressed background is the ink), so nobody saw it | Fixed: the hollow sign takes the colour of the text (`currentColor`): 17.92:1 light and 15.09:1 dark on the real data. Every sign in every pressed counter was looked at in light and dark: the e2e holds them all at 2:1 or more (the filled signs keep their priority colour, 2.56:1 at the worst, dark P1) |
+| Medium | The phone (390 px) cut "4,285 not rated …" and "467 check …" | Fixed: a counter whose label does not fit its column takes the whole row (`.counter-wide`), measured by the label's own box, so no label is cut at 320, 360 and 390 px and at any number length. The e2e loads the example with a real mouse press at the three widths and measures every label; the real-data run holds the 93 px and 105 px labels whole |
+| Medium | "Unscored" still stood on screens: the rows of Your list, the chips of the Lists form, the CVE panel, the announcements and the card rows' screen reader line | Fixed: one pure function (`priorityText`) writes "Not rated yet" on every screen that showed it; the exports (CSV, JSON) and the inner value stay `Unscored`; the search text "unscored" still finds the rows (the priority joined the search key, so "p2" finds the P2 rows too). The e2e holds the row, the search and the announcement; the unit tests hold the function |
+| Medium | "log4j 2" found nothing: the lone digit was neither a version nor a part of a product name | Fixed: the hits of the text without the digit are offered with no version set, and the press adds the system with no version, the sentence asking for it as for any system without one ("Log4j added to your systems. Give its version to see which of 11 CVEs apply."); "Windows 11" and "Office 2019" find their whole text and never reach the path. The e2e presses the offered hit with a real mouse; the check that held today's answer (part 33, part 3) holds the new one |
+| Low | The sign of a row not rated yet was the dashed circle of "check by hand", the same sign | Fixed: one pure function (`signFor`) gives the row the sign of its counter, the hollow sign of "not rated yet"; a hand row with a real priority keeps its own sign. The unit tests hold the mapping and the hollow sign's stroke |
+| Low | The empty sentence of "not rated yet" reads "None of its CVEs is not rated yet.", and the one of "check by hand" cannot read "is check by hand" | Fixed after the lead's review: "not rated yet" says "All of its CVEs are rated.", "check by hand" says "None of its CVEs needs a check by hand." |
+| Low | The Compare view's chip still shows the inner "Unscored", and the hand rows that carry no rating wear the hollow sign | Not changed / decided: the task names the environment, Your list and the filter there, so the Compare chip stands as it is, recorded for the owner; an unrated hand row is a row not rated yet, and the hollow sign is the sign of that counter. The Your list keeps its own row sign (point 6 names the environment's lists) |
+| Low | The lone-digit retry also serves the environment's "Add a system" field, where it offers the free "Add 'log4j 2' without a product" chip beside the hits | Decided: one search answers in every field (the repo's own rule), and the free chip is that field's own last group; "Windows 11" and "Office 2019" never reach the path in either field. Named in the report |
+
+### Security
+
+| Severity | Finding | Result |
+|---|---|---|
+| None | The new words (the headings, the sentences, "Not rated yet", the counter labels) could have reached the page as markup | Checked: every one is text set with `el()` and `textContent` (the repo rule); the pure functions (`priorityText`, `loneDigitTail`, `signFor`) name and write nothing |
+| None | The lone-digit retry could have added a network ask or carried a typed word into an address | Checked: the retry is the same local product search the field makes for a typed word (the page reads its data in a worker from `/data/`); the request tour still shows every ask a GET of the site or of a name of the set, with no typed word in an address |
+| None | The search text could have reached a priority it does not show | Checked: the priority joined the search key of `filterResults`, a value the row already shows; the match is a lower-cased text compare, never an execution, and the search stays in the browser |
+| None | The counter fitting could have logged or sent anything | Checked: `fitCounters` measures label boxes in the page and toggles one class; the resize listener runs at most one `requestAnimationFrame` at a time; nothing is logged, and no CVE list stands in any output |
+
+### Code
+
+| Severity | Finding | Result |
+|---|---|---|
+| Medium | The card's list and the Lists form could have drifted in what a pressed counter shows | Checked: one filter reads the store in both (`ctx.currentFilter`, the store's own rows); the card narrows its own list and the Lists form narrows through `matchesFilter`, and the e2e holds both against the same counts |
+| Low | The screen words could have lived in several lists and drifted | Fixed: one pure function (`priorityText` in `site/logic.js`) and one sign function (`signFor` in `site/env-page/dom.js`); the lists import them, the local `PRIORITY_GLYPH` tables of `map.js` and `fixes.js` are gone, and the module scan holds the imports |
+| Low | `fitCounters` could have measured a hidden view or raced a resize | Fixed: it leaves a hidden wrap alone (`offsetParent === null`), the resize listener runs at most one `requestAnimationFrame` at a time, and the measure re-runs after every render, so a rotation never leaves a label cut |
+| Low | The first run of the new checks failed on two counts of their own: the sentence check waited for findings while the added system's CVEs stand as "check by hand", and the card check counted findings while the card lists findings and hand rows | Fixed before the final run: the sentence check waits for the sentence itself, and the card check counts findings and hand rows together; the full run then passed (571 checks) |
+| Low | A comment of a new unit test carried a long dash, which the page test does not watch outside `site/` | Fixed: reworded before the final run; the repo rule of no long dash stands in every new writing |
+| Low | Part 33 grew a press and a lookup, and its import of `sleep` stood unused | Updated: the estimate names the new length (20 seconds) and the unused import is gone |
+
+### Checks
+
+- npm test: 542 tests, 524 pass, 0 fail, 18 skipped (the oracle- and export-gated
+  ones). Node 24, Windows.
+- npm run e2e: run.mjs 571 checks, all passed ("e2e: all checks passed");
+  requests.mjs all passed ("requests: all checks passed"). Node 24, Windows, Chrome.
+- The real-data run (export7 on the dev server): "linux kernel 6.12.100" through
+  "Show mine" gives the counters 0 P1+, 2 P1, 1,922 P2, 361 P4, 4,285 not rated
+  yet and 467 check by hand (1 attacked); the card "Its CVEs 7,037" narrows with a
+  real mouse press to "Its CVEs, not rated yet  4,285" (every row Unscored) and
+  back; at 360 and 390 px the 93 px and 105 px labels take the whole row, and no
+  label is cut at 320, 360 and 390 px; the pressed hollow sign stands 17.92:1
+  (light) and 15.09:1 (dark), and every sign in a pressed counter at 2.56:1 or
+  more. The mock run of "log4j 2" offers "Log4j" without a version, and the press
+  adds it with the sentence asking for the version. The probe scripts live outside
+  the repo, in the machine's temp folder (explore74d.mjs, explore74e.mjs,
+  phone-cmp.mjs); the two dev servers were stopped after the run.
+- Not tested in Firefox or Safari.
+
 ## Unreleased: the three things the new product data showed, task 73, 2026-12-25
 
 The new product data (export7) showed three things on "Your environment": 4,285 of the

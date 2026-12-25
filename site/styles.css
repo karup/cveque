@@ -614,6 +614,8 @@ body.no-motion .tile,body.no-motion .tile-sugg{animation:none}
 .map-card-choices{display:flex;flex-wrap:wrap;gap:.4rem}
 .map-card-choices .btn{min-height:40px;padding:.35rem .9rem;font-size:.9rem;white-space:normal;text-align:start}
 .map-card-could{margin-inline:-.5rem;border-top:1px solid var(--line);padding-top:.7rem}
+/* the sentence of a system without any of the pressed counter's CVEs (task 74) */
+.map-card-none{margin:0;padding:0 .5rem .4rem;color:var(--ink-2);font-size:.9rem}
 .map-first-list+.map-first-head,.map-first .link+.map-first-head{margin-top:1rem;padding-top:.9rem;border-top:1px solid var(--line)}
 .map-first .link,.map-card-could .link{margin:.4rem .5rem;min-height:40px}
 .map-card h2{margin:0;font-size:1.1rem}
@@ -671,8 +673,10 @@ body.no-motion .tile,body.no-motion .tile-sugg{animation:none}
   .sys-facts>div{grid-template-columns:1fr}
   .counters{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}
   .counter{justify-content:center;min-width:0}
-  /* the long "check by hand" label may shrink and cut with dots, never push
-     the chip out of its column */
+  /* a counter whose label does not fit its column takes the whole row, so no
+     label is cut (task 74); the measure is made in page.js (fitCounters) */
+  .counter-wide{grid-column:1/-1}
+  /* the label shrinks only as a last resort: with the whole row it fits */
   .counter .counter-label{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
 }
 /* on the narrowest phones one counter per row, so the numbers never cut; at

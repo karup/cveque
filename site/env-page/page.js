@@ -14,7 +14,7 @@ import { stacksFor } from '../env/stacks.js';
 import { INTERNET, addSystem, connect, changeKind, setProducts, rename } from '../env/graph.js';
 import { removeStored } from '../keys.js';
 import { OFFLINE_LINE } from '../words.js';
-import { versionWord } from '../logic.js';
+import { versionWord, loneDigitTail } from '../logic.js';
 import { normalizeVersion, versionFormFit } from '../local/versions.js';
 import { checkLine, handLine, uncheckedLine, couldLine, whichHeadline, numbersHeadline, effectParts, effectTail } from './sentences.js';
 import { captureFocus, restoreFocus, makeAnnouncer, el, glyph, fmtInt, fmtDate, plural } from './dom.js';
@@ -158,6 +158,17 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld }
           label: option.label + ' ' + word.word,
           data: { ...option.data, version: word.word },
         }));
+      } else {
+        // the lone digit at the end (task 74): "log4j 2" finds nothing, for a
+        // lone digit is no version and no part of a product name. The hits of
+        // the text without it are offered, with no version set, so the sentence
+        // asks for the version as for any system without one. "Windows 11" and
+        // "Office 2019" find their whole text and never reach here.
+        const tail = loneDigitTail(text);
+        if (tail) {
+          const found = await productOptions(tail.rest);
+          out = found.options;
+        }
       }
     }
     // the common stacks (task 71): the whole list on an empty field, the
@@ -798,6 +809,25 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld }
       return button;
     });
     wrap.replaceChildren(...buttons);
+    fitCounters();
+  }
+
+  // A counter whose label does not fit its column takes the whole row (task
+  // 74): on a phone the counters stand in two columns, and a long label such
+  // as "not rated yet" or "check by hand" beside a big number would be cut.
+  // No label is cut: the one that does not fit spans both columns instead. The
+  // measure is the label's own box, cut when its content is wider than the box
+  // it got, so it holds at every width and with numbers of any length.
+  function fitCounters() {
+    const wrap = $('env-counters');
+    // hidden (another view, or no work yet): there is no layout to measure
+    if (!wrap || wrap.offsetParent === null) return;
+    const buttons = [...wrap.querySelectorAll('.counter')];
+    const cut = buttons.map((button) => {
+      const label = button.querySelector('.counter-label');
+      return !!label && label.scrollWidth > label.clientWidth + 1;
+    });
+    buttons.forEach((button, i) => button.classList.toggle('counter-wide', cut[i]));
   }
 
   // The two footer lines.
@@ -864,6 +894,17 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld }
   window
     .matchMedia('(max-width: 700px)')
     .addEventListener('change', () => ctx.render());
+
+  // the counters re-fit when the window changes within the phone range, so a
+  // resize or a rotation never leaves a label cut (task 74)
+  let fitRaf = 0;
+  window.addEventListener('resize', () => {
+    if (fitRaf) return;
+    fitRaf = requestAnimationFrame(() => {
+      fitRaf = 0;
+      fitCounters();
+    });
+  });
 
   map.init();
   store.start();

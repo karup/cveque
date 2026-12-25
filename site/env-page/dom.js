@@ -101,15 +101,17 @@ export function glyph(kind) {
   if (kind === 'p1x') {
     svg.append(svgEl('path', { d: 'M11 1 21 11 11 21 1 11Z', fill: 'var(--p1x)' }));
   } else if (kind === 'hand') {
-    // the hollow sign of a CVE to check by hand: the shape of a dot, no
-    // fill, so it is never read as a certainty (task 60)
+    // the hollow sign: the shape of a dot, no fill, so it is never read as a
+    // certainty (task 60). The stroke takes the colour of the text (task 74),
+    // so a pressed counter never hides it: the background of a pressed counter
+    // is the ink, and an ink stroke stood ink on ink, invisible.
     svg.append(
       svgEl('circle', {
         cx: 11,
         cy: 11,
         r: 7,
         fill: 'none',
-        stroke: 'var(--ink)',
+        stroke: 'currentColor',
         'stroke-width': 2.5,
       })
     );
@@ -130,6 +132,16 @@ export function glyph(kind) {
     svg.append(svgEl('circle', { cx: 11, cy: 11, r: 8, fill: color }));
   }
   return svg;
+}
+
+// The sign of one priority, as a glyph kind: the glyph of each priority, and
+// the hollow sign of the "not rated yet" counter for the CVEs the data has not
+// rated (task 74), never the dashed circle of "check by hand", so the two are
+// told apart. Pure: it names a kind and draws nothing, so the tests hold the
+// rule without a page.
+const PRIORITY_GLYPH_KIND = { 'P1+': 'p1x', P1: 'p1', P2: 'p2', P3: 'p3', P4: 'p4' };
+export function signFor(priority) {
+  return PRIORITY_GLYPH_KIND[priority] || 'hand';
 }
 
 // The glyph of one deadline: red diamond for 3 days, orange for 14, violet

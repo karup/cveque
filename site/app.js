@@ -43,6 +43,7 @@ import {
   malformedInChunk,
   epssPosition,
   fmtInt,
+  priorityText,
   looksLikePackageList,
   PACKAGE_LIST_NOTE,
   PRIORITY_ORDER,
@@ -1252,8 +1253,8 @@ function buildGroups() {
       drawPlots();
       announce(
         state.groups.has(key)
-          ? key + ' group filter on.'
-          : key + ' group filter off.'
+          ? priorityText(key) + ' group filter on.'
+          : priorityText(key) + ' group filter off.'
       );
     });
     host.append(button);
@@ -1398,7 +1399,9 @@ function buildRow(row) {
   const priority = el('td', 'c-pr');
   const wrap = el('span', 'pr');
   wrap.append(glyph(row.priority));
-  wrap.append(document.createTextNode(row.priority));
+  // the priority as it stands on the screen: "Not rated yet", never the inner
+  // "Unscored" (task 74); the exports and the group filter keep the inner value
+  wrap.append(document.createTextNode(priorityText(row.priority)));
   priority.append(wrap);
   tr.append(priority);
 
