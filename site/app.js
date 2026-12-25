@@ -7,7 +7,7 @@
 import { createLocalApi } from './local.js';
 import { LOAD_FAILED_LINE } from './local/errors.js';
 import { startLoadBar } from './load-bar.js';
-import { toast, exploitTag, hasExploitTag } from './env-page/dom.js';
+import { toast, exploitTag, hasExploitTag, leadsTag, hasLeadsTag } from './env-page/dom.js';
 import { rowProductName, prettyName } from './env-page/names.js';
 import { startEnvPage } from './env-page/page.js';
 import { startLatestPage } from './latest/page.js';
@@ -1443,8 +1443,12 @@ function buildRow(row) {
 
   const id = el('th', 'c-id', row.cve);
   id.scope = 'row';
-  // the quiet "Public exploit" label (task 69) beside the CVE id: the facts of
-  // the row carry the bit, and the label function decides where it stands
+  // the order inside P2 (task 78) first, then the quiet "Public exploit"
+  // label (task 69) beside the CVE id: both can stand, and "Public exploit"
+  // stands second; the facts of the row carry the answers, and the label
+  // functions decide where they stand
+  const leads = leadsTag(row);
+  if (leads) id.append(leads);
   const exploit = exploitTag(row.facts && row.facts.exploit, row.priority);
   if (exploit) id.append(exploit);
   tr.append(id);
@@ -1471,11 +1475,15 @@ function buildRow(row) {
   const cell = el('td', 'c-x');
   const button = el('button', 'x');
   button.type = 'button';
-  // the name is written by hand, so it carries the label too (task 69):
-  // "Details for CVE-…, public exploit" when the row shows the label
+  // the name is written by hand, so it carries the labels too (tasks 69 and
+  // 78), in the order the tags stand: "Details for CVE-…, easy to automate,
+  // full control, public exploit" when the row shows both
   button.setAttribute(
     'aria-label',
-    'Details for ' + row.cve + (hasExploitTag(row.facts && row.facts.exploit, row.priority) ? ', public exploit' : '')
+    'Details for ' +
+      row.cve +
+      (hasLeadsTag(row) ? ', easy to automate, full control' : '') +
+      (hasExploitTag(row.facts && row.facts.exploit, row.priority) ? ', public exploit' : '')
   );
   button.setAttribute('aria-haspopup', 'dialog');
   button.dataset.focusKey = 'row-' + row.cve;

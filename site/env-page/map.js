@@ -9,7 +9,7 @@ import { createScene, springStep } from './scene.js';
 import { createTiles } from './tiles.js';
 import { createDock } from './dock.js';
 import { createDrag } from './drag.js';
-import { el, iconNode, glyph, ownSentence, fmtInt, exploitTag, signFor } from './dom.js';
+import { el, iconNode, glyph, ownSentence, fmtInt, exploitTag, leadsTag, signFor } from './dom.js';
 import { pct } from '../latest/model.js';
 import { productsOf } from './could.js';
 import { sourceOf } from './options.js';
@@ -669,10 +669,13 @@ export function createMap(ctx) {
     // yet" counter (task 74), never the dashed circle of "check by hand"
     sign.append(glyph(signFor(row.priority)));
     const mid = el('span', 'map-first-mid');
-    // the id and the quiet "Public exploit" label on one line: the label wraps
-    // under the id when there is no room, and never pushes the id out
+    // the id and the two quiet labels on one line: the order label of task 78
+    // first and the "Public exploit" label of task 69 second; the labels wrap
+    // under the id when there is no room, and never push the id out
     const idLine = el('span', 'map-first-idline');
     idLine.append(el('b', null, row.cve));
+    const leads = leadsTag(row);
+    if (leads) idLine.append(leads);
     const exploit = exploitTag(row.exploit, row.priority);
     if (exploit) idLine.append(exploit);
     mid.append(idLine);

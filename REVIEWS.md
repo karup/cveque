@@ -3,6 +3,69 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: the order inside P2, task 78, 2026-12-25
+
+Task 78, the order inside P2: CISA's two answers, "the attack can be automated" and "total control", pick the P2
+rows that are attacked later out better than EPSS does. Those come first inside P2, with the quiet label "Easy to
+automate, full control" beside the id. The priority never changes. The rule lives in the one pure `leadsP2`
+(`site/logic.js`); the score table holds the same rule next to `rankRows` (`leadsRow`, `site/local/scores.js`), at
+the priority of the request's limits. `rankRows`, `sortResults`/`defaultChain` (Your list, and the tie break of
+every column) and `compareResults` (`site/env/brain.js`, after the deadline, the triage and the attacked) put the
+leading ones first. The label stands where the "Public exploit" label stands (Your list, the environment lists and
+the card, Compare, the CVE panel), "Public exploit" second, and the CVE panel says the order in its own sentence.
+The terms of the result screen name the label one entry after "Public exploit". The first page, which holds only
+P1+ and P1, is unchanged, and the exports follow the list they export with the same columns and values. Developer
+self-review from the three seats.
+
+### Product
+
+| Severity | Finding | Result |
+|---|---|---|
+| None | No priority changes: the core of the task | Checked: `leadsP2` is order only; the unit tests hold the priority across every combination of the two answers and the two estimates; the e2e holds the leading row still P2 and the terms say "It does not change the priority." |
+| None | A leading P2 must come above a P2 with a higher EPSS | Checked: `defaultChain` and `compareResults` put the lead before EPSS; the e2e ranks CVE-2023-22501 (epss 0.155) above CVE-2026-123634 (epss 0.183); the real-data `rankRows` over 10,000 rows keeps the lead before EPSS |
+| Low | The deadline of the person's own systems must stay the stronger word inside P2 | Checked: `compareResults` weighs the deadline, the triage and the attacked above the lead; the unit holds a lead losing to a shorter deadline |
+| Low | The label must stand everywhere the "Public exploit" label stands, and both may stand with "Public exploit" second | Checked: `leadsTag` stands first and `exploitTag` second in Your list, the environment lists and card and Compare; the unit and the e2e hold the order and the two standing together |
+| Low | At 390 px no tag may push the id out and nothing may scroll sideways | Checked: the label reuses the `tag-exploit` class, so the wrapping of task 69 carries over; the e2e measures the id whole, the label inside the window and no sideways scroll, light and dark |
+| Low | The Details name of a screen reader should carry the label, as the "Public exploit" name did (task 69) | Decided: the Your list Details button reads "Details for CVE-…, easy to automate, full control" when the row leads, in the order the tags stand. Named in the report as a small addition beyond the task's letter |
+
+### Security
+
+| Severity | Finding | Result |
+|---|---|---|
+| None | The new label, the sentence and the terms entry could reach the page as markup | Checked: every one is text set with `textContent` through `el()` (the repo rule); the pure `leadsP2` names and writes nothing; no `innerHTML`, no inline handlers, and the CSP is unchanged |
+| None | The order could have added a network ask or leaked a list | Checked: `leadsP2` is pure and reads the facts the page already holds, and the worker already returns the facts with the score answer (`facts: true`), so no new request. `requests.mjs` still passes: every ask is a GET of a site file or a name of the set, no CVE list in any address or log |
+| None | The lead could have persisted or logged anything | Checked: the `leads` boolean is worked out in memory (judged finding, compare point) or asked of the row's facts (Your list); nothing is written to storage and nothing is logged |
+
+### Code
+
+| Severity | Finding | Result |
+|---|---|---|
+| Low | The rule could have lived in several places and drifted | Fixed: the one pure `leadsP2` (`site/logic.js`) and the one library mirror `leadsRow` (`site/local/scores.js`, next to `rankRows`, at the priority of the request's limits); every view and sort asks one of the two, and the unit tests hold both against every combination |
+| Low | The lead had to follow the priority that stands, when the limits turn a P1 into a P2 and back | Fixed: `judgeOne` carries `leads: leadsP2({ priority, facts })` at the standing (lowered) priority, so the environment and the Compare follow the limits; the unit holds a P1 that becomes a P2 lead and back |
+| Low | The two row shapes (a judged finding and a Your list row) carry the answer differently | Fixed: `hasLeadsTag` reads the worked-out `row.leads` when present (judged finding, compare point) and otherwise asks `leadsP2(row)` of the facts the Your list row carries; a row that carries neither shows nothing |
+| Low | The world rows of the Lists form and of the Compare could have shown the label | Checked: world rows are P1+ and P1, so `leadsP2` is false for them and the label never stands; `comparePoints` and the world row carry `leads: false` so the one read serves both. Harmless, named here |
+
+### Final review (maintainer)
+
+| Severity | Finding | Result |
+|---|---|---|
+| High | The page and the library disagreed on the update advice of four systems with the new data (Cisco Finesse, Arista EOS). Not this task: the library read version texts from a set, so its answer changed from run to run | Fixed at its owner, the library, and mirrored in `site/local/repairs.js`: both read the texts in plain text order. A unit test gives the rows in both orders |
+| Low | The sentence "it comes first inside P2" in the panel followed the priority of the data, not the one the reader's own systems give, so it could contradict the label | Fixed: it follows the priority the panel shows |
+| Low | In Your list the labels touched the CVE id and each other | Fixed: a gap (`styles.css`) |
+
+### Checks
+
+- npm test: 578 tests, 560 pass, 0 fail, 18 skipped (the export- and oracle-gated ones). Node 24, Windows.
+- npm test with real data (`CVEQUE_EXPORT=…\work\export8`, `CVEQUE_ORACLE=…\work\oracle8`), after the final review: 579
+  tests, 579 pass, 0 fail.
+- npm run e2e: run.mjs 650 checks, all passed ("e2e: all checks passed", 139.0 s); requests.mjs 23 checks, all
+  passed ("requests: all checks passed"). Node 24, Windows, Chrome.
+- The new part (38, 15 checks) holds: Your list with the leading P2 above the P2 with the higher EPSS, the label
+  and the Details name, the CVE panel sentence, the terms entry one after "Public exploit", the environment card
+  and list (light), and the 390 px phone light and dark with the id whole, the label inside the window, no
+  sideways scroll and the ink colour.
+- Not tested in Firefox or Safari.
+
 ## Unreleased: "I don't have PHP", task 72, 2026-12-25
 
 A list of the products a person does not have, kept in this browser only under its own localStorage key

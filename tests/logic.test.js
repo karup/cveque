@@ -23,6 +23,7 @@ import {
   versionWord,
   loneDigitTail,
   priorityText,
+  leadsP2,
   DEFAULT_OVERLAP,
   PRIORITY_ORDER,
   MAX_ID_LENGTH,
@@ -325,6 +326,64 @@ test('another column breaks its ties by the default order', () => {
     sortResults(tied, 'cvss', 'asc').map((r) => r.cve),
     ['CVE-2020-0002', 'CVE-2020-0001']
   );
+});
+
+// Task 78: the order inside P2. The rule is the one pure leadsP2; these tests
+// hold every combination of it and the order the list gives.
+test('leadsP2 holds the rule of task 78, every combination', () => {
+  const facts = (over) => ({ automatable: false, impact: 'partial', estimated: [], ...over });
+  // the P2 row with both CISA answers known and neither worked out leads
+  assert.equal(leadsP2({ priority: 'P2', facts: facts({ automatable: true, impact: 'total' }) }), true);
+  // every other priority is no lead, even with both answers
+  for (const priority of ['P1+', 'P1', 'P3', 'P4', 'Unscored', null, undefined]) {
+    assert.equal(leadsP2({ priority, facts: facts({ automatable: true, impact: 'total' }) }), false, 'priority ' + priority);
+  }
+  // the two answers, each one missing
+  assert.equal(leadsP2({ priority: 'P2', facts: facts({ automatable: true, impact: 'partial' }) }), false);
+  assert.equal(leadsP2({ priority: 'P2', facts: facts({ automatable: false, impact: 'total' }) }), false);
+  assert.equal(leadsP2({ priority: 'P2', facts: facts({ automatable: false, impact: 'partial' }) }), false);
+  // worked out instead of known: no lead, whichever answer it names
+  assert.equal(leadsP2({ priority: 'P2', facts: facts({ automatable: true, impact: 'total', estimated: ['automatable'] }) }), false);
+  assert.equal(leadsP2({ priority: 'P2', facts: facts({ automatable: true, impact: 'total', estimated: ['impact'] }) }), false);
+  assert.equal(leadsP2({ priority: 'P2', facts: facts({ automatable: true, impact: 'total', estimated: ['automatable', 'impact'] }) }), false);
+  // another worked-out fact does not take the lead away
+  assert.equal(leadsP2({ priority: 'P2', facts: facts({ automatable: true, impact: 'total', estimated: ['kev'] }) }), true);
+  // anything missing or odd is false
+  assert.equal(leadsP2(null), false);
+  assert.equal(leadsP2(undefined), false);
+  assert.equal(leadsP2({}), false);
+  assert.equal(leadsP2({ priority: 'P2' }), false);
+  assert.equal(leadsP2({ priority: 'P2', facts: null }), false);
+  // no estimated at all is missing, so false
+  assert.equal(leadsP2({ priority: 'P2', facts: { automatable: true, impact: 'total' } }), false);
+  // odd values are false, never a guess
+  assert.equal(leadsP2({ priority: 'P2', facts: { automatable: 'true', impact: 'total', estimated: [] } }), false);
+  assert.equal(leadsP2({ priority: 'P2', facts: { automatable: true, impact: 'Total', estimated: [] } }), false);
+  assert.equal(leadsP2({ priority: 'P2', facts: { automatable: true, impact: 'total', estimated: 'automatable' } }), false);
+  assert.equal(leadsP2({ priority: 'p2', facts: facts({ automatable: true, impact: 'total' }) }), false);
+});
+
+test('sortResults puts the leading P2 rows first, then as today', () => {
+  const lead = { cve: 'A', priority: 'P2', epss: { score: 0.1 }, facts: { automatable: true, impact: 'total', estimated: [] } };
+  const high = { cve: 'B', priority: 'P2', epss: { score: 0.9 }, facts: { automatable: false, impact: 'partial', estimated: [] } };
+  const est = { cve: 'C', priority: 'P2', epss: { score: 0.5 }, facts: { automatable: true, impact: 'total', estimated: ['automatable'] } };
+  // the lead stands above the higher EPSS; the rest keep the EPSS order
+  assert.deepEqual(sortResults([high, est, lead], null).map((r) => r.cve), ['A', 'B', 'C']);
+  // the priority still leads: a P1 stands above every P2, lead or not
+  const p1 = { cve: 'D', priority: 'P1', epss: { score: 0.01 } };
+  assert.deepEqual(sortResults([lead, p1], null).map((r) => r.cve), ['D', 'A']);
+  // a P3 stands below every P2, lead or not
+  const p3 = { cve: 'E', priority: 'P3', epss: { score: 0.99 } };
+  assert.deepEqual(sortResults([lead, p3], null).map((r) => r.cve), ['A', 'E']);
+  // no facts at all: the old order stands, EPSS descending
+  assert.deepEqual(
+    sortResults([high, { cve: 'F', priority: 'P2', epss: { score: 0.2 } }], null).map((r) => r.cve),
+    ['B', 'F']
+  );
+  // the lead breaks the ties of another column too, and reversing the
+  // priority header keeps it (the priority alone reverses)
+  assert.deepEqual(sortResults([high, lead], 'cvss', 'asc').map((r) => r.cve), ['A', 'B']);
+  assert.deepEqual(sortResults([high, lead, p1], 'priority', 'desc').map((r) => r.cve), ['A', 'B', 'D']);
 });
 
 test('fmtInt adds thousands separators', () => {

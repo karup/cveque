@@ -330,10 +330,11 @@ export class ScoreTable {
 
   /**
    * A whole list in rank order, as a function of its own: priority code
-   * ascending, then likelihood by epss100000 (0xFFFFFFFF last, then
-   * descending), then id ascending. The page sorts a /score answer itself;
-   * this is for the lists that come ranked. rows are decoded rows (rowAt);
-   * the sort never mutates the input.
+   * ascending, then inside P2 the leading ones first (task 78), then
+   * likelihood by epss100000 (0xFFFFFFFF last, then descending), then id
+   * ascending. The page sorts a /score answer itself; this is for the lists
+   * that come ranked. rows are decoded rows (rowAt); the sort never mutates
+   * the input.
    */
   rankRows(rows, thresholds = null) {
     const limits = thresholds
@@ -356,16 +357,38 @@ export class ScoreTable {
         code = CODE_BY_PRIORITY[named.priority];
       }
       const noEpss = row.epss100000 === NO_EPSS;
-      return { row, code, noEpss: noEpss ? 1 : 0, epss: noEpss ? 0 : row.epss100000 };
+      return {
+        row,
+        code,
+        noEpss: noEpss ? 1 : 0,
+        epss: noEpss ? 0 : row.epss100000,
+        leads: leadsRow(row, code),
+      };
     });
     keyed.sort((a, b) => {
       if (a.code !== b.code) return a.code - b.code;
+      // Inside P2 the leading ones come first (task 78), then the order as
+      // it was: likelihood, then id.
+      const lead = (b.leads ? 1 : 0) - (a.leads ? 1 : 0);
+      if (lead) return lead;
       if (a.noEpss !== b.noEpss) return a.noEpss - b.noEpss;
       if (a.epss !== b.epss) return b.epss - a.epss;
       return a.row.cve < b.row.cve ? -1 : a.row.cve > b.row.cve ? 1 : 0;
     });
     return keyed.map((k) => k.row);
   }
+}
+
+/**
+ * The order inside P2 (task 78), the same rule as leadsP2 in site/logic.js,
+ * on a decoded row of the score table: the code is the priority of the
+ * request's limits (the row's own when there are none), and the row holds the
+ * two CISA answers as facts of task 69 carry them: automatable, impactTotal,
+ * and neither estimatedAutomatable nor estimatedImpact. Pure.
+ */
+export function leadsRow(row, code) {
+  if (!row || code !== CODE_BY_PRIORITY.P2) return false;
+  return !!row.automatable && !!row.impactTotal && !row.estimatedAutomatable && !row.estimatedImpact;
 }
 
 /**

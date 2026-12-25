@@ -52,7 +52,7 @@ export default async function ({ open, check, servers, ports }) {
     `(()=>{const d=document.querySelectorAll('details.terms')[1];return {open:d.open,dts:[...d.querySelectorAll('dt')].map((t)=>t.textContent).join('|')}})()`
   );
   const mapAfter = await page.ev(`document.querySelector('#results-plot').getBoundingClientRect().height`);
-  check('terms open with the five terms', opened.open && opened.dts === 'CVSS|EPSS|KEV|Your limits|Public exploit', JSON.stringify(opened));
+  check('terms open with the six terms', opened.open && opened.dts === 'CVSS|EPSS|KEV|Your limits|Public exploit|Easy to automate, full control', JSON.stringify(opened));
   check('the map keeps its size when the terms open', mapBefore === mapAfter, mapBefore + ' -> ' + mapAfter);
   await page.ev(`document.querySelectorAll('details.terms')[1].querySelector('summary').click()`);
   await sleep(150);

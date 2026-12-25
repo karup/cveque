@@ -4,7 +4,7 @@
 // points as the rows of the first page. The axes come from
 // site/compare/model.js.
 
-import { el, iconNode, glyph, fmtDate, fmtInt, exploitTag } from '../env-page/dom.js';
+import { el, iconNode, glyph, fmtDate, fmtInt, exploitTag, leadsTag } from '../env-page/dom.js';
 import { builtInAxes, comparePoints, offeredAxes, tickMarks, axisScale, headlineParts, DEADLINE_WORDS, PRIORITY_ORDER } from './model.js';
 import { priorityText } from '../logic.js';
 import { specialReason, OFFLINE_LINE } from '../words.js';
@@ -133,6 +133,8 @@ export function startComparePage({ env, lineIcons, onSay, getWorld, worldIcon, n
         hand: could,
         // the public exploit of task 69, as the overview row carries it
         exploit: t.exploit === true,
+        // world rows are P1+ and P1; none of them leads inside P2 (task 78)
+        leads: false,
         result: {
           epss: { score: t.epss },
           cvss: t.cvss == null ? null : { score: t.cvss },
@@ -182,6 +184,8 @@ export function startComparePage({ env, lineIcons, onSay, getWorld, worldIcon, n
         hand: !!hand,
         // the public exploit of task 69, carried by the judged finding
         exploit: r.exploit === true,
+        // the order inside P2 (task 78), carried by the judged finding
+        leads: r.leads === true,
         result: {
           epss: known.epss || null,
           cvss: known.cvss || null,
@@ -411,9 +415,12 @@ export function startComparePage({ env, lineIcons, onSay, getWorld, worldIcon, n
       chip.append(glyph(PRIORITY_SIGN[p.priority] ? PRIORITY_SIGN[p.priority][0] : 'none'));
       chip.append(el('b', null, priorityText(p.priority)));
       nameLine.append(chip);
-      // the quiet "Public exploit" label (task 69), beside the priority; a P1+
-      // row has the attacked word alone, and the row wraps when there is no
-      // room (styles.css), never pushing the id or the chip out
+      // the order label of task 78 first, then the quiet "Public exploit"
+      // label (task 69), beside the priority; a P1+ row has the attacked word
+      // alone, and the row wraps when there is no room (styles.css), never
+      // pushing the id or the chip out
+      const leads = leadsTag(p);
+      if (leads) nameLine.append(leads);
       const exploit = exploitTag(p.exploit, p.priority);
       if (exploit) nameLine.append(exploit);
       mid.append(nameLine);

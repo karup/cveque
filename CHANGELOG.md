@@ -9,6 +9,17 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- Task 78, the order inside P2: CISA's two answers, that the attack can be automated and that it
+  gives full control, pick the P2 rows attacked later out better than EPSS does. Those come first
+  inside P2, with the quiet label "Easy to automate, full control" beside the id, and the "Public
+  exploit" label stands after it when both stand. The priority never changes. The rule is the one
+  pure `leadsP2` (`site/logic.js`); the score table holds the same rule next to `rankRows`
+  (`leadsRow`, `site/local/scores.js`), at the priority of the request's limits. `rankRows`,
+  `sortResults` and its default chain (Your list, and the tie break of every column) and
+  `compareResults` (`site/env/brain.js`, after the deadline, the triage and the attacked) put the
+  leading ones first. The CVE panel says the fact in its own sentence, and the terms of the result
+  screen name the label. The first page, which holds only P1+ and P1, is unchanged, and the exports
+  follow the list they export with the same columns and values.
 - Task 72, "I don't have PHP": a list of the products a person does not have, kept in this browser only under its
   own localStorage key. "I don't have PHP" (or "I don't have this" when the name does not fit) stands beside
   "I run this" in the CVE panel of every world row, and on a CVE of one's own system it takes the system off the

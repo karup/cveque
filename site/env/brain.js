@@ -23,6 +23,7 @@ import {
   putInFront,
   removeSystem,
 } from './graph.js';
+import { leadsP2 } from '../logic.js';
 
 // A kind the page does not know is judged as an ordinary system.
 const UNKNOWN_IMPACT = 1;
@@ -207,9 +208,9 @@ function dayRank(days) {
  * Order the results inside the list. The priority leads (P1+, P1, P2, P3, P4,
  * Unscored); inside one priority the deadline and the rest of the order follow,
  * as before: a shorter deadline first (null last), then triage first, attacked
- * first, not held before held, higher value, higher EPSS (null last), then the
- * CVE id by year and number, then the system id. Gives a new sorted list; the
- * input is not changed.
+ * first, inside P2 the leading ones first (task 78), not held before held,
+ * higher value, higher EPSS (null last), then the CVE id by year and number,
+ * then the system id. Gives a new sorted list; the input is not changed.
  */
 export function inOrder(results) {
   return [...(results || [])].sort(compareResults);
@@ -227,6 +228,12 @@ function compareResults(a, b) {
   if (!!a.triage !== !!b.triage) return a.triage ? -1 : 1;
   // Attacked first.
   if (!!a.attacked !== !!b.attacked) return a.attacked ? -1 : 1;
+  // Inside P2 the leading ones come first (task 78): the deadline of the
+  // person's own systems was weighed above and stays the stronger word.
+  if (a.priority === 'P2' && b.priority === 'P2') {
+    const lead = (b.leads ? 1 : 0) - (a.leads ? 1 : 0);
+    if (lead) return lead;
+  }
   // Not held before held.
   if (!!a.held !== !!b.held) return a.held ? 1 : -1;
   // Higher value first.
@@ -299,6 +306,10 @@ function judgeOne(systems, ways, info, exposure, finding, knowledge) {
     cve: finding.cve === undefined ? null : finding.cve,
     base,
     priority,
+    // the order inside P2 (task 78): the two CISA answers of the row, at the
+    // priority that stands here; carried through to the row and its label,
+    // and it changes no deadline and no priority
+    leads: leadsP2({ priority, facts }),
     days,
     triage,
     exposed: exp.exposed,

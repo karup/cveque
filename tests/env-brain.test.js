@@ -328,6 +328,76 @@ test('inOrder sorts by each rule in turn and leaves the input alone', () => {
   assert.deepEqual(input, snapshot);
 });
 
+// Task 78: the order inside P2. The judged row carries leads (from leadsP2);
+// inOrder puts the leading ones after the deadline, triage and attacked, and
+// before the rest of the P2 group.
+test('inOrder puts the leading P2 rows after the deadline and the attacked, before the rest', () => {
+  const base = {
+    system: 's1',
+    cve: 'CVE-2024-0001',
+    days: 14,
+    triage: false,
+    attacked: false,
+    held: false,
+    value: 1,
+    epss: 0.1,
+  };
+  const mk = (over) => ({ ...base, ...over });
+
+  // The deadline wins over the lead: a shorter deadline stands first although
+  // the other leads.
+  let list = inOrder([
+    mk({ priority: 'P2', leads: true, days: 60, epss: 0.9 }),
+    mk({ priority: 'P2', leads: false, days: 3, epss: 0.1 }),
+  ]);
+  assert.deepEqual(list.map((r) => r.leads), [false, true]);
+
+  // Triage and attacked stand before the lead too.
+  list = inOrder([
+    mk({ priority: 'P2', leads: true, triage: false }),
+    mk({ priority: 'P2', leads: false, triage: true }),
+  ]);
+  assert.equal(list[0].triage, true);
+  list = inOrder([
+    mk({ priority: 'P2', leads: true, attacked: false }),
+    mk({ priority: 'P2', leads: false, attacked: true }),
+  ]);
+  assert.equal(list[0].attacked, true);
+
+  // The lead wins over EPSS: same deadline, triage and attacked, the lead with
+  // the lower EPSS stands first.
+  list = inOrder([
+    mk({ priority: 'P2', leads: false, epss: 0.9 }),
+    mk({ priority: 'P2', leads: true, epss: 0.1 }),
+  ]);
+  assert.deepEqual(list.map((r) => r.leads), [true, false]);
+
+  // P1, P3, P4 unchanged: a lead flag on another priority changes nothing,
+  // the EPSS order stands.
+  for (const priority of ['P1', 'P3', 'P4']) {
+    list = inOrder([
+      mk({ priority, leads: false, epss: 0.1 }),
+      mk({ priority, leads: true, epss: 0.9 }),
+    ]);
+    assert.deepEqual(list.map((r) => r.epss), [0.9, 0.1], priority + ' keeps the EPSS order');
+  }
+});
+
+test('judge carries the lead of task 78 on the findings', () => {
+  const { drawing, ids } = buildSample();
+  const lead = makeFinding(ids.tomcat, { priority: 'P2', automatable: true, impact: 'total', estimated: [] });
+  const workedOut = makeFinding(ids.tomcat, { priority: 'P2', automatable: true, impact: 'total', estimated: ['automatable'] });
+  const p1 = makeFinding(ids.tomcat, { priority: 'P1', automatable: true, impact: 'total', estimated: [] });
+  // a finding with nothing known: the brain fills automatable no and impact
+  // total, and names both in estimated, so it is no lead
+  const unknown = makeFinding(ids.tomcat, { priority: 'P2', automatable: null, impact: null });
+  const rows = judge(drawing, [lead, workedOut, p1, unknown], knowledge);
+  assert.equal(rows[0].leads, true);
+  assert.equal(rows[1].leads, false);
+  assert.equal(rows[2].leads, false); // P1, not P2
+  assert.equal(rows[3].leads, false); // worked out: estimated names both
+});
+
 test('a firewall helps postgres and not tomcat', () => {
   const { drawing, ids } = buildSample();
   const findings = [makeFinding(ids.postgres, {}), makeFinding(ids.tomcat, {})];

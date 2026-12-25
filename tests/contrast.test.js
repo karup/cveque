@@ -91,7 +91,7 @@ test('the dark triage line keeps 4.5:1 on the page and on the panel', () => {
 // red (red is only for attacked), and keeps 4.5:1 on the page and on the
 // panel in both themes.
 test('the public exploit label keeps 4.5:1 in both themes', () => {
-  const rule = css.match(/\.tag-exploit\{[^}]*\}/);
+  const rule = css.match(/^\.tag-exploit\{[^}]*\}/m);
   assert.ok(rule, 'the .tag-exploit rule is in styles.css');
   assert.match(rule[0], /color:var\(--ink\)/, 'the label wears the normal text colour');
   const themes = {

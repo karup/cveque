@@ -5,6 +5,7 @@
 
 import { PRODUCT_LOGOS } from './icons.js';
 import { ownText } from '../version-text.js';
+import { leadsP2 } from '../logic.js';
 
 export const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -70,6 +71,35 @@ export function hasExploitTag(exploit, priority) {
 export function exploitTag(exploit, priority) {
   if (!hasExploitTag(exploit, priority)) return null;
   return el('span', 'tag-exploit', 'Public exploit');
+}
+
+// --- the order inside P2 label (task 78) -----------------------------------
+//
+// The quiet label of the P2 rows CISA's two answers pick out: the attack can
+// be automated and it gives full control, and neither is worked out. Those
+// come first inside P2; the label says so beside the id, like the "Public
+// exploit" label and with the same quiet look (the class tag-exploit, so the
+// wrapping and the colour of task 69 carry over). It is a fact beside the
+// priority, never a rule: the order is the one pure leadsP2 in site/logic.js,
+// and the label changes no priority, no count and no deadline.
+
+// Whether a row shows the label: the row leads inside P2. The judged finding
+// and the compare point carry the worked-out answer (leads, from leadsP2);
+// the row of Your list carries the facts, so the rule is asked of them here.
+// A row that carries neither shows nothing. Pure, so the tests hold it.
+export function hasLeadsTag(row) {
+  if (!row || typeof row !== 'object') return false;
+  if (row.leads !== undefined) return row.leads === true;
+  return leadsP2(row);
+}
+
+// The label itself: plain text, no icon, no title attribute. null when the
+// row shows none, so the caller appends nothing. Beside the "Public exploit"
+// label the two can stand, and this one stands first ("Public exploit"
+// second).
+export function leadsTag(row) {
+  if (!hasLeadsTag(row)) return null;
+  return el('span', 'tag-exploit', 'Easy to automate, full control');
 }
 
 // The quiet second sentence of the advised version (task 64), as the lists and

@@ -39,6 +39,30 @@ const MAX_SEPS = 3;
 // Order groups appear in the UI. Anything else sorts after them.
 export const PRIORITY_ORDER = ['P1+', 'P1', 'P2', 'P3', 'P4', 'Unscored'];
 
+// The rank of P2, for the order inside it (task 78).
+const P2_RANK = PRIORITY_ORDER.indexOf('P2');
+
+/**
+ * The order inside P2 (task 78): true when the result is a P2 row that CISA's
+ * two answers pick out of the severe, not attacked, not likely rows: the
+ * attack can be automated (facts.automatable), it gives full control
+ * (facts.impact is "total"), and neither answer is worked out (facts.estimated
+ * names neither "automatable" nor "impact"). Those come first inside P2, with
+ * a label; the priority never changes. Anything missing or odd is false. The
+ * library has the same rule; the score table holds it next to rankRows
+ * (site/local/scores.js, leadsRow), with the priority of the request's limits.
+ * Pure, no DOM.
+ */
+export function leadsP2(result) {
+  if (!result || typeof result !== 'object' || result.priority !== 'P2') return false;
+  const facts = result.facts;
+  if (!facts || typeof facts !== 'object') return false;
+  if (facts.automatable !== true || facts.impact !== 'total') return false;
+  const estimated = facts.estimated;
+  if (!Array.isArray(estimated)) return false;
+  return !estimated.includes('automatable') && !estimated.includes('impact');
+}
+
 /**
  * The priority as it stands on the screen (task 74): "Not rated yet" for the
  * CVEs the data has not rated, the priority itself for the rest. The inner
@@ -346,7 +370,8 @@ export function createCveScanner(overlap = DEFAULT_OVERLAP) {
  * Sort rows for the table. Stable; missing values always last, whatever the
  * direction. column is one of 'priority', 'cve', 'vendor', 'cvss', 'epss',
  * 'due' or null/undefined for the default order: P1+, P1, P2, P3, P4,
- * Unscored, then EPSS descending. direction is 'asc' or 'desc'.
+ * Unscored, then inside P2 the leading ones first (task 78), then EPSS
+ * descending. direction is 'asc' or 'desc'.
  */
 export function sortResults(rows, column, direction = 'asc') {
   const cmp = makeComparator(column, direction === 'desc' ? 'desc' : 'asc');
@@ -359,7 +384,8 @@ export function sortResults(rows, column, direction = 'asc') {
 function makeComparator(column, direction) {
   const sign = direction === 'desc' ? -1 : 1;
   // The default order, and the tie-break for every column: priority, then
-  // EPSS descending, then CVSS descending, then CVE ID newest first.
+  // inside P2 the leading ones first (task 78), then EPSS descending, then
+  // CVSS descending, then CVE ID newest first.
   // Reversing the priority header reverses only the priority.
   if (!column || column === 'default' || column === 'priority') {
     return (a, b) => sign * (rank(a) - rank(b)) || defaultChain(a, b);
@@ -393,11 +419,19 @@ function epssOf2(row) {
   return row.epss ? row.epss.score : null;
 }
 
-// Ties break in the default order: priority, EPSS descending (missing last),
-// CVSS descending (missing last), CVE ID newest first.
+// Ties break in the default order: priority, then inside P2 the leading ones
+// first (task 78), then EPSS descending (missing last), CVSS descending
+// (missing last), CVE ID newest first.
 function defaultChain(a, b) {
   const r = rank(a) - rank(b);
   if (r) return r;
+  // Inside P2 the leading ones come first (task 78); the rest keep the order
+  // as it was. Only the P2 group has a lead, so the check stands between the
+  // priority and the EPSS.
+  if (rank(a) === P2_RANK) {
+    const lead = (leadsP2(b) ? 1 : 0) - (leadsP2(a) ? 1 : 0);
+    if (lead) return lead;
+  }
   const e = descendingMissing(epssOf2(a), epssOf2(b));
   if (e) return e;
   const c = descendingMissing(cvssOf(a), cvssOf(b));

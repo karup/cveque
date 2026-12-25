@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { readFileSync } from 'node:fs';
 import { createDataFiles } from '../site/local/files.js';
-import { parseScores, parseWeakness, scoreList, idAt } from '../site/local/scores.js';
+import { parseScores, parseWeakness, scoreList, idAt, leadsRow } from '../site/local/scores.js';
 import { prioritize, PRIORITY_BY_CODE } from '../site/local/rules.js';
 import { searchKnowledge, knowledgeEntries } from '../site/local/products.js';
 import { diskFetch } from './fixtures/local/bins.mjs';
@@ -155,7 +155,8 @@ test('the export reads through the reader: index, checksums, the whole table', S
   assert.equal(scored.results[9999].cve, ids[9999], 'request order');
   console.log('score 10,000 in ' + Math.round(tScore1 - tScore0) + ' ms');
 
-  // rankRows is the ranking: priority, then likelihood by epss100000, then id
+  // rankRows is the ranking: priority, then inside P2 the leading ones first
+  // (task 78), then likelihood by epss100000, then id
   const rows = ids.map((id) => table.findById(id));
   const tRank0 = performance.now();
   const ranked = table.rankRows(rows);
@@ -163,6 +164,10 @@ test('the export reads through the reader: index, checksums, the whole table', S
   assert.ok(tRank1 - tRank0 < 1000, 'rank 10,000 in ' + Math.round(tRank1 - tRank0) + ' ms');
   const keyOf = (row) => ({
     code: row.priorityCode,
+    // the lead of task 78: a P2 row with both CISA answers known and neither
+    // worked out; the code here is the row's own, as rankRows ranks without
+    // thresholds
+    lead: leadsRow(row, row.priorityCode) ? 1 : 0,
     noEpss: row.epss100000 === 0xffffffff ? 1 : 0,
     epss: row.epss100000 === 0xffffffff ? 0 : row.epss100000,
     cve: row.cve,
@@ -170,9 +175,11 @@ test('the export reads through the reader: index, checksums, the whole table', S
   const before = (a, b) =>
     a.code < b.code ||
     (a.code === b.code &&
-      (a.noEpss < b.noEpss ||
-        (a.noEpss === b.noEpss &&
-          (a.epss > b.epss || (a.epss === b.epss && a.cve < b.cve)))));
+      (a.lead > b.lead ||
+        (a.lead === b.lead &&
+          (a.noEpss < b.noEpss ||
+            (a.noEpss === b.noEpss &&
+              (a.epss > b.epss || (a.epss === b.epss && a.cve < b.cve)))))));
   for (let i = 1; i < ranked.length; i++) {
     const ka = keyOf(ranked[i - 1]);
     const kb = keyOf(ranked[i]);

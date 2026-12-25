@@ -208,6 +208,8 @@ export function comparePoints(findings, xId, yId, axes) {
     could: !!f.could,
     // the public exploit of task 69: carried to the row's label, never drawn
     exploit: !!f.exploit,
+    // the order inside P2 (task 78): carried to the row's label, never drawn
+    leads: !!f.leads,
     x: axisValue(xAxis, f.result, f.extra),
     y: axisValue(yAxis, f.result, f.extra),
   }));

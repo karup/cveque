@@ -220,8 +220,10 @@ export function repairCandidates(rowsByCve, version) {
     }
   }
   return {
-    exclusive: [...exclusive].sort(byVersionOrder),
-    inclusive: [...inclusive].sort(byVersionOrder),
+    // in plain text order first, as the library: two spellings of one version
+    // are equal to the version order, and the first in text order stands
+    exclusive: [...exclusive].sort().sort(byVersionOrder),
+    inclusive: [...inclusive].sort().sort(byVersionOrder),
   };
 }
 
@@ -239,7 +241,9 @@ export function namedVersionTexts(rows) {
       texts.add(text);
     }
   }
-  return texts;
+  // in plain text order, as the library reads them: of two spellings of one
+  // version, and of two that cannot be compared, both take the same one
+  return new Set([...texts].sort());
 }
 
 // The candidate index ranges where an exact-version row is not "no": equal, a
@@ -823,7 +827,7 @@ export function repairFromRows(rowsByCve, of, version, allRows = null, allTexts 
       : [...texts].filter((t) => inVersionLine(t, version));
 
   // An inclusive end is a real version, so it is a candidate at itself too.
-  const atItself = [...new Set([...exclusive, ...inclusive])].sort(byVersionOrder);
+  const atItself = [...new Set([...exclusive, ...inclusive])].sort().sort(byVersionOrder);
   const expRepairs = groupRepairs(rowsByCve, atItself, false, of);
   const incRepairs = groupRepairs(rowsByCve, inclusive, true, of);
 

@@ -3,7 +3,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { openAt } from '../site/local/repairs.js';
+import { openAt, namedVersionTexts, repairCandidates, repairFromRows } from '../site/local/repairs.js';
 import { bestOf, compareVersions, judge } from '../site/local/versions.js';
 
 // a small generator with a fixed start, so a failure can be repeated
@@ -102,4 +102,19 @@ test('the quick count judges the letter-case candidates one by one', () => {
   const want = candidates.map((c) => (judge(row, c.text).verdict !== 'no' ? 1 : 0));
   assert.deepEqual(want, [1, 0, 1], 'the manual answers');
   assert.deepEqual([...openAt(candidates, cves)], want);
+});
+
+test('two spellings of one version are read in text order, as the library reads them', () => {
+  const row = (cve, more) => ({ cve, version: '*', version_update: null, start: null, start_incl: 0, end: null, end_incl: 0, platform: null, ...more });
+  const rows = [
+    row('CVE-A', { end: '4.24.11m', end_incl: 1 }),
+    row('CVE-B', { end: '4.24.11M', end_incl: 1 }),
+    row('CVE-C', { version: '4.24.10' }),
+  ];
+  for (const given of [rows, [...rows].reverse()]) {
+    const byCve = new Map(given.map((r) => [r.cve, [r]]));
+    assert.deepEqual([...namedVersionTexts(given)], ['4.24.10', '4.24.11M', '4.24.11m']);
+    assert.deepEqual(repairCandidates(byCve, '4.24.9').inclusive, ['4.24.11M', '4.24.11m']);
+    assert.equal(repairFromRows(byCve, 3, '4.24.9').update.version, '4.24.11M');
+  }
 });

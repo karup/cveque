@@ -12,7 +12,7 @@
 //
 // A row opens its CVE in the panel of the page (site/cve-panel.js).
 
-import { el, glyph, iconNode, plural, ownSentence, exploitTag, fmtInt, signFor } from './dom.js';
+import { el, glyph, iconNode, plural, ownSentence, exploitTag, leadsTag, fmtInt, signFor } from './dom.js';
 import { priorityText } from '../logic.js';
 import { judge, inOrder } from '../env/brain.js';
 import { INTERNET } from '../env/graph.js';
@@ -268,8 +268,12 @@ export function createFixes(ctx) {
       btn.type = 'button';
       btn.setAttribute('aria-haspopup', 'dialog');
       btn.dataset.focusKey = 'could-list-' + row.cve;
-      // the world row carries the public exploit of task 69 as it stands
+      // the world row carries the public exploit of task 69 as it stands; a
+      // world row is P1+ or P1, so the order label of task 78 never stands
+      // here, and the one read serves both
       const idSpan = el('span', 'fix-cve-id', row.cve);
+      const leads = leadsTag(row);
+      if (leads) idSpan.append(leads);
       const exploit = exploitTag(row.exploit, row.priority);
       if (exploit) idSpan.append(exploit);
       btn.append(prioritySign(row.priority), idSpan, el('span', 'fix-cve-reason', row.name));
@@ -300,10 +304,12 @@ export function createFixes(ctx) {
     btn.setAttribute('aria-haspopup', 'dialog');
     btn.dataset.focusKey = 'cve-' + row.system + '-' + row.cve;
     btn.append(prioritySign(row.priority));
-    // the id and the quiet "Public exploit" label (task 69) on one span: the
-    // label wraps under the id when there is no room, never pushing the id or
-    // the priority out
+    // the id and the two quiet labels on one span: the order label of task 78
+    // first and the "Public exploit" label of task 69 second; each wraps under
+    // the id when there is no room, never pushing the id or the priority out
     const idSpan = el('span', 'fix-cve-id', row.cve);
+    const leads = leadsTag(row);
+    if (leads) idSpan.append(leads);
     const exploit = exploitTag(row.exploit, row.priority);
     if (exploit) idSpan.append(exploit);
     btn.append(idSpan);

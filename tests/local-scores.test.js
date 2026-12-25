@@ -17,6 +17,7 @@ import {
   ScoreTable,
   NameTable,
   FLAGS,
+  leadsRow,
 } from '../site/local/scores.js';
 import { prioritize, severityOf } from '../site/local/rules.js';
 import { LocalError } from '../site/local/errors.js';
@@ -193,6 +194,63 @@ test('rankRows is a function of its own: priority, then likelihood, then id', ()
       'CVE-2026-10002', // Unscored
     ]
   );
+});
+
+// Task 78: the order inside P2. leadsRow holds the same rule as leadsP2 in
+// site/logic.js, on a decoded row, at the priority of the request's limits.
+test('leadsRow holds the rule of task 78 on the decoded row', () => {
+  const rows = [
+    // P2, both CISA answers known, neither worked out: a lead
+    { year: 2026, number: 100, priority: 2, cvss10: 70, cvssVersion: 31, epss100000: 15000, percentile10000: 5000, flags: FLAGS.AUTOMATABLE | FLAGS.IMPACT_TOTAL },
+    // P2, no answers: no lead
+    { year: 2026, number: 200, priority: 2, cvss10: 90, cvssVersion: 31, epss100000: 10000, percentile10000: 6000, flags: 0 },
+    // P2, both answers but worked out: no lead
+    { year: 2026, number: 300, priority: 2, cvss10: 75, cvssVersion: 31, epss100000: 18000, percentile10000: 5500, flags: FLAGS.AUTOMATABLE | FLAGS.IMPACT_TOTAL | FLAGS.EST_AUTOMATABLE | FLAGS.EST_IMPACT },
+    // P1 with both answers: at its own code (P1) it is no lead
+    { year: 2026, number: 400, priority: 1, cvss10: 80, cvssVersion: 31, epss100000: 30000, percentile10000: 5000, flags: FLAGS.AUTOMATABLE | FLAGS.IMPACT_TOTAL },
+  ];
+  const t = parseScores(buildScores(rows));
+  const a = t.findById('CVE-2026-0100');
+  const b = t.findById('CVE-2026-0200');
+  const est = t.findById('CVE-2026-0300');
+  const p1 = t.findById('CVE-2026-0400');
+  assert.equal(leadsRow(a, 2), true); // code 2 is P2
+  assert.equal(leadsRow(a, 1), false); // not P2 at that code
+  assert.equal(leadsRow(a, 0), false);
+  assert.equal(leadsRow(a, 255), false);
+  assert.equal(leadsRow(b, 2), false); // no answers
+  assert.equal(leadsRow(est, 2), false); // worked out
+  // leadsRow keys on the code it is given, the priority of the request's
+  // limits, not the row's stored priority: the P1 row has the answers, so it
+  // would lead at P2, and it is no lead at its own P1 code. The rankRows test
+  // below holds that at its real priority the P1 row is no lead.
+  assert.equal(leadsRow(p1, 2), true);
+  assert.equal(leadsRow(p1, 1), false); // P1 is no P2
+  assert.equal(leadsRow(null, 2), false);
+});
+
+test('rankRows puts the leading P2 rows first, at the priority of the request', () => {
+  // 7.0 / 0.25 with both CISA answers known: P1 at the default 6.0/0.2 (both
+  // meet), a leading P2 at 6.0/0.5 (EPSS below the limit); the other two are
+  // P2 with no answers at 6.0/0.5 and P1 at the default
+  const rows = [
+    { year: 2026, number: 100, priority: 1, cvss10: 70, cvssVersion: 31, epss100000: 25000, percentile10000: 4000, flags: FLAGS.AUTOMATABLE | FLAGS.IMPACT_TOTAL },
+    { year: 2026, number: 200, priority: 1, cvss10: 90, cvssVersion: 31, epss100000: 40000, percentile10000: 5000, flags: 0 },
+    { year: 2026, number: 300, priority: 1, cvss10: 95, cvssVersion: 31, epss100000: 45000, percentile10000: 6000, flags: 0 },
+  ];
+  const t = parseScores(buildScores(rows));
+  const all = [t.findById('CVE-2026-0100'), t.findById('CVE-2026-0200'), t.findById('CVE-2026-0300')];
+  // at the file's own priorities all three are P1: EPSS descending, so the
+  // lead row (0.25) stands last
+  assert.deepEqual(t.rankRows(all).map((r) => r.number), [300, 200, 100]);
+  // at 6.0/0.5 all three are P2; the lead (0100) comes first although its
+  // EPSS is the lowest, then EPSS descending
+  assert.deepEqual(
+    t.rankRows(all, { cvss_threshold: 6.0, epss_threshold: 0.5 }).map((r) => r.number),
+    [100, 300, 200]
+  );
+  // back at the file's own priorities: the P1 order stands again
+  assert.deepEqual(t.rankRows(all).map((r) => r.number), [300, 200, 100]);
 });
 
 test('normalizeIds trims, uppercases, deduplicates and cuts, invalid included', () => {
