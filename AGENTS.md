@@ -29,7 +29,9 @@ no dependencies; it talks to its own worker and public data files only.
 
 - No dependencies: Node built-ins for tools, browser standards for the page.
 - Nothing a user types leaves the browser: no calls beyond the public data
-  files under /data/, no analytics, no third-party requests.
+  files under /data/, no analytics, no third-party requests. The one
+  exception is a press on "Check repos": it asks GitHub and OSV, through
+  `site/repos/ask.js` only.
 - No calls to NVD, EPSS or KEV: P1+ to P4 come from
   `site/local/`, the only place with the priority and version rules, which
   follow the data files exactly. Never invent or change a rule.

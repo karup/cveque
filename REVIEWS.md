@@ -3,6 +3,21 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: the start screen of the repo check, 2026-12-26
+
+Maintainer review from the three seats of `site/repos/page.js` and its place in "Your list", tried with real data and six real
+repos at 1440 px and 390 px. The results with repos are the next part.
+
+| Seat | Severity | Finding | Result |
+|---|---|---|---|
+| Product | High | A repo with a warning that has no CVE number was called clean | Fixed: only a repo read in full, with a version for every package and no warning at all, is clean; a test for every state |
+| Code | High | A list opened or a file dropped while a check was running: the CVEs of the old repos came into the new list later | Fixed: another text ends the check, held by a browser check |
+| Security | High | The proof of what leaves the browser did not prove it: it looked before the asks were done, only at the three hosts, and the saved view in it never opened | Fixed: every ask of the page is compared, address and body, with a list of four; a real file with a saved view is opened |
+| Product | Medium | A mistyped address or CVE ID beside the repos vanished without a word | Fixed: the page names the line |
+| Product | Medium | A list with repos that came from another page stayed hidden behind the old results | Fixed: the start screen opens |
+| Product | Medium | GitHub's hourly limit was given as a day | Fixed: the time of day |
+| Code | Low | After the press the keyboard had no place; the old button text stayed after a file | Fixed: it goes to Stop and back; the text follows the box |
+
 ## Unreleased: asking GitHub and OSV about repos, 2026-12-26
 
 Maintainer review from the three seats of `site/repos/ask.js` and `site/repos/fix.js`, tried with ten public repos, some at old

@@ -25,6 +25,8 @@ import { viewLimitsOf, limitsDiffer, limitsLine, askQuestion } from './view-limi
 import { staleNotice, dateLine } from './stale.js';
 import { tableText } from './table-text.js';
 import { findingsTable } from './export.js';
+import { startRepoPage, rankCves, repoReason } from './repos/page.js';
+import { readRepoLines } from './repos/address.js';
 import {
   extractCves,
   createCveScanner,
@@ -61,6 +63,7 @@ const loadBar = startLoadBar({ api });
 let envPage = null;
 let latestPage = null;
 let comparePage = null;
+let repoPage = null;
 // what a CVE is, in one panel for every view
 const cvePanel = createCvePanel({ api });
 // The list of the products a person does not have: its own key in
@@ -153,7 +156,17 @@ const state = {
   fileNote: '',
   thresholdSnapshot: null,
   retry: null,
+  // the answer of the last repo check, or null: the repos and their CVEs go
+  // to the ranking beside the ids of the box until a hand edit clears it
+  repoCheck: null,
 };
+
+// Another text in the box (a sample, a file, an opened view) ends the last repo
+// check and a running one: their CVEs do not belong to the new text.
+function clearRepoCheck() {
+  state.repoCheck = null;
+  if (repoPage) repoPage.reset();
+}
 
 // --- small helpers ---------------------------------------------------
 
@@ -376,6 +389,7 @@ function noIdsAnswer(note, malformed) {
   state.summary = null;
   state.invalid = [];
   state.page = 0;
+  clearRepoCheck();
   renderAll();
   if (document.body.dataset.view === 'latest') window.location.hash = '#list';
   $('results-screen').hidden = true;
@@ -477,6 +491,7 @@ function scanReportFile(file) {
       file.name +
       '.';
     $('cve-text').value = ids.join('\n');
+    clearRepoCheck();
     announce(state.fileNote);
     // on the first page the report belongs to the list: go there first
     if (document.body.dataset.view === 'latest') window.location.hash = '#list';
@@ -489,18 +504,20 @@ function scanReportFile(file) {
 }
 
 function wireStartScreen() {
-  $('rank-btn').addEventListener('click', () => rankCurrent());
+  // the main button is wired in site/repos/page.js: only a press on it asks
   $('cve-text').addEventListener('input', () => {
-    // hand edits are not the file's finding any more
+    // hand edits are not the file's finding any more, and not the repo check
     state.fileNote = '';
     state.malformed = [];
     state.sourceLabel = null;
+    state.repoCheck = null;
     renderNote();
   });
   $('sample-btn').addEventListener('click', () => {
     $('cve-text').value = SAMPLE.join('\n');
     state.sourceLabel = null;
     state.fileNote = '';
+    clearRepoCheck();
     renderNote();
     rankCurrent();
   });
@@ -514,6 +531,7 @@ function wireStartScreen() {
   $('edit-list-btn').addEventListener('click', () => {
     $('results-screen').hidden = true;
     $('start-screen').hidden = false;
+    if (repoPage) repoPage.sync();
     $('cve-text').focus();
   });
 
@@ -557,7 +575,8 @@ let scoreController = null;
 let rescoreTimer = null;
 
 function runScore(options = {}) {
-  const ids = extractCves($('cve-text').value);
+  // the CVEs of the repos of the last check, then the ids of the box, each once
+  const ids = rankCves(state.repoCheck, $('cve-text').value);
   if (ids.length === 0) return;
   const seq = gate.begin();
   if (scoreController) scoreController.abort();
@@ -596,6 +615,70 @@ function runScore(options = {}) {
         { retry: () => runScore({ first: true }), alert: true }
       );
     });
+}
+
+// The results screen with no CVE at all: the clean sentence when every repo is
+// ok, else "Not everything could be checked" with the reasons below. Never a
+// clean word for a repo that is not ok or that has packages without a version.
+function showNoCve(check) {
+  const repos = check.repos;
+  dropScoring();
+  state.rows = [];
+  state.invalid = [];
+  state.summary = null;
+  state.page = 0;
+  $('start-screen').hidden = true;
+  $('results-screen').hidden = false;
+  renderNote();
+  renderGroups();
+  renderTable();
+  drawPlots();
+  const n = repos.length;
+  const reasons = repos.map((r) => repoReason(r, check.advisories)).filter(Boolean);
+  const clean = reasons.length === 0;
+  const h = $('headline');
+  h.replaceChildren();
+  if (clean) {
+    h.append(el('span', 'h-quiet', 'No known CVEs in '));
+    h.append(el('span', 'h-answer', fmtInt(n) + (n === 1 ? ' repo' : ' repos')));
+  } else {
+    h.append(el('span', 'h-answer', 'Not everything could be checked'));
+  }
+  $('subline').textContent = clean
+    ? fmtInt(n) + (n === 1 ? ' repo' : ' repos') + ' checked, no CVE found.'
+    : 'No CVE was found in the part that could be checked.';
+  const invalidLine = $('invalid-line');
+  if (reasons.length > 0) {
+    invalidLine.hidden = false;
+    invalidLine.textContent = reasons.join(' ');
+  } else {
+    invalidLine.hidden = true;
+    invalidLine.textContent = '';
+  }
+  announce($('headline').textContent);
+}
+
+// The answer of the ask: keep it, then rank the CVEs of the repos and the box
+// together, or stand the results screen with the no-CVE sentence.
+function onRepoChecked(result) {
+  const text = $('cve-text').value;
+  state.repoCheck = { repos: result.repos, advisories: result.advisories };
+  state.sourceLabel = null;
+  state.fileNote = '';
+  // a mistyped CVE id beside the repos is named, as in a list without repos
+  state.malformed = findMalformed(text);
+  renderNote();
+  if (rankCves(state.repoCheck, text).length > 0) runScore({ first: true });
+  else showNoCve(state.repoCheck);
+}
+
+// End a running ranking: its late answer must not replace what stands now.
+function dropScoring() {
+  gate.begin();
+  if (scoreController) scoreController.abort();
+  state.rescoring = false;
+  markDimmed();
+  hideBanner();
 }
 
 function scheduleRescore() {
@@ -1790,7 +1873,10 @@ function applyOpenView(v) {
       envPage.ctx.setDrawing(() => restored, 'View opened');
     }
   }
-  if (v.cves && $('cve-text')) $('cve-text').value = v.cves.join('\n');
+  if (v.cves && $('cve-text')) {
+    $('cve-text').value = v.cves.join('\n');
+    clearRepoCheck();
+  }
   if (v.view) window.location.hash = '#' + v.view;
   announce(
     'The view was opened. ' +
@@ -1826,6 +1912,7 @@ function undoView() {
     envPage.ctx.setDrawing(() => drawing, 'the view was undone');
   }
   if ($('cve-text')) $('cve-text').value = viewUndo.cves;
+  clearRepoCheck();
   // undo brings the limits back too, so the view's own limits never outlive
   // the undo
   if (viewUndo.limits) {
@@ -2178,7 +2265,16 @@ function goToList(text) {
   const textarea = $('cve-text');
   if (!textarea) return;
   textarea.value = text;
+  clearRepoCheck();
   window.location.hash = '#list';
+  // a text with repos only fills the box and shows the start screen with the
+  // button; only a text without repos ranks straight away
+  if (readRepoLines(text).repos.length > 0) {
+    dropScoring();
+    $('results-screen').hidden = true;
+    $('start-screen').hidden = false;
+    return;
+  }
   window.setTimeout(() => {
     const rank = $('rank-btn');
     if (rank) rank.click();
@@ -2274,6 +2370,15 @@ function init() {
   for (const plot of plots) plot.canvas.__plot = plot;
 
   wireStartScreen();
+  repoPage = startRepoPage({
+    box: $('cve-text'),
+    panel: $('drop-zone'),
+    mainBtn: $('rank-btn'),
+    announce,
+    storage: window.localStorage,
+    onRank: () => rankCurrent(),
+    onChecked: onRepoChecked,
+  });
   wireValidation();
   wireExports();
   wireExportMenu();

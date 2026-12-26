@@ -124,6 +124,9 @@ export async function open(url, { w = 1360, h = 1000, dark = false } = {}) {
   const wait = new Map();
   const log = [];
   const requests = [];
+  // a few checks (the repo answers) listen to protocol events, so every event
+  // is also passed to the handlers a check registered with page.on
+  const eventHandlers = new Map();
   ws.onmessage = (event) => {
     const message = JSON.parse(event.data);
     if (message.id) {
@@ -136,6 +139,7 @@ export async function open(url, { w = 1360, h = 1000, dark = false } = {}) {
     } else if (message.method === 'Network.requestWillBeSent') {
       requests.push({ method: message.params.request.method, url: message.params.request.url });
     }
+    for (const handler of eventHandlers.get(message.method) || []) handler(message.params);
   };
   const send = (method, params = {}) =>
     new Promise((resolve) => {
@@ -192,6 +196,11 @@ export async function open(url, { w = 1360, h = 1000, dark = false } = {}) {
     ev,
     log,
     requests,
+    // register a handler for one protocol event (the repo answers use Fetch)
+    on: (method, handler) => {
+      if (!eventHandlers.has(method)) eventHandlers.set(method, []);
+      eventHandlers.get(method).push(handler);
+    },
     // the new meaning of a "score request": a score message to the worker. It
     // reads the page's message log, so it is async.
     scoreRequests: async () => {

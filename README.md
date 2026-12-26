@@ -3,7 +3,8 @@
 Which CVEs should you fix first? CVEQue ranks them by known attacks (CISA),
 likelihood (EPSS) and severity (CVSS), and tells you which ones concern the
 systems you run. It is a static page: your browser works everything out from
-public data files, and what you type stays there.
+public data files, and what you type stays there, except the repos you ask
+GitHub and OSV about with "Check repos".
 
 **Use it: <https://karup.github.io/cveque/>**, with new data once a day.
 
@@ -43,18 +44,20 @@ page as text, never as markup.
 
 ## Privacy
 
-Your list, your systems and your searches stay in this browser. The page only
-loads public data files. The host of the page can see which of 256 product
-files and which blocks of 1,000 CVEs a browser loads. That hints at what
-someone looks at; the list, the versions and the searches never reach it. A
-public host should keep no access log for `/data/p/` and `/data/c/`; GitHub,
-which hosts the public site, does log visitors' addresses. Run your own copy
-(see Setup) if that matters to you. The
+Your list, your systems and your searches stay in this browser. Only
+"Check repos" asks others: GitHub and OSV. The host of the page can see which
+of 256 product files and which blocks of 1,000 CVEs a browser loads. That hints
+at what someone looks at; the list, the versions and the searches never reach
+it. A public host should keep no access log for `/data/p/` and `/data/c/`;
+GitHub, which hosts the public site, does log visitors' addresses. Run your own
+copy (see Setup) if that matters to you. The
 footer says the first sentence, from one constant (`site/privacy.js`). The
 drawing stays in `localStorage` (`cveque-environment`), with your two
 limits (`cveque-thresholds`) and how the drawing is shown (`cveque-env-form`,
-`cveque-env-arrange`). There are no cookies,
-no analytics and no third-party requests; the only external links are the NVD
+`cveque-env-arrange`). There are no cookies and no analytics. The page makes no
+third-party request except when you press "Check repos", which asks GitHub and
+OSV about the repos you typed, with no cookies and no referrer. The only
+external links are the NVD
 link in the row details, the CISA and EPSS links of the CVE panel, the five
 links of the "How this works" page (NVD, the CISA list, EPSS, OSV and the
 directive) and the credit links in the footer, which you click yourself. The

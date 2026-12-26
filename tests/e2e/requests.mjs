@@ -16,6 +16,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { open, sleep, findChrome } from './cdp.mjs';
+import { answerRepos } from './helpers.mjs';
+
+// the three hosts the repo ask may reach; any other host fails
+const REPO_HOSTS = ['api.github.com', 'raw.githubusercontent.com', 'api.osv.dev'];
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 let failures = 0;
@@ -111,6 +115,8 @@ async function happened(name, test) {
 async function main() {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'cpv-req-'));
   const report = path.join(dir, 'scan.txt');
+  const viewFile = path.join(dir, 'view.json');
+  writeFileSync(viewFile, JSON.stringify({ format: 'cveque-view', version: 1, view: 'list', options: {}, cves: ['CVE-2024-3094'] }), 'utf8');
   writeFileSync(report, 'CVE-2021-44228\nCVE-2024-3094\nCVE-2019-0708\n', 'utf8');
 
   const page = await open(base + '/#list');
@@ -200,6 +206,49 @@ async function main() {
     check('no ask goes to another address', page.requests.length > 0 && away.length === 0, away.slice(0, 3).join(' | '));
     const consoleBad = page.log.filter((l) => l.startsWith('EXC') || l.startsWith('error'));
     check('no console errors on the tour', consoleBad.length === 0, consoleBad.join(' | '));
+
+    // --- the repos: nothing leaves before the press, then only the three ---
+    await answerRepos(page, { delayMs: 0 });
+    const repoAsks = [];
+    page.on('Fetch.requestPaused', (params) => {
+      repoAsks.push({ url: params.request.url, method: params.request.method, headers: params.request.headers || {}, postData: params.request.postData || '' });
+    });
+    const awayBefore = () => page.requests.filter((r) => !r.url.startsWith(base + '/')).map((r) => r.url);
+    const away0 = awayBefore();
+    // type repos and a CVE id, then open a saved view: nothing may go out yet
+    await page.ev(`(() => { const i = document.getElementById('cve-text'); i.value = 'a/alpha\\nCVE-2021-44228'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    await sleep(300);
+    await page.file('#file-input', viewFile);
+    await happened('the saved view is read', async () => await page.ev(`document.getElementById('view-ask') !== null`));
+    await page.ev(`(() => { const b = [...document.querySelectorAll('#view-ask .btn')].find((x) => x.textContent === 'Replace'); if (b) b.click(); })()`);
+    await happened('the saved view is opened', async () => await page.ev(`document.getElementById('cve-text').value === 'CVE-2024-3094'`));
+    await sleep(300);
+    const away1 = awayBefore();
+    check('nothing goes to another host before the press', away0.length === 0 && away1.length === 0, away1.join(' | '));
+    // the repos again (the saved view replaced the box), then the press
+    await page.ev(`(() => { const i = document.getElementById('cve-text'); i.value = 'a/alpha\\nCVE-2021-44228'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    await sleep(300);
+    // the options of each ask, as the page hands them to the browser
+    await page.ev(`(() => { const real = window.fetch; window.__asks = []; window.fetch = (u, i) => { if (/^https:/.test(String(u))) window.__asks.push([String(u), i && i.credentials, i && i.referrerPolicy]); return real(u, i); }; })()`);
+    await page.ev(`document.getElementById('rank-btn').click()`);
+    await happened('the repo check finishes', async () => await page.ev(`!document.getElementById('results-screen').hidden && document.querySelectorAll('#table-body tr.row').length === 2`));
+    const away2 = awayBefore();
+    const strange = away2.filter((u) => !REPO_HOSTS.includes(new URL(u).hostname));
+    check('after the press only the three hosts are asked', away2.length > 0 && strange.length === 0, strange.join(' | '));
+    const expected = [
+      'GET https://api.github.com/repos/a/alpha/dependency-graph/sbom ',
+      'POST https://api.osv.dev/v1/querybatch {"queries":[{"package":{"name":"one","ecosystem":"npm"},"version":"1.0.0"}]}',
+      'GET https://api.osv.dev/v1/vulns/GHSA-test-one ',
+      'GET https://api.osv.dev/v1/vulns/GHSA-test-two ',
+    ];
+    const sent = repoAsks.filter((r) => r.method !== 'OPTIONS').map((r) => r.method + ' ' + r.url + ' ' + r.postData);
+    check('exactly the expected asks go out, with the expected bodies', sent.slice().sort().join('\n') === expected.slice().sort().join('\n'), sent.join(' | '));
+    const leak = repoAsks.filter((r) => typed.some((w) => r.url.includes(w) || r.url.includes(encodeURIComponent(w)) || r.postData.includes(w)));
+    check('no typed word, CVE id or search stands in an ask', leak.length === 0, leak.slice(0, 3).map((r) => r.url).join(' | '));
+    const named = repoAsks.filter((r) => Object.keys(r.headers).some((k) => /^(cookie|referer|authorization)$/i.test(k)));
+    check('the asks carry no cookie, no referrer and no key', named.length === 0, JSON.stringify(named.slice(0, 1)));
+    const asks = await page.ev(`window.__asks`);
+    check('every ask leaves out cookies and the referrer', asks.length === expected.length && asks.every((a) => a[1] === 'omit' && a[2] === 'no-referrer'), JSON.stringify(asks));
 
     // --- put one POST back and show the rule refuses it --------------------
     await page.ev(`fetch('/api/v1/score', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ cves: ['CVE-2021-44228'] }) }).catch(() => {})`);

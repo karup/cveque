@@ -39,7 +39,7 @@ export const CSP_DIRECTIVES = [
   "style-src 'self'",
   "font-src 'self'",
   "img-src 'self'",
-  "connect-src 'self'",
+  "connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://api.osv.dev",
   "manifest-src 'self'",
   "base-uri 'none'",
   "form-action 'none'",

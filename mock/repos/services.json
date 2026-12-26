@@ -1,0 +1,36 @@
+{
+  "repos": {
+    "a/alpha": { "sbom": ["pkg:npm/one@1.0.0"] },
+    "d/delta": { "sbom": ["pkg:npm/two@1.0.0"] },
+    "b/beta": { "notFound": true },
+    "c/gamma": { "limit": true }
+  },
+  "vulns": {
+    "npm|one|1.0.0": ["GHSA-test-one", "GHSA-test-two"],
+    "npm|two|1.0.0": []
+  },
+  "advisories": {
+    "GHSA-test-two": {
+      "aliases": ["CVE-2024-3094"],
+      "affected": [
+        {
+          "package": { "ecosystem": "npm", "name": "one" },
+          "ranges": [
+            { "type": "SEMVER", "events": [ { "introduced": "0" }, { "fixed": "2.0.0" } ] }
+          ]
+        }
+      ]
+    },
+    "GHSA-test-one": {
+      "aliases": ["CVE-2021-44228"],
+      "affected": [
+        {
+          "package": { "ecosystem": "npm", "name": "one" },
+          "ranges": [
+            { "type": "SEMVER", "events": [ { "introduced": "0" }, { "fixed": "2.0.0" } ] }
+          ]
+        }
+      ]
+    }
+  }
+}

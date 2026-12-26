@@ -2,7 +2,7 @@
 <!-- CVEQue, Copyright (C) 2026 CVEQue contributors, AGPL-3.0-or-later with an additional term, see LICENSE and NOTICE in https://github.com/karup/cveque -->
 <html lang="en">
 <head>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://api.osv.dev; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
@@ -258,14 +258,14 @@
   <section id="start-screen" aria-labelledby="start-title">
     <div class="head">
       <div>
-        <h1 id="start-title"><span class="h-quiet">Which of these CVEs</span> <span class="h-answer">should you fix first?</span></h1>
-        <p>Paste a list or drop a scanner report. No account, no API key.</p>
+        <h1 id="start-title"><span class="h-quiet">Which of these</span> <span class="h-answer">should you fix first?</span></h1>
+        <p>Paste CVE IDs or GitHub repos, or drop a scanner report. No account, no API key.</p>
       </div>
     </div>
     <div class="start">
       <section class="panel drop" id="drop-zone">
-        <label for="cve-text">CVE IDs or a report</label>
-        <textarea id="cve-text" placeholder="CVE-2021-44228&#10;CVE-2024-3094&#10;&#10;or drop a .nessus, OpenVAS, CSV or text file here"></textarea>
+        <label for="cve-text">CVE IDs, GitHub repos or a report</label>
+        <textarea id="cve-text" placeholder="CVE-2021-44228&#10;CVE-2024-3094&#10;owner/name&#10;&#10;or drop a .nessus, OpenVAS, CSV or text file here"></textarea>
         <p class="file-note" id="file-note" role="status"></p>
         <div class="progress" id="file-progress" hidden>
           <progress id="file-progress-bar" max="100" value="0" aria-label="Reading report"></progress>

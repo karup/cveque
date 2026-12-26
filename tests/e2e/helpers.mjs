@@ -95,6 +95,118 @@ export const state = `({
   scrollX: document.documentElement.scrollWidth - window.innerWidth,
 })`;
 
+// Answer the three repo hosts inside the test, from mock/repos/, so no browser
+// check ever touches the network. Fetch.requestPaused is answered with the
+// bodies the page expects; a small delay keeps the progress lines visible.
+export async function answerRepos(page, { delayMs = 40 } = {}) {
+  const services = JSON.parse(
+    readFileSync(path.join(REPO, 'mock', 'repos', 'services.json'), 'utf8')
+  );
+  const sbomBody = (purls) => ({
+    sbom: { packages: purls.map((p) => ({ externalRefs: [{ referenceType: 'purl', referenceLocator: p }] })) },
+  });
+  // every answer carries the CORS header, or the browser blocks the cross-origin
+  // read and the page sees a failure instead of the answer
+  const CORS = { name: 'access-control-allow-origin', value: '*' };
+  const fulfill = async (requestId, code, body, headers) => {
+    if (delayMs) await sleep(delayMs);
+    const list = headers ? headers.slice() : [];
+    if (!list.some((h) => h.name.toLowerCase() === 'access-control-allow-origin')) list.push(CORS);
+    if (!list.some((h) => h.name.toLowerCase() === 'content-type')) {
+      list.unshift({ name: 'content-type', value: 'application/json; charset=utf-8' });
+    }
+    await page.send('Fetch.fulfillRequest', {
+      requestId,
+      responseCode: code,
+      responseHeaders: list,
+      body: Buffer.from(JSON.stringify(body)).toString('base64'),
+    });
+  };
+  await page.send('Fetch.enable', {
+    patterns: [
+      { urlPattern: '*://api.github.com/*' },
+      { urlPattern: '*://raw.githubusercontent.com/*' },
+      { urlPattern: '*://api.osv.dev/*' },
+    ],
+  });
+  page.on('Fetch.requestPaused', async (params) => {
+    const req = params.request;
+    const url = new URL(req.url);
+    const host = url.hostname;
+    try {
+      // a preflight (the OSV POST is not a simple request): answer it, or the
+      // real ask never goes out
+      if (req.method === 'OPTIONS') {
+        if (delayMs) await sleep(delayMs);
+        await page.send('Fetch.fulfillRequest', {
+          requestId: params.requestId,
+          responseCode: 204,
+          responseHeaders: [
+            CORS,
+            { name: 'access-control-allow-methods', value: 'GET, POST, OPTIONS' },
+            { name: 'access-control-allow-headers', value: 'content-type' },
+            { name: 'access-control-max-age', value: '600' },
+          ],
+          body: '',
+        });
+        return;
+      }
+      if (host === 'api.github.com') {
+        const m = url.pathname.match(/^\/repos\/([^/]+)\/([^/]+)\/(.+)$/);
+        const repoKey = m ? m[1].toLowerCase() + '/' + m[2].toLowerCase() : '';
+        const entry = services.repos[repoKey] || {};
+        if (m && m[3] === 'dependency-graph/sbom') {
+          if (entry.limit) {
+            await fulfill(params.requestId, 403, { message: 'limit' }, [
+              { name: 'content-type', value: 'application/json' },
+              // GitHub lets a page read these two, so the test must too
+              { name: 'access-control-expose-headers', value: 'x-ratelimit-remaining, x-ratelimit-reset' },
+              { name: 'x-ratelimit-remaining', value: '0' },
+              { name: 'x-ratelimit-reset', value: String(Math.floor(Date.now() / 1000) + 3600) },
+            ]);
+            return;
+          }
+          if (entry.notFound) return fulfill(params.requestId, 404, { message: 'not found' });
+          return fulfill(params.requestId, 200, sbomBody(entry.sbom || []));
+        }
+        // any other github ask (tree, commits): 404 for a missing repo, empty tree otherwise
+        if (entry.notFound) return fulfill(params.requestId, 404, { message: 'not found' });
+        return fulfill(params.requestId, 200, { tree: [] });
+      }
+      if (host === 'api.osv.dev') {
+        if (url.pathname === '/v1/querybatch') {
+          let body = {};
+          try {
+            body = JSON.parse(req.postData || '{}');
+          } catch {
+            body = {};
+          }
+          const queries = Array.isArray(body.queries) ? body.queries : [];
+          const results = queries.map((q) => {
+            const pkg = q && q.package ? q.package : {};
+            const key = (pkg.ecosystem || '') + '|' + (pkg.name || '') + '|' + (q.version || '');
+            const ids = services.vulns[key] || [];
+            return { vulns: ids.map((id) => ({ id })) };
+          });
+          return fulfill(params.requestId, 200, { results });
+        }
+        const id = decodeURIComponent(url.pathname.slice('/v1/vulns/'.length));
+        const adv = services.advisories[id];
+        if (adv) return fulfill(params.requestId, 200, Object.assign({ id }, adv));
+        return fulfill(params.requestId, 404, { message: 'no such advisory' });
+      }
+      // raw.githubusercontent.com: a package file, empty for the tests
+      return fulfill(params.requestId, 404, { message: 'not found' });
+    } catch (err) {
+      try {
+        await page.send('Fetch.failRequest', { requestId: params.requestId, errorReason: 'Failed' });
+      } catch {
+        // already gone
+      }
+    }
+  });
+}
+
 // The open of a part: every page it opens is tracked, and every page is closed
 // when the part ends or the process gets a signal, so no browser is left.
 export function makeOpen() {

@@ -69,6 +69,7 @@ button,input,textarea,progress{font:inherit;color:inherit}
 @media(max-width:480px){
   :root .brand .brand-logo,:root .brand .brand-logo-light,:root .brand .brand-logo-dark{display:none}
   :root .brand .brand-icon-light{display:inline}
+  :root[data-theme=dark] .brand .brand-icon-light{display:none}
 }
 @media(max-width:480px) and (prefers-color-scheme:dark){
   :root:not([data-theme]) .brand-icon-light{display:none}
@@ -271,6 +272,13 @@ dd{margin:0;overflow-wrap:anywhere}
 .drop textarea::placeholder{color:var(--ink-2)}
 .drop .acts{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center}
 .drop p{color:var(--ink-2);font-size:.9375rem}
+/* the two lines above the buttons while a repo line is in the box */
+.repo-tip b{color:var(--ink);font-weight:600}
+.repo-ask{border-inline-start:3px solid var(--p3);padding-inline-start:.8rem}
+.repo-ask b{color:var(--ink);font-weight:600}
+.drop .acts button:disabled{opacity:.5;cursor:default}
+.repo-unread{overflow-wrap:anywhere}
+.repo-last{display:flex;flex-wrap:wrap;gap:.2rem .8rem;align-items:center}
 .file-note{color:var(--ink-2);font-size:.9375rem}
 .file-note:empty{display:none}
 .progress{display:flex;align-items:center;gap:.75rem;color:var(--ink-2);font-size:.9375rem}
