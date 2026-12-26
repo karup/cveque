@@ -3,6 +3,19 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: reading GitHub addresses and package lists, 2026-12-26
+
+Maintainer review from the three seats of `site/repos/`, checked with the files of 18 public repos against the lists GitHub
+itself makes of them. Nothing on the page uses these readers yet.
+
+| Seat | Severity | Finding | Result |
+|---|---|---|---|
+| Product | High | Ten kinds of wrong names or versions with real files (scoped npm names, pnpm peers, gem platforms, Maven parents and others): such a package would be asked under a wrong name and look clean | Fixed, a test for each |
+| Product | High | A second look found more: a quote left in 588 pnpm and yarn names, aliases, older pnpm files, a one-line list in `pyproject.toml`, a version read from a comment, a Maven version after the exclusions | Fixed, a test for each; no odd name is left in the 18 repos |
+| Product | Medium | A wrong or cut file looked like a repo without packages | Fixed: it is "unreadable", held by a test |
+| Security | Medium | A file made to be slow took seconds | Fixed: every reader takes one pass, odd files of 240 KB take about a millisecond |
+| Code | Medium | A general TOML and YAML reader for six fields | Fixed: readers line by line, one table from file name to reader |
+
 ## Unreleased: the drawing on a phone, 2026-12-26
 
 Maintainer review from the three seats, tried with real data and a finger at 360 and 390 px, and at 844 x 390 for a

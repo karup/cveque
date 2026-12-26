@@ -9,6 +9,7 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- The readers of pasted GitHub addresses and package lists, in `site/repos/`: pure functions that read the text and nothing else, with no page and no network.
 - On a phone, below 700 px or held sideways, the drawing stands in the page too: under the counters, above the lists, in the
   layers arrangement, for looking and tapping. It fits the width (few tiles per line, tiles at least 44 px,
   no floor labels lying on the tiles), the page scrolls from it and nothing drags; a tap opens the card with
