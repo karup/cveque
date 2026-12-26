@@ -299,6 +299,48 @@ export function emptyText(query) {
   return q ? 'Nothing new for ' + q + ' yet.' : 'Nothing here needs fixing first.';
 }
 
+// The "Next up" section: the P2 CVEs that CISA itself calls easy to automate
+// with full control. The data carries it in `next` and `next_total`; older
+// data has neither key, and the page then shows nothing new and no error.
+// The words never say "urgent" and never say "attacked": these CVEs are
+// neither P1+ nor listed as attacked.
+
+// The quiet line under the "Next up" heading.
+export const NEXT_UP_LINE = 'Severe, and CISA calls them easy to automate with full control. No known attacks.';
+
+/**
+ * The "Next up" part of the answer, or null when the data has no such keys
+ * (older data): {total, rows}, the whole of the short list and the first 40
+ * of it, highest EPSS first. Pure.
+ */
+export function nextUpOf(d) {
+  if (!d || typeof d.next_total !== 'number' || !Number.isFinite(d.next_total)) return null;
+  return {
+    total: Math.max(0, Math.trunc(d.next_total)),
+    rows: Array.isArray(d.next) ? d.next : [],
+  };
+}
+
+// The quiet line under the short list: how many severe CVEs are beyond it and
+// how many are not rated yet, only the parts above 0. `p2` is the counts' P2
+// and `nextTotal` the whole of the short list. Pure.
+export function moreLine(counts, nextTotal, unscored) {
+  const parts = [];
+  const more = (Number(counts && counts.P2) || 0) - (Number(nextTotal) || 0);
+  if (more > 0) parts.push(fmtInt(more) + (more === 1 ? ' more is' : ' more are') + ' severe, with no known attacks');
+  const notRated = Number(unscored) || 0;
+  if (notRated > 0) parts.push(fmtInt(notRated) + (notRated === 1 ? ' is' : ' are') + ' not rated yet');
+  return parts.length ? parts.join('. ') + '.' : '';
+}
+
+// The line that names the cut of the short list, when the whole is more than
+// the list the data holds: "40 of 206 shown, the highest EPSS first.". Pure.
+export function shownLine(total, count) {
+  const t = Number(total) || 0;
+  const n = Number(count) || 0;
+  return t > n ? fmtInt(n) + ' of ' + fmtInt(t) + ' shown, the highest EPSS first.' : '';
+}
+
 // The rows of the ranked top that one place holds: its accepts values on the
 // field the layout arranges by, kind or way.
 export function placeItems(layout, rows, place) {

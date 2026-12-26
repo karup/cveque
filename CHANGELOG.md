@@ -171,6 +171,9 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   request carries the file's content.
 - A system of "Your environment" can carry a GitHub repo (the model in `site/env/`, not on the page yet): its CVEs
   come from a check of the repo and get their priority from the data of the day, like every other CVE.
+- "Next up" on the first page: below the rows of "Fix first", the P2 CVEs that CISA itself calls easy to automate
+  with full control, with their number, the two quiet lines, "Show all" and "Show less"; older data without the
+  keys shows nothing new, and a pressed place or level hides the section.
 
 ### Changed
 

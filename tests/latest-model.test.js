@@ -18,6 +18,10 @@ import {
   pkgLabel,
   tabName,
   defaultPeriod,
+  NEXT_UP_LINE,
+  nextUpOf,
+  moreLine,
+  shownLine,
 } from '../site/latest/model.js';
 import { logoForName } from '../site/env-page/icons.js';
 
@@ -279,4 +283,68 @@ test('a logo is matched by product name or CPE name, and only with a logo', () =
   assert.equal(logoForName(products, 'made up'), null, 'a product without a logo has no icon');
   assert.equal(logoForName(products, 'not there'), null);
   assert.equal(logoForName(null, 'nginx'), null);
+});
+
+// --- "Next up" ---------------------------------------------------------------
+
+test('the "Next up" part comes from the data, and older data has none', () => {
+  const rows = [{ cve: 'CVE-2025-0001', priority: 'P2' }];
+  // the keys stand: the whole and the list come through as they are
+  const up = nextUpOf({ next_total: 206, next: rows });
+  assert.deepEqual(up, { total: 206, rows });
+  // older data has neither key: the page shows nothing new and no error
+  assert.equal(nextUpOf({ first: [] }), null);
+  assert.equal(nextUpOf({}), null);
+  assert.equal(nextUpOf(null), null);
+  // a wrong `next_total` is no whole; the page shows nothing new
+  assert.equal(nextUpOf({ next: rows, next_total: 'many' }), null);
+  assert.equal(nextUpOf({ next: rows, next_total: null }), null);
+  // a whole of zero with an empty list is a real answer: nothing to show
+  assert.deepEqual(nextUpOf({ next_total: 0, next: [] }), { total: 0, rows: [] });
+  // a `next` that is not a list holds no rows, never an error
+  assert.deepEqual(nextUpOf({ next_total: 3, next: 'no' }), { total: 3, rows: [] });
+});
+
+test('the quiet line below "Next up" holds only the parts above 0', () => {
+  const counts = { 'P1+': 37, P1: 0, P2: 2664, P3: 0, P4: 1331 };
+  // both parts stand, with their thousands
+  assert.equal(
+    moreLine(counts, 7, 786),
+    '2,657 more are severe, with no known attacks. 786 are not rated yet.'
+  );
+  // only the severe part: nothing is unscored
+  assert.equal(moreLine(counts, 7, 0), '2,657 more are severe, with no known attacks.');
+  // only the unscored part: every P2 is already in the short list
+  assert.equal(moreLine(counts, 2664, 786), '786 are not rated yet.');
+  // the short list holds more than the counts name: the severe part is gone
+  assert.equal(moreLine(counts, 3000, 786), '786 are not rated yet.');
+  // both parts at or below 0: no line at all
+  assert.equal(moreLine(counts, 3000, 0), '');
+  assert.equal(moreLine({ P2: 0 }, 0, 0), '');
+  assert.equal(moreLine({ P2: 0 }, 5, 0), '');
+  // one of each: the words follow the number
+  assert.equal(moreLine({ P2: 8 }, 7, 1), '1 more is severe, with no known attacks. 1 is not rated yet.');
+  // no counts and no numbers: still no line, never an error
+  assert.equal(moreLine(null, null, null), '');
+  assert.equal(moreLine({}, 0, 0), '');
+  // the words never say "urgent" and never say "attacked"
+  const line = moreLine(counts, 7, 786);
+  assert.equal(/urgent|attacked/.test(line), false);
+});
+
+test('the quiet line names the words of the page', () => {
+  assert.equal(
+    NEXT_UP_LINE,
+    'Severe, and CISA calls them easy to automate with full control. No known attacks.'
+  );
+  assert.equal(/urgent|attacked/.test(NEXT_UP_LINE), false);
+});
+
+test('the cut line says how much of the whole the list holds', () => {
+  // the whole is more than the list: the cut is named
+  assert.equal(shownLine(206, 40), '40 of 206 shown, the highest EPSS first.');
+  // the whole fits the list: no cut line
+  assert.equal(shownLine(7, 7), '');
+  assert.equal(shownLine(0, 0), '');
+  assert.equal(shownLine(3, 5), '');
 });

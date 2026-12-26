@@ -994,6 +994,8 @@ body.no-motion .tile,body.no-motion .tile-sugg{animation:none}
 .lt-tag-p1x::before{rotate:45deg;border-radius:1.5px}
 .lt-tag-p1{--k:var(--p1)}
 .lt-tag-p1::before{border-radius:50%}
+.lt-tag-p2{--k:var(--p2)}
+.lt-tag-p2::before{border-radius:50%}
 /* The quiet "Public exploit" label: the look of the small tags
    above, the normal text colour, no icon and no title. Never red: red is
    only for attacked. It may wrap to a second line of a row and never pushes
@@ -1004,6 +1006,10 @@ body.no-motion .tile,body.no-motion .tile-sugg{animation:none}
 .lt-pc small{display:block;font-weight:400;font-size:13.5px;color:var(--ink-2)}
 .lt-rest{padding:16px 0 4px;color:var(--ink-2)}
 .lt-rest button{border:0;background:none;padding:6px 0;font-weight:650;color:var(--ink);text-decoration:underline;text-underline-offset:3px;min-height:40px;cursor:pointer}
+/* "Next up", below the rows of the ranked list: the same heading and the same
+   rows, with its own quiet lines. */
+.next-up{margin-top:26px}
+.next-quiet{color:var(--ink-2);font-size:14.5px;line-height:1.45;margin:2px 0 8px;max-width:64ch}
 /* the loading state: the line and three grey rows, while the answer runs */
 .lt-loading{color:var(--ink-2);padding:4px 0 8px}
 .lt-skel{display:grid;grid-template-columns:44px minmax(0,1fr);gap:14px;align-items:center;padding:11px 8px 11px 0;border-top:1px solid var(--line)}

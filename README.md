@@ -10,7 +10,9 @@ GitHub and OSV about.
 
 - **Latest**: the newest CVEs. The first page is the levels view, how the CVEs
   get in and what they hit; beside it the ranked list, and tabs for the dot
-  chart (Ranked), a SaaS, an app, the dependencies and a company.
+  chart (Ranked), a SaaS, an app, the dependencies and a company. Below the
+  list, "Next up" holds the P2 CVEs that CISA itself calls easy to automate
+  with full control.
 - **Your environment**: draw what you run, with versions, and see what applies.
 - **Compare**: your CVEs on two axes of your choice.
 - **Your list**: paste CVE IDs or drop a scanner's report.

@@ -95,12 +95,12 @@ export default async function ({ open, check, servers }) {
           after.red === 'Fix these 536 first.' &&
           after.count === '536' &&
           after.lineHidden === false &&
-          after.lineText === '2 CVEs hidden: PHP. 2 of them attacked.',
+          after.lineText === '4 CVEs hidden: PHP. 2 of them attacked.',
         JSON.stringify(after)
       );
       check(
         'the toast counts the hidden CVEs, the attacked among them, and offers Undo',
-        after.toast.includes('PHP is hidden, 2 CVEs, 2 of them attacked.') && after.toastUndo === true,
+        after.toast.includes('PHP is hidden, 4 CVEs, 2 of them attacked.') && after.toastUndo === true,
         after.toast
       );
       check('the focus goes to the next row of the list', after.focus === nextKey && !!nextKey, JSON.stringify([after.focus, nextKey]));
@@ -115,7 +115,7 @@ export default async function ({ open, check, servers }) {
         red: document.querySelector('#latest-h1 em').textContent,
         lineText: document.querySelector('.latest-list .nm-line .nm-text').textContent,
       })`);
-      check('the reload keeps the list: the rows stay out and the line stands', reload.row === false && reload.red === 'Fix these 536 first.' && reload.lineText === '2 CVEs hidden: PHP. 2 of them attacked.', JSON.stringify(reload));
+      check('the reload keeps the list: the rows stay out and the line stands', reload.row === false && reload.red === 'Fix these 536 first.' && reload.lineText === '4 CVEs hidden: PHP. 2 of them attacked.', JSON.stringify(reload));
       // "Show again" opens the small list with one "Show" per product
       await press(pg, '.latest-list .nm-line > .link');
       await sleep(200);
@@ -171,7 +171,7 @@ export default async function ({ open, check, servers }) {
       })`);
       check(
         'the line counts the CVEs of both products and the toast of the second says what it hid',
-        two.lineText === '3 CVEs hidden: PHP, PHP-FPM. 2 of them attacked.' && two.toast.includes('PHP-FPM is hidden, 1 CVE. Undo'),
+        two.lineText === '5 CVEs hidden: PHP, PHP-FPM. 2 of them attacked.' && two.toast.includes('PHP-FPM is hidden, 1 CVE. Undo'),
         JSON.stringify(two)
       );
       // the small list: "Show" takes one product off and the focus goes to the
@@ -243,10 +243,10 @@ export default async function ({ open, check, servers }) {
       const back = await waitFor(pg, `!document.querySelector('.latest-list .nm-line').hidden && document.getElementById('latest-count').textContent === '536'`, 5000);
       await pg.ev(`document.getElementById('other-tab').remove()`);
       check('a change in another tab shows here without a reload', typeof kept === 'string' && gone === true && back === true, JSON.stringify({ kept, gone, back }));
-      // the line when none of the hidden CVEs is in this list: the week holds
+      // the line when none of the hidden CVEs is in this list: the month holds
       // no PHP row, and the line says so
-      await pg.ev(`window.location.hash = '#latest/levels/week'`);
-      await waitFor(pg, `document.querySelectorAll('#latest-rows .lt-row').length > 0`, 15000);
+      await pg.ev(`window.location.hash = '#latest/levels/month'`);
+      await waitFor(pg, `document.getElementById('latest-count').textContent === '75'`, 15000);
       await sleep(300);
       const none = await pg.ev(`({
         lineText: document.querySelector('.latest-list .nm-line .nm-text').textContent,
@@ -255,7 +255,7 @@ export default async function ({ open, check, servers }) {
       })`);
       check(
         'the line says none of their CVEs is in this list when the period holds none',
-        none.lineHidden === false && none.lineText === 'Hidden: PHP. None of its CVEs is in this list.' && none.count === '37',
+        none.lineHidden === false && none.lineText === 'Hidden: PHP. None of its CVEs is in this list.' && none.count === '75',
         JSON.stringify(none)
       );
     } finally {

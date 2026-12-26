@@ -3,6 +3,21 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: "Next up" on the first page, 2026-12-26
+
+Maintainer review from the three seats, tried with real data in light at 1440 px and dark at 390 px: in week, month and year the
+40 rows, their order, the total and the line below are the ones of the data (206, 870 and 7,516 CVEs).
+
+| Seat | Severity | Finding | Result |
+|---|---|---|---|
+| Product | High | "I don't have this" on a product that stands only in "Next up" said "0 CVEs" and "None of its CVEs is in this list" | Fixed: the toast and the line count both lists; four expected numbers of part 37 changed with it |
+| Product | Medium | "40 of 206 shown" stood below five rows, and "Show all 40" promised all of 206 | Fixed: the button says "Show 40", the line comes with the 40 rows |
+| Product | Medium | One CVE was listed as "Unifi" for "Unified Messaging" | Fixed in the library: names are read from whole words only |
+| Product | Low | The number in the heading stayed when products were hidden, while the one of "Fix first" follows | Fixed where the data holds the whole list; else it stays the number of the period |
+| Product | Low | "1 more are severe" | Fixed |
+| Security | None | No new request; names of products reach the page as text, held by a browser check with HTML in a name | Checked |
+| Code | Medium | Opening "Fix first" made the rows of "Next up" forget the pointer | Fixed: each list keeps its own rows; held by a browser check |
+
 ## Unreleased: the button "+ Git repos" on every page, 2026-12-26
 
 Maintainer review from the three seats of `site/repos/list.js`, tried with real data: four real repos added, checked, shown,

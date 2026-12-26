@@ -30,10 +30,16 @@ import {
   pkgLabel,
   tabName,
   defaultPeriod,
+  NEXT_UP_LINE,
+  nextUpOf,
+  moreLine,
+  shownLine,
 } from './model.js';
 
 // The rows of the list before "Show all", and again after "Show less".
 const SHORT = 8;
+// The rows of "Next up" before its own "Show all", and again after "Show less".
+const NEXT_SHORT = 5;
 
 const $ = (id) => document.getElementById(id);
 
@@ -57,6 +63,7 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
   let layoutId = 'levels';
   let place = null; // the pressed place: {line, cell}, or null
   let shown = SHORT;
+  let nextShown = NEXT_SHORT; // the rows of "Next up" shown, as `shown` above
   let hot = null;
   let loading = false;
   let token = 0; // the answer of an old period never lands on a new one
@@ -76,6 +83,8 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
 
   const plot = createPlot($('latest-c'), $('latest-labels'));
   const rowByCve = new Map();
+  // the same for the rows of "Next up"; each list clears only its own
+  const nextByCve = new Map();
 
   // The rows the list counts and draws: the rows of the answer with
   // the products the person does not have taken out. The big number of all new
@@ -287,11 +296,13 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
   }
 
   // A tile pressed: the list holds its CVEs and the heading names it; pressed
-  // again (filter null) the list holds all.
+  // again (filter null) the list holds all. "Next up" hides while a tile is
+  // pressed: the picture holds only the rows of "Fix first".
   function onLevelsFilter(f) {
     levelsFilter = f || null;
     shown = SHORT;
     renderList();
+    renderNext();
   }
 
   function levelName(f) {
@@ -340,6 +351,7 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
     data = answer;
     dataYear = newestYear(rowsOf(answer));
     shown = SHORT;
+    nextShown = NEXT_SHORT;
     render();
     if (onSuccess) onSuccess();
     if (onSay) {
@@ -569,8 +581,8 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
   function setHot(cve) {
     hot = cve || null;
     plot.setHot(hot);
-    for (const [key, row] of rowByCve) {
-      row.classList.toggle('hot', key === hot);
+    for (const map of [rowByCve, nextByCve]) {
+      for (const [key, row] of map) row.classList.toggle('hot', key === hot);
     }
     // the marks and the paths answer the row, and the row answers them
     for (const [key, els] of hotEls) {
@@ -608,7 +620,8 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
     const nm = document.createElement('span');
     nm.className = 'lt-nm';
     const tag = document.createElement('span');
-    tag.className = 'lt-tag lt-tag-' + (model.priority === 'P1+' ? 'p1x' : 'p1');
+    // the dot wears the colour of the priority, as the key of the picture
+    tag.className = 'lt-tag lt-tag-' + (model.priority === 'P1+' ? 'p1x' : model.priority === 'P2' ? 'p2' : 'p1');
     tag.append(document.createTextNode(model.priority));
     // the CVE leads: it is what the page counts, and the one part of a row
     // that is unique; the product stands beside it (owner, 2026-12-23)
@@ -857,6 +870,78 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
     }
     $('latest-list-title').textContent = title;
     markSpot();
+  }
+
+  // The rows of "Next up" the data holds; none in older data.
+  function nextRowsOf(d) {
+    const up = nextUpOf(d);
+    return up ? up.rows : [];
+  }
+
+  // "Next up", below the rows of "Fix first" and its buttons: the same rows by
+  // the same rowNode, the numbers from 1 again. It stands in every view while
+  // nothing is selected: a pressed place or level narrows "Fix first" and
+  // hides it, because the pictures hold only the rows of "Fix first". The rows
+  // of the hidden products go, as in the list above; without any row left the
+  // whole section goes.
+  function renderNext() {
+    const rowsBox = $('latest-next-rows');
+    const up = nextUpOf(data);
+    const layout = currentLayout();
+    const cell = place && layout && layout.rows[place.line] ? layout.rows[place.line][place.cell] : null;
+    const selected = !!cell || (layoutId === 'levels' && !!levelsFilter);
+    const all = nextRowsOf(data);
+    const rows = notMine ? notMine.split(all).shown : all;
+    // the row under the pointer is about to go, and a row that goes sends no leave
+    holdLevels(null);
+    nextByCve.clear();
+    rowsBox.replaceChildren();
+    $('latest-next').hidden = selected || !rows.length;
+    if (selected || !rows.length) return;
+    // the data holds the whole list or its first 40: only the whole list can
+    // say how many are left without the hidden products
+    const cut = up.total > all.length;
+    $('latest-next-count').textContent = fmtInt(cut ? up.total : rows.length);
+    $('latest-next-why').textContent = NEXT_UP_LINE;
+    const visible = rows.slice(0, nextShown);
+    // every number gets the room of the longest one, as in the list above
+    rowsBox.style.setProperty('--rank-w', String(visible.length).length + 'ch');
+    for (const [i, t] of visible.entries()) {
+      const model = modelOf(t);
+      const node = rowNode(model, t, i + 1);
+      nextByCve.set(model.cve, node);
+      rowsBox.append(node);
+    }
+    if (visible.length < rows.length) {
+      const rest = document.createElement('p');
+      rest.className = 'lt-rest';
+      const button = document.createElement('button');
+      button.type = 'button';
+      // "Show all 40" would promise all of them while the data holds a part
+      button.textContent = (cut ? 'Show ' : 'Show all ') + fmtInt(rows.length);
+      button.addEventListener('click', () => {
+        nextShown = 1e6;
+        renderNext();
+      });
+      rest.append(button);
+      rowsBox.append(rest);
+    }
+    if (nextShown > NEXT_SHORT && rows.length > NEXT_SHORT) {
+      rowsBox.append(
+        lessButton('latest-next-less', () => {
+          nextShown = NEXT_SHORT;
+          renderNext();
+          backToHead($('latest-next-title'), rowsBox.querySelector('.lt-rest button'));
+        })
+      );
+    }
+    // the cut of the data, once every row it holds is on the page
+    const cutText = cut && visible.length === rows.length ? shownLine(up.total, visible.length) : '';
+    $('latest-next-shown').hidden = !cutText;
+    $('latest-next-shown').textContent = cutText;
+    const moreText = moreLine(data.counts, up.total, data.unscored);
+    $('latest-next-more').hidden = !moreText;
+    $('latest-next-more').textContent = moreText;
   }
 
   // --- the layouts: the tabs, the tiers of places and the flow of a library ---
@@ -1240,8 +1325,9 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
     renderLens();
     renderLayoutView();
     renderList();
+    renderNext();
     if (hiddenLine) {
-      const split = notMine ? notMine.split(rowsOf(data)) : null;
+      const split = notMine ? notMine.split([...rowsOf(data), ...nextRowsOf(data)]) : null;
       hiddenLine.render(split ? { hidden: split.hidden.length, attacked: split.attackedHidden } : { hidden: 0, attacked: 0 });
     }
     plot.setData(data);
@@ -1283,7 +1369,7 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
     // are shown, wherever the view stands
     redraw: () => render(),
     // the raw rows of the current period, for the toast that counts a hide
-    rows: () => (data ? rowsOf(data) : []),
+    rows: () => [...rowsOf(data), ...nextRowsOf(data)],
     exportRows: () => (data ? shownRowsOf(data).map(exportRow) : []),
     askLayout: (layout) => {
       pendingAsk = layout;
