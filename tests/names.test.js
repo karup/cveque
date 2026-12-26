@@ -1,4 +1,4 @@
-// Task 64: the name as people write it, and the "also …" note of a joined
+// the name as people write it, and the "also …" note of a joined
 // product search hit. Pure functions, so they are tested without a browser.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -48,7 +48,7 @@ test('joinedNamesText is nothing when the words are the name or there are none',
 
 test('idName writes the name the search writes for a product id', () => {
   // the product begins with the vendor's name: the product on its own, never
-  // the raw id twice (task 73)
+  // the raw id twice
   assert.equal(idName('linux', 'linux_kernel'), 'Linux Kernel');
   assert.equal(idName('linux', 'linux_kernel_rt'), 'Linux Kernel Rt');
   // it does not: the vendor in brackets, as the search does (its own name

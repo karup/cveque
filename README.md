@@ -14,11 +14,8 @@ public data files, and what you type stays there.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screens/latest-dark-1440.webp">
-  <img src="docs/screens/latest-light-1440.webp" alt="The first page: how many CVEs are new this week, which ones to fix first, a severity and likelihood plot, and the ranked list" width="900">
+  <img src="docs/screens/latest-light-1440.webp" alt="The first page: the levels view, how the new CVEs get in and what they hit, and beside it the ranked list" width="900">
 </picture>
-
-More screenshots live in `docs/screens/`: the start screen, a 620-CVE list
-and the 390 px phone layout, each in both themes.
 
 Plain ES modules, no framework, no bundler, no npm packages. Data reaches the
 page as text, never as markup.
@@ -41,20 +38,25 @@ directive) and the credit links in the footer, which you click yourself. The
 page follows none of them itself, and the request proof of the end-to-end run
 holds that.
 
-## Try it
+## Setup
 
 You need Node 22 or newer; there is nothing to install, the repo has no
 dependencies.
 
-    node dev.mjs --mock
+### Look at it
+
+Clone the repo and start the dev server:
+
+    git clone https://github.com/karup/cveque
+    cd cveque
+    npm run dev
 
 Open <http://127.0.0.1:5173>. The dev server serves `site/` and the data of a
 small real set at `/data/`: 1,528 CVEs, packed in `mock/data.json.gz`. Press
 "Try a sample" to rank nine CVEs. URL parameters: `?theme=light|dark` pins
 the colour scheme, `?sample` loads the sample and ranks it straight away.
-`npm run dev` is the same as `node dev.mjs --mock`.
-
-With a full set of real export files, point the dev server at it:
+`npm run dev` is the same as `node dev.mjs --mock`. With a full set of real
+export files, point the dev server at it:
 
     CVEQUE_EXPORT=<folder> node dev.mjs
 
@@ -69,13 +71,23 @@ The dev modes:
 | `--port=N`       | listen on port N (default 5173)                          |
 
 `CVEQUE_DEV_RECORD=1` keeps a log of every ask for the request proof of the
-end-to-end run. There is no `/api/` any more: the dev server answers 404 for
-it, and the page talks to its worker (`site/local.js`), never to a server.
+end-to-end run. The page talks to its worker (`site/local.js`), never to a
+server: there is no `/api/`, the dev server answers 404 for it.
 
-## Run it for real
+### With today's data
+
+Clone the library that makes the data,
+[cveque-lib](https://github.com/karup/cveque-lib), in the folder beside this
+one, and run there:
+
+    python start.py
+
+It downloads the data and serves this page. Its README has the details.
+
+### On your own web server
 
 It is a static site. Serve the content of `site/`, and at `/data/`, beside
-`index.html`, the files the library makes (a separate project, CVEQue-lib):
+`index.html`, the files the library makes:
 
     python -m cveque_lib export <folder>
 
@@ -96,7 +108,8 @@ bytes (about 14.1 MiB) in the full set (451,456 CVEs).
 
     node --test tests/    unit tests, no browser needed
     npm run e2e           end-to-end checks in a real Chrome
-    npm run shots         rewrites the screenshots in docs/screens/
+    npm run shots         rewrites the screenshots in work/shots/ and
+                          refreshes the two of the README in docs/screens/
 
 `CHROME_PATH` points the e2e run at a Chrome install; `E2E_ALLOW_SKIP=1` lets
 `npm run e2e` pass without Chrome (CI does not set it, so a missing Chrome
@@ -126,8 +139,9 @@ run only the parts whose name holds it (`node tests/e2e/run.mjs stacks`), and
                        tests read
     tests/             unit tests (node --test) and the e2e run (Chrome, CDP)
     docs/              the contract of the local answers (api-contract.md),
-                       the screenshots, and docs/mocks/ with the original
-                       design the page was built against
+                       the two pictures of the README (docs/screens/), and
+                       docs/mocks/ with the original design the page was
+                       built against
 
 `mock/` holds the small real set the dev server serves (`data.json.gz`, packed
 by `mock/make-data.py` from a real snapshot) and the files the tests and the

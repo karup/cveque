@@ -31,7 +31,7 @@ export function optionRows(options, { active = -1, idPrefix = '', onOption = nul
     li.setAttribute('aria-selected', String(i === active));
     if (option.also) {
       // a joined group: the name, and under it the other names the data
-      // holds for it as a quiet note (task 64)
+      // holds for it as a quiet note
       const main = document.createElement('span');
       main.className = 'opt-main';
       main.append(document.createTextNode(option.label));
@@ -137,7 +137,7 @@ export function createCombobox({ input, listbox, search, pick, minChars = 0, deb
   }
 
   input.addEventListener('input', () => {
-    // the common stacks of an empty field (task 71) never stand beside words
+    // the common stacks of an empty field never stand beside words
     // that are not their own; between two words the list stays, so it does
     // not blink at every key
     if (shownFor === '') {

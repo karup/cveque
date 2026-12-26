@@ -1,4 +1,4 @@
-// Part 30: task 62: the view file with limits of its own, the empty page that asks, and the policy the page carries.
+// Part 30: the view file with limits of its own, the empty page that asks, and the policy the page carries.
 // estimate: 18 seconds (the runner runs the longest parts first)
 
 import { CSP_DIRECTIVES } from '../../../dev.mjs';
@@ -6,7 +6,7 @@ import { sleep, waitFor } from '../helpers.mjs';
 
 export default async function ({ open, check, servers, ports }) {
   {
-    // --- task 62: the findings of the independent review ------------------
+    // --- the findings of the independent review ----------------------
 
     // 62-1: a view file with limits of its own: the limits hold for the view
     // only, the page says so in a line, "Use mine" brings the person's own

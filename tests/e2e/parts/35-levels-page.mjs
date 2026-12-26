@@ -1,4 +1,4 @@
-// Part 35: the levels first page, task 76. The default tab and the addresses,
+// Part 35: the levels first page. The default tab and the addresses,
 // the old addresses, every row placed, a pressed tile filtering, dragging a
 // tile by mouse (a neighbour is pulled, it stays, no filter), Tidy up, Pause
 // and reduced motion with no frames, hover on a row, the panel, a change of

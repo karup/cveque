@@ -1,4 +1,4 @@
-// Part 38: task 78, the order inside P2 and its label, in the browser. Your
+// Part 38: the order inside P2 and its label, in the browser. Your
 // list with a leading P2 above a P2 with a higher EPSS, the quiet label beside
 // the id, the CVE panel sentence, the terms entry, the environment list and the
 // card in the drawing, and the 390 px phone in light and dark. The mock set

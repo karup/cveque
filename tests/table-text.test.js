@@ -1,4 +1,4 @@
-// "Copy as text" (task 62): every cell of site/table-text.js goes through the
+// "Copy as text": every cell of site/table-text.js goes through the
 // same guard as the CSV cell (an apostrophe before = + - @, tab, carriage
 // return), and tabs and line breaks inside a cell become a space, so the text
 // stays one row per line and a pasted cell cannot start a formula.

@@ -1,6 +1,6 @@
 // The real export, read through the real reader: every file's checksum, the
 // whole scores table against the priority rules, the cases of the full
-// cases.json, and the measurements the task asks for (rank 10,000 CVEs under
+// cases.json, and the measurements (rank 10,000 CVEs under
 // a second after loading, memory). These tests run
 // only when CVEQUE_EXPORT names the export folder; otherwise they say
 // "skipped". Nothing touches the network: the fetch stand-in reads the folder.
@@ -150,8 +150,8 @@ test('the export reads through the reader: index, checksums, the whole table', S
   assert.equal(scored.results[9999].cve, ids[9999], 'request order');
   console.log('score 10,000 in ' + Math.round(tScore1 - tScore0) + ' ms');
 
-  // rankRows is the ranking: priority, then inside P2 the leading ones first
-  // (task 78), then likelihood by epss100000, then id
+  // rankRows is the ranking: priority, then inside P2 the leading ones first,
+  // then likelihood by epss100000, then id
   const rows = ids.map((id) => table.findById(id));
   const tRank0 = performance.now();
   const ranked = table.rankRows(rows);
@@ -159,7 +159,7 @@ test('the export reads through the reader: index, checksums, the whole table', S
   assert.ok(tRank1 - tRank0 < 1000, 'rank 10,000 in ' + Math.round(tRank1 - tRank0) + ' ms');
   const keyOf = (row) => ({
     code: row.priorityCode,
-    // the lead of task 78: a P2 row with both CISA answers known and neither
+    // the lead: a P2 row with both CISA answers known and neither
     // worked out; the code here is the row's own, as rankRows ranks without
     // thresholds
     lead: leadsRow(row, row.priorityCode) ? 1 : 0,

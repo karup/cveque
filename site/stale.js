@@ -1,4 +1,4 @@
-// The notice about old data (task 70): a state, not a message. It stands while
+// The notice about old data: a state, not a message. It stands while
 // the data of the visit is older than 48 hours. A message (an error, "Ranking
 // …") may stand in front of it; when that message goes, the notice stands again
 // as long as the data is old, and a new boot() with fresh data takes it away.

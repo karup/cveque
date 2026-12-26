@@ -98,7 +98,7 @@ test('sighted instead of kev gives the same row', () => {
   }
 });
 
-test('the judge carries the public exploit through and never uses it (task 69)', () => {
+test('the judge carries the public exploit through and never uses it', () => {
   const net = add(emptyDrawing(), 'internet');
   const target = add(net.drawing, 'postgres');
   const drawing = connect(target.drawing, net.id, target.id).drawing;
@@ -328,7 +328,7 @@ test('inOrder sorts by each rule in turn and leaves the input alone', () => {
   assert.deepEqual(input, snapshot);
 });
 
-// Task 78: the order inside P2. The judged row carries leads (from leadsP2);
+// the order inside P2. The judged row carries leads (from leadsP2);
 // inOrder puts the leading ones after the deadline, triage and attacked, and
 // before the rest of the P2 group.
 test('inOrder puts the leading P2 rows after the deadline and the attacked, before the rest', () => {
@@ -383,7 +383,7 @@ test('inOrder puts the leading P2 rows after the deadline and the attacked, befo
   }
 });
 
-test('judge carries the lead of task 78 on the findings', () => {
+test('judge carries the lead on the findings', () => {
   const { drawing, ids } = buildSample();
   const lead = makeFinding(ids.tomcat, { priority: 'P2', automatable: true, impact: 'total', estimated: [] });
   const workedOut = makeFinding(ids.tomcat, { priority: 'P2', automatable: true, impact: 'total', estimated: ['automatable'] });
@@ -586,7 +586,7 @@ test('whatWouldHelp offers the guards that fit the system', () => {
 
   // tomcat is public and answers web: only a web filter fits, and for a
   // CWE-89 flaw it holds the flaw (moved) though the days stay (later 0).
-  // The task says do not hide it and do not dress it up.
+  // The finding stays as it is: neither hidden nor dressed up.
   const web = whatWouldHelp(
     drawing,
     ids.tomcat,
@@ -621,7 +621,7 @@ test('whatWouldHelp offers the guards that fit the system', () => {
   assert.deepEqual(calm, []);
 });
 
-test('whatWouldHelp counts the certain findings only, not the hand (task 60)', () => {
+test('whatWouldHelp counts the certain findings only, not the hand', () => {
   // The card promised "20 CVEs move from P1 to P2" for a system with 15 P1:
   // the rows to check by hand were counted as if they were certain. They are
   // no promise a guard can make, so the counts leave them out.

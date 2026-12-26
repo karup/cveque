@@ -28,11 +28,11 @@ import { createMap } from './map.js';
 import { openOwnCve } from './about.js';
 import { couldBeYours, awaited } from './could.js';
 
-// The counters, in the order the task lists them, with the sign of each. The
+// The counters, in their order, with the sign of each. The
 // priority leads; P1+ always shows, the rest only when there is something.
 // "not rated yet" stands after P4 and before "check by hand": no colour of a
 // priority and no dashed circle of the hand (they are different things), so
-// it wears the hollow sign of the ink (task 73).
+// it wears the hollow sign of the ink.
 const COUNTERS = [
   { key: 'p1plus', label: 'P1+', glyph: 'p1x', always: true },
   { key: 'p1', label: 'P1', glyph: 'p1' },
@@ -126,7 +126,7 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld, 
     setProduct,
   };
 
-  // The line under the world list of the empty page (task 72): the short form,
+  // The line under the world list of the empty page: the short form,
   // because the line there stands beside the count of the list.
   const worldLine = notMine ? createNotMineLine({ notMine, short: true, heading: '#env-world-title' }) : null;
   if (worldLine) {
@@ -134,7 +134,7 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld, 
     if (rows) rows.before(worldLine.node);
   }
 
-  // --- the list of task 72 --------------------------------------------------
+  // --- the list -------------------------------------------------------------
 
   // The rows the list hides are not "could be yours": every view asks the one
   // list, and the marks of the drawing follow the rows that stand. The counts
@@ -182,7 +182,7 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld, 
     if (product) notMine.takeOff(product);
   }
 
-  // "I don't have PHP" on a CVE of one's own system (task 72): the system
+  // "I don't have PHP" on a CVE of one's own system: the system
   // leaves the drawing, as its own remove does and with its links rejoined the
   // same way, and its product goes on the list. The undo brings the system
   // back with its links and version: while nothing has touched the drawing
@@ -231,8 +231,8 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld, 
 
   // The search behind every "add a system" field, in four groups: "Common
   // systems" (our own knowledge) first, then "More products" (the rest, with
-  // their number of CVEs), then "Common stacks" (the common stacks of task
-  // 71, when opts.stacks is given), then "Add '…' without a product". An
+  // their number of CVEs), then "Common stacks" (the common stacks,
+  // when opts.stacks is given), then "Add '…' without a product". An
   // option found by an alias or a tag says so, and a product the library
   // cannot look up says "not looked up". The last group, and the group heads,
   // are for the environment's add fields (opts.addFree); the first page's
@@ -241,7 +241,7 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld, 
   // dock uses (env-page/options.js), so every field answers the same.
   async function searchProducts(text, opts = {}) {
     let { options: out, labels } = await productOptions(text);
-    // the version in one text (task 73): "linux kernel 6.12.100" is no product
+    // the version in one text: "linux kernel 6.12.100" is no product
     // name. When the whole text finds nothing and its last word is a version,
     // the text without it finds the product, and every hit carries the version
     // behind its name. The whole text always comes first, so "Windows 11" and
@@ -256,7 +256,7 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld, 
           data: { ...option.data, version: word.word },
         }));
       } else {
-        // the lone digit at the end (task 74): "log4j 2" finds nothing, for a
+        // the lone digit at the end: "log4j 2" finds nothing, for a
         // lone digit is no version and no part of a product name. The hits of
         // the text without it are offered, with no version set, so the sentence
         // asks for the version as for any system without one. "Windows 11" and
@@ -268,7 +268,7 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld, 
         }
       }
     }
-    // the common stacks (task 71): the whole list on an empty field, the
+    // the common stacks: the whole list on an empty field, the
     // stacks the text matches while typing, after the exact products and the
     // other groups, and before the "without a product" way in
     if (opts.stacks) {
@@ -285,7 +285,7 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld, 
 
   // The product and knowledge hits of one text, the first two groups of the
   // field: the knowledge's own entries, then the NVD products, each named the
-  // way the search names a product known by its id (task 73).
+  // way the search names a product known by its id.
   async function productOptions(text) {
     const knowledge = store.state.knowledge;
     const { options: out, labels } = knowledgeOptions(knowledge, text);
@@ -307,7 +307,7 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld, 
             label: idName(p.vendor, p.product),
             detail: n ? n + (n === '1' ? ' CVE' : ' CVEs') : null,
             // the other names of a joined group, as a quiet note under the
-            // name (task 64); empty when the hit stands for one name only
+            // name; empty when the hit stands for one name only
             also: joinedNamesText(p),
             groupLabel: firstNvd ? 'More products' : '',
             // the system on the drawing gets the readable name too, and keeps
@@ -323,7 +323,7 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld, 
     return { options: out, labels };
   }
 
-  // The version a field's option brings (task 73): the text as the version
+  // The version a field's option brings: the text as the version
   // field takes it, through the same check the version field's value goes
   // through in the lookup: the library's own reading of it, and the version
   // form of the product when the product has one. A version the form refuses
@@ -352,12 +352,12 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld, 
   // Add one system from a combobox option, on the internet, and open the work
   // view with the cursor in its version field. opts.firstPage marks the adds
   // that come from the first page, whose sentence says "added to your
-  // systems.". A version the option brings (task 73) goes through the same
+  // systems.". A version the option brings goes through the same
   // check the version field's value goes through; one the data refuses is
   // left empty, and the sentence says so.
   function addFromOption(option, opts = {}) {
     const data = (option && option.data) || {};
-    // a common stack (task 71): the whole stack in one step, with one Undo
+    // a common stack: the whole stack in one step, with one Undo
     if (data.kind === 'stack') {
       addStack(data.stack);
       return;
@@ -391,7 +391,7 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld, 
     );
   }
 
-  // Add a common stack (task 71), in one step with one Undo: the internet
+  // Add a common stack, in one step with one Undo: the internet
   // first when it is not there, then the systems of the stack the data knows,
   // in the order of the table, and the links through connect(), so a link the
   // rules of the drawing refuse is left out and nothing breaks. Products
@@ -402,7 +402,7 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld, 
     const stack = stacksFor(store.state.knowledge, '').find((s) => s.id === stackId);
     if (!stack || !stack.systems.length) return;
     const total = stack.systems.length;
-    // the products the stack brings take their entry off the list of task 72
+    // the products the stack brings take their entry off the list
     for (const sys of stack.systems) {
       const product = systemProduct({ kind: sys.id, products: null, name: sys.name }, store.state);
       if (product && notMine) notMine.takeOff(product);
@@ -441,9 +441,9 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld, 
 
   // Add several systems in one step, with one Undo: the adds of addFromOption
   // for every option at once, each on the internet. The sentence names what
-  // was added, and the parts without a hit ("Not found: foo, bar.", task 71)
+  // was added, and the parts without a hit ("Not found: foo, bar.")
   // when there are any. The versions the options bring go through the same
-  // check as the single add (task 73), and the parts whose version the data
+  // check as the single add, and the parts whose version the data
   // refuses are named in the sentence. The cursor goes to the version of the
   // last one.
   function addMany(options, misses) {
@@ -459,7 +459,7 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld, 
     if (missing.length) text += '. Not found: ' + missing.join(', ') + '.';
     const refused = adds.filter(({ refused }) => refused).map(({ add }) => add.name);
     if (refused.length) text += '. Not a version the data knows: ' + refused.join(', ') + '.';
-    // the products of the list take their entry off the list of task 72
+    // the products of the list take their entry off the list
     for (const { add } of adds) {
       const product = systemProduct(
         { kind: add.kind || 'box', products: add.products || null, name: add.name },
@@ -560,7 +560,7 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld, 
       system.name + ' runs ' + product.name,
       { focusVersion: true, kind: 'add', systemId: system.id }
     );
-    // naming the product is saying "I run this": the entry of task 72 goes
+    // naming the product is saying "I run this": the entry goes
     if (notMine) notMine.takeOff({ product: product.id, name: product.name });
   }
 
@@ -574,7 +574,7 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld, 
             text: text || '',
             kind: options.kind || null,
             systemId: options.systemId || null,
-            // a change that brings a starting drawing (a stack, task 71): the
+            // a change that brings a starting drawing (a stack): the
             // effect line says what to do next instead of what moved
             guide: !!options.guide,
           }
@@ -582,8 +582,8 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld, 
     pendingFocusVersion = !!options.focusVersion;
     pendingFocusSystem = options.systemId || null;
     // a note belongs to the change it came with: a new change clears the old
-    // one, so "Started again. Undo" never stands beside a later change (task
-    // 61). The note of this change is set after the change, by the caller.
+    // one, so "Started again. Undo" never stands beside a later change.
+    // The note of this change is set after the change, by the caller.
     noteBanner = null;
     store.change(fn);
   }
@@ -815,7 +815,7 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld, 
         : checkLine(sum, missingVersion)
       : 'Drag a system in, or type its name.';
     if (sum.days3) sentence += ' ' + fmtInt(sum.days3) + (sum.days3 === 1 ? ' is' : ' are') + ' due within 3 days by CISA’s rule.';
-    // the attacked ones that need a check by hand are never silent (task 60)
+    // the attacked ones that need a check by hand are never silent
     sentence += handLine(sum);
     if (real) sentence += uncheckedLine(sum);
     if (real && maybe && lookedUp(st).length) sentence += couldLine(maybe, could.attacked, false);
@@ -852,8 +852,8 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld, 
   // The counters as buttons that filter, each with its own sign. The "check
   // by hand" chip carries the attacked ones behind a P1+ sign when there are
   // any, with a name for the screen reader; the other chips stay certain
-  // ones only (task 60). "not rated yet" shows only when there are CVEs the
-  // data has not rated, and pressed it lists exactly those (task 73).
+  // ones only. "not rated yet" shows only when there are CVEs the
+  // data has not rated, and pressed it lists exactly those.
   function renderCounters(st) {
     const wrap = $('env-counters');
     const sum = st.summary || { p1plus: 0, p1: 0, p2: 0, p3: 0, p4: 0, unscored: 0, unsure: 0 };
@@ -904,8 +904,8 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld, 
     fitCounters();
   }
 
-  // A counter whose label does not fit its column takes the whole row (task
-  // 74): on a phone the counters stand in two columns, and a long label such
+  // A counter whose label does not fit its column takes the whole row: on a
+  // phone the counters stand in two columns, and a long label such
   // as "not rated yet" or "check by hand" beside a big number would be cut.
   // No label is cut: the one that does not fit spans both columns instead. The
   // measure is the label's own box, cut when its content is wider than the box
@@ -964,14 +964,14 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld, 
     render();
   });
   $('env-undo').addEventListener('click', () => {
-    // an undo is a change of its own: the note of the last change goes (task 61)
+    // an undo is a change of its own: the note of the last change goes
     noteBanner = null;
     lastChange = { text: 'Undone', kind: 'undo', systemId: null };
     store.undo();
   });
   // the file actions, both as the quiet buttons and in the phone File menu.
   // "Save" is the environment's own save: the drawing as a saved environment
-  // file (task 61); the Export menu's "Save view" is the view file.
+  // file; the Export menu's "Save view" is the view file.
   for (const button of document.querySelectorAll('[data-env-action]')) {
     const action = button.dataset.envAction;
     button.addEventListener('click', () => {
@@ -988,7 +988,7 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld, 
     .addEventListener('change', () => ctx.render());
 
   // the counters re-fit when the window changes within the phone range, so a
-  // resize or a rotation never leaves a label cut (task 74)
+  // resize or a rotation never leaves a label cut
   let fitRaf = 0;
   window.addEventListener('resize', () => {
     if (fitRaf) return;

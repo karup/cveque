@@ -31,7 +31,7 @@ const HAND_STEP = 10;
 
 // The sign of one priority, without a number (the row's id and reason carry
 // the rest of the line). A row the data has not rated wears the hollow sign of
-// the "not rated yet" counter (task 74), never the dashed circle of "check by
+// the "not rated yet" counter, never the dashed circle of "check by
 // hand", so the two are told apart at a glance.
 function prioritySign(priority) {
   const span = el('span', 'sign');
@@ -61,14 +61,14 @@ export function createFixes(ctx) {
   let handShownAll = false; // the "Check by hand" list in full
   let pendingFocus = null; // a focus key to put the cursor on after a render
 
-  // The line inside the "Could be yours" group (task 72): the short form,
+  // The line inside the "Could be yours" group: the short form,
   // because the group stands beside the count of its rows.
   const couldLine = ctx.notMine ? createNotMineLine({ notMine: ctx.notMine, short: true, heading: '#fix-title' }) : null;
 
   function matchesFilter(row, filter) {
     if (!filter || filter === 'hand') return true;
     if (filter === 'p1plus') return row.priority === 'P1+';
-    // the CVEs the data has not rated (task 73): no priority of a P1+ to P4
+    // the CVEs the data has not rated: no priority of a P1+ to P4
     if (filter === 'unscored') return !row.priority || row.priority === 'Unscored';
     return row.priority === FILTER_PRIORITY[filter];
   }
@@ -116,7 +116,7 @@ export function createFixes(ctx) {
     }
 
     // "Check by hand" at the end, on its own. The "not rated yet" filter
-    // (task 73) lists the certain CVEs the data has not rated, and the hand
+    // lists the certain CVEs the data has not rated, and the hand
     // rows are a different thing, so it does not reach them.
     if (st.unsure.length && (!filter || showHand) && filter !== 'unscored') {
       const rows = st.unsure.filter((r) => (showHand ? true : matchesFilter(r, filter)));
@@ -157,7 +157,7 @@ export function createFixes(ctx) {
       const to = updateText(info.update);
       const rep = repairsText(info.update);
       text.append(el('span', 'fix-head-update', rep ? to + ': ' + rep : to));
-      // the quiet second sentence of task 64: how many known CVEs the advised
+      // the quiet second sentence: how many known CVEs the advised
       // version has of its own, the urgent part in the P1 colour
       const own = ownSentence(info.update, 'fix-head-own');
       if (own) text.append(own);
@@ -191,7 +191,7 @@ export function createFixes(ctx) {
     const text = el('div', 'fix-head-text');
     text.append(el('span', 'fix-head-name', 'Check by hand'));
     head.append(text);
-    // the count of the heading: the CVEs once (task 73). When the counter says
+    // the count of the heading: the CVEs once. When the counter says
     // fewer CVEs than the list has rows, the heading says both: "15,834 CVEs
     // in 5 systems".
     const unique = new Set(rows.map((r) => r.cve)).size;
@@ -204,7 +204,7 @@ export function createFixes(ctx) {
     section.append(head);
     const ul = el('ul', 'fix-cves');
     // the rows come in order, most urgent first (the store sorts them the
-    // same way as the findings); ten at a time, then "Show N more" (task 60)
+    // same way as the findings); ten at a time, then "Show N more"
     const shown = handShownAll ? rows : rows.slice(0, HAND_STEP);
     for (const row of shown) ul.append(cveRow(st, row, true));
     section.append(ul);
@@ -242,8 +242,8 @@ export function createFixes(ctx) {
       btn.type = 'button';
       btn.setAttribute('aria-haspopup', 'dialog');
       btn.dataset.focusKey = 'could-list-' + row.cve;
-      // the world row carries the public exploit of task 69 as it stands; a
-      // world row is P1+ or P1, so the order label of task 78 never stands
+      // the world row carries the public exploit as it stands; a
+      // world row is P1+ or P1, so the order label never stands
       // here, and the one read serves both
       const idSpan = el('span', 'fix-cve-id', row.cve);
       const leads = leadsTag(row);
@@ -276,8 +276,8 @@ export function createFixes(ctx) {
     btn.setAttribute('aria-haspopup', 'dialog');
     btn.dataset.focusKey = 'cve-' + row.system + '-' + row.cve;
     btn.append(prioritySign(row.priority));
-    // the id and the two quiet labels on one span: the order label of task 78
-    // first and the "Public exploit" label of task 69 second; each wraps under
+    // the id and the two quiet labels on one span: the order label
+    // first and the "Public exploit" label second; each wraps under
     // the id when there is no room, never pushing the id or the priority out
     const idSpan = el('span', 'fix-cve-id', row.cve);
     const leads = leadsTag(row);
@@ -287,7 +287,7 @@ export function createFixes(ctx) {
     btn.append(idSpan);
     if (hand) {
       // the system's name above the doubt, so a row of the shared "Check by
-      // hand" list says where its CVE is (task 60)
+      // hand" list says where its CVE is
       const system = st.drawing.systems.find((s) => s.id === row.system);
       const reason = el('span', 'fix-cve-reason');
       reason.append(el('span', 'fix-cve-sys', system ? system.name : row.system));
@@ -298,7 +298,7 @@ export function createFixes(ctx) {
     }
     btn.append(el('span', 'fix-cve-days', deadlineSmall(row.days)));
     // the priority as it stands on the screen: "Not rated yet", never the
-    // inner "Unscored" (task 74); the exports keep the inner value
+    // inner "Unscored"; the exports keep the inner value
     const pr = el('span', 'fix-cve-pr', priorityText(row.priority));
     btn.append(pr);
     if (row.priority && row.base && row.priority !== row.base) {

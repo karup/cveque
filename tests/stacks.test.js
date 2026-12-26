@@ -1,4 +1,4 @@
-// The common stacks of task 71 (site/env/stacks.js): the table holds ids the
+// The common stacks (site/env/stacks.js): the table holds ids the
 // environment data knows, the one function resolves them against the
 // knowledge and offers the stacks a text matches, and the split of a typed
 // list of products (site/logic.js) keeps its limits. No DOM, no fetch.
@@ -63,7 +63,7 @@ test('every id of the stack table is an id of the environment data', () => {
   assert.deepEqual(missing, [], 'ids the data does not know: ' + missing.join(', '));
 });
 
-test('the table is the seven stacks of the task, in their order', () => {
+test('the table is the seven stacks, in their order', () => {
   assert.deepEqual(
     STACKS.map((s) => s.name),
     [

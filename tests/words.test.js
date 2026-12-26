@@ -1,4 +1,4 @@
-// Task 53: the words say what is true now. The page works everything out in
+// the words say what is true now. The page works everything out in
 // the browser and loads only public data files, so no text of site/ and no
 // line of README.md may hold the old sentences of the server model. Comments
 // that explain history do not need to exist: they were removed.

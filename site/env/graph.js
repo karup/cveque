@@ -93,7 +93,7 @@ export function removeSystem(drawing, id, knowledge) {
 
 /**
  * Put a system back into the present drawing after it left and the drawing was
- * changed since (the Undo of task 72). Pure. The system comes back with its
+ * changed since (the Undo). Pure. The system comes back with its
  * version, its products and its place in the list, and its links come back in
  * both directions, but only to the systems that still stand: the connections
  * the removal closed up again (what it used, handed to its users directly) are
@@ -324,7 +324,7 @@ export function hostOf(drawing, id, knowledge) {
  * are the systems that genuinely depend on it: neither the ones that only
  * hand traffic on nor guards, because those work whatever stands behind
  * them. The chain goes through them, and the internet is not counted. One
- * function for every place that counts dependents, as the task asks.
+ * function for every place that counts dependents.
  *
  * Every system is visited once, however many paths lead to it: a layered
  * drawing, where each system uses all of the next layer, would otherwise

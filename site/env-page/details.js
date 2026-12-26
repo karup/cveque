@@ -43,7 +43,7 @@ export function versionField(ctx, st, system, opts = {}) {
   ver.type = 'text';
   // No inputMode hint: a version can be a build number a person types ("Build
   // 11305", "version 1.2"), so the field takes any text, not digits alone, and
-  // the drawing keeps it as typed (task 64).
+  // the drawing keeps it as typed.
   const info = st.systemInfo && st.systemInfo.get(system.id);
   const entry = st.knowledge && st.knowledge.get(system.kind);
   // The example fits the product: the lookup's version_example, or the
@@ -189,7 +189,7 @@ export function helpNode(ctx, st, knowledge, system, onAdd) {
     const name = kindName(knowledge, offer.kind);
     const where = offer.kind === 'backup' ? 'behind' : 'in front';
     let text;
-    // the verb follows the number, as in the effect line (task 61)
+    // the verb follows the number, as in the effect line
     if (offer.lowered) {
       text =
         name +

@@ -52,7 +52,7 @@ export async function getFreePort() {
 }
 
 // Start a dev server and wait until it answers. The build date is a value of
-// the test server (task 70): it replaces only built_at in the served index, so
+// the test server: it replaces only built_at in the served index, so
 // no result depends on the day the run happens. A server without it serves the
 // packed date.
 export async function startServer(mode, port, builtAt) {
@@ -87,8 +87,8 @@ export const state = `({
   note: document.querySelector('#file-note').textContent,
   bannerHidden: document.querySelector('#banner').hidden,
   bannerText: document.querySelector('#banner-text').textContent,
-  // the CVE id is the first text of the cell: the "Public exploit" label of
-  // task 69 stands after it as its own span
+  // the CVE id is the first text of the cell: the "Public exploit" label
+  // stands after it as its own span
   rows: [...document.querySelectorAll('#table-body tr.row .c-id')].map((n) => (n.firstChild ? n.firstChild.textContent : '')),
   invalid: document.querySelector('#invalid-line').textContent,
   pager: getComputedStyle(document.querySelector('#pager')).display,

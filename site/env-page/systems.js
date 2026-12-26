@@ -316,7 +316,7 @@ export function createSystems(ctx) {
       if (help) box.append(help);
       const inf = influence(st.drawing, system.id, st.rawFindings, knowledge);
       const parts = [];
-      // the verb follows the number, as in the effect line (task 61)
+      // the verb follows the number, as in the effect line
       if (inf.lowered) parts.push(plural(inf.lowered, 'CVE') + (inf.lowered === 1 ? ' drops' : ' drop') + ' a priority');
       if (inf.raised) parts.push(plural(inf.raised, 'CVE') + (inf.raised === 1 ? ' rises' : ' rise') + ' a priority');
       if (inf.later) parts.push(plural(inf.later, 'CVE') + ' can wait longer');

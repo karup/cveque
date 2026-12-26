@@ -8,7 +8,7 @@
 //   node dev.mjs --mock=no_data  no index.json yet (404), like a set still loading
 //   node dev.mjs --mock --built-at=<ISO>
 //                                the same, but built_at in the served index is
-//                                this value (task 70): the data has an age of
+//                                this value: the data has an age of
 //                                its own, so a check does not depend on the day
 //                                it runs. CVEQUE_BUILT_AT works the same.
 //
@@ -244,7 +244,7 @@ async function serveData(req, res, ctx, rel) {
     sendJson(res, 404, { error: { code: 'not_found', message: 'not found' } });
     return;
   }
-  // The build date is a value of the test server (task 70): it replaces only
+  // The build date is a value of the test server: it replaces only
   // built_at in the index it serves, so no result of a check depends on the
   // day it runs. A plain dev server (no builtAt) serves the set as it is.
   const bytes = name === 'index.json' && ctx.builtAt ? withBuiltAt(held, ctx.builtAt) : held;
@@ -352,7 +352,7 @@ if (invokedDirectly) {
   // instead of the packed mock set. CVEQUE_DEV_RECORD keeps a log of every ask
   // for the end-to-end request proof. CVEQUE_BUILT_AT (or --built-at=) replaces
   // only built_at in the served index, so the test server's data has an age of
-  // its own (task 70); a plain dev server stays as it is.
+  // its own; a plain dev server stays as it is.
   const exportDir = process.env.CVEQUE_EXPORT || null;
   const record = process.env.CVEQUE_DEV_RECORD === '1';
   const builtAt = options.builtAt || process.env.CVEQUE_BUILT_AT || null;

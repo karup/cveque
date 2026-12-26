@@ -27,7 +27,7 @@ const NO_PERCENTILE = 0xffff; // percentile10000: no percentile
 const NO_NAME = 0xffffffff; // names.bin: neither vendor nor product known
 
 // The flag bits of scores.bin. Bit 256 is the format-2 "awaiting analysis"
-// and bit 512 the "public exploit" of task 69; old files never hold it. It
+// and bit 512 the "public exploit"; old files never hold it. It
 // stands with every other bit and changes no priority, no order, no count.
 export const FLAGS = Object.freeze({
   KEV: 1,
@@ -286,7 +286,7 @@ export class ScoreTable {
       rejected: !!(flags & FLAGS.REJECTED),
       noScore: !!(flags & FLAGS.NO_SCORE),
       awaiting: !!(flags & FLAGS.AWAITING),
-      // the "public exploit" bit (task 69): a fact beside the priority, never
+      // the "public exploit" bit: a fact beside the priority, never
       // a rule; old files never hold the bit, so it is false there
       exploit: !!(flags & FLAGS.EXPLOIT),
       status: flags & FLAGS.REJECTED ? 'rejected' : flags & FLAGS.AWAITING ? 'awaiting analysis' : 'ok',
@@ -328,7 +328,7 @@ export class ScoreTable {
 
   /**
    * A whole list in rank order, as a function of its own: priority code
-   * ascending, then inside P2 the leading ones first (task 78), then
+   * ascending, then inside P2 the leading ones first, then
    * likelihood by epss100000 (0xFFFFFFFF last, then descending), then id
    * ascending. The page sorts a /score answer itself; this is for the lists
    * that come ranked. rows are decoded rows (rowAt); the sort never mutates
@@ -365,7 +365,7 @@ export class ScoreTable {
     });
     keyed.sort((a, b) => {
       if (a.code !== b.code) return a.code - b.code;
-      // Inside P2 the leading ones come first (task 78), then the order as
+      // Inside P2 the leading ones come first, then the order as
       // it was: likelihood, then id.
       const lead = (b.leads ? 1 : 0) - (a.leads ? 1 : 0);
       if (lead) return lead;
@@ -378,10 +378,10 @@ export class ScoreTable {
 }
 
 /**
- * The order inside P2 (task 78), the same rule as leadsP2 in site/logic.js,
+ * The order inside P2, the same rule as leadsP2 in site/logic.js,
  * on a decoded row of the score table: the code is the priority of the
  * request's limits (the row's own when there are none), and the row holds the
- * two CISA answers as facts of task 69 carry them: automatable, impactTotal,
+ * two CISA answers as facts carry them: automatable, impactTotal,
  * and neither estimatedAutomatable nor estimatedImpact. Pure.
  */
 export function leadsRow(row, code) {
@@ -446,7 +446,7 @@ export const EMPTY_SUMMARY = Object.freeze({
  * The CISA facts of one row, from its flag bits and the CWE of weakness.bin.
  * null for a rejected CVE (the caller gives that), and weakness is null when
  * the weakness file was not read or the CVE names none. The last key, exploit
- * (task 69), is true when the public-exploit bit stands and null when it does
+ *, is true when the public-exploit bit stands and null when it does
  * not: never false, and never a rule. estimated never names it.
  * The detail of one CVE reads the same shape from here (details.js).
  */

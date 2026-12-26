@@ -76,8 +76,8 @@ async function main() {
   }
   const jobs = Math.min(8, Math.max(1, Math.floor(Number(process.env.E2E_JOBS) || 4)));
 
-  // The shared servers, started once. They build their data an hour ago
-  // (task 70), so the data is never old and no result depends on the day the
+  // The shared servers, started once. They build their data an hour ago,
+  // so the data is never old and no result depends on the day the
   // run happens. A part that needs another server starts it itself.
   const freshAt = new Date(Date.now() - 60 * 60 * 1000).toISOString();
   const serverChildren = [];

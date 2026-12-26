@@ -142,7 +142,7 @@ async function sha256Hex(bytes) {
 // them. Nothing else is unpacked: the format itself is plain little endian.
 //
 // The unpacking reads the stream piece by piece and stops at the cap, as
-// readCapped does for a plain body (task 62): a packed file that unpacks past
+// readCapped does for a plain body: a packed file that unpacks past
 // the cap fails at the piece that passes it, so a gzip bomb can never fill the
 // page's memory before its size is known.
 async function maybeGunzip(bytes, maxFileBytes) {

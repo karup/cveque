@@ -1,4 +1,4 @@
-// The measurements the task asks for, on the real export, in node:
+// The measurements, on the real export, in node:
 // load and parse the scores, rank 10,000 CVEs, and the memory.
 // Run it with the export named:
 //

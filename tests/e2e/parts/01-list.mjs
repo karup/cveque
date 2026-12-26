@@ -57,7 +57,7 @@ export default async function ({ open, check, servers, ports }) {
   await page.ev(`document.querySelectorAll('details.terms')[1].querySelector('summary').click()`);
   await sleep(150);
 
-  // task 69: the quiet "Public exploit" label in Your list: the P2 row with
+  // the quiet "Public exploit" label in Your list: the P2 row with
   // the bit carries it in its text and in the hand-written name of the
   // Details button; the P1+ row and the row without the bit carry nothing
   const labels69 = await page.ev(`(() => {
@@ -225,14 +225,14 @@ export default async function ({ open, check, servers, ports }) {
   const panelBox = await page.ev(`(() => { const p = document.getElementById('cve-panel'); const b = p.getBoundingClientRect(); const f = p.querySelector('.cp-foot').getBoundingClientRect(); return { right: Math.round(b.right), wide: document.documentElement.clientWidth, foot: f.height > 40 && f.bottom <= window.innerHeight + 1, named: p.getAttribute('aria-labelledby') === 'cve-panel-title', focus: p.contains(document.activeElement) }; })()`);
   check('the panel stands at the side with its buttons in sight, named, with the focus in it', Math.abs(panelBox.right - panelBox.wide) <= 1 && panelBox.foot && panelBox.named && panelBox.focus, JSON.stringify(panelBox));
   const epss1 = await page.ev(panelFact('Chance of attack'));
-  // task 79: after the text stands the "How EPSS works" link, so the row's
+  // after the text stands the "How EPSS works" link, so the row's
   // text ends with its words
   check(
     'the chance reads plainly at the top',
     epss1 === 'More than 99.9% in the next 30 days. Higher than 99.9% of all CVEs. How EPSS works',
     epss1
   );
-  // task 69: the panel says the public exploit as a fact, P1+ too (this row
+  // the panel says the public exploit as a fact, P1+ too (this row
   // is attacked, and the line stands beside it)
   const exploit1 = await page.ev(panelFact('Exploit'));
   check('the panel says the public exploit, P1+ too', exploit1 === 'Public, says CISA or NVD', exploit1);
@@ -248,14 +248,14 @@ export default async function ({ open, check, servers, ports }) {
   check(
     'the chance reads plainly below the top',
     // the real set's percentile for CVE-2022-0001 is 44.9%, not the old mock's 78.0%;
-    // task 79 adds the "How EPSS works" link after the text
+    // the "How EPSS works" link stands after the text
     epss2 === '0.51% in the next 30 days. Higher than 44.9% of all CVEs. How EPSS works',
     epss2
   );
   const exploit2 = await page.ev(panelFact('Exploit'));
   check('the panel says the public exploit for the P2 row too', exploit2 === 'Public, says CISA or NVD', exploit2);
   await page.ev(`document.querySelector('.cp-close').click()`);
-  // task 69: a row without the bit says nothing: no Exploit line, and the
+  // a row without the bit says nothing: no Exploit line, and the
   // words "no exploit" are never written
   await page.ev(`(()=>{const i=document.querySelector('#filter');i.value='CVE-2024-3094';i.dispatchEvent(new Event('input',{bubbles:true}))})()`);
   await sleep(300);
@@ -287,11 +287,11 @@ export default async function ({ open, check, servers, ports }) {
     `[...document.querySelectorAll('#table-body tr.row .c-v span')].map((s)=>(s.className||'plain')+':'+s.textContent).join('|')`
   );
   // the real set holds CVE-2024-34000 as moodle/moodle, an id pair: the row
-  // says the one name the search writes for it (task 73), never the id twice
+  // says the one name the search writes for it, never the id twice
   check('vendor cell splits vendor and product', cells === 'plain:Moodle', cells);
 
   // 9. a UTF-16 file with a dashed id, a broken id and a space-shaped id
-  // ranks straight away (task 61: the en dash and the space are read)
+  // ranks straight away (the en dash and the space are read)
   const dir = mkdtempSync(path.join(os.tmpdir(), 'e2e-file-'));
   const file = path.join(dir, 'scan.txt');
   writeFileSync(

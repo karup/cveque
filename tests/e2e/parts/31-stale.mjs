@@ -1,14 +1,14 @@
-// Part 31: task 70, section 2: the old-data notice. The part starts its own server whose data was built 60 hours ago.
+// Part 31: the old-data notice. The part starts its own server whose data was built 60 hours ago.
 // estimate: 16 seconds (the runner runs the longest parts first)
 
 import { sleep, waitFor, getFreePort, startServer } from '../helpers.mjs';
 
 export default async function ({ open, check, servers, ports }) {
-  // The data of this part was built 60 hours ago (task 70).
+  // The data of this part was built 60 hours ago.
   const staleAt = new Date(Date.now() - 60 * 60 * 60 * 1000).toISOString();
 
 
-  // Task 70, section 2: the part about old data. A server whose data was
+  // the part about old data. A server whose data was
   // built 60 hours ago. The notice about old data is a state (section 1), so
   // it stands after the list has loaded, after a change of period, after going
   // to Your list and back, and after ranking a list. Its role="alert" is read

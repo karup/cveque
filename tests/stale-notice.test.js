@@ -1,4 +1,4 @@
-// The old-data notice of task 70: a state, not a message. These are the pure
+// The old-data notice: a state, not a message. These are the pure
 // words of it (site/stale.js); the page puts them on the screen and decides
 // when a message covers them, which the browser checks hold. The day is handed
 // in as a function, so no clock, DOM or locale is needed here.
@@ -36,7 +36,7 @@ test('the date line is the header and foot date', () => {
 
 test('the date line says the data is old in words, for the views that hide the banner', () => {
   // the environment and the compare hide #banner by CSS, so their date line
-  // carries the fact in words (task 70)
+  // carries the fact in words
   assert.equal(
     dateLine({ stale: true, built_at: '2026-12-22T09:31:45Z' }, day),
     'Data from 22 Dec 2026, older than 48 hours.'

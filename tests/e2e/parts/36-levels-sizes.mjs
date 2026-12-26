@@ -1,4 +1,4 @@
-// Part 36: the levels first page at every size (task 76): no name or tile on
+// Part 36: the levels first page at every size: no name or tile on
 // another, all inside the picture, four in a row on a phone, sixty frames a
 // second with the year, no console message.
 // estimate: 40 seconds
@@ -21,7 +21,7 @@ async function frames(pg, ms) {
   return pg.ev(`window.__fc`);
 }
 
-// The box check the task asks for: no name overlaps another name or another
+// The box check: no name overlaps another name or another
 // tile, nothing stands outside the picture, and a phone has at most four tiles
 // in a row.
 const NAME_OVERLAP = `(() => {

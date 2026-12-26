@@ -529,7 +529,7 @@ export function createWorker(options = {}) {
   async function handleScore(ids, thresholds) {
     const idx = await ensureIndex();
     const core = await coreTables();
-    // The facts ride along (task 69): the flags are loaded with the scores, so
+    // The facts ride along: the flags are loaded with the scores, so
     // every list can show the "Public exploit" label without another download.
     return scoreList(core.scores, ids, {
       names: core.names,
@@ -589,7 +589,7 @@ export function createWorker(options = {}) {
   async function handleGetDetail(id, thresholds) {
     const idx = await ensureIndex();
     const core = await coreTables();
-    // The facts ride along (task 69): the panel reads the "Public exploit"
+    // The facts ride along: the panel reads the "Public exploit"
     // fact from them, always, P1+ too.
     const detail = await getDetails(reader(), idx, core.scores, id, {
       thresholds: thresholds ? thresholdsOf(thresholds, idx) : null,

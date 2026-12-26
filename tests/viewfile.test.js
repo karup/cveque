@@ -61,7 +61,7 @@ test('an unknown view falls back to the environment, unknown options are ignored
 test('an old queue view file opens as the environment, with nothing lost', () => {
   // a file saved as the queue by an older version: the view is not known
   // here, so it falls back to the environment, and everything the file
-  // holds is read as usual (task 65)
+  // holds is read as usual
   const environment = {
     format: 'cveque-environment',
     version: 1,
@@ -116,7 +116,7 @@ test('isViewFile tells a view file from the rest', () => {
   assert.equal(isViewFile('not json'), false);
 });
 
-test('the file name carries the local day (task 61)', () => {
+test('the file name carries the local day', () => {
   // late in the local evening: the UTC date can be the next day, and the old
   // name carried it; the name carries the reader's own day. A date built from
   // local parts has that local day in every timezone, so the check holds

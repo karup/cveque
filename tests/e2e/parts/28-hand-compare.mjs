@@ -1,10 +1,10 @@
-// Part 28: task 60, 60-5 to 60-7: the compare draws the CVEs to check too, hollow, and the phone holds with the hand parts.
+// Part 28: the checks 60-5 to 60-7: the compare draws the CVEs to check too, hollow, and the phone holds with the hand parts.
 // estimate: 22 seconds (the runner runs the longest parts first)
 
 import { sleep, waitFor } from '../helpers.mjs';
 
 export default async function ({ open, check, servers, ports }) {
-  // --- task 60: a CVE to check by hand keeps its priority ---------------
+  // --- a CVE to check by hand keeps its priority -----------------
   // 60-1: two systems on the mock data. microsoft:windows_server_2008 at
   // 6.1.7601 has every CVE a maybe (4 of them update doubts, 3 attacked)
   // and google:chrome at 118.0.5993.88 has 8 affected (4 KEV) with 7

@@ -1,5 +1,5 @@
-// The limits of a view and the limits of the person, in one pure place
-// (task 62): the limits a view file brings, the comparison that decides
+// The limits of a view and the limits of the person, in one pure place:
+// the limits a view file brings, the comparison that decides
 // whether they differ from the person's own, and the two sentences the page
 // says when they do. No DOM, no storage: site/app.js holds the state.
 //
@@ -51,7 +51,7 @@ export function limitsLine(cvss, epss) {
 }
 
 // The question before a view replaces what is there. When the file brings
-// limits of its own, the question names them (task 62).
+// limits of its own, the question names them.
 export function askQuestion(limits) {
   const head = 'This view holds your systems, versions and CVE list.';
   const tail = 'Replace your systems and list with it? Replacing can be undone.';

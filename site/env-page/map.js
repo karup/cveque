@@ -34,7 +34,7 @@ import { createNotMineLine } from '../env/not-mine-line.js';
 
 // The label of each counter, as the counters in page.js name them, for the
 // heading of the card list a pressed counter narrows and the sentence of a
-// system without any (task 74); and the priority each priority counter stands
+// system without any; and the priority each priority counter stands
 // for. The signs of the rows come from signFor (dom.js).
 const COUNTER_LABEL = {
   p1plus: 'P1+',
@@ -46,7 +46,7 @@ const COUNTER_LABEL = {
   hand: 'check by hand',
 };
 const COUNTER_PRIORITY = { p1plus: 'P1+', p1: 'P1', p2: 'P2', p3: 'P3', p4: 'P4' };
-// The sentence of a system without any of the counter's CVEs (task 74). The
+// The sentence of a system without any of the counter's CVEs. The
 // priorities follow the counter's own words; "not rated yet" is said the other way round, and "check by hand"
 // is a verb, so its sentence reads "needs a check by hand".
 const COUNTER_NONE = {
@@ -88,7 +88,7 @@ export function createMap(ctx) {
   const tiles = createTiles(ctx);
   const dock = createDock(ctx);
   const drag = createDrag(ctx);
-  // The short line of the world list of an empty drawing (task 72): the same
+  // The short line of the world list of an empty drawing: the same
   // line as elsewhere, under the head of that list.
   const worldLine = ctx.notMine ? createNotMineLine({ notMine: ctx.notMine, short: true, heading: '#map-first-title' }) : null;
 
@@ -326,7 +326,7 @@ export function createMap(ctx) {
     const drawing = currentForm() === 'drawing';
     // The class means "the drawing is open on screen": it stands only while
     // the environment view is the one in front. On the other views the foot,
-    // the scroll and the widths of the page stay as they are (task 79: the
+    // the scroll and the widths of the page stay as they are (the
     // how page stands in every width, and its foot carries its link).
     const open = drawing && !!(ctx.visible && ctx.visible());
     document.getElementById('form-drawing').setAttribute('aria-pressed', String(form ? form === 'drawing' : drawing));
@@ -514,7 +514,7 @@ export function createMap(ctx) {
   }
 
   // The rows one counter stands for: "check by hand" the unsure rows, "not
-  // rated yet" the ones the data has not rated (task 73), a priority counter
+  // rated yet" the ones the data has not rated, a priority counter
   // the findings of that priority. The counters are the keys of page.js; a
   // null filter never reaches here, its callers say so before they call.
   function counterRows(state, filter) {
@@ -606,7 +606,7 @@ export function createMap(ctx) {
     const real = state.drawing.systems.some((s) => s.kind !== INTERNET);
     if (!real) {
       // the world's rows as they are, with the products the person does not
-      // have left out (task 72): the short line of that list says how many
+      // have left out: the short line of that list says how many
       const world = ctx.world();
       const rows = (world && world.first) || [];
       return ctx.notMine ? ctx.notMine.split(rows).shown : rows;
@@ -620,7 +620,7 @@ export function createMap(ctx) {
   // One CVE of a list on this page: its place, its sign, the id, one quiet line
   // and the chance. A press opens the panel. opts: {rank, where, note, open}.
   // The rows are findings (they carry exploit) or world rows (the overview
-  // entry carries it), so one read serves both (task 69).
+  // entry carries it), so one read serves both.
   function cveRowNode(row, opts) {
     const li = el('li');
     const btn = el('button', 'map-first-row');
@@ -631,11 +631,11 @@ export function createMap(ctx) {
     const sign = el('span', 'sign');
     sign.setAttribute('aria-hidden', 'true');
     // a row the data has not rated wears the hollow sign of the "not rated
-    // yet" counter (task 74), never the dashed circle of "check by hand"
+    // yet" counter, never the dashed circle of "check by hand"
     sign.append(glyph(signFor(row.priority)));
     const mid = el('span', 'map-first-mid');
-    // the id and the two quiet labels on one line: the order label of task 78
-    // first and the "Public exploit" label of task 69 second; the labels wrap
+    // the id and the two quiet labels on one line: the order label
+    // first and the "Public exploit" label second; the labels wrap
     // under the id when there is no room, and never push the id out
     const idLine = el('span', 'map-first-idline');
     idLine.append(el('b', null, row.cve));
@@ -646,7 +646,7 @@ export function createMap(ctx) {
     mid.append(idLine);
     if (opts.where) mid.append(el('span', null, opts.where));
     // the priority in words for the screen reader: "Not rated yet" on the
-    // screen, never the inner "Unscored" (task 74); the exports keep it
+    // screen, never the inner "Unscored"; the exports keep it
     btn.append(sign, el('span', 'visually-hidden', priorityText(row.priority)), mid);
     const pc = el('span', 'map-first-pc', pct(row.epss));
     pc.append(el('small', null, 'likely'));
@@ -657,7 +657,7 @@ export function createMap(ctx) {
   }
 
   // A list with its head, its one line of why, the first 20 and "Show all".
-  // opts.line puts a node (the line of task 72) under the head.
+  // opts.line puts a node (the line) under the head.
   function cveList(box, { title, id, why, rows, node, key, again, line }) {
     const head = el('div', 'map-first-head');
     const h = el('h2', null, title);
@@ -712,7 +712,7 @@ export function createMap(ctx) {
     if (rows.length) {
       const byId = new Map(state.drawing.systems.map((s) => [s.id, s]));
       const world = !state.drawing.systems.some((s) => s.kind !== INTERNET);
-      // the short line of the world list: the counts of its own rows (task 72)
+      // the short line of the world list: the counts of its own rows
       if (world && worldLine) {
         const answer = ctx.world();
         const split = ctx.notMine && answer ? ctx.notMine.split(answer.first || []) : null;
@@ -855,7 +855,7 @@ export function createMap(ctx) {
 
     // its CVEs, in order of priority, the certain ones before the ones to check
     // by hand: the same rows as the list beside the drawing. A pressed counter
-    // narrows this list to that counter's CVEs of this system (task 74): the
+    // narrows this list to that counter's CVEs of this system: the
     // heading names the counter, pressing it again shows all, and a system
     // without any says so in words.
     const rows = state.findings.filter((r) => r.system === selected);
@@ -931,7 +931,7 @@ export function createMap(ctx) {
       box.append(el('span', 'map-card-fix-to', updateText(upd)));
       const rep = repairsText(upd);
       if (rep) box.append(el('span', 'map-card-fix-repairs', rep));
-      // the quiet second sentence of task 64: the version's own CVEs, the
+      // the quiet second sentence: the version's own CVEs, the
       // urgent part in the P1 colour, beside the repairs line
       const own = ownSentence(upd, 'map-card-fix-own');
       if (own) box.append(own);

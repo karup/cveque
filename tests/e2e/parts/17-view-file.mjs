@@ -1,4 +1,4 @@
-// Part 17: the view file 18 and the compare axes of task 45, 19-1: save, start again, open the file, and the canvas and the list follow the axes.
+// Part 17: the view file 18 and the compare axes, 19-1: save, start again, open the file, and the canvas and the list follow the axes.
 // estimate: 18 seconds (the runner runs the longest parts first)
 
 import { sleep, waitFor } from '../helpers.mjs';
@@ -16,7 +16,7 @@ export default async function ({ open, check, servers, ports }) {
       await m18.ev(`document.getElementById('env-run').click()`);
       await waitFor(m18, `document.getElementById('nav-env-count').textContent !== ''`);
 
-      // the environment CSV carries the task's columns, and the check-by-hand
+      // the environment CSV carries its columns, and the check-by-hand
       // rows are in it with certain = the reason
       const csvCols = await m18.ev(`(() => {
         const d = window.__cpvExport.data();
@@ -28,7 +28,7 @@ export default async function ({ open, check, servers, ports }) {
         const rows = d.csv.split('\\r\\n').filter(Boolean).length - 1;
         return { missing, rows, count: d.count };
       })()`);
-      check('the environment CSV has the task columns', csvCols.missing.length === 0, 'missing: ' + csvCols.missing.join('|'));
+      check('the environment CSV has all its columns', csvCols.missing.length === 0, 'missing: ' + csvCols.missing.join('|'));
       check('the environment CSV counts the check-by-hand rows', csvCols.count === csvCols.rows, 'count ' + csvCols.count + ' rows ' + csvCols.rows);
 
       // the green tick is the one meaning of clean: a system with CVEs gets
@@ -90,7 +90,7 @@ export default async function ({ open, check, servers, ports }) {
   }
 
   {
-    // 19. The page repairs of task 45, each measured on the page.
+    // 19. The page repairs, each measured on the page.
     // 19-1: the compare follows its axes: the canvas and the list change with
     // the chosen axis, not only the labels of the fields
     const t45c = await open(servers.main + '/?theme=light#environment', { w: 1440, h: 1000 });

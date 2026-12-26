@@ -37,7 +37,7 @@ export function startComparePage({ env, lineIcons, onSay, getWorld, worldIcon, n
   const worldKind = new Map(); // product name -> what it is, for its icon
   let hit = []; // the drawn points, for the pointer and the keyboard
 
-  // The line above the list (task 72): the short form, because it stands
+  // The line above the list: the short form, because it stands
   // beside the world rows and their count.
   const hiddenLine = notMine ? createNotMineLine({ notMine, short: true, heading: '#cmp-h1' }) : null;
   if (hiddenLine) {
@@ -90,7 +90,7 @@ export function startComparePage({ env, lineIcons, onSay, getWorld, worldIcon, n
   // Without systems the compare still has something to say: the CVEs to fix
   // first in the world, each with the product it is in. They carry no version
   // and no way in, so there is no deadline and nothing to check by hand. The
-  // rows of the products the person does not have are out (task 72).
+  // rows of the products the person does not have are out.
   function shownWorld(rows) {
     const list = rows || [];
     return notMine ? notMine.split(list).shown : list;
@@ -116,9 +116,9 @@ export function startComparePage({ env, lineIcons, onSay, getWorld, worldIcon, n
         reason: t.kev_added ? 'attackers use it' : '',
         can: t.can ? 'Attackers can ' + t.can : '',
         hand: could,
-        // the public exploit of task 69, as the overview row carries it
+        // the public exploit, as the overview row carries it
         exploit: t.exploit === true,
-        // world rows are P1+ and P1; none of them leads inside P2 (task 78)
+        // world rows are P1+ and P1; none of them leads inside P2
         leads: false,
         result: {
           epss: { score: t.epss },
@@ -155,8 +155,7 @@ export function startComparePage({ env, lineIcons, onSay, getWorld, worldIcon, n
     const counts = new Map();
     for (const row of st.findings) counts.set(row.system, (counts.get(row.system) || 0) + 1);
     // One row per finding: the certain ones and the ones to check by hand,
-    // the latter marked so the point is drawn hollow and the text says it
-    // (task 60).
+    // the latter marked so the point is drawn hollow and the text says it.
     const mapRow = (r, hand) => {
       const known = st.byCve.get(r.cve) || {};
       return {
@@ -169,9 +168,9 @@ export function startComparePage({ env, lineIcons, onSay, getWorld, worldIcon, n
         reason: hand ? 'check by hand' : specialReason(r),
         can: canSentence((st.byCve.get(r.cve) || {}).facts, st.does),
         hand: !!hand,
-        // the public exploit of task 69, carried by the judged finding
+        // the public exploit, carried by the judged finding
         exploit: r.exploit === true,
-        // the order inside P2 (task 78), carried by the judged finding
+        // the order inside P2, carried by the judged finding
         leads: r.leads === true,
         result: {
           epss: known.epss || null,
@@ -335,7 +334,7 @@ export function startComparePage({ env, lineIcons, onSay, getWorld, worldIcon, n
       }
       ctx.closePath();
       if (p.hand) {
-        // to check by hand: the same sign as its priority, hollow (task 60)
+        // to check by hand: the same sign as its priority, hollow
         ctx.strokeStyle = color;
         ctx.lineWidth = 2;
         ctx.stroke();
@@ -403,8 +402,8 @@ export function startComparePage({ env, lineIcons, onSay, getWorld, worldIcon, n
       chip.append(glyph(PRIORITY_SIGN[p.priority] ? PRIORITY_SIGN[p.priority][0] : 'none'));
       chip.append(el('b', null, priorityText(p.priority)));
       nameLine.append(chip);
-      // the order label of task 78 first, then the quiet "Public exploit"
-      // label (task 69), beside the priority; a P1+ row has the attacked word
+      // the order label first, then the quiet "Public exploit"
+      // label, beside the priority; a P1+ row has the attacked word
       // alone, and the row wraps when there is no room (styles.css), never
       // pushing the id or the chip out
       const leads = leadsTag(p);
@@ -415,7 +414,7 @@ export function startComparePage({ env, lineIcons, onSay, getWorld, worldIcon, n
       // the second text line: what attackers can do, and when the record has
       // no words for the flaw, the reason special to it ("attackers use it").
       // For every priority. The first letter is capitalised, so it reads as a
-      // sentence. The rows to check by hand say it first (task 60).
+      // sentence. The rows to check by hand say it first.
       const what = el(
         'span',
         'cmp-row-what',
@@ -670,7 +669,7 @@ export function startComparePage({ env, lineIcons, onSay, getWorld, worldIcon, n
   }
 
   // The export is the store's own findings, the same rows the environment
-  // export builds from (task 61): the compare shows them, and its CSV says
+  // export builds from: the compare shows them, and its CSV says
   // what the environment CSV says, row by row. The picture draws the rows to
   // check by hand too, so the file holds them; the priority filter holds, as
   // in the picture.

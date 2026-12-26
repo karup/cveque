@@ -1,4 +1,4 @@
-// Part 33: task 73: the version in one text, and the "not rated yet" counter.
+// Part 33: the version in one text, and the "not rated yet" counter.
 // estimate: 20 seconds (the runner runs the longest parts first)
 
 import { waitFor } from '../helpers.mjs';
@@ -23,12 +23,12 @@ export default async function ({ open, check, servers, ports }) {
   };
 
   {
-    // --- task 73: the version in one text, and the "not rated yet" counter --
+    // --- the version in one text, and the "not rated yet" counter -----------
     // "nginx 1.25.3" is no product name: the field offers the product with
     // the version behind its name, and the pick adds the system with that
     // version, by keyboard and by a real mouse press. "log4j 2" ends in a
     // lone digit, which is no version: the hits of the text without it are
-    // offered with no version set (task 74). And the "not rated yet" counter
+    // offered with no version set. And the "not rated yet" counter
     // stands only when there are CVEs the data has not rated, which the mock
     // set never has.
 
@@ -107,8 +107,8 @@ export default async function ({ open, check, servers, ports }) {
       pg73b.close();
     }
 
-    // Part 3: "log4j 2" is a product name with a lone digit at the end (task
-    // 74): a lone digit is no version, so the whole text finds nothing, and
+    // Part 3: "log4j 2" is a product name with a lone digit at the end:
+    // a lone digit is no version, so the whole text finds nothing, and
     // the field offers the hits of the text without the digit, with no
     // version set. The press adds the system with no version, and the
     // sentence asks for the version as for any system without one. "Windows

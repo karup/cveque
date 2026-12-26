@@ -1,4 +1,4 @@
-// Part 39: task 79, the how page: the address, the ways in (the footer link
+// Part 39: the how page: the address, the ways in (the footer link
 // of every view and Back with the scroll place), the focus and the title,
 // the text standing without data, the widths and themes, the links of the
 // page, the Export button off with its reason, and the CVE panel's two links
@@ -9,7 +9,7 @@ import { sleep, waitFor } from '../helpers.mjs';
 
 const HOW_TITLE = 'How this works - CVEQue';
 const LINK_TEXT = 'How this works, and what it cannot tell you';
-// The five sources of the page, with the addresses the task writes above.
+// The five sources of the page, with their addresses.
 const SOURCES = [
   ['NVD', 'https://nvd.nist.gov/'],
   ["CISA's list of known exploited vulnerabilities", 'https://www.cisa.gov/known-exploited-vulnerabilities-catalog'],
@@ -63,7 +63,7 @@ export default async function ({ open, check, servers }) {
       );
       check('the page title says ' + HOW_TITLE, shapes.title === HOW_TITLE, shapes.title);
       check('the focus goes to the h1', shapes.focus === 'how-title', shapes.focus);
-      check('the h1 is the task\u2019s sentence', shapes.h1 === 'How this works, and what it cannot tell you', shapes.h1);
+      check('the h1 is the sentence of the how page', shapes.h1 === 'How this works, and what it cannot tell you', shapes.h1);
       check(
         'the priorities stand as a definition list with their signs',
         shapes.dts.join('|') === 'P1+|P1|P2|P3|P4|Not rated yet' && shapes.glyphs === 6,
@@ -131,7 +131,7 @@ export default async function ({ open, check, servers }) {
         JSON.stringify(datePair)
       );
       // a resize, which is what a full-page capture does, must not bring the
-      // environment under the how page or take the foot away (task 79)
+      // environment under the how page or take the foot away
       await pg.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1600, deviceScaleFactor: 1, mobile: false });
       await sleep(600);
       const afterResize = await pg.ev(`(() => ({

@@ -244,7 +244,7 @@ test('packed bytes are unpacked with DecompressionStream, then checked like any 
   await assert.rejects(files2.getFile(scoresName), isLocal('validation'));
 });
 
-test('a packed file over the cap is stopped while it is unpacked (task 62)', async () => {
+test('a packed file over the cap is stopped while it is unpacked', async () => {
   // The unpacking reads the stream piece by piece and stops at the cap, as a
   // plain body is: a stream that would go on for ever is stopped near the cap
   // instead of filling the memory before its size is known.
@@ -289,7 +289,7 @@ test('a packed file over the cap is stopped while it is unpacked (task 62)', asy
   }
 });
 
-test('a real gzip bomb is refused at the cap (task 62)', async () => {
+test('a real gzip bomb is refused at the cap', async () => {
   const scoresName = 'scores.0123456789abcdef.bin';
   const index = buildIndex({
     [scoresName]: { bytes: 100, sha256: 'a'.repeat(64) },
@@ -344,7 +344,7 @@ test('a body over the cap is stopped while it is read, not after', async () => {
   assert.ok(yielded <= 5, 'the read stopped early, after ' + yielded + ' chunks');
 });
 
-// --- the progress of the reads (task 55) -----------------------------------
+// --- the progress of the reads ---------------------------------------------
 //
 // The reader tells every piece it reads of a file the index names, against
 // the unpacked size the index names. index.json is not in the index and a

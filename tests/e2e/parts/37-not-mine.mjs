@@ -1,4 +1,4 @@
-// Part 37: task 72, "I don't have PHP". The list of the products a person does
+// Part 37: "I don't have PHP". The list of the products a person does
 // not have: the button in the CVE panel, the rows that go away with the line
 // that says how many and offers them back, the numbers that count the shown
 // rows, the reload, "Show again", the Undo, the environment with its links and

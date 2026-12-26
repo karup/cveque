@@ -72,7 +72,7 @@ export function countsOf(state, id) {
   return out;
 }
 
-// --- the "Public exploit" label (task 69) ---------------------------------
+// --- the "Public exploit" label -------------------------------------------
 //
 // One function for every list: the quiet label beside a CVE that a public
 // exploit exists for. It is a fact beside the priority, never a rule: it
@@ -94,13 +94,13 @@ export function exploitTag(exploit, priority) {
   return el('span', 'tag-exploit', 'Public exploit');
 }
 
-// --- the order inside P2 label (task 78) -----------------------------------
+// --- the order inside P2 label ---------------------------------------------
 //
 // The quiet label of the P2 rows CISA's two answers pick out: the attack can
 // be automated and it gives full control, and neither is worked out. Those
 // come first inside P2; the label says so beside the id, like the "Public
 // exploit" label and with the same quiet look (the class tag-exploit, so the
-// wrapping and the colour of task 69 carry over). It is a fact beside the
+// wrapping and the colour carry over). It is a fact beside the
 // priority, never a rule: the order is the one pure leadsP2 in site/logic.js,
 // and the label changes no priority, no count and no deadline.
 
@@ -123,7 +123,7 @@ export function leadsTag(row) {
   return el('span', 'tag-exploit', 'Easy to automate, full control');
 }
 
-// The quiet second sentence of the advised version (task 64), as the lists and
+// The quiet second sentence of the advised version, as the lists and
 // the drawing card show it. ownText (site/version-text.js) is the one place the
 // words are worked out; this only puts them on the page. The urgent clause,
 // when there is one, stands in the P1 colour: ownText keeps the base free of
@@ -153,7 +153,7 @@ export function glyph(kind) {
     svg.append(svgEl('path', { d: 'M11 1 21 11 11 21 1 11Z', fill: 'var(--p1x)' }));
   } else if (kind === 'hand') {
     // the hollow sign: the shape of a dot, no fill, so it is never read as a
-    // certainty (task 60). The stroke takes the colour of the text (task 74),
+    // certainty. The stroke takes the colour of the text,
     // so a pressed counter never hides it: the background of a pressed counter
     // is the ink, and an ink stroke stood ink on ink, invisible.
     svg.append(
@@ -187,7 +187,7 @@ export function glyph(kind) {
 
 // The sign of one priority, as a glyph kind: the glyph of each priority, and
 // the hollow sign of the "not rated yet" counter for the CVEs the data has not
-// rated (task 74), never the dashed circle of "check by hand", so the two are
+// rated, never the dashed circle of "check by hand", so the two are
 // told apart. Pure: it names a kind and draws nothing, so the tests hold the
 // rule without a page.
 const PRIORITY_GLYPH_KIND = { 'P1+': 'p1x', P1: 'p1', P2: 'p2', P3: 'p3', P4: 'p4' };
@@ -227,7 +227,7 @@ export function moreButton(text, focusKey, onMore, className) {
 // Which kind of icon a system gets: its filled logo, the role's or its own line
 // path, or a plain box. Never letters. The logo is looked up with hasOwn, so
 // a kind like "constructor" or "toString" is an unknown kind and gets the
-// plain box, never a built-in member (task 62).
+// plain box, never a built-in member.
 export function iconKindFor(kind, roleIcons) {
   if (Object.hasOwn(PRODUCT_LOGOS, kind)) return 'logo';
   if (roleIcons && roleIcons.get(kind)) return 'line';
@@ -302,7 +302,7 @@ export function initialsOf(name) {
 // environment data knows the product by its name or a CPE name, else the line
 // icon of its kind, else the initials of its name. sources: {logoFor, lineIcons}.
 // The logo is looked up with hasOwn, so a name of a built-in member is no
-// logo (task 62).
+// logo.
 export function rowIconNode(name, kind, sources = {}) {
   const box = el('span', 'icon');
   box.setAttribute('aria-hidden', 'true');
@@ -425,7 +425,7 @@ let toastTimer = null;
 let toastHover = false;
 let toastFocus = false;
 
-// The toast with an action (the Undo of task 72) goes after twelve seconds, so
+// The toast with an action (the Undo) goes after twelve seconds, so
 // it never covers the bottom of a phone for ever; while the pointer stands on
 // it or the focus is in it, it stays, and four seconds after they both leave it
 // goes. A toast without an action goes after four seconds, as before.

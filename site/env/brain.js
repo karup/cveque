@@ -9,7 +9,7 @@
 // counts as no and impact as total (what CISA does), and the name goes into
 // the result's estimated. EPSS never changes a deadline. The account plays no
 // part in the rules: whoever has to sign in first cannot be reached without
-// it, whatever the flaw needs. The exploit of task 69 plays no part either:
+// it, whatever the flaw needs. The exploit plays no part either:
 // it is carried through to the row and the label is the only thing that reads
 // it; estimated never names it.
 
@@ -136,8 +136,7 @@ export function influence(drawing, id, findings, knowledge) {
  * most help first. One that changes nothing is left out.
  *
  * The counts are of the certain findings only: a CVE to check by hand is no
- * promise a guard can make, so the hand rows (flagged hand) are left out
- * (task 60).
+ * promise a guard can make, so the hand rows (flagged hand) are left out.
  */
 export function whatWouldHelp(drawing, id, findings, knowledge) {
   const system = drawing.systems.find((s) => s.id === id);
@@ -218,7 +217,7 @@ export function mostCommonDrop(drops) {
 // The guards to try, taken from the data, not a fixed list: every role (not
 // a product) with in_front and stops. Those with a weakness fit every system;
 // the others only fit what staff use. Plus the role backup for what holds
-// data. As the review of task 18 asks.
+// data. As the review asks.
 function helpKinds(system, flags, knowledge) {
   const staffUse = inside(system, knowledge);
   const kinds = [];
@@ -242,7 +241,7 @@ export function dayRank(days) {
  * Order the results inside the list. The priority leads (P1+, P1, P2, P3, P4,
  * Unscored); inside one priority the deadline and the rest of the order follow,
  * as before: a shorter deadline first (null last), then triage first, attacked
- * first, inside P2 the leading ones first (task 78), not held before held,
+ * first, inside P2 the leading ones first, not held before held,
  * higher value, higher EPSS (null last), then the CVE id by year and number,
  * then the system id. Gives a new sorted list; the input is not changed.
  */
@@ -262,7 +261,7 @@ function compareResults(a, b) {
   if (!!a.triage !== !!b.triage) return a.triage ? -1 : 1;
   // Attacked first.
   if (!!a.attacked !== !!b.attacked) return a.attacked ? -1 : 1;
-  // Inside P2 the leading ones come first (task 78): the deadline of the
+  // Inside P2 the leading ones come first: the deadline of the
   // person's own systems was weighed above and stays the stronger word.
   if (a.priority === 'P2' && b.priority === 'P2') {
     const lead = (b.leads ? 1 : 0) - (a.leads ? 1 : 0);
@@ -340,7 +339,7 @@ function judgeOne(systems, ways, info, exposure, finding, knowledge) {
     cve: finding.cve === undefined ? null : finding.cve,
     base,
     priority,
-    // the order inside P2 (task 78): the two CISA answers of the row, at the
+    // the order inside P2: the two CISA answers of the row, at the
     // priority that stands here; carried through to the row and its label,
     // and it changes no deadline and no priority
     leads: leadsP2({ priority, facts }),
@@ -351,7 +350,7 @@ function judgeOne(systems, ways, info, exposure, finding, knowledge) {
     estimated: facts.estimated,
     held: held.held,
     value,
-    // carried through, never used (task 69): true or null, and estimated
+    // carried through, never used: true or null, and estimated
     // never names it
     exploit: finding.exploit === true ? true : null,
     epss: finding.epss === undefined ? null : finding.epss,
@@ -602,7 +601,7 @@ function infoOf(drawing, knowledge) {
         const used = byId.get(usedId);
         return !!used && knowledge.role(used.kind) === 'backup';
       });
-    // One function counts the dependents everywhere, as the task asks.
+    // One function counts the dependents everywhere.
     const up = dependents(drawing, system.id, knowledge).length;
     out.set(system.id, { crit: valueOf(system), up, saved });
   }
@@ -662,7 +661,7 @@ function allWays(drawing, knowledge) {
   return seen;
 }
 
-// The reasons, in the order the task lists them: the lowered priority first
+// The reasons, in their order: the lowered priority first
 // when it changed, then attacked, exposed or why not, automatable, impact,
 // held, dependents, backup, estimated. Short plain words.
 function reasonsOf(finding, facts, exp, held, own, base, priority) {

@@ -63,7 +63,7 @@ let latestPage = null;
 let comparePage = null;
 // what a CVE is, in one panel for every view
 const cvePanel = createCvePanel({ api });
-// The list of the products a person does not have (task 72): its own key in
+// The list of the products a person does not have: its own key in
 // this browser, never in a request and never in the address. Every view asks
 // it; the ids of an entity product come from the environment data, so all of
 // them count. The page redraws the views when the list changes, also after
@@ -141,7 +141,7 @@ const state = {
   thresholds: { cvss_threshold: 6.0, epss_threshold: 0.2 },
   // the person's own limits: what the storage holds, or the defaults. A view
   // file may bring limits of its own; they stand beside these and are never
-  // saved over them (task 62).
+  // saved over them.
   ownThresholds: { cvss_threshold: 6.0, epss_threshold: 0.2 },
   groups: new Set(),
   text: '',
@@ -199,7 +199,7 @@ function readSettings() {
     // private mode or corrupt value: defaults stand
   }
   // the person's own limits are what the storage holds, the defaults when it
-  // holds nothing (task 62): a view's own limits are compared against these
+  // holds nothing: a view's own limits are compared against these
   // and never written over them
   state.ownThresholds = { ...state.thresholds };
 }
@@ -210,7 +210,7 @@ function writeSettings() {
 
 // --- banners and states ----------------------------------------------
 
-// The notice about old data is a state, not a message (task 70): it stands
+// The notice about old data is a state, not a message: it stands
 // while the data of the visit is old (state.meta.stale). A message (an error,
 // "Ranking …") may stand in front of it; when that message goes, the notice
 // stands again. A new boot() with fresh data takes it away. The words are the
@@ -315,7 +315,7 @@ async function boot() {
   state.meta = meta;
   $('notice').textContent = meta.notice ?? '';
   // the date line says the data is old in words, so the environment and the
-  // compare, which hide the banner, still tell it (task 70)
+  // compare, which hide the banner, still tell it
   const dateText = dateLine(meta, fmtDate);
   // the date goes through the bar: while its words stand, the date waits for
   // the end (site/load-bar.js)
@@ -323,7 +323,7 @@ async function boot() {
   const footDate = $('data-from-foot');
   if (footDate) footDate.textContent = dateText;
   // the old-data notice is a state: it stands while the data is old and
-  // returns when a message goes (task 70)
+  // returns when a message goes
   if (meta.stale) showStaleNotice();
   syncThresholdControls();
   return meta;
@@ -348,7 +348,7 @@ function renderNote() {
 
 // A file that is dropped or opened: a view file is small JSON and is
 // restored; anything else is a report for the list, which tells a package
-// list from a plain file without IDs when it finds no CVE IDs (task 61).
+// list from a plain file without IDs when it finds no CVE IDs.
 function readFile(file) {
   if (/\.json$/i.test(file.name) && file.size <= 1024 * 1024) {
     file
@@ -363,7 +363,7 @@ function readFile(file) {
   scanReportFile(file);
 }
 
-// The answer of a file that holds no CVE IDs (task 61): the message stands,
+// The answer of a file that holds no CVE IDs: the message stands,
 // and the old result is cleared, so no old headline stands next to the new
 // message. The message lives on the start screen, so the page comes there;
 // from the first page a report belongs to the list either way. The broken
@@ -458,8 +458,8 @@ function scanReportFile(file) {
     progress.hidden = true;
     state.malformed = malformedFound;
     if (ids.length === 0) {
-      // a package list is not a report of CVEs: it gets its own answer
-      // (task 61); any other file without IDs says so, and the old result
+      // a package list is not a report of CVEs: it gets its own answer.
+      // Any other file without IDs says so, and the old result
       // is cleared, so no old headline stands next to the message
       noIdsAnswer(
         looksLikePackageList(file.name, headText)
@@ -670,7 +670,7 @@ function fmtPercent(value) {
 function setThreshold(patch, rescore) {
   Object.assign(state.thresholds, patch);
   // a change the person makes in the fields is the person's own: it is saved
-  // as before, and it ends any view's own limits (task 62)
+  // as before, and it ends any view's own limits
   state.ownThresholds = { ...state.thresholds };
   writeSettings();
   updateViewLimitsLine();
@@ -767,7 +767,7 @@ function applyThresholdInput(input, rescore) {
     if (state.thresholdSnapshot) {
       Object.assign(state.thresholds, state.thresholdSnapshot);
       // the limits of a view are never written to localStorage: the write
-      // stands only when the limits are the person's own again (task 62)
+      // stands only when the limits are the person's own again
       if (!limitsDiffer(state.thresholds, state.ownThresholds)) writeSettings();
       updateViewLimitsLine();
       drawPlots();
@@ -780,7 +780,7 @@ function applyThresholdInput(input, rescore) {
 }
 
 // The line beside the limits: while a view's own limits stand and differ
-// from the person's own, the page says so and offers "Use mine" (task 62).
+// from the person's own, the page says so and offers "Use mine".
 // It is built here and nowhere else, so the sentence and the button are the
 // same wherever the line is shown.
 function updateViewLimitsLine() {
@@ -1283,15 +1283,15 @@ function buildRow(row) {
   const wrap = el('span', 'pr');
   wrap.append(glyph(row.priority));
   // the priority as it stands on the screen: "Not rated yet", never the inner
-  // "Unscored" (task 74); the exports and the group filter keep the inner value
+  // "Unscored"; the exports and the group filter keep the inner value
   wrap.append(document.createTextNode(priorityText(row.priority)));
   priority.append(wrap);
   tr.append(priority);
 
   const id = el('th', 'c-id', row.cve);
   id.scope = 'row';
-  // the order inside P2 (task 78) first, then the quiet "Public exploit"
-  // label (task 69) beside the CVE id: both can stand, and "Public exploit"
+  // the order inside P2 first, then the quiet "Public exploit"
+  // label beside the CVE id: both can stand, and "Public exploit"
   // stands second; the facts of the row carry the answers, and the label
   // functions decide where they stand
   const leads = leadsTag(row);
@@ -1356,7 +1356,7 @@ function openRow(row) {
   cvePanel.open(row.cve, {
     priority: row.priority,
     // the name the row's product says everywhere: the one name of a product
-    // known by its id (task 73), else the vendor and product as the data
+    // known by its id, else the vendor and product as the data
     // writes them
     name: missing ? '' : rowProductName(row.vendor, row.product),
     parts,
@@ -1415,8 +1415,8 @@ function clearFilters() {
 
 // --- exports ----------------------------------------------------------
 
-// The JSON file holds the rows as the list has always written them (task 69:
-// the CSV and JSON exports are unchanged). The worker now carries the facts
+// The JSON file holds the rows as the list has always written them (the CSV
+// and JSON exports are unchanged). The worker now carries the facts
 // in every row, so the file is written from this projection and the facts
 // stay out of it, as they always did.
 function jsonRow(r) {
@@ -1463,7 +1463,7 @@ function tableCsv(header, rows) {
 }
 
 // tableText (the cells as text, guarded like the CSV cells) comes from
-// site/table-text.js, so its guard has unit tests of its own (task 62).
+// site/table-text.js, so its guard has unit tests of its own.
 
 const LIST_HEADER = ['Priority', 'CVE', 'Vendor', 'Product', 'CVSS', 'EPSS', 'Status'];
 
@@ -1533,7 +1533,7 @@ function csvName(view) {
 }
 
 // The reason the Export button stands off on the views that hold no list:
-// the how page (task 79) is text only, so there is nothing to export. The
+// the how page is text only, so there is nothing to export. The
 // button is disabled and the reason stands where one looks: its title and
 // its aria-description.
 const EXPORT_OFF_REASON = 'There is nothing to export in this view.';
@@ -1674,7 +1674,7 @@ function saveView() {
 }
 
 // The environment's own "Save": the drawing as a saved environment file, with
-// the local day in its name (task 61). "Save view" in the Export menu keeps
+// the local day in its name. "Save view" in the Export menu keeps
 // the view file; this is the drawing alone.
 function saveEnvironment() {
   const st = envPage && envPage.store ? envPage.store.state : null;
@@ -1707,7 +1707,7 @@ function askOpenView(text) {
   const hasEnv = !!(st && st.drawing.systems.some((s) => s.kind !== 'internet'));
   const hasList = !!(state.rows && state.rows.length) || !!($('cve-text') && $('cve-text').value.trim());
   // A file that changes the limits changes the page even when it is empty,
-  // so an empty page asks too, and the question names the limits (task 62).
+  // so an empty page asks too, and the question names the limits.
   const limits = viewLimitsOf(v.options, state.ownThresholds);
   const changesLimits = limitsDiffer(limits, state.ownThresholds);
   if (!hasEnv && !hasList && !changesLimits) {
@@ -1727,7 +1727,7 @@ function showViewAsk() {
   bar.setAttribute('role', 'alertdialog');
   bar.setAttribute('aria-labelledby', 'view-ask-q');
   // the question names the limits of the file when they differ from the
-  // person's own (task 62)
+  // person's own
   const limits = pendingView ? viewLimitsOf(pendingView.options, state.ownThresholds) : null;
   const named = limits && limitsDiffer(limits, state.ownThresholds) ? limits : null;
   const q = el('p', 'view-ask-q', askQuestion(named));
@@ -1762,7 +1762,7 @@ function answerViewAsk(mode) {
 
 function applyOpenView(v) {
   // remember what is there, so undo brings it back: the drawing, the list
-  // and the limits (task 62)
+  // and the limits
   const st = envPage && envPage.store ? envPage.store.state : null;
   viewUndo = {
     drawing: st ? JSON.parse(JSON.stringify(st.drawing)) : null,
@@ -1772,7 +1772,7 @@ function applyOpenView(v) {
   };
   // The limits of the view hold for this view only: the numbers the file
   // brings, the person's own for the rest, and never written to localStorage
-  // (task 62). The line stands while they differ from the person's own.
+  // The line stands while they differ from the person's own.
   Object.assign(state.thresholds, viewLimitsOf(v.options, state.ownThresholds));
   updateViewLimitsLine();
   syncThresholdControls();
@@ -1785,7 +1785,7 @@ function applyOpenView(v) {
       restored = null;
     }
     if (restored && envPage) {
-      // the products the file brings take their entry off the list of task 72
+      // the products the file brings take their entry off the list
       envPage.ctx.takeOffForDrawing(restored);
       envPage.ctx.setDrawing(() => restored, 'View opened');
     }
@@ -1827,7 +1827,7 @@ function undoView() {
   }
   if ($('cve-text')) $('cve-text').value = viewUndo.cves;
   // undo brings the limits back too, so the view's own limits never outlive
-  // the undo (task 62)
+  // the undo
   if (viewUndo.limits) {
     Object.assign(state.thresholds, viewUndo.limits);
     syncThresholdControls();
@@ -1903,7 +1903,7 @@ function applyView() {
   }
   // every view names itself, so the tab and the history tell them apart
   document.title = VIEW_TITLES[route.view] || 'CVEQue';
-  // the how page (task 79) takes the focus on its heading when it opens, and
+  // the how page takes the focus on its heading when it opens, and
   // its Export button is off: the page holds no list to export, and the
   // button says why where one looks
   if (route.view === 'how') {
@@ -1971,7 +1971,7 @@ function updateEnvNav(st) {
 
 // A CVE of the world, opened from any view. A box of the drawing that could be
 // it gives its own button; everywhere else the button is "I run this". Beside
-// them both stands "I don't have PHP" of task 72 when the row names a product.
+// them both stands "I don't have PHP" when the row names a product.
 function openWorld(t, opts = {}) {
   const actions = opts.actions
     ? opts.actions.slice()
@@ -2076,7 +2076,7 @@ function runOptionInEnv(option) {
   if (envPage && envPage.ctx) envPage.ctx.addFromOption(option, { firstPage: true });
 }
 
-// A typed list of products (task 71): every first hit in one step, with one
+// A typed list of products: every first hit in one step, with one
 // Undo, and the parts without a hit named in the sentence. The same door as a
 // single suggestion: the environment, and the hash says it.
 function runManyInEnv(options, misses) {
@@ -2120,7 +2120,7 @@ function startDrawingOf(layout) {
 function applyLayoutStart(layout, mode) {
   if (!envPage || !envPage.ctx || !layout.start) return;
   const start = startDrawingOf(layout);
-  // the products the layout brings take their entry off the list of task 72
+  // the products the layout brings take their entry off the list
   envPage.ctx.takeOffForDrawing(start);
   envPage.ctx.setDrawing((drawing) => {
     if (mode === 'replace') return start;
@@ -2193,7 +2193,7 @@ function init() {
   // the one privacy sentence, from the one constant
   const note = $('privacy-note');
   if (note) note.textContent = PRIVACY_NOTE;
-  // The how page (task 79) tells the date of the data from the same source
+  // The how page tells the date of the data from the same source
   // as the header: whatever the header's date slot shows, the how page shows.
   // The header's line is "Data from <day>[, older than 48 hours]."; the
   // how page's sentence already says "is from" and closes with its own full
@@ -2240,7 +2240,7 @@ function init() {
   latestPage = startLatestPage({
     api,
     env: envPage,
-    // the stacks of task 71 join the suggestions of the first page too
+    // the stacks join the suggestions of the first page too
     search: (text) => envPage.ctx.searchProducts(text, { stacks: true }),
     onOpenCve: openWorld,
     onChoose: runOptionInEnv,

@@ -1,11 +1,11 @@
 // The rows of the environment and the compare exports, in one place: the two
 // views show the same findings, so their CSV and text hold the same rows,
-// built by this one function (task 61). Pure: no DOM, no fetch. The page
+// built by this one function. Pure: no DOM, no fetch. The page
 // (site/app.js) formats the table into CSV and into text.
 
 import { updateText } from './version-text.js';
 
-// The environment's columns, as the task lists them. "Check by hand" rows are
+// The environment's columns, in their order. "Check by hand" rows are
 // in it with certain = the reason; they are never left out.
 export const FINDINGS_HEADER = [
   'System',
@@ -53,11 +53,11 @@ export function certainText(f) {
 }
 
 /**
- * The environment's rows as the task's columns, from the store's state: the
+ * The environment's rows in the columns above, from the store's state: the
  * judged findings first, then the "check by hand" rows the view shows (`hand`),
  * with certain = the reason, never left out. The rows are the
  * store's own findings, so the environment and the compare tell the same
- * story row by row (task 61).
+ * story row by row.
  */
 export function findingsTable(st, rows, hand = []) {
   const byId = new Map((st.drawing.systems || []).map((s) => [s.id, s]));
@@ -86,7 +86,7 @@ export function findingsTable(st, rows, hand = []) {
       byHand ? f.why || 'check by hand' : certainText(f),
       ((f.estimated || []).join(', ')) || '',
       date,
-      // the own CVEs of the advised version (task 64): how many it has of its
+      // the own CVEs of the advised version: how many it has of its
       // own and how many of those are urgent; empty when there is no update
       upd && upd.own != null ? upd.own : '',
       upd && upd.own_urgent != null ? upd.own_urgent : '',

@@ -63,10 +63,10 @@ export function createFiles(ctx) {
       try {
         const text = await file.text();
         const loaded = readCompose(text, knowledge);
-        // the products the file brings take their entry off the list (task 72)
+        // the products the file brings take their entry off the list
         ctx.takeOffForDrawing(loaded.drawing);
         ctx.setDrawing(() => loaded.drawing, file.name + ' opened');
-        // the notes of the file stand after the change they came with (task 61)
+        // the notes of the file stand after the change they came with
         if (loaded.notes.length) {
           ctx.showNote(loaded.notes.join(' '));
           ctx.render();
@@ -86,12 +86,12 @@ export function createFiles(ctx) {
       if (isSavedEnv(text)) {
         try {
           // the knowledge is passed when it is loaded, so a saved drawing
-          // with an unknown kind opens with a note (task 62)
+          // with an unknown kind opens with a note
           const loaded = fromFile(text, ctx.knowledge());
-          // the products the file brings take their entry off the list (task 72)
+          // the products the file brings take their entry off the list
           ctx.takeOffForDrawing(loaded.drawing);
           ctx.setDrawing(() => loaded.drawing, file.name + ' opened');
-          // the notes of the file stand after the change they came with (task 61)
+          // the notes of the file stand after the change they came with
           if (loaded.notes.length) {
             ctx.showNote(loaded.notes.join(' '));
             ctx.render();
@@ -125,7 +125,7 @@ export function createFiles(ctx) {
 
   // Neither a saved view nor a list of CVEs: the reader stays where they are,
   // and the quiet line under the headline says what the file is. A package
-  // list gets its own answer (task 61).
+  // list gets its own answer.
   function notAViewOrList(file, text) {
     ctx.showNote(
       looksLikePackageList(file.name, text)
@@ -146,10 +146,10 @@ export function createFiles(ctx) {
       if (!res.ok) throw new Error('The example could not be loaded');
       const text = await res.text();
       const loaded = fromFile(text);
-      // the products the example brings take their entry off the list (task 72)
+      // the products the example brings take their entry off the list
       ctx.takeOffForDrawing(loaded.drawing);
       ctx.setDrawing(() => loaded.drawing, 'Example company loaded');
-      // the notes of the example stand after the change they came with (task 61)
+      // the notes of the example stand after the change they came with
       if (loaded.notes.length) {
         ctx.showNote(loaded.notes.join(' '));
         ctx.render();
@@ -178,7 +178,7 @@ export function createFiles(ctx) {
     if (dialog) dialog.close();
     ctx.leaveBlank();
     ctx.setDrawing(() => emptyDrawing(), '');
-    // the note stands after the change it belongs to, with its Undo (task 61)
+    // the note stands after the change it belongs to, with its Undo
     ctx.showNote({ text: 'Started again.', undo: true });
     ctx.render();
   });

@@ -42,7 +42,7 @@ function finding(over = {}) {
   );
 }
 
-test('the built-in axes are the seven the task names, each once', () => {
+test('the built-in axes are the seven, each once', () => {
   const axes = builtInAxes();
   assert.deepEqual(
     axes.map((a) => a.id),
@@ -91,7 +91,7 @@ test('an axis whose values are all unknown is not offered', () => {
   assert.deepEqual(offeredAxes([], axes), axes, 'no findings yet offers all, never an empty picker');
 });
 
-test('the ticks of an axis are the labels the task names', () => {
+test('the ticks of an axis are the expected labels', () => {
   const at = (id) => builtInAxes().find((a) => a.id === id);
   const texts = (axis, min, max) => tickMarks(axis, min, max).map((m) => m.text);
   assert.deepEqual(texts(at('cvss'), 0, 10), ['0', '2', '4', '6', '8', '10']);
@@ -203,7 +203,7 @@ test('the compare headline counts the certain ones, and with none the hand is th
   // a certain P1+ stands out, with hand rows beside it
   const both = [f({ priority: 'P1+' }), f({ hand: true })];
   assert.equal(headlineText(both, at('epss'), at('cvss'), 'all'), '1 to fix first: attacked, or severe and likely.');
-  // nothing certain at all: the ones to check by hand are the story (task 60)
+  // nothing certain at all: the ones to check by hand are the story
   const handOnly = [f({ priority: 'P1+', hand: true }), f({ hand: true }), f({ hand: true })];
   assert.equal(headlineText(handOnly, at('epss'), at('cvss'), 'all'), '1 to check by hand first.');
   assert.equal(headlineText([f({ hand: true })], at('epss'), at('cvss'), 'all'), '1 CVE to check by hand.');

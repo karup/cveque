@@ -83,10 +83,10 @@ export const LEGEND = [
 /**
  * The hash of the page: "" and "#latest" start here, ranked, on the week;
  * "#latest/<layout>/<period>" carries the view and the period; the other
- * views keep their own hash. "#how" (task 79) opens the page that says how
+ * views keep their own hash. "#how" opens the page that says how
  * the order comes about and what it cannot tell. An unknown layout or period
  * falls back to the defaults, never to an error. An old "#queue" (the fix
- * queue is gone, task 65) opens the environment, so a bookmark still lands
+ * queue is gone) opens the environment, so a bookmark still lands
  * somewhere true.
  */
 export function parseHash(hash) {
@@ -260,7 +260,7 @@ export function rowModel(t, since, year) {
     descText: description(t),
     epss: Number(t.epss),
     cvss: t.cvss == null ? null : Number(t.cvss),
-    // the public exploit of task 69, carried from the row: true or false,
+    // the public exploit, carried from the row: true or false,
     // and the label function decides where it stands
     exploit: t.exploit === true,
   };

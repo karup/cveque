@@ -77,7 +77,7 @@ export default async function ({ open, check, servers, ports }) {
       await sleep(300);
       const filtered = await env.ev(`document.querySelector('[data-focus-key="filter-p1plus"]').getAttribute('aria-pressed')`);
       check('a counter marks itself pressed', filtered === 'true', String(filtered));
-      // the number in the counter counts the CVEs once (task 73), and the list
+      // the number in the counter counts the CVEs once, and the list
       // keeps one row per system: expand every "show more" so all matching
       // rows are on screen, then count them
       const p1plusN = await env.ev(`document.querySelector('[data-focus-key="filter-p1plus"] .counter-n').textContent`);

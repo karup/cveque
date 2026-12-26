@@ -17,7 +17,7 @@ export const MAX_VIEW_FILE_LENGTH = 1024 * 1024; // 1 MiB of text
 const MAX_NOTE = 500;
 const MAX_FIELD = 64;
 // The views this version knows. An older view file may name a view that is
-// gone (a file saved as the queue, task 65): it is not known here, and
+// gone (a file saved as the queue): it is not known here, and
 // readViewFile falls back to 'environment', so the file still opens as Your
 // environment and keeps everything it holds.
 const KNOWN_VIEWS = ['latest', 'environment', 'compare', 'list'];
@@ -164,7 +164,7 @@ export function isViewFile(text) {
 
 // The file name a view saves under, with the day: cveque-view-2026-12-22.json.
 // The day is the reader's own local day, not the UTC one: in the evening the
-// file must not carry tomorrow's date (task 61).
+// file must not carry tomorrow's date.
 export function viewFileName(date = new Date()) {
   const y = date.getFullYear();
   const m = String(date.getMonth() + 1).padStart(2, '0');

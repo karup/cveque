@@ -1,4 +1,4 @@
-// The request proof of task 43, point 5: a browser check that records every
+// The request proof: a browser check that records every
 // request the page and its worker make while it goes through all views, and
 // says what is allowed. It starts its own dev server with the request log on
 // (CVEQUE_DEV_RECORD=1), so the worker's asks of /data/ are recorded too, and
@@ -185,7 +185,7 @@ async function main() {
     const badTyped = typedInAddresses(requests);
     check('every ask is allowed (GET, site files, names of the set)', badRule.length === 0, badRule.slice(0, 5).join(' | '));
     check('no typed word stands in an address', badTyped.length === 0, badTyped.slice(0, 3).join(' | '));
-    // the list of task 72: its product and its key never stand in an address
+    // the list: its product and its key never stand in an address
     const hidden = await page.ev(`(() => { try { return JSON.parse(localStorage.getItem('cveque-not-mine') || '[]'); } catch { return []; } })()`);
     check('the tour hid a product', Array.isArray(hidden) && hidden.length > 0, JSON.stringify(hidden));
     const hiddenNames = (Array.isArray(hidden) ? hidden : [])

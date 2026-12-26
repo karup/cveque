@@ -27,7 +27,7 @@ test('every kind of the example is known', () => {
   }
 });
 
-test('the example is the company the task describes', () => {
+test('the example is the company the mock holds', () => {
   const { drawing } = fromFile(text);
   const byKind = new Map(drawing.systems.map((s) => [s.kind, s]));
   const usesOf = (kind) => {
@@ -58,7 +58,7 @@ test('the example is the company the task describes', () => {
   assert.equal(byKind.get('docker').version, '24.0.5');
   assert.equal(byKind.get('linux').version, null, 'Linux has no version on purpose');
   // no guard on purpose: no firewall, WAF, sign-in, VPN or backup is added;
-  // HAProxy stays as the entry proxy the task names
+  // HAProxy stays as the entry proxy
   const guards = ['firewall', 'waf', 'signin', 'vpn', 'backup'];
   for (const system of drawing.systems) {
     assert.ok(!guards.includes(system.kind), 'no guard on purpose: ' + system.kind);

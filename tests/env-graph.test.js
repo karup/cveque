@@ -376,7 +376,7 @@ test('no function changes the drawing it gets', () => {
   assert.deepEqual(frozen.systems, drawing.systems); // nothing moved
 });
 
-// --- restoreSystem: the Undo of a hide after a change in between (task 72) --
+// --- restoreSystem: the Undo of a hide after a change in between ------------
 
 // A drawing of internet, G, T and U: U uses G, G uses T.
 function guardDrawing() {

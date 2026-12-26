@@ -48,7 +48,7 @@ export function knowledgeOptions(knowledge, text) {
 }
 
 /**
- * The option of one common stack (task 71): the name of the stack, and under
+ * The option of one common stack: the name of the stack, and under
  * it the systems it holds as a quiet note, the names from the environment
  * data (never typed twice). The group head "Common stacks" stands on the
  * first, and the data carries the stack's id, so the pick adds the whole
@@ -120,7 +120,7 @@ export function sourceOf(source) {
 /**
  * The source a chip adds: the option's data, the name of the data or the
  * label of the option, the products of the data or null, and the version the
- * option brings (task 73) or null.
+ * option brings or null.
  */
 export function chipSource(option) {
   const data = (option && option.data) || {};

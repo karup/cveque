@@ -36,7 +36,7 @@ export function repairsText(v) {
   return s;
 }
 
-// The quiet second sentence of the advised version (task 64): how many known
+// The quiet second sentence of the advised version: how many known
 // CVEs the version the advice names has itself, and how many of those are
 // urgent (P1+ or P1). An own field that is not there at all means the library
 // gave no own counts, so nothing is said. own null means the data cannot say:

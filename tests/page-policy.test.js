@@ -1,4 +1,4 @@
-// The page carries its own policy (task 3): the content policy of the dev
+// The page carries its own policy: the content policy of the dev
 // server (dev.mjs) without frame-ancestors, which only works as a header, as
 // a meta tag first in the head of site/index.html, and a no-referrer meta.
 // This test keeps the two the same.

@@ -218,8 +218,8 @@ thead th[aria-sort] .arrow{display:inline}
 thead th[aria-sort=ascending] .arrow::before{content:"↑"}
 thead th[aria-sort=descending] .arrow::before{content:"↓"}
 tbody th{font-weight:650;white-space:nowrap}
-/* the row's CVE and, when there is one, the quiet "Public exploit" label of
-   task 69: the label wraps under the id when the column is narrow, so the
+/* the row's CVE and, when there is one, the quiet "Public exploit" label:
+   the label wraps under the id when the column is narrow, so the
    table never grows past its width */
 th.c-id:has(.tag-exploit){white-space:normal}
 /* the labels stand off the id and off each other; on the phone
@@ -314,7 +314,7 @@ body[data-view=list] #latest-view{display:none}
 body[data-view=latest] #env-view,
 body[data-view=latest] #start-screen,
 body[data-view=latest] #results-screen{display:none}
-/* the how page (task 79): a view of its own, shown only there; the compare
+/* the how page: a view of its own, shown only there; the compare
    hides itself with its hidden attribute, as always */
 body[data-view=how] #latest-view,
 body[data-view=how] #env-view,
@@ -457,12 +457,12 @@ body[data-view] header.bar{padding-inline:32px;width:100%;max-width:none}
 .fix-cve-row{display:grid;grid-template-columns:20px auto minmax(0,1fr) auto auto auto;grid-template-areas:"sign id reason days pr was";gap:.6rem;align-items:center;width:100%;text-align:start;border:0;background:none;padding:.45rem .3rem;border-radius:10px;cursor:pointer;min-height:44px;color:inherit}
 .fix-cve-row:hover{background:var(--sunk)}
 .fix-cve-row .sign{grid-area:sign}
-/* the id and, when there is one, the quiet "Public exploit" label of task 69:
+/* the id and, when there is one, the quiet "Public exploit" label:
    the label wraps under the id when there is no room, never pushing the id or
    the priority out of the row */
 .fix-cve-id{grid-area:id;font-weight:650;font-variant-numeric:tabular-nums;display:inline-flex;align-items:center;gap:.4rem;flex-wrap:wrap;white-space:normal}
 .fix-cve-reason{grid-area:reason;color:var(--ink-2);font-size:.9rem;overflow-wrap:anywhere}
-/* the system's name above the doubt of a "check by hand" row (task 60) */
+/* the system's name above the doubt of a "check by hand" row */
 .fix-cve-sys{display:block;font-weight:600;color:var(--ink);font-size:.85rem}
 .fix-cve-days{grid-area:days;color:var(--ink-2);font-size:.8rem;white-space:nowrap}
 .fix-cve-pr{grid-area:pr;font-size:.75rem;font-weight:600;border:1px solid var(--line);border-radius:6px;padding:.05rem .35rem;color:var(--ink-2)}
@@ -493,7 +493,7 @@ body[data-view] header.bar{padding-inline:32px;width:100%;max-width:none}
 .listbox [role=option]{padding:.5rem .7rem;border-radius:8px;cursor:pointer;min-height:40px;display:flex;justify-content:space-between;gap:1rem;align-items:center}
 .listbox [role=option][aria-selected=true]{background:var(--sunk)}
 .listbox .detail{color:var(--ink-2);font-size:.85rem;white-space:nowrap}
-/* the joined group's name and its "also …" note under it (task 64) */
+/* the joined group's name and its "also …" note under it */
 .listbox .opt-main{display:flex;flex-direction:column;gap:1px;min-width:0}
 .listbox .opt-also{color:var(--ink-2);font-size:.8rem;overflow-wrap:anywhere}
 .listbox .combo-group{padding:.45rem .7rem .2rem;font-size:.75rem;letter-spacing:.04em;text-transform:uppercase;color:var(--ink-2)}
@@ -598,7 +598,7 @@ body.no-motion .tile,body.no-motion .tile-sugg{animation:none}
    the corner, so it is never mistaken for a clean system */
 .tile.unknown::after{content:"?";position:absolute;right:calc(max(16px,var(--face,52px)*.22)/-2);top:calc(max(16px,var(--face,52px)*.22)/-2);width:max(16px,calc(var(--face,52px)*.22));height:max(16px,calc(var(--face,52px)*.22));border-radius:50%;border:1.5px dashed var(--ink-2);background:var(--panel);color:var(--ink-2);font-size:max(11px,calc(var(--face,52px)*.14));font-weight:700;display:grid;place-items:center}
 /* the same corner "?" for a tile with a P1+ to check by hand, in the P1+
-   colour: the attacked CVEs are real, but not certain (task 60) */
+   colour: the attacked CVEs are real, but not certain */
 .tile.hand1x::after{content:"?";position:absolute;right:calc(max(16px,var(--face,52px)*.22)/-2);top:calc(max(16px,var(--face,52px)*.22)/-2);width:max(16px,calc(var(--face,52px)*.22));height:max(16px,calc(var(--face,52px)*.22));border-radius:50%;border:1.5px dashed var(--p1x);background:var(--panel);color:var(--p1x);font-size:max(11px,calc(var(--face,52px)*.14));font-weight:700;display:grid;place-items:center}
 .tile-sugg{position:absolute;transform:translate(-50%,-50%);border:1.5px dashed var(--edge);border-radius:14px;background:var(--panel);color:var(--ink-2);font-size:.7rem;font-weight:600;padding:.3rem .5rem;min-height:32px;cursor:pointer}
 .map-bin{position:absolute;right:330px;bottom:74px;border:1.5px dashed var(--p1x);border-radius:14px;background:var(--panel);color:var(--p1x);font-weight:650;padding:.8rem 1.2rem;min-height:48px;cursor:pointer}
@@ -610,7 +610,7 @@ body.no-motion .tile,body.no-motion .tile-sugg{animation:none}
 .map-first-row:hover{background:var(--sunk)}
 .map-first-mid{display:grid;min-width:0;line-height:1.3}
 .map-first-mid b{font-weight:650;white-space:nowrap}
-/* the id and the quiet "Public exploit" label of task 69 on one line: the
+/* the id and the quiet "Public exploit" label on one line: the
    label wraps under the id when there is no room. The span rules below would
    grey and cut the label, so the line resets them here */
 .map-first-mid .map-first-idline{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0;color:inherit;font-size:inherit;overflow:visible;text-overflow:clip;white-space:normal}
@@ -623,7 +623,7 @@ body.no-motion .tile,body.no-motion .tile-sugg{animation:none}
 .map-card-choices{display:flex;flex-wrap:wrap;gap:.4rem}
 .map-card-choices .btn{min-height:40px;padding:.35rem .9rem;font-size:.9rem;white-space:normal;text-align:start}
 .map-card-could{margin-inline:-.5rem;border-top:1px solid var(--line);padding-top:.7rem}
-/* the sentence of a system without any of the pressed counter's CVEs (task 74) */
+/* the sentence of a system without any of the pressed counter's CVEs */
 .map-card-none{margin:0;padding:0 .5rem .4rem;color:var(--ink-2);font-size:.9rem}
 .map-first-list+.map-first-head,.map-first .link+.map-first-head{margin-top:1rem;padding-top:.9rem;border-top:1px solid var(--line)}
 .map-first .link,.map-card-could .link{margin:.4rem .5rem;min-height:40px}
@@ -635,14 +635,14 @@ body.no-motion .tile,body.no-motion .tile-sugg{animation:none}
 .map-card-head .icon{width:32px;height:32px}
 .map-card-close{border:0;background:none;color:var(--ink-2);font-size:1.3rem;line-height:1;min-width:32px;min-height:32px;cursor:pointer;flex:none}
 .map-card-label{flex-basis:100%;margin:.5rem 0 0;font-size:.75rem;font-weight:700;color:var(--ink-2);text-transform:uppercase;letter-spacing:.05em}
-/* the words of a row to check by hand, in the card's list (task 60) */
+/* the words of a row to check by hand, in the card's list */
 .map-card-remove{color:var(--ink-2)}
 /* the update the library names, its repair count, the version's own CVEs, and the one action */
 .map-card-fix{flex-basis:100%;display:flex;flex-direction:column;gap:.2rem;align-items:flex-start;margin-top:.3rem}
 .map-card-fix-to{font-weight:650;font-size:.9rem}
 .map-card-fix-repairs{color:var(--ink-2);font-size:.8rem}
 .map-card-fix-own{color:var(--ink-2);font-size:.8rem}
-/* the urgent part of the own sentence, in the P1 colour (task 64) */
+/* the urgent part of the own sentence, in the P1 colour */
 .own-urgent{color:var(--p1);font-weight:650}
 .dock-q{min-height:40px;border:1px solid var(--edge);border-radius:10px;background:var(--panel);padding:.3rem .7rem;color:inherit;flex:none;width:9rem}
 .dock-items{display:flex;gap:.7rem;flex:none}
@@ -683,7 +683,7 @@ body.no-motion .tile,body.no-motion .tile-sugg{animation:none}
   .counters{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}
   .counter{justify-content:center;min-width:0}
   /* a counter whose label does not fit its column takes the whole row, so no
-     label is cut (task 74); the measure is made in page.js (fitCounters) */
+     label is cut; the measure is made in page.js (fitCounters) */
   .counter-wide{grid-column:1/-1}
   /* the label shrinks only as a last resort: with the whole row it fits */
   .counter .counter-label{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
@@ -799,7 +799,7 @@ body.no-motion .tile,body.no-motion .tile-sugg{animation:none}
    where one looks, and not only to a screen reader */
 .cpv-toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:70;max-width:min(560px,calc(100vw - 32px));background:var(--panel);border:1px solid var(--edge);border-radius:999px;padding:8px 16px;box-shadow:0 2px 4px rgb(28 35 51 / .14),0 12px 30px rgb(28 35 51 / .22);font-size:14px;color:var(--ink-2);text-align:center}
 .cpv-toast button.link{min-height:30px;padding:2px 4px}
-/* the line of task 72: what the list of the products one does not have hides,
+/* the line: what the list of the products one does not have hides,
    and "Show again" with its small list to bring them back */
 .nm-line{position:relative;display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:2px 0 8px;color:var(--ink-2);font-size:14px}
 .nm-line .nm-text{font-weight:600}
@@ -855,7 +855,7 @@ body.no-motion .tile,body.no-motion .tile-sugg{animation:none}
 .lt-tag-p1x::before{rotate:45deg;border-radius:1.5px}
 .lt-tag-p1{--k:var(--p1)}
 .lt-tag-p1::before{border-radius:50%}
-/* The quiet "Public exploit" label (task 69): the look of the small tags
+/* The quiet "Public exploit" label: the look of the small tags
    above, the normal text colour, no icon and no title. Never red: red is
    only for attacked. It may wrap to a second line of a row and never pushes
    the id or the priority out; the rows that hold it wrap in styles.css. */
@@ -992,7 +992,7 @@ body[data-view=compare] #env-view,
 body[data-view=latest] #env-view,
 body[data-view=list] #env-view{display:none}
 
-/* --- the how page (task 79) ---------------------------------------------- */
+/* --- the how page -------------------------------------------------------- */
 /* One column of plain text: the page's own type and colours, plain headings,
    no cards, at most 68 characters a line, centred in the page's column. */
 #how-view{display:none;max-width:68ch;margin-inline:auto;padding-block:.5rem 2rem}
@@ -1034,9 +1034,9 @@ body[data-view=how] .foot-how{display:none}
 footer .foot-how{color:var(--ink);font-weight:600}
 /* the last line inside the two "What do CVSS, EPSS and KEV mean?" boxes */
 .terms-how{margin:.5rem 0 0}
-/* the Export button is off on the views that hold no list (task 79) */
+/* the Export button is off on the views that hold no list */
 .quiet:disabled{opacity:.5;cursor:default}
-/* the links the panel gains in task 79, and the reason sentence: text links
+/* the links the panel gains, and the reason sentence: text links
    in the page's colours */
 .cp-body a{color:var(--ink);text-underline-offset:3px;text-decoration-color:var(--edge)}
 .cp-body a:hover{text-decoration-color:var(--ink)}

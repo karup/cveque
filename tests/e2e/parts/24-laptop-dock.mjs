@@ -1,4 +1,4 @@
-// Part 24: task 48, 48-8, 48-9 and the laptop window: the loading state, the 44 px targets, the compare colours, and the whole dock at 1366x768.
+// Part 24: the checks 48-8 and 48-9 and the laptop window: the loading state, the 44 px targets, the compare colours, and the whole dock at 1366x768.
 // estimate: 20 seconds (the runner runs the longest parts first)
 
 import { sleep, waitFor } from '../helpers.mjs';
@@ -39,7 +39,6 @@ export default async function ({ open, check, servers, ports }) {
   }
 
   {
-    // --- task 48, points 9 to 11 ---------------------------------------------
     // 48-9: the targets at 44 px, and the compare picture on the new colours
     const g9 = await open(servers.main + '/?theme=light#environment', { w: 1440, h: 1000 });
     try {

@@ -39,11 +39,11 @@ const MAX_SEPS = 3;
 // Order groups appear in the UI. Anything else sorts after them.
 export const PRIORITY_ORDER = ['P1+', 'P1', 'P2', 'P3', 'P4', 'Unscored'];
 
-// The rank of P2, for the order inside it (task 78).
+// The rank of P2, for the order inside it.
 const P2_RANK = PRIORITY_ORDER.indexOf('P2');
 
 /**
- * The order inside P2 (task 78): true when the result is a P2 row that CISA's
+ * The order inside P2: true when the result is a P2 row that CISA's
  * two answers pick out of the severe, not attacked, not likely rows: the
  * attack can be automated (facts.automatable), it gives full control
  * (facts.impact is "total"), and neither answer is worked out (facts.estimated
@@ -64,7 +64,7 @@ export function leadsP2(result) {
 }
 
 /**
- * The priority as it stands on the screen (task 74): "Not rated yet" for the
+ * The priority as it stands on the screen: "Not rated yet" for the
  * CVEs the data has not rated, the priority itself for the rest. The inner
  * value stays "Unscored" in the data, the exports (CSV, JSON) and the group
  * filters; only the screen says "Not rated yet". Pure, no DOM.
@@ -257,14 +257,14 @@ export function lastProductPart(text) {
 
 // A version word carries a separator (1.25.3, 6.12.100) or two or more digits
 // (16). A lone digit is no version here: "log4j 2" is a product name, not a
-// product and a version (task 73).
+// product and a version.
 function looksLikeVersion(word) {
   if (!/^v?\d/i.test(word)) return false;
   return /[._+\-~]/.test(word) || (word.match(/\d/g) || []).length >= 2;
 }
 
 /**
- * The version at the end of a field's text (task 73): "linux kernel 6.12.100"
+ * The version at the end of a field's text: "linux kernel 6.12.100"
  * is no product name, but its last word is a version. Gives {word, rest} when
  * the last word reads as a version (it begins with a digit, or with a v and a
  * digit, and carries a separator or two or more digits) and something stands
@@ -282,7 +282,7 @@ export function versionWord(text) {
 }
 
 /**
- * The lone digit at the end of a field's text (task 74): "log4j 2" ends in a
+ * The lone digit at the end of a field's text: "log4j 2" ends in a
  * digit that is no version (versionWord wants a separator or two or more
  * digits) and no product name of its own. Gives {word, rest} when the last
  * word is one digit and something stands before it; null for anything else,
@@ -299,14 +299,14 @@ export function loneDigitTail(text) {
   return { word, rest };
 }
 
-// The limits of a list of products (task 71): 2 to 20 parts, each at most 64
+// The limits of a list of products: 2 to 20 parts, each at most 64
 // characters. Outside them the text is one word, not a list.
 const MIN_PARTS = 2;
 const MAX_PARTS = 20;
 const MAX_PART_LENGTH = 64;
 
 /**
- * Split the text of a field into products (task 71): commas, semicolons and
+ * Split the text of a field into products: commas, semicolons and
  * line ends separate, also when pasted; each part is trimmed and the empty
  * ones fall away. Gives the parts, or null when the text is no list: one
  * part, more than MAX_PARTS, or a part longer than MAX_PART_LENGTH. A text
@@ -370,7 +370,7 @@ export function createCveScanner(overlap = DEFAULT_OVERLAP) {
  * Sort rows for the table. Stable; missing values always last, whatever the
  * direction. column is one of 'priority', 'cve', 'vendor', 'cvss', 'epss',
  * 'due' or null/undefined for the default order: P1+, P1, P2, P3, P4,
- * Unscored, then inside P2 the leading ones first (task 78), then EPSS
+ * Unscored, then inside P2 the leading ones first, then EPSS
  * descending. direction is 'asc' or 'desc'.
  */
 export function sortResults(rows, column, direction = 'asc') {
@@ -384,7 +384,7 @@ export function sortResults(rows, column, direction = 'asc') {
 function makeComparator(column, direction) {
   const sign = direction === 'desc' ? -1 : 1;
   // The default order, and the tie-break for every column: priority, then
-  // inside P2 the leading ones first (task 78), then EPSS descending, then
+  // inside P2 the leading ones first, then EPSS descending, then
   // CVSS descending, then CVE ID newest first.
   // Reversing the priority header reverses only the priority.
   if (!column || column === 'default' || column === 'priority') {
@@ -420,12 +420,12 @@ function epssOf2(row) {
 }
 
 // Ties break in the default order: priority, then inside P2 the leading ones
-// first (task 78), then EPSS descending (missing last), CVSS descending
+// first, then EPSS descending (missing last), CVSS descending
 // (missing last), CVE ID newest first.
 function defaultChain(a, b) {
   const r = rank(a) - rank(b);
   if (r) return r;
-  // Inside P2 the leading ones come first (task 78); the rest keep the order
+  // Inside P2 the leading ones come first; the rest keep the order
   // as it was. Only the P2 group has a lead, so the check stands between the
   // priority and the EPSS.
   if (rank(a) === P2_RANK) {
@@ -505,7 +505,7 @@ function dateCompare(a, b, sign) {
  * Filter rows for the table. priorities is an array (or Set) of group names;
  * empty, null or undefined means no group filter. text is matched case
  * insensitively against CVE ID, vendor, product and priority, so the search
- * text "unscored" still finds the CVEs the data has not rated (task 74); "_"
+ * text "unscored" still finds the CVEs the data has not rated; "_"
  * counts as a space on both sides so "log4j2" and "log_4j2" behave the same.
  */
 export function filterResults(rows, { priorities, text } = {}) {
@@ -558,8 +558,8 @@ export function capFirst(text) {
 /**
  * What the vendor column shows: vendor and product from their own fields,
  * vendor in plain ink and product greyed. A row whose name is only the two
- * halves of a product id says the one name the search writes for it (task
- * 73), never the raw id twice ("linux linux kernel"). With neither, say why:
+ * halves of a product id says the one name the search writes for it,
+ * never the raw id twice ("linux linux kernel"). With neither, say why:
  * the status in sentence case, "Not found in NVD" when the lookup says not
  * found, else "Vendor not listed".
  */
@@ -763,7 +763,7 @@ const PACKAGE_FILE_ENDINGS = ['.cdx.json', '.cdx.xml', '.spdx.json', '.spdx'];
 
 // The answer of the page for a package list: it cannot read package lists
 // yet, and a scanner's CVE list is what shows which of the packages are
-// yours (task 61). One sentence, read by the environment view and the list.
+// yours. One sentence, read by the environment view and the list.
 export const PACKAGE_LIST_NOTE =
   'CVEQue cannot read package lists yet. A CVE list from your scanner works.';
 

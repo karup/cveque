@@ -6,7 +6,7 @@
 import { INTERNET, addSystem, connect, emptyDrawing } from './graph.js';
 import { kindName } from './knowledge.js';
 
-// The limits of a saved file, as the task sets them.
+// The limits of a saved file.
 export const MAX_FILE_LENGTH = 1024 * 1024; // 1 MiB of text
 export const MAX_SYSTEMS = 200;
 export const MAX_CONNECTIONS = 2000;
@@ -141,8 +141,7 @@ export function toFile(drawing) {
 
 // The file name a drawing saves under, with the local day:
 // cveque-environment-2026-12-22.json. The day is the reader's own local day,
-// not the UTC one: in the evening the file must not carry tomorrow's date
-// (task 61).
+// not the UTC one: in the evening the file must not carry tomorrow's date.
 export function environmentFileName(date = new Date()) {
   const y = date.getFullYear();
   const m = String(date.getMonth() + 1).padStart(2, '0');
@@ -157,7 +156,7 @@ export function environmentFileName(date = new Date()) {
  * {drawing, notes}. The sequence number of the drawing is not saved; it is
  * counted from the ids, so a drawing built with addSystem comes back whole.
  *
- * The knowledge may be given (task 62): then a system whose kind the
+ * The knowledge may be given: then a system whose kind the
  * knowledge does not know, and the format does not reserve for itself
  * ("internet", "box"), gets a note. The drawing still opens, with the plain
  * box icon; the note only says that the kind is unknown.
@@ -201,7 +200,7 @@ export function fromFile(text, knowledge = null) {
     system.uses = uses;
   }
   // A kind the knowledge does not know gets a note, so a drawing with an
-  // unknown kind opens and says what it does not know (task 62).
+  // unknown kind opens and says what it does not know.
   if (knowledge) {
     for (const system of systems) {
       if (system.kind === INTERNET || system.kind === 'box') continue;
@@ -216,8 +215,8 @@ export function fromFile(text, knowledge = null) {
 // One row of the file as a system, or a short Error. ids collects the ids
 // seen so far, so twice the same id is refused.
 //
-// The id and the kind take only [A-Za-z0-9_.:-], 1 to 64 characters (task
-// 62): a name like "constructor" or "toString" is plain text then, and no
+// The id and the kind take only [A-Za-z0-9_.:-], 1 to 64 characters:
+// a name like "constructor" or "toString" is plain text then, and no
 // lookup can reach a built-in member through it. "__proto__" stays refused
 // as an id, as it always was.
 const SAFE_NAME_RE = /^[A-Za-z0-9_.:-]+$/;
@@ -364,7 +363,7 @@ function versionOf(image) {
 }
 
 // The comment of one line, cut in a single walk of the line with quotes
-// respected (task 62): a # inside "…" or '…' is part of the value, and a
+// respected: a # inside "…" or '…' is part of the value, and a
 // comment starts at a # that stands after whitespace, as the old
 // /\s+#.*$/ did. The walk is one pass over the line, so a line of a million
 // spaces or hash marks costs a million steps and not a million squared: the

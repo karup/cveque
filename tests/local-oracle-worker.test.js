@@ -4,7 +4,7 @@
 // Runs only when CVEQUE_ORACLE names the oracle folder AND CVEQUE_EXPORT
 // names a format 2 export of the same day; otherwise it says "skipped".
 //
-// The allowed differences, and no others (task 42): meta, published, and
+// The allowed differences, and no others: meta, published, and
 // cvss.vector and cvss.source null in lists (they come with getDetail), and
 // epss.percentile rounded to the four decimals the file holds. Every other
 // field and the order of every list is compared as it stands.

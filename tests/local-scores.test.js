@@ -196,9 +196,9 @@ test('rankRows is a function of its own: priority, then likelihood, then id', ()
   );
 });
 
-// Task 78: the order inside P2. leadsRow holds the same rule as leadsP2 in
+// the order inside P2. leadsRow holds the same rule as leadsP2 in
 // site/logic.js, on a decoded row, at the priority of the request's limits.
-test('leadsRow holds the rule of task 78 on the decoded row', () => {
+test('leadsRow holds the rule on the decoded row', () => {
   const rows = [
     // P2, both CISA answers known, neither worked out: a lead
     { year: 2026, number: 100, priority: 2, cvss10: 70, cvssVersion: 31, epss100000: 15000, percentile10000: 5000, flags: FLAGS.AUTOMATABLE | FLAGS.IMPACT_TOTAL },
@@ -407,8 +407,8 @@ test('the facts are null for rejected and unknown, and the weakness comes from t
   assert.equal(answer.results[2].facts, null);
 });
 
-test('the public exploit bit reads as a fact, alone and with others (task 69)', () => {
-  assert.equal(FLAGS.EXPLOIT, 512, 'the bit the task names');
+test('the public exploit bit reads as a fact, alone and with others', () => {
+  assert.equal(FLAGS.EXPLOIT, 512, 'the public exploit bit');
   const rows = [
     // the bit alone, on a P2 row: severe, not likely
     { year: 2026, number: 1, priority: 2, cvss10: 65, cvssVersion: 31, epss100000: 508, percentile10000: 100, flags: FLAGS.EXPLOIT },
@@ -431,13 +431,13 @@ test('the public exploit bit reads as a fact, alone and with others (task 69)', 
   assert.equal(answer.results[1].facts.exploit, true);
   assert.equal(answer.results[2].facts.exploit, null);
   assert.equal(answer.results[3].facts, null, 'a rejected row keeps no facts');
-  assert.equal(Object.keys(answer.results[0].facts).at(-1), 'exploit', 'the last key, as the task says');
+  assert.equal(Object.keys(answer.results[0].facts).at(-1), 'exploit', 'the last key');
   // estimated never names the exploit
   assert.ok(!answer.results[0].facts.estimated.includes('exploit'));
   assert.ok(!answer.results[1].facts.estimated.includes('exploit'));
 });
 
-test('the bit changes no order and no count (task 69)', () => {
+test('the bit changes no order and no count', () => {
   const base = [
     { year: 2026, number: 1, priority: 2, cvss10: 65, cvssVersion: 31, epss100000: 508, percentile10000: 100, flags: 0 },
     { year: 2026, number: 2, priority: 0, cvss10: 98, cvssVersion: 31, epss100000: NO_EPSS, percentile10000: NO_PERCENTILE, flags: FLAGS.KEV },

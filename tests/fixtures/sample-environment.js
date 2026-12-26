@@ -1,4 +1,4 @@
-// The sample environment of the task, built once as a fixture: internet
+// The sample environment, built once as a fixture: internet
 // uses load balancer, confluence, jenkins, postgres; load balancer uses
 // nginx; nginx uses wordpress, tomcat, gitlab; wordpress uses php, mysql;
 // tomcat uses log4j, postgres, redis; gitlab uses postgres, redis;
@@ -55,8 +55,8 @@ export function buildSample() {
 
 /**
  * A hand-made finding with every field set, so a test changes only what it
- * cares about. The shape is the one of task 18b, plus the public exploit of
- * task 69: kev, sighted, automatable, impact, estimated, network, weakness,
+ * cares about. The shape holds every field of a finding: kev, sighted,
+ * automatable, impact, estimated, network, weakness,
  * account, exploit, epss. The defaults are a whole finding with nothing
  * estimated and the exploit unknown.
  */

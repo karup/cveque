@@ -62,7 +62,7 @@ const ENTRY_NOSCORE = {
 };
 
 async function fixture({ pokeExploit = false } = {}) {
-  // pokeExploit stands the public-exploit bit (task 69) on the KEV row
+  // pokeExploit stands the public-exploit bit on the KEV row
   const rows = ROWS.map((r) =>
     pokeExploit && r.number === 10000 ? { ...r, flags: r.flags | 512 } : r
   );
@@ -134,7 +134,7 @@ test('a single CVE answers as GET /cves/{id} as far as the files hold it', async
   });
 });
 
-test('the detail facts carry the public exploit as their last key (task 69)', async () => {
+test('the detail facts carry the public exploit as their last key', async () => {
   const { files, index, table, weakness } = await fixture({ pokeExploit: true });
   // the row with the bit: facts.exploit true, the last key
   const detail = await getDetails(files, index, table, 'CVE-2026-10000', { facts: true, weakness });

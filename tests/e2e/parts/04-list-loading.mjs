@@ -5,7 +5,7 @@ import { sleep, waitFor } from '../helpers.mjs';
 
 export default async function ({ open, check, servers, ports }) {
   {
-    // 13. the one load of the visit (task 55), on the slow mock. The page is
+    // 13. the one load of the visit, on the slow mock. The page is
     // watched from the first document, because the load runs inside the time
     // the page takes to open: the sampler below records the bar, the words of
     // the date slot and the rect of the headline, and changes only.

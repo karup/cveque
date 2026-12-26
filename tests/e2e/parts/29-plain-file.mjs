@@ -1,4 +1,4 @@
-// Part 29: task 61: a file without IDs, a package list, and the note that belongs to the last change only.
+// Part 29: a file without IDs, a package list, and the note that belongs to the last change only.
 // estimate: 18 seconds (the runner runs the longest parts first)
 
 import { writeFileSync, mkdtempSync } from 'node:fs';

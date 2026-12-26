@@ -1,4 +1,4 @@
-// Part 25: task 48, 48-10 and 48-11: forty systems, the cut names, the card and the dock, and the line under the switch of the drawing.
+// Part 25: the checks 48-10 and 48-11: forty systems, the cut names, the card and the dock, and the line under the switch of the drawing.
 // estimate: 20 seconds (the runner runs the longest parts first)
 
 import { sleep, waitFor } from '../helpers.mjs';

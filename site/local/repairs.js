@@ -1,5 +1,5 @@
-// The update advice of the library (service.py, task 57 and the review rules
-// of task 63): the candidates, the difference-array count of the repairs, the
+// The update advice of the library (service.py and its review rules):
+// the candidates, the difference-array count of the repairs, the
 // re-judged search for the best, the walk up the version line and the
 // leave-the-line step, ported function by function.
 

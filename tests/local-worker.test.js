@@ -464,7 +464,7 @@ test('getDetail opens one CVE and leaves modified out', async () => {
   assert.equal(detail.cvss.vector, 'CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H');
   assert.equal(detail.cvss.source, 'nvd@nist.gov');
   assert.equal('modified' in detail, false, 'the files do not hold modified');
-  // the facts ride along (task 69): the panel reads the "Public exploit"
+  // the facts ride along: the panel reads the "Public exploit"
   // fact from them; this row has no bit, so the fact is null, never false
   assert.equal(detail.facts.exploit, null);
   // the thresholds work the priority out, as in a list
@@ -673,7 +673,7 @@ test('no request holds a CVE, a product, a version, a search text or a count', a
   }
 });
 
-// --- the progress of the loads (task 55) -----------------------------------
+// --- the progress of the loads ---------------------------------------------
 //
 // The worker adds up the files it loads at this moment and tells the sum at
 // most every 100 ms, and one null when nothing loads any more, also after an

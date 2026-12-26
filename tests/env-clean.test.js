@@ -66,7 +66,7 @@ test('every state has its own true text, and none says "nothing urgent"', () => 
   assert.equal(tileStateText(okInfo, { ...okCounts, p1plus: 2, total: 2 }), '2 to fix first');
   assert.equal(tileStateText(okInfo, { ...okCounts, total: 220, p2: 220 }), '220 to look at');
   assert.equal(tileStateText(okInfo, { ...okCounts, unsure: 3 }), '3 to check by hand');
-  // a P1+ to check by hand is named as the attacked CVEs it is (task 60)
+  // a P1+ to check by hand is named as the attacked CVEs it is
   assert.equal(
     tileStateText(okInfo, { ...okCounts, unsure: 3, handP1plus: 3 }),
     '3 attacked CVEs to check by hand'

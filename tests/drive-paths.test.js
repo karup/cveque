@@ -1,4 +1,4 @@
-// No local path of our machines stands in the repo (task 8): a drive path in
+// No local path stands in the repo: a drive path in
 // a comment or a document names where a person works, and it means nothing to
 // anyone else. The walk looks for drive paths in every text file of the repo
 // (.git and node_modules aside, and the packed or picture files that are not

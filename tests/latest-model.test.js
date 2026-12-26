@@ -59,7 +59,7 @@ test('the hash carries the view and the period, and falls back quietly', () => {
   // the fix queue is gone: an old #queue bookmark opens Your environment
   assert.deepEqual(parseHash('#queue'), { view: 'environment' });
   assert.deepEqual(parseHash('#list'), { view: 'list' });
-  // the how page (task 79): its own view, and nothing after the word matters
+  // the how page: its own view, and nothing after the word matters
   assert.deepEqual(parseHash('#how'), { view: 'how' });
   assert.deepEqual(parseHash('#how/anything'), { view: 'how' });
   assert.equal(latestHash('rank', 'month'), '#latest/rank/month');
@@ -198,7 +198,7 @@ test('a row in words: the can null shows nothing in its place', () => {
   assert.equal(unscored.whyText.includes('severity not rated yet.'), true);
 });
 
-test('a row carries the public exploit as a fact, and only as one (task 69)', () => {
+test('a row carries the public exploit as a fact, and only as one', () => {
   assert.equal(rowModel(row({ exploit: true })).exploit, true);
   // missing in old files, or null: false, and the label function decides
   // where the label stands from there

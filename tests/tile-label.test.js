@@ -1,6 +1,6 @@
 // The name under a tile in the drawing is cut at 14 characters, so no name
 // lies over another when the drawing holds forty systems; the whole name goes
-// with the card and the title. Task 48, point 10.
+// with the card and the title.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { tileLabel } from '../site/env-page/tiles.js';

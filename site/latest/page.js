@@ -41,8 +41,9 @@ const $ = (id) => document.getElementById(id);
  * when it changes and renders the view. env is the environment page, for the
  * product logos, the line icons; search(text) gives the suggestions of the
  * field. onChoose(option) joins one suggestion, onChooseMany(hits, misses)
- * joins a typed list of products in one step (task 71). notMine is the list of
- * task 72: the rows of the products it holds are out of the tiles, the counts,
+ * joins a typed list of products in one step. notMine is the list of the
+ * products a person does not have: the rows of those products are out of the
+ * tiles, the counts,
  * the list and the exports, and the line under the list heading says how many
  * and offers them back.
  */
@@ -73,7 +74,7 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
   const plot = createPlot($('latest-c'), $('latest-labels'));
   const rowByCve = new Map();
 
-  // The rows the list counts and draws (task 72): the rows of the answer with
+  // The rows the list counts and draws: the rows of the answer with
   // the products the person does not have taken out. The big number of all new
   // CVEs and the cloud of points stay: the data does not say whose they are.
   function shownRowsOf(d) {
@@ -148,7 +149,7 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
         hideSuggest();
       }
     });
-    // the empty field opens the common stacks on focus (task 71)
+    // the empty field opens the common stacks on focus
     $('latest-q').addEventListener('focus', () => {
       if (!$('latest-q').value.trim()) {
         clearTimeout(suggestTimer);
@@ -431,7 +432,7 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
       return Promise.resolve();
     }
     // an empty field opens the common stacks; while a list of products is
-    // typed, the list offers for the last part (task 71)
+    // typed, the list offers for the last part
     const query = lastProductPart(raw).trim();
     if (!query && raw.trim()) {
       hideSuggest();
@@ -451,7 +452,7 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
         renderSuggest();
         // nothing found says so, while typing as much as on the Enter; the
         // empty field leaves its note alone, so the hint of "Show mine"
-        // (task 71) stands beside the stacks it opened
+        // stands beside the stacks it opened
         if (!suggestions.length) {
           if (query) showNote('Nothing found for ' + query + '.');
           else showNote('');
@@ -484,7 +485,7 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
     if (suggestPromise) await suggestPromise;
     const text = $('latest-q').value;
     const trimmed = text.trim();
-    // a list of products (task 71): no CVE IDs and 2 to 20 parts; each part
+    // a list of products: no CVE IDs and 2 to 20 parts; each part
     // takes the first hit the field takes today for that word, and all hits
     // are added in one step with one Undo
     if (!extractCves(text).length) {
@@ -514,7 +515,7 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
       return;
     }
     // an empty field is not silence: it says what the field takes, and opens
-    // the common stacks to choose from (task 71)
+    // the common stacks to choose from
     const ask = 'Choose a stack, type a product, paste CVE IDs or drop a file.';
     showNote(ask);
     if (onSay) onSay(ask);
@@ -523,7 +524,7 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
     $('latest-q').focus();
   }
 
-  // The parts of a typed list (task 71): each takes the first hit the field
+  // The parts of a typed list: each takes the first hit the field
   // takes today for that word; the hits go to the environment in one step,
   // with one Undo, and the parts without a hit are named in its sentence. No
   // hit at all says today's note, with all the parts in it.
@@ -613,7 +614,7 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
     product.className = 'lt-product';
     product.textContent = model.name;
     nm.append(id, product, tag);
-    // the quiet "Public exploit" label (task 69), beside the priority; on a
+    // the quiet "Public exploit" label, beside the priority; on a
     // P1+ row the attacked word stands alone
     const exploit = exploitTag(model.exploit, model.priority);
     if (exploit) nm.append(exploit);
@@ -691,7 +692,7 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
     });
     when.append(select);
     h1.append(when, document.createElement('br'), document.createElement('em'));
-    // the red number counts the rows that are shown (task 72): the products
+    // the red number counts the rows that are shown: the products
     // the person does not have are out of it, the big number of the headline
     // stays as it was when nothing is hidden
     const all = rowsOf(data);
@@ -731,7 +732,7 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
 
   // The rows the list holds now: the whole ranked list, or what the picture
   // shows, or the chosen place. The list and the click of the picture read it.
-  // The rows of the hidden products are out of it (task 72).
+  // The rows of the hidden products are out of it.
   function currentFiltered() {
     const all = shownRowsOf(data);
     // the levels view: the pressed tile narrows the list, else the whole list
@@ -909,7 +910,7 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
     if (isLevels) {
       box.hidden = true;
       if (data) {
-        // the picture is built from the rows that are shown (task 72): no tile
+        // the picture is built from the rows that are shown: no tile
         // for a way or place left without a CVE
         levelsData = buildLevels(shownRowsOf(data));
         // a pressed tile the new period does not hold is let go
@@ -1204,7 +1205,7 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
     foot.className = 'layout-foot';
     // the count of the rows that are shown, as the list beside it counts them
     const few = shownRowsOf(data).length;
-    // task 61: a lock file or an SBOM is refused, so the foot does not offer
+    // a lock file or an SBOM is refused, so the foot does not offer
     // one; it says where the libraries really come from and what shows which
     // of them are yours
     foot.append(
@@ -1244,7 +1245,7 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
 
   // The first rows of the world, for a view that has no systems yet: the same
   // rows as here, most urgent first, in any list element. The rows of the
-  // hidden products are out (task 72); the number of the rows that stand comes
+  // hidden products are out; the number of the rows that stand comes
   // back, for the count of the list that holds them.
   function fillWorld(host, answer, n) {
     const all = shownRowsOf(answer);
@@ -1264,7 +1265,7 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
     // the layouts arrive with the environment, after the first page has
     // already drawn its tabs: this re-draws them when they land
     refresh,
-    // the list of task 72 changed: draw everything again from the rows that
+    // the list changed: draw everything again from the rows that
     // are shown, wherever the view stands
     redraw: () => render(),
     // the raw rows of the current period, for the toast that counts a hide

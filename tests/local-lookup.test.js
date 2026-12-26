@@ -565,7 +565,7 @@ test('a cut or odd product file gives an error, never a wrong or empty list', as
   }
 });
 
-// The joined products of task 63: the widening, the capped `see`, the group
+// The joined products: the widening, the capped `see`, the group
 // names that are never unknown, and the malformed file. The widen cases of
 // cases.json run over the fixture; the answers run over hand-made sets.
 

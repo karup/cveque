@@ -33,7 +33,7 @@ export default async function ({ open, check, servers, ports }) {
       const retryShown = await errPage.ev(`!document.querySelector('#banner-retry').hidden`);
       check('error state shows a banner', bannerText.startsWith('The data files could not be loaded'), bannerText);
       check('error state offers Retry', retryShown);
-      // task 55: a failed load leaves no line: the bar went away at once
+      // a failed load leaves no line: the bar went away at once
       const errBar = await errPage.ev(`(() => {
         const bar = document.querySelector('.cpv-loadbar');
         return bar ? bar.hidden : 'gone';

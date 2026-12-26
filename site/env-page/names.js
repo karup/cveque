@@ -1,5 +1,5 @@
 // The names as people write them, and the "also …" note of a joined product
-// search hit (task 64). Pure: no DOM, no fetch. The page's add fields and the
+// search hit. Pure: no DOM, no fetch. The page's add fields and the
 // first page name a product through prettyName, so every field reads the same.
 
 // Words a plain capital letter gets wrong, as their makers write them.
@@ -33,8 +33,8 @@ const ID_PART_RE = /^[a-z0-9][a-z0-9_.+/-]*$/;
 /**
  * Whether a vendor/product pair is only the two halves of a product id: both
  * sides present and both written the way the data writes an id. Such a row has
- * no name of its own, and says the name the search writes for the id (task
- * 73); a name the data gives in words stays as it is.
+ * no name of its own, and says the name the search writes for the id;
+ * a name the data gives in words stays as it is.
  */
 export function fromIds(vendor, product) {
   return (
@@ -48,8 +48,8 @@ export function fromIds(vendor, product) {
 }
 
 /**
- * The name a product known only by its id gets, as the search writes it (task
- * 73): the product on its own when it begins with the vendor's name ("linux"
+ * The name a product known only by its id gets, as the search writes it:
+ * the product on its own when it begins with the vendor's name ("linux"
  * and "linux_kernel" read "Linux Kernel", never "linux linux kernel"), and the
  * vendor in brackets when it does not ("gnu" and "glibc" read "Glibc (GNU)").
  * One function for the search and for every row that has only ids, so a
@@ -75,7 +75,7 @@ export function rowProductName(vendor, product) {
 }
 
 /**
- * The product of a system on the drawing, for the list of task 72 and for its
+ * The product of a system on the drawing, for the list and for its
  * button: the ids it runs (its own, else the cpe list of its kind from the
  * knowledge) and the name the environment data writes for them, or the last
  * part of the id as people write it. null when the system runs no product at

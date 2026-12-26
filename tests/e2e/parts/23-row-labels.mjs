@@ -1,4 +1,4 @@
-// Part 23: the CVEs of the environment by name, and the task 69 labels in the three row places of the environment.
+// Part 23: the CVEs of the environment by name, and the labels in the three row places of the environment.
 // estimate: 22 seconds (the runner runs the longest parts first)
 
 import { sleep, waitFor } from '../helpers.mjs';
@@ -71,7 +71,7 @@ export default async function ({ open, check, servers, ports }) {
   }
 
   {
-    // task 69: the environment's three row places carry the label, over the
+    // the environment's three row places carry the label, over the
     // example: the list beside the drawing, the card's CVE rows and the Lists
     // form. The Confluence P2 (CVE-2023-22522) carries it; an attacked row
     // carries none, the attacked word stands alone.
@@ -94,7 +94,7 @@ export default async function ({ open, check, servers, ports }) {
 
       // 1. the list beside the drawing: it holds the urgent CVEs while there
       // are any. The example carries a linux system, so the year's P1 exploit
-      // (CVE-2026-43284, Linux Kernel, task 70) stands here and carries the
+      // (CVE-2026-43284, Linux Kernel) stands here and carries the
       // label; the attacked (P1+) rows carry none. The P2 counter brings the
       // Confluence P2 with its label
       await waitFor(x69, `document.querySelectorAll('.map-first-row').length > 0`, 9000);

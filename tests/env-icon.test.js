@@ -41,7 +41,7 @@ test('an unknown kind falls back to a box, not letters', () => {
   assert.equal(k, 'box');
 });
 
-test('a built-in member name is no logo, it is the plain box (task 62)', () => {
+test('a built-in member name is no logo, it is the plain box', () => {
   // "constructor", "toString" and the rest are members of Object, so a bare
   // PRODUCT_LOGOS[kind] would find one and try to draw it. The lookup is a
   // hasOwn now: these kinds are unknown kinds, and get the plain box.
@@ -52,7 +52,7 @@ test('a built-in member name is no logo, it is the plain box (task 62)', () => {
   assert.equal(iconKindFor('nginx', new Map()), 'logo');
 });
 
-test('logoForName finds no logo through a built-in member (task 62)', () => {
+test('logoForName finds no logo through a built-in member', () => {
   const evil = logoForName(
     [{ id: 'constructor', name: 'Constructor Thing', cpe: [] }],
     'Constructor Thing'
@@ -89,7 +89,7 @@ test('a logo keeps 4.5 against the panel, darkened on light, lightened on dark',
   assert.equal(logoFill('ffffff', true), '#ffffff');
 });
 
-test('signFor gives the not-rated rows the sign of their counter, never the hand (task 74)', () => {
+test('signFor gives the not-rated rows the sign of their counter, never the hand', () => {
   // Each priority carries its own sign. A CVE the data has not rated wears the
   // hollow sign of the "not rated yet" counter, never the dashed circle of
   // "check by hand", so the two are told apart in the environment's lists.
@@ -103,7 +103,7 @@ test('signFor gives the not-rated rows the sign of their counter, never the hand
   assert.equal(signFor(undefined), 'hand');
 });
 
-test('the hollow sign takes the colour of the text, never a fixed ink (task 74)', async () => {
+test('the hollow sign takes the colour of the text, never a fixed ink', async () => {
   // glyph() draws with document.createElementNS; a small shim holds the pure
   // rule here: the "hand" sign's stroke is currentColor, so a pressed counter,
   // whose background is the ink, never hides it, in light and in dark. The

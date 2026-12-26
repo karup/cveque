@@ -1,4 +1,4 @@
-// The table as text, for "Copy as text" (task 62). Every cell goes through
+// The table as text, for "Copy as text". Every cell goes through
 // the one guard of the CSV cell (site/logic.js), and tabs and line breaks
 // inside a cell become a space, so the text stays one row per line and a
 // pasted cell cannot start a formula. Pure: no DOM.

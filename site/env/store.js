@@ -32,10 +32,10 @@ function answerKey(products, version) {
  * What a change did, from the state before and after: how many findings can
  * wait longer (later), how many got more urgent (sooner), how many are gone,
  * how many are new and how many moved from the sure findings to "check by
- * hand" (toHand). The words count CVEs once, as the line and the counters do
- * (task 73): a CVE on two systems stands once, by its most urgent row. A CVE
+ * hand" (toHand). The words count CVEs once, as the line and the counters do:
+ * a CVE on two systems stands once, by its most urgent row. A CVE
  * that left the sure findings for "check by hand" is not gone: it still
- * stands, and the line says "need a check by hand now" (task 60) - while it
+ * stands, and the line says "need a check by hand now" - while it
  * stands certain anywhere, it stays certain.
  */
 export function effect(before, after) {
@@ -89,7 +89,7 @@ export function effect(before, after) {
 
 // The rows of a list by CVE: one row per CVE, the most urgent of them (the
 // priority leads, then the shorter deadline). Every number a person sees
-// counts a CVE once (task 73), by this row; the lists keep one row per system.
+// counts a CVE once, by this row; the lists keep one row per system.
 function byCve(findings) {
   const map = new Map();
   for (const row of findings || []) {
@@ -107,7 +107,7 @@ function byCve(findings) {
 
 // A finding with everything unknown, the way a "facts: null" answer or a
 // maybe entry without a result is judged: the front end fills nothing but
-// the names of what is unknown, as the task asks.
+// the names of what is unknown.
 function unknownFinding(system, cve, result) {
   return {
     system,
@@ -120,7 +120,7 @@ function unknownFinding(system, cve, result) {
     network: null,
     weakness: null,
     account: null,
-    // the public exploit of task 69: unknown here, and never in estimated
+    // the public exploit: unknown here, and never in estimated
     exploit: null,
     epss: result && result.epss ? result.epss.score : null,
   };
@@ -143,7 +143,7 @@ function findingOf(system, cve, result) {
     network: facts.network,
     weakness: facts.weakness,
     account: null,
-    // carried through to the row (task 69): true or null, and estimated never
+    // carried through to the row: true or null, and estimated never
     // names it; the label is the only thing that reads it
     exploit: facts.exploit === true ? true : null,
     epss: result.epss ? result.epss.score : null,
@@ -221,7 +221,7 @@ export function createStore({
     }
     try {
       // the knowledge is passed when it is loaded, so a saved drawing with an
-      // unknown kind opens with a note (task 62)
+      // unknown kind opens with a note
       const loaded = fromFile(raw, state.knowledge);
       state.drawing = loaded.drawing;
       state.notes = loaded.notes;
@@ -343,7 +343,7 @@ export function createStore({
   }
 
   function summarize(info, findings, unsure, notAffected) {
-    // Every number a person sees counts a CVE once (task 73): the certain ones
+    // Every number a person sees counts a CVE once: the certain ones
     // by their most urgent row, and the ones to check by hand only when no
     // system holds them as certain - a CVE certain in one system and to check
     // in another counts as certain only. The lists keep one row per system.
@@ -352,7 +352,7 @@ export function createStore({
     // the sure rows do not already hold
     const handByCve = byCve(unsure.filter((row) => !sureByCve.has(row.cve)));
     // The ones to check by hand, by priority, and how many systems carry a
-    // P1+ or P1 to check (task 60).
+    // P1+ or P1 to check.
     const hand = { p1plus: 0, p1: 0, rest: 0, systems: 0 };
     const handUrgent = new Set();
     for (const row of unsure) {
@@ -374,7 +374,7 @@ export function createStore({
       daysNull: 0,
       triage: 0,
       // the number of the "check by hand" counter: the CVEs to check once,
-      // never the rows of the list beside them (task 73)
+      // never the rows of the list beside them
       unsure: handByCve.size,
       hand,
       estimated: 0,
@@ -383,7 +383,7 @@ export function createStore({
       systems: { waiting: 0, ok: 0, no_product: 0, unknown_product: 0, too_many: 0, failed: 0 },
       // The count of the line and of the counters: a CVE on two systems stands
       // once here, as the counters count it, so the number in the line and the
-      // sum of the counters are the same (task 73). The triage and estimated
+      // sum of the counters are the same. The triage and estimated
       // counts stand beside them and are not numbers a person reads; they
       // count the rows as they always did.
       cves: sureByCve.size,

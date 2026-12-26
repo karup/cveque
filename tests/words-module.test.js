@@ -1,6 +1,6 @@
 // The words that more than one view uses, from site/words.js. The reason of a
-// row (task 46) lived in the queue's model and moved here when the fix queue
-// went away (task 65): the compare and the environment read it from this
+// row lived in the queue's model and moved here when the fix queue
+// went away: the compare and the environment read it from this
 // file. The offline line of the same module keeps its pin in
 // local-worker.test.js, with the one sentence of a failed load.
 import test from 'node:test';

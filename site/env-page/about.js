@@ -15,7 +15,7 @@ const DUE = { 3: 'within 3 days', 14: 'within 14 days', 60: 'within two months' 
 // What each doubt of a maybe finding says, in words. The "update" doubt is
 // about the exact update or patch level the CVE names, which the version you
 // run may or may not carry: "A later update may fix it" was wrong for someone
-// who runs the old one (task 60).
+// who runs the old one.
 export const WHY_WORDS = {
   platform: 'Applies only together with other software',
   update: 'Depends on the exact update or patch level',
@@ -76,7 +76,7 @@ export function openWorldCve(panel, t, opts = {}) {
 /**
  * Open a CVE of the reader's own systems. `row` is a finding of the store,
  * certain or to check by hand; opts: {lineIcons}, {actions}, {hideOwn} the
- * action of task 72: "I don't have PHP" takes the system off the drawing and
+ * action: "I don't have PHP" takes the system off the drawing and
  * puts its product on the list, when the page gives the function.
  */
 export function openOwnCve(panel, state, row, opts = {}) {
@@ -116,7 +116,7 @@ export function openOwnCve(panel, state, row, opts = {}) {
   if (row.estimated && row.estimated.length) {
     parts.push(partLine('Worked out instead of known', row.estimated.map((e) => ESTIMATED_WORDS[e] || e).join(', ') + '.'));
   }
-  // "I don't have PHP" of task 72: the system leaves the drawing and its
+  // "I don't have PHP": the system leaves the drawing and its
   // product goes on the list. The focus is read before the drawing changes and
   // the lists redraw, so it lands on the next row of the list.
   const actions = (opts.actions || []).slice();

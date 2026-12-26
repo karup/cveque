@@ -241,7 +241,7 @@ test('every module in site/ calls only names it declares, imports or globals', (
   assert.deepEqual(bad, [], 'called but not declared, imported or global: ' + bad.join(', '));
 });
 
-test('the scan finds a called name with no import, the mistake of task 45', () => {
+test('the scan finds a called name with no import', () => {
   const code = stripLiterals(
     "import { glyph } from './dom.js';\n" +
       "export function renderNote() {\n" +

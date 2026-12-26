@@ -22,7 +22,7 @@ export function findChrome() {
   // The Chrome of the machine: the standard places of Windows, built from the
   // program folders the system names (so a Chrome that is not on C: is found
   // too), then the Chrome of the user, then the usual places of macOS and
-  // Linux. No path of one machine stands in the repo (task 62).
+  // Linux. No path of one machine stands in the repo.
   const chromeUnder = (root) =>
     root ? path.join(root, 'Google', 'Chrome', 'Application', 'chrome.exe') : null;
   const candidates = [
@@ -203,7 +203,7 @@ export async function open(url, { w = 1360, h = 1000, dark = false } = {}) {
       return typeof value === 'number' ? value : 0;
     },
     shot: async (file, full) => {
-      // .webp files come out smaller, which keeps docs/screens/ lean
+      // .webp files come out smaller, which keeps the screenshots lean
       const webp = file.endsWith('.webp');
       const res = await send('Page.captureScreenshot', {
         format: webp ? 'webp' : 'png',

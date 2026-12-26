@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { findingsTable, deadlineReason, certainText, FINDINGS_HEADER } from '../site/export.js';
 
-// Task 61, finding 4: the CSV of Compare contradicted the one of the
+// the CSV of Compare contradicted the one of the
 // environment: every row said "Reachable: No" and "not reachable from the
 // internet", and "Priority general" and "Reason" were empty, because the
 // compare built its export from its own display rows and not from the
@@ -152,7 +152,7 @@ test('the deadline reason and the certain text are read from the finding', () =>
   assert.equal(certainText(null), 'Yes');
 });
 
-// Task 64: the two columns at the end carry the own CVEs of the advised
+// the two columns at the end carry the own CVEs of the advised
 // version, and are empty when there is no update or no own count.
 test('the CSV carries the own CVEs of the advised version at the end', () => {
   const st = state0();

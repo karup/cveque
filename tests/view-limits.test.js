@@ -1,4 +1,4 @@
-// The limits of a view and the limits of the person (task 62): the pure
+// The limits of a view and the limits of the person: the pure
 // parts of site/view-limits.js, which site/app.js uses for the line "This
 // view uses its own limits", the question before replacing, and the comparison
 // that decides whether a view changes the limits.

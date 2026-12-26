@@ -48,7 +48,7 @@ export function tileStateText(info, counts) {
   if (isClean(info, c)) return CLEAN_TEXT;
   const urgent = (c.p1plus || 0) + (c.p1 || 0);
   if (urgent) return urgent + ' to fix first';
-  // a P1+ to check by hand is as urgent as it looks: the tile says it (task 60)
+  // a P1+ to check by hand is as urgent as it looks: the tile says it
   if (c.handP1plus) {
     return c.handP1plus + ' attacked CVE' + (c.handP1plus === 1 ? '' : 's') + ' to check by hand';
   }

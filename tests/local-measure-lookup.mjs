@@ -1,4 +1,4 @@
-// The lookup measurements the task asks for, on the real export, in node:
+// The lookup measurements, on the real export, in node:
 // Tomcat 9.0.80, Chrome 114.0.5735.110, linux:linux_kernel 5.15 and the 13
 // systems of the mock example at once; the time of the first answer (cold for
 // its product files) and of the second (the files are kept, so only the

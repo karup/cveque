@@ -126,7 +126,7 @@ test('the source a chip adds carries the data, the name or the label', () => {
   assert.deepEqual(last, { kind: 'box', name: 'zz', products: null, version: null });
   // an option without data still gives a box and its label
   assert.deepEqual(chipSource({ label: 'Something' }), { kind: 'box', name: 'Something', products: null, version: null });
-  // a version the option brings (task 73) travels with the chip
+  // a version the option brings travels with the chip
   const withVersion = { value: 'x', label: 'X 1.2.3', data: { kind: 'box', name: 'X', products: ['x:x'], version: '1.2.3' } };
   assert.deepEqual(chipSource(withVersion), { kind: 'box', name: 'X', products: ['x:x'], version: '1.2.3' });
 });

@@ -22,7 +22,7 @@ test('the old name lives only in the credit line and in the code that reads old 
     const text = fs.readFileSync(file, 'utf8');
     text.split(/\r?\n/).forEach((line, i) => {
       if (!OLD.test(line)) return;
-      // the credit line, the credit sentence of the how page (task 79), and
+      // the credit line, the credit sentence of the how page, and
       // the code that still reads the old saved keys
       const allowed =
         line.includes('Built on') ||

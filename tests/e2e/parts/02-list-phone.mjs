@@ -9,7 +9,7 @@ export default async function ({ open, check, servers, ports }) {
     const phone = await open(servers.main + '/?sample&theme=light#list', { w: 360, h: 800 });
     try {
       await waitFor(phone, `document.querySelectorAll('#table-body tr.row').length > 0`);
-      // task 69: the label stands in the phone form of the table too, and the
+      // the label stands in the phone form of the table too, and the
       // row wraps instead of pushing the page sideways
       const phone69 = await phone.ev(`(() => {
         const r = [...document.querySelectorAll('#table-body tr.row')].find((x) => x.querySelector('.c-id').firstChild.textContent === 'CVE-2022-0001');
@@ -87,7 +87,7 @@ export default async function ({ open, check, servers, ports }) {
         oneRow(at390) && even(at390) && at390.every((b) => !b.over),
         JSON.stringify(at390)
       );
-      // task 69: at 390 px the page holds its width with the labels in the table
+      // at 390 px the page holds its width with the labels in the table
       const scroll390 = await expPhone.ev(`document.documentElement.scrollWidth - window.innerWidth`);
       check('no sideways scroll at 390', scroll390 <= 0, String(scroll390));
       // 15-1: the terms list is one column on a phone

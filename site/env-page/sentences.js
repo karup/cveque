@@ -7,7 +7,7 @@
 import { fmtInt, plural } from './dom.js';
 
 /**
- * The headline from the numbers, as a person would say it (task 60), in this
+ * The headline from the numbers, as a person would say it, in this
  * order: the certain P1+ or P1 ("Fix 14 first, then 25 more"); else the P1+
  * to check by hand ("Check 3 attacked CVEs by hand"); else the P1 to check
  * ("Check 5 urgent CVEs by hand"); else the quiet "Nothing urgent." with the
@@ -72,8 +72,8 @@ export function numbersHeadline(sum) {
  * The parts of the effect sentence, what the last change did: the priority
  * drops and rises, the deadlines that grew or shrank, the CVEs gone and new,
  * and the CVEs that need a check by hand now. A CVE that left the sure
- * findings for the hand is not gone; it is told as what it is now (task 60).
- * The verb follows the number: "1 CVE is gone", "2 CVEs are gone" (task 61).
+ * findings for the hand is not gone; it is told as what it is now.
+ * The verb follows the number: "1 CVE is gone", "2 CVEs are gone".
  */
 export function effectParts(eff) {
   const parts = [];
@@ -107,7 +107,7 @@ export function effectParts(eff) {
  * is judged; while everything is "check by hand" the zero would read as
  * nothing there, so the line says the number to check and, when a version is
  * missing, says so: "274 CVEs to check, version missing." The count is of
- * the CVEs, each once, as the counters count it (task 73), so the number here
+ * the CVEs, each once, as the counters count it, so the number here
  * and the sum of the counters are the same.
  */
 export function checkLine(sum, missingVersion) {
@@ -179,12 +179,12 @@ export function uncheckedLine(summary) {
  */
 export function effectTail(text, parts, opts = {}) {
   if (!text) return '';
-  // a change that brings a starting drawing (a common stack, task 71): the
+  // a change that brings a starting drawing (a common stack): the
   // sentence says what to do next, whatever the lookup did before
   if (opts.guide) return ' ' + text + '. Remove what you do not have and give the versions.';
   const moved = parts && parts.length;
-  // a text that already ends a sentence (the named parts without a hit of
-  // task 71) gets no second period, and the tail stands as a sentence after
+  // a text that already ends a sentence (the named parts without a hit) gets
+  // no second period, and the tail stands as a sentence after
   const stop = text.endsWith('.') ? '' : '.';
   if (opts.addClause > 0) {
     if (opts.addClause === 1) return ' ' + text + stop + ' Give its version to see if its 1 CVE applies.';

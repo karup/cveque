@@ -159,7 +159,7 @@ export function logoForName(products, name) {
   for (const product of products) {
     if (!product || !product.id) continue;
     // hasOwn, so a product id of "constructor" or "toString" finds no logo
-    // through a built-in member (task 62)
+    // through a built-in member
     const logo = Object.hasOwn(PRODUCT_LOGOS, product.id) ? PRODUCT_LOGOS[product.id] : null;
     if (!logo) continue;
     if (String(product.name || '').trim().toLowerCase() === q) return logo;

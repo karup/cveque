@@ -1,11 +1,11 @@
-// Part 20: task 46: the first system opens its card, the keyboard in the drawing, the sentences of the effect line, Save beside Open, and the words of the screen reader.
+// Part 20: the first system opens its card, the keyboard in the drawing, the sentences of the effect line, Save beside Open, and the words of the screen reader.
 // estimate: 26 seconds (the runner runs the longest parts first)
 
 import { sleep, waitFor } from '../helpers.mjs';
 
 export default async function ({ open, check, servers, ports }) {
   {
-    // 20. Task 46: the first system opens its card, the keyboard in the
+    // 20. the first system opens its card, the keyboard in the
     // drawing, the sentences of the effect line, Save beside Open, the words
     // of the screen reader, and the three leftovers of the repairs.
     const t46 = await open(servers.main + '/?theme=light#environment', { w: 1440, h: 1000 });
@@ -15,7 +15,7 @@ export default async function ({ open, check, servers, ports }) {
       // with the focus in its Version field
       await t46.ev(`document.getElementById('empty-q').focus()`);
       await t46.ev(`(() => { const i = document.getElementById('empty-q'); i.value = 'tomcat'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
-      // the typed list leads with the exact product (the stacks of task 71
+      // the typed list leads with the exact product (the stacks
       // stand after it), and Enter takes the highlighted first option
       await waitFor(t46, `(() => {
         const box = document.getElementById('empty-listbox');
@@ -113,7 +113,7 @@ export default async function ({ open, check, servers, ports }) {
       await sleep(800);
       const addLine = await s46.ev(`document.getElementById('env-effect-text').textContent`);
       check('an added firewall without a product keeps the CVEs of the world for it', /attacked now\..*Firewall added\./.test(addLine) && !/No CVE moved/.test(addLine), addLine);
-      // task 70: "Could be yours" carries the label too. The year's exploit
+      // "Could be yours" carries the label too. The year's exploit
       // entries are not edge rows (one is a server, one a language), so the
       // firewall's could list, which holds the year's edge rows, labels no row,
       // and every attacked row carries no label. The rows stand in the card of
@@ -182,7 +182,7 @@ export default async function ({ open, check, servers, ports }) {
       await v46.ev(`document.querySelector('.env-head-acts [data-env-action="save"]').click()`);
       await sleep(300);
       const toast1 = await v46.ev(`(() => { const t = document.getElementById('cpv-toast'); return t ? { hidden: t.hidden, text: t.textContent } : null; })()`);
-      // task 61: the environment's Save saves the environment, not the view
+      // the environment's Save saves the environment, not the view
       check('the save shows its confirmation where one looks', !!toast1 && !toast1.hidden && /environment was saved/.test(toast1.text), JSON.stringify(toast1));
       await v46.ev(`(() => { navigator.clipboard.writeText = (t) => { window.__clip = t; return Promise.resolve(); }; })()`);
       await v46.ev(`document.getElementById('export-btn').click()`);

@@ -33,7 +33,7 @@ test('the second answer never shortens "later than X" to X', () => {
   assert.equal(otherText({ version: '9.1.0', later_than: false }), '', 'no counts, nothing to say');
 });
 
-// Task 64: the quiet second sentence about the advised version's own CVEs.
+// the quiet second sentence about the advised version's own CVEs.
 test('ownText counts the CVEs the advised version has of its own', () => {
   assert.equal(ownText({ own: 0 }), 'It has no known CVEs.');
   assert.equal(ownText({ own: 1 }), 'It has 1 known CVE of its own.');

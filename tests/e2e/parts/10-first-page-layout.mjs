@@ -5,7 +5,7 @@ import { sleep, waitFor } from '../helpers.mjs';
 
 export default async function ({ open, check, servers, ports }) {
   {
-    // task 70: the label is proven on the year, where P1 rows can carry it. The
+    // the label is proven on the year, where P1 rows can carry it. The
     // ranked week above holds P1+ only, and its one exploit is a P1+, so the
     // label stands on no week row; the year holds P1 too. The year opens on its
     // own page so the week checks above keep their hash and Back. The year holds

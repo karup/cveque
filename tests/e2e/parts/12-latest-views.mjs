@@ -150,7 +150,7 @@ export default async function ({ open, check, servers, ports }) {
         return em.top - when.top >= 20;
       })()`);
       check('the headline keeps its break on the phone', lvHead === true);
-      // task 70: the layout list carries the label too. The week holds two
+      // the layout list carries the label too. The week holds two
       // edge rows, both P1+, and its one exploit entry (CVE-2022-0342) is a
       // P1+, so the place carries the label on no row, and the page holds its
       // width

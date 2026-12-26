@@ -39,8 +39,8 @@ export function offeredAxes(findings, axes) {
 }
 
 // The ticks of one axis between its min and max, with their places on the
-// axis, so the page can put the words where the value falls: the steps the
-// task names. The scores in 0 to 10 by twos, the likelihood in 1%, 10% and
+// axis, so the page can put the words where the value falls: the steps of
+// each axis. The scores in 0 to 10 by twos, the likelihood in 1%, 10% and
 // 50%, the priorities P1+ to P4, the deadline in its four steps, the dates in
 // years when the span is wide and in months when it is narrow, and the counts
 // in whole steps of 1, 2 or 5.
@@ -184,13 +184,13 @@ export function comparePoints(findings, xId, yId, axes) {
     // the two text lines of the row, carried through to the list
     can: f.can || '',
     reason: f.reason || '',
-    // the rows to check by hand, drawn hollow (task 60)
+    // the rows to check by hand, drawn hollow
     hand: !!f.hand,
     // a row of the world that could be about a system without a product
     could: !!f.could,
-    // the public exploit of task 69: carried to the row's label, never drawn
+    // the public exploit: carried to the row's label, never drawn
     exploit: !!f.exploit,
-    // the order inside P2 (task 78): carried to the row's label, never drawn
+    // the order inside P2: carried to the row's label, never drawn
     leads: !!f.leads,
     x: axisValue(xAxis, f.result, f.extra),
     y: axisValue(yAxis, f.result, f.extra),
@@ -248,7 +248,7 @@ export function headlineParts(findings, xAxis, yAxis, filter) {
   if (!n) return { quiet: chosen ? 'No ' + chosen + ' CVEs to compare.' : 'No CVEs to compare.', answer: '' };
   const subject = n === 1 ? (chosen ? '1 ' + chosen + ' CVE' : '1 CVE') : n + (chosen ? ' ' + chosen + ' CVEs' : ' CVEs');
   // The headline counts the certain ones: a CVE to check by hand is drawn
-  // and listed, but it does not stand out as a certainty (task 60).
+  // and listed, but it does not stand out as a certainty.
   const stand = rows.filter((f) => !f.hand && (f.priority === 'P1+' || f.priority === 'P1')).length;
   const isDefault = !!xAxis && xAxis.id === 'epss' && !!yAxis && yAxis.id === 'cvss';
   if (isDefault && !chosen && stand > 0) {

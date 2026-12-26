@@ -106,7 +106,7 @@ export function hideText(name) {
   return text.length > HIDE_BUTTON_MAX ? "I don't have this" : text;
 }
 
-// The sentence of a hide (task 72): the product, how many CVEs went with it
+// The sentence of a hide: the product, how many CVEs went with it
 // and how many of them were attacked. Pure.
 export function hiddenSentence(name, n, attacked) {
   return (

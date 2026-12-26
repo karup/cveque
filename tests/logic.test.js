@@ -328,9 +328,9 @@ test('another column breaks its ties by the default order', () => {
   );
 });
 
-// Task 78: the order inside P2. The rule is the one pure leadsP2; these tests
+// the order inside P2. The rule is the one pure leadsP2; these tests
 // hold every combination of it and the order the list gives.
-test('leadsP2 holds the rule of task 78, every combination', () => {
+test('leadsP2 holds the rule, every combination', () => {
   const facts = (over) => ({ automatable: false, impact: 'partial', estimated: [], ...over });
   // the P2 row with both CISA answers known and neither worked out leads
   assert.equal(leadsP2({ priority: 'P2', facts: facts({ automatable: true, impact: 'total' }) }), true);
@@ -393,7 +393,7 @@ test('fmtInt adds thousands separators', () => {
 });
 
 test('findMalformed reports broken-looking ids and leaves ordinary words alone', () => {
-  // "CVE 2021 44228" is an id since task 61 (a space stands for the dash),
+  // "CVE 2021 44228" is an id (a space stands for the dash),
   // so it leaves the list of the broken ones
   assert.deepEqual(
     findMalformed(
@@ -433,7 +433,7 @@ test('malformed candidates survive a chunk boundary with the carry trick', () =>
 
 test('malformedInChunk carries across a slice boundary', () => {
   // a candidate at the chunk end is held back, and the carry completes it;
-  // "CVE 2014 0160" would be an id since task 61, so the broken one here is
+  // "CVE 2014 0160" would be an id, so the broken one here is
   // a short year split across the boundary
   const first = 'x'.repeat(70) + ' CVE-21-12';
   const a = malformedInChunk('', first, { final: false });
@@ -497,7 +497,7 @@ test('vendorCell styles vendor and product from their own fields', () => {
 
 test('vendorCell says the one name of a row that has only a product id', () => {
   // the product begins with the vendor's name: the product on its own, never
-  // the raw id twice (task 73)
+  // the raw id twice
   assert.deepEqual(vendorCell({ vendor: 'linux', product: 'linux_kernel', status: 'ok' }), [
     { text: 'Linux Kernel', sub: false },
   ]);
@@ -517,7 +517,7 @@ test('vendorCell says the one name of a row that has only a product id', () => {
 });
 
 test('versionWord finds the version at the end of a field text', () => {
-  // the version in one text (task 73): the last word reads as a version and
+  // the version in one text: the last word reads as a version and
   // something stands before it
   assert.deepEqual(versionWord('linux kernel 6.12.100'), { word: '6.12.100', rest: 'linux kernel' });
   assert.deepEqual(versionWord('nginx 1.25.3'), { word: '1.25.3', rest: 'nginx' });
@@ -535,7 +535,7 @@ test('versionWord finds the version at the end of a field text', () => {
 });
 
 test('loneDigitTail finds the single digit at the end of a field text', () => {
-  // task 74: "log4j 2" ends in a lone digit, which is no version (versionWord
+  // "log4j 2" ends in a lone digit, which is no version (versionWord
   // wants a separator or two or more digits) and no part of a product name, so
   // the search offers the hits of the text without it. The tail is that digit
   // and the text before it.
@@ -560,7 +560,7 @@ test('loneDigitTail finds the single digit at the end of a field text', () => {
 });
 
 test('priorityText says "Not rated yet" on the screen and keeps the rest', () => {
-  // task 74: the inner value stays "Unscored" in the data, the exports and the
+  // the inner value stays "Unscored" in the data, the exports and the
   // group filters, but the screen says "Not rated yet". Every other priority
   // stands as it is, and so does a row with no priority at all.
   assert.equal(priorityText('Unscored'), 'Not rated yet');
@@ -639,7 +639,7 @@ test('filterResults by priorities and text', () => {
 });
 
 test('filterResults finds the not-rated rows by the search text "unscored"', () => {
-  // task 74: the screen says "Not rated yet" but the inner value stays
+  // the screen says "Not rated yet" but the inner value stays
   // "Unscored", and the priority is now part of the search, so the search text
   // "unscored" still finds the CVEs the data has not rated. A priority is
   // searchable by its own word too.

@@ -1,4 +1,4 @@
-// Part 34: task 74: the six small repairs in "Your environment", checked in
+// Part 34: the six small repairs in "Your environment", checked in
 // the browser with a real mouse press: the pressed counter narrows the open
 // card and the Lists form (1), every sign stands out in a pressed counter in
 // light and in dark (2), no counter label is cut on a phone (3), the screen
@@ -261,7 +261,7 @@ export default async function ({ open, check, servers, ports }) {
   {
     // --- point 2: every sign stands out in a pressed counter, light and dark --
     // The signs keep their colour when a counter is pressed, and the hollow
-    // sign of "not rated yet" takes the colour of the text (task 74), so none
+    // sign of "not rated yet" takes the colour of the text, so none
     // stands ink on ink. The mock set rates every CVE, so its example holds
     // every counter but "not rated yet"; the unit test holds the hollow sign's
     // own rule, and the real data was checked by hand in the browser.

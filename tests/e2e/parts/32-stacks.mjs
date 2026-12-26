@@ -1,10 +1,10 @@
-// Part 32: task 71: "Show mine" offers common stacks: the hero keeps its place, the seven stacks join and leave by mouse and by keyboard, a typed list joins in one step, and the phone shows the sentence.
+// Part 32: "Show mine" offers common stacks: the hero keeps its place, the seven stacks join and leave by mouse and by keyboard, a typed list joins in one step, and the phone shows the sentence.
 // estimate: 24 seconds (the runner runs the longest parts first)
 
 import { sleep, waitFor } from '../helpers.mjs';
 
 export default async function ({ open, check, servers, ports }) {
-  // --- task 71: "Show mine" offers common stacks --------------------------
+  // --- "Show mine" offers common stacks -----------------------------------
   // The hero keeps its place when the hint opens (part 1), the seven stacks
   // join and leave by mouse and by keyboard (part 2), a typed list of
   // products joins in one step and names its parts without a hit (part 3),
@@ -317,7 +317,7 @@ export default async function ({ open, check, servers, ports }) {
   {
     // Part 4: at 390 px the list is not cut by the edge and scrolls in itself,
     // and the first screen of the environment shows the sentence and the way
-    // to the CVEs. The picture is kept for the report.
+    // to the CVEs.
     const pg71p = await open(servers.main + '/?theme=light#environment', { w: 390, h: 844 });
     try {
       await waitFor(pg71p, `!document.getElementById('env-empty').hidden`);
@@ -342,7 +342,6 @@ export default async function ({ open, check, servers, ports }) {
       await pressAt(pg71p, '#empty-listbox [role=option]', idx);
       const joined = await waitFor(pg71p, `!document.getElementById('env-work').hidden`);
       await sleep(500);
-      await pg71p.shot('task71-phone-390.webp');
       const first = await pg71p.ev(`(() => {
         const r = (s) => { const b = document.querySelector(s).getBoundingClientRect(); return { top: Math.round(b.top), bottom: Math.round(b.bottom) }; };
         return {

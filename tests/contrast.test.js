@@ -64,7 +64,7 @@ test('quadrant sublabels keep 4.5:1 on the tinted washes in both themes', () => 
   }
 });
 
-// Task 48, point 9: the priorities that carry meaning on their own, and the
+// the priorities that carry meaning on their own, and the
 // edge of the controls, keep 3:1 on the page and on white in the light theme;
 // the triage line, small and bold, keeps 4.5:1 in the dark theme.
 test('the light p1, p4 and edge keep 3:1 on the page and on white', () => {
@@ -87,7 +87,7 @@ test('the dark triage line keeps 4.5:1 on the page and on the panel', () => {
   assert.ok(contrast(triage, panel) >= 4.5, 'on panel: ' + contrast(triage, panel).toFixed(2) + ':1');
 });
 
-// Task 69: the "Public exploit" label wears the normal text colour, never
+// the "Public exploit" label wears the normal text colour, never
 // red (red is only for attacked), and keeps 4.5:1 on the page and on the
 // panel in both themes.
 test('the public exploit label keeps 4.5:1 in both themes', () => {

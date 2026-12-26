@@ -154,7 +154,7 @@ function makeApi({ failRefs = new Set(), hangRefs = new Set(), tooManyRefs = new
             if (cve.maybe) {
               maybe.push({ cve: cve.cve, why: cve.maybe, fixed_in: null });
               // the maybe ones are named too, so they carry a result like
-              // the affected ones (task 60), unless the table does not know
+              // the affected ones, unless the table does not know
               // the CVE at all
               if (!noResultCves.has(cve.cve) && !seen.has(cve.cve)) {
                 seen.add(cve.cve);
@@ -527,7 +527,6 @@ test('findings come from facts through judge, and a maybe is sure:false with its
 test('a maybe with a result keeps its priority, its facts and its deadline', async () => {
   // the real lookup answers every named CVE, the maybe ones too; an attacked
   // maybe shows its real priority and its deadline, and is never silent
-  // (task 60)
   const api = makeApi();
   const real = api.lookup;
   api.lookup = async (systems, options) => {
@@ -606,7 +605,7 @@ test('the ones to check by hand come most urgent first, each with its why', asyn
     for (const sys of answer.systems) {
       for (const m of sys.maybe) {
         // the first maybe is attacked, the second is not: the order must
-        // follow the priority, as the findings do (task 60)
+        // follow the priority, as the findings do
         const attacked = m.cve === 'CVE-2024-0011';
         answer.results.push({
           cve: m.cve,
@@ -690,7 +689,7 @@ test('one CVE on two systems counts once, as the line and the counters do', asyn
   await clock.flush();
   const sum = store.state.summary;
   // both nginx systems share the same two CVEs: four findings, but every
-  // number a person sees counts a CVE once (task 73), so the line and the
+  // number a person sees counts a CVE once, so the line and the
   // counters say two, while the lists keep the four rows.
   assert.ok(sum.days3 + sum.days14 + sum.days60 + sum.daysNull >= 2);
   assert.equal(sum.cves, 2);
@@ -699,7 +698,7 @@ test('one CVE on two systems counts once, as the line and the counters do', asyn
 
 test('the counters add up to the number in the sentence, and the hand stands beside them', async () => {
   // the CVE the table does not know stays a finding without a result, so it
-  // is rated by nothing: the "not rated yet" counter (task 73)
+  // is rated by nothing: the "not rated yet" counter
   const withoutResult = (api) => {
     const real = api.lookup;
     api.lookup = async (systems, options) => {
@@ -711,7 +710,7 @@ test('the counters add up to the number in the sentence, and the hand stands bes
   };
   // one drawing: nginx alone, with that CVE beside the attacked one. "not
   // rated yet" and P1+ stand beside each other, and together they are the
-  // number in the sentence (task 73).
+  // number in the sentence.
   const one = makeStore({ api: withoutResult(makeApi()) });
   await one.store.start();
   const d1 = withNginx(one.store, '1.25.3');
@@ -745,7 +744,7 @@ test('the counters add up to the number in the sentence, and the hand stands bes
 test('a CVE certain in one system and to check in another counts as certain only', async () => {
   // two tomcats: the CVE the first one runs certain (an attacked result the
   // test lends it) and the second one runs as a maybe. It stands in P1+ once,
-  // and the hand counts the other maybe only (task 73).
+  // and the hand counts the other maybe only.
   const api = makeApi();
   const real = api.lookup;
   api.lookup = async (systems, options) => {
@@ -847,7 +846,7 @@ test('a CVE that moves to check by hand is not gone', () => {
   assert.equal(e.gone, 0, 'it is not gone');
   assert.equal(e.toHand, 1, 'it needs a check by hand now');
   // still sure on another system: the CVE stands certain, and nothing moves
-  // (task 73: a CVE certain in one system and to check in another counts as
+  // (a CVE certain in one system and to check in another counts as
   // certain only)
   const other = { system: 'b', cve: 'CVE-2024-5', days: 3, priority: 'P1' };
   e = effect({ findings: [sure, other] }, { findings: [other], unsure: [hand] });
@@ -909,7 +908,7 @@ test('effect counts lowered and later separately', () => {
 });
 
 test('effect counts a CVE once, as the counters do', () => {
-  // the same CVE on two systems is one CVE, in the counters and here (task 73)
+  // the same CVE on two systems is one CVE, in the counters and here
   const onA = { system: 'a', cve: 'CVE-2024-9', days: 3, priority: 'P1' };
   const onB = { system: 'b', cve: 'CVE-2024-9', days: 3, priority: 'P1' };
   let e = effect({ findings: [] }, { findings: [onA, onB] });

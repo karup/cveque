@@ -471,7 +471,7 @@ test('readCompose keeps two versions of a distribution apart', () => {
   assert.deepEqual(alpine.map((s) => s.version), ['3.19', '3.20']);
 });
 
-test('the saved environment name carries the local day (task 61)', () => {
+test('the saved environment name carries the local day', () => {
   // the same local-evening date as the view name test: the UTC date can be
   // the next day, and the name carries the reader's own day
   const evening = new Date(2026, 11, 22, 23, 30);
@@ -479,7 +479,7 @@ test('the saved environment name carries the local day (task 61)', () => {
   assert.equal(environmentFileName(new Date(2026, 0, 5, 8, 0)), 'cveque-environment-2026-01-05.json');
 });
 
-// --- task 62: the findings of the independent security review ------------
+// --- the findings of the independent security review ---------------------
 
 test('a compose line of a million spaces or hash marks is read in one walk', () => {
   // The old regex tried a match at every position of the line, so a line of
@@ -516,7 +516,7 @@ test('a # inside quotes is part of the value, a # after them is a comment', () =
   assert.ok(web3);
 });
 
-test('a saved drawing takes only safe ids and kinds (task 62)', () => {
+test('a saved drawing takes only safe ids and kinds', () => {
   // a built-in member name is plain text now: it passes the character set
   const builtins = file([
     { id: 'constructor', kind: 'toString', name: 'x', version: null, uses: [] },
@@ -547,7 +547,7 @@ test('a saved drawing takes only safe ids and kinds (task 62)', () => {
   assert.throws(() => fromFile(proto), /no valid id/);
 });
 
-test('a drawing with an unknown kind opens with a note (task 62)', () => {
+test('a drawing with an unknown kind opens with a note', () => {
   const text = file([
     { id: 't1', kind: 'mystery', name: 'Thing', version: null, uses: [] },
     { id: 't2', kind: 'nginx', name: 'Web', version: null, uses: [] },

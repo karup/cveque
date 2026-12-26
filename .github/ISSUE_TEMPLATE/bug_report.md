@@ -20,4 +20,4 @@ A sentence or two.
 
 - Browser and version:
 - OS:
-- With mock data (`npm run dev`) or with the real API:
+- With mock data (`npm run dev`) or with the real data:

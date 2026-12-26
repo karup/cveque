@@ -1,6 +1,6 @@
 // The search of the product names: the order of the library, so the product
 // people mean stands before the hundred that only hold the word. The joined
-// groups of task 63: the names of one `same` group are one hit.
+// groups: the names of one `same` group are one hit.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

@@ -1,11 +1,11 @@
-// Part 26: task 54: the search of the drawing finds every product, by Enter, by drag, and on the phone.
+// Part 26: the search of the drawing finds every product, by Enter, by drag, and on the phone.
 // estimate: 20 seconds (the runner runs the longest parts first)
 
 import { sleep, waitFor } from '../helpers.mjs';
 
 export default async function ({ open, check, servers, ports }) {
   {
-    // --- task 54: the search of the drawing finds every product -------------
+    // --- the search of the drawing finds every product -----------------------
     // 54-1: a product of the data only (moodle): Enter waits for the answer
     // and adds its first chip with its products, the stored drawing holds
     // them, the line counts its CVE, and the field is empty and holds the
@@ -113,7 +113,7 @@ export default async function ({ open, check, servers, ports }) {
       // title and the name a reader gets, the last chip last, and the status
       // line says how many were found (once per answer, not on every key).
       // The label is the one name the search writes for a product known by
-      // its id (task 73): the product begins with the vendor's name, so the
+      // its id: the product begins with the vendor's name, so the
       // chip says "Moodle", never the raw id twice.
       await t54.ev(`(() => { const i = document.querySelector('.dock-q'); i.focus(); i.value = 'moodle'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
       const moodleChip = await waitFor(

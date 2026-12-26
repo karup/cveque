@@ -1,4 +1,4 @@
-// Part 21: task 48, points 1 to 4, and the one headline style, 48-5: the titles, the period as a link, the plot click, the key, and the flat cards of every view.
+// Part 21: the checks 48-1 to 48-5: the titles, the period as a link, the plot click, the key, and the flat cards of every view.
 // estimate: 24 seconds (the runner runs the longest parts first)
 
 import { readFileSync } from 'node:fs';
@@ -7,7 +7,7 @@ import { sleep, waitFor, REPO } from '../helpers.mjs';
 
 export default async function ({ open, check, servers, ports }) {
   {
-    // --- task 48, points 1 to 4: the page says what it is, the period is a
+    // --- the page says what it is, the period is a
     // link, the plot answers a click, and the key names its two lines --------
     const frac48 = (v) => v - Math.floor(v);
     const rnd48 = (i) => frac48(Math.sin(i * 127.1) * 43758.5453);
@@ -33,7 +33,7 @@ export default async function ({ open, check, servers, ports }) {
         const got = await t48.ev(`document.title`);
         check('the view has its own title at ' + hash, got === want, got);
       }
-      // the fix queue is gone (task 65): an old #queue bookmark opens Your
+      // the fix queue is gone: an old #queue bookmark opens Your
       // environment, with its title
       await t48.ev(`window.location.hash = '#queue'`);
       await sleep(250);
@@ -119,7 +119,7 @@ export default async function ({ open, check, servers, ports }) {
       );
       await t48.ev(`document.querySelector('.cp-close').click()`);
       // 48-3b: "Show mine" with an empty field says what to type, and opens
-      // the common stacks (task 71)
+      // the common stacks
       await t48.ev(`(() => { const i = document.getElementById('latest-q'); i.value = ''; i.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#latest-form button[type=submit]').click(); })()`);
       await sleep(250);
       const note48 = await t48.ev(`(() => { const n = document.getElementById('latest-note'); return { hidden: n.hidden, text: n.textContent }; })()`);
@@ -168,7 +168,6 @@ export default async function ({ open, check, servers, ports }) {
   }
 
   {
-    // --- task 48, points 5 to 8 ---------------------------------------------
     // 48-5: one headline style in every view, and white flat cards at 14 px
     const cards5 = (page, sels) =>
       page.ev(

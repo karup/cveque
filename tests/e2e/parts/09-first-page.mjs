@@ -37,7 +37,7 @@ export default async function ({ open, check, servers, ports }) {
         (await lp.ev(`document.querySelectorAll('#latest-rows .lt-row').length`)) === 8 &&
           (await lp.ev(`[...document.querySelectorAll('#latest-rows button')].some((b) => /Show all 37/.test(b.textContent))`))
       );
-      // task 70: the week holds P1+ only, and its one exploit entry is a P1+,
+      // the week holds P1+ only, and its one exploit entry is a P1+,
       // so the ranked week list carries the label on no row; the attacked word
       // stands alone. The label itself is proven on the year, in its own check.
       await lp.ev(`[...document.querySelectorAll('#latest-rows button')].find((b) => /Show all 37/.test(b.textContent)).click()`);

@@ -128,7 +128,7 @@ test('dev server blocks path traversal, plain and encoded, slashes and all', asy
       '/%5c..%5cdev.mjs',
       '/site/../../dev.mjs',
       // the drive path payload, built at runtime so no drive path of any
-      // machine stands in the repo (task 62): the same ask, word for word
+      // machine stands in the repo: the same ask, word for word
       '/C:' + '/Windows/win.ini',
       '/%00/dev.mjs',
     ];

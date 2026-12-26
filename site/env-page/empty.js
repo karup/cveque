@@ -10,7 +10,7 @@ export function createEmpty(ctx) {
   const $ = (id) => document.getElementById(id);
 
   // The one field: a product search that adds the first system. The empty
-  // field opens the common stacks (task 71), so minChars is 0 and a focus on
+  // field opens the common stacks, so minChars is 0 and a focus on
   // an empty field asks for them; picking a stack adds the whole stack.
   const combo = createCombobox({
     input: $('empty-q'),
@@ -36,7 +36,7 @@ export function createEmpty(ctx) {
 
   // Without systems the page still says which CVEs matter: the ones to fix
   // first in the world this week, the same rows as the first page. The rows of
-  // the products the person does not have are out (task 72), and the count
+  // the products the person does not have are out, and the count
   // counts the rows that stand. The list is drawn again when the list of the
   // hidden products changes (a hide, a Show, a Show all, an Undo, another
   // tab), and not on every render.

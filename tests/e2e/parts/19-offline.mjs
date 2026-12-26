@@ -1,4 +1,4 @@
-// Part 19: no connection, 19-4, the wrong file, 19-5, and the leftovers of task 46 without a connection, 20-7. The two offline parts start their own error server.
+// Part 19: no connection (19-4), the wrong file (19-5), and the leftovers of part 20 without a connection. The two offline parts start their own error server.
 // estimate: 22 seconds (the runner runs the longest parts first)
 
 import { writeFileSync, mkdtempSync } from 'node:fs';
