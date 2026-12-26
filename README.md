@@ -5,6 +5,8 @@ likelihood (EPSS) and severity (CVSS), and tells you which ones concern the
 systems you run. It is a static page: your browser works everything out from
 public data files, and what you type stays there.
 
+**Use it: <https://karup.github.io/cveque/>**, with new data once a day.
+
 - **Latest**: the newest CVEs. The first page is the levels view, how the CVEs
   get in and what they hit; beside it the ranked list, and tabs for the dot
   chart (Ranked), a SaaS, an app, the dependencies and a company.
@@ -26,7 +28,9 @@ Your list, your systems and your searches stay in this browser. The page only
 loads public data files. The host of the page can see which of 256 product
 files and which blocks of 1,000 CVEs a browser loads. That hints at what
 someone looks at; the list, the versions and the searches never reach it. A
-public host should keep no access log for `/data/p/` and `/data/c/`. The
+public host should keep no access log for `/data/p/` and `/data/c/`; GitHub,
+which hosts the public site, does log visitors' addresses. Run your own copy
+(see Setup) if that matters to you. The
 footer says the first sentence, from one constant (`site/privacy.js`). The
 drawing stays in `localStorage` (`cveque-environment`), with your two
 limits (`cveque-thresholds`) and how the drawing is shown (`cveque-env-form`,
@@ -104,6 +108,20 @@ packed (measured with gzip over `scores.bin`, `names.bin`, `names.txt`,
 `weakness.bin` and `kev.json`); unpacked, those five files are 14,754,380
 bytes (about 14.1 MiB) in the full set (451,456 CVEs).
 
+### The public site
+
+`.github/workflows/site.yml` builds <https://karup.github.io/cveque/> once a
+day: it downloads the public data with the library, writes the files, puts
+them beside the page (`tools/build-site.mjs`) and checks the finished folder
+with the page's own code. A run that fails publishes nothing; the last good
+site stays, and the page says so when its data is older than 48 hours. A
+change to the page goes online with the next run, or at once with "Run
+workflow" on the Actions tab. GitHub switches a daily run off after 60 days
+without a change in the repository; the same tab switches it on again.
+
+GitHub Pages sends no headers of ours: the content policy stands in
+`index.html`, but another site could show this page in a frame.
+
 ## Tests
 
     node --test tests/    unit tests, no browser needed
@@ -135,6 +153,7 @@ run only the parts whose name holds it (`node tests/e2e/run.mjs stacks`), and
     site/privacy.js    the one privacy sentence of the footer
     dev.mjs            dev server: static site/, /data/ from the packed set
                        or CVEQUE_EXPORT, strict CSP
+    tools/             build-site.mjs, the folder of the public site
     mock/              the small real set (data.json.gz) and the files the
                        tests read
     tests/             unit tests (node --test) and the e2e run (Chrome, CDP)

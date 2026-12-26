@@ -247,7 +247,12 @@ export function createDataFiles({
     checkNotAborted(signal);
     let res;
     try {
-      res = await fetchImpl(url, { method: 'GET', signal });
+      // The index keeps its name when the set changes, so the browser asks for
+      // it each time; the old one from its cache would name files that are
+      // gone. Every other name carries the hash of its content.
+      const ask = { method: 'GET', signal };
+      if (name === 'index.json') ask.cache = 'no-cache';
+      res = await fetchImpl(url, ask);
     } catch (err) {
       if (err && err.name === 'AbortError') throw err;
       fail(ERROR_CODES.NETWORK, 'Could not reach the data server.');

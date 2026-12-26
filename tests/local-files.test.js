@@ -73,6 +73,38 @@ test('every request is a GET of index.json or a name from index.json', async () 
   }
 });
 
+test('the index is asked for afresh, the hashed names may come from the cache', async () => {
+  const asked = [];
+  const reader = createDataFiles({
+    baseUrl: BASE,
+    fetch: async (url, options) => {
+      asked.push([url.slice(BASE.length), options.cache]);
+      return new Response(null, { status: 404 });
+    },
+  });
+  await assert.rejects(reader.loadIndex());
+  assert.deepEqual(asked, [['index.json', 'no-cache']]);
+  const set = JSON.stringify({
+    format: 2,
+    files: { 'kev.0123456789abcdef.json': { bytes: 1, sha256: '0'.repeat(64) } },
+    limits: { max_cves: 10 },
+    defaults: { cvss_threshold: 6, epss_threshold: 0.2, cvss_version: 3 },
+  });
+  const second = [];
+  const other = createDataFiles({
+    baseUrl: BASE,
+    fetch: async (url, options) => {
+      second.push([url.slice(BASE.length), options.cache]);
+      return new Response(url.endsWith('index.json') ? set : 'x', { status: 200 });
+    },
+  });
+  await assert.rejects(other.getFile('kev.0123456789abcdef.json')); // the checksum is wrong
+  assert.deepEqual(second, [
+    ['index.json', 'no-cache'],
+    ['kev.0123456789abcdef.json', undefined],
+  ]);
+});
+
 test('a file with a wrong checksum is never used', async () => {
   const { scores, scoresName, server } = await fixtureSet();
   // the server hands over cut bytes of another file under the same name

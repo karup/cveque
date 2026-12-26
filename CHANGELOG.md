@@ -9,6 +9,14 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- The public site on GitHub Pages, built once a day (`.github/workflows/site.yml`, `tools/build-site.mjs`).
+  The packed data files go up under the plain names, 80 MB instead of 790 MB, and the finished folder must
+  answer a few questions before it goes online. The page now asks for `index.json` afresh each time, so a
+  copy in the browser's cache never names files of yesterday.
+
+- A field clicked before the data is there now opens the common stacks as soon as it comes; it used to stay shut
+  until the next click.
+
 - Task 79, "How this works, and what it cannot tell you": a page of its own at `#how`, static text that
   stands before any data is there. It says the order and its rule with the signs of every view, what the
   page does with your systems, what it cannot tell you, the look back over the 60 flaws CISA listed after

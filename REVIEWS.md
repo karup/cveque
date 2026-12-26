@@ -3,6 +3,28 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: the public site, built once a day, 2026-12-26
+
+`.github/workflows/site.yml` and `tools/build-site.mjs`. Product pass by the maintainer; security and code by an
+independent reviewer that read the change and the library, then a maintainer check of each finding and fix.
+
+| Seat | Severity | Finding | Result |
+|---|---|---|---|
+| Product | Medium | After the daily change a browser could keep the old `index.json` for ten minutes, name files that are gone, and show an error | Fixed: the page asks for the index afresh each time, held by a unit test |
+| Product | Low | The host sees visitors' addresses, and the README asked hosts for no log | Fixed: the README says that GitHub logs them, and names the own copy as the way out |
+| Security | Medium | A source that is down on a run without earlier data went online silently: CVEs would look harmless | Fixed: such a set is refused; a source that keeps its last good data is named in the log |
+| Security | Medium | A source cut short lowers priorities, and the library's guard needs an earlier day to compare with | Fixed: least counts for CVEs, EPSS and CISA's list, and an age limit for EPSS |
+| Security | Low | The build tool of Python came without a checksum | Fixed: the locked one is used |
+| Security | Low | The run uses the newest library, not a fixed version | Accepted: same owner; it holds no right to publish, the finished folder is checked first |
+| Security | Low | GitHub Pages sends no ban on framing | Accepted and named in the README: the page has no login and nothing to click that gives something away |
+| Code | Low | A refused set repeats each day when the smaller data is right | Accepted: the page says its data is old, the workflow says which caches to delete |
+| Code | Low | The good path of the check runs on real data only | Accepted: it runs in every build, before anything is published |
+
+The first automatic run on GitHub also showed three browser checks that read the counts after a fixed time and were
+too early on a slow machine. Seen again here with late answers, with seven more; all of them now wait for the counts.
+One more check failed under load and was right: a field clicked before the data was there never opened the common
+stacks. Fixed in the page: its search waits for the data.
+
 ## Unreleased: "How this works, and what it cannot tell you", task 79, 2026-12-25
 
 Task 79, the how page: `#how` opens one column of plain text, static and readable before any data is there: the
