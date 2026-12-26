@@ -9,7 +9,7 @@ import { createScene, springStep } from './scene.js';
 import { createTiles } from './tiles.js';
 import { createDock } from './dock.js';
 import { createDrag } from './drag.js';
-import { el, iconNode, glyph, ownSentence, fmtInt, exploitTag, leadsTag, signFor, countsOf, moreButton } from './dom.js';
+import { el, iconNode, glyph, ownSentence, fmtInt, exploitTag, leadsTag, signFor, countsOf, moreButton, lessButton } from './dom.js';
 import { pct } from '../latest/model.js';
 import { productsOf } from './could.js';
 import { sourceOf } from './options.js';
@@ -674,16 +674,25 @@ export function createMap(ctx) {
     const shown = all ? rows : rows.slice(0, FIRST_SHORT);
     list.style.setProperty('--rank-w', String(shown.length).length + 'ch');
     shown.forEach((row, i) => list.append(node(row, i + 1)));
-    box.append(list);
+    // the list and its button in a box of their own, so "Show less" floats
+    // over this list only
+    const wrap = el('div', 'map-first-wrap');
+    wrap.append(list);
+    box.append(wrap);
     if (rows.length > FIRST_SHORT) {
-      box.append(
-        moreButton(all ? 'Show less' : 'Show all ' + fmtInt(rows.length), 'more-' + key, () => {
-          if (all) shownAll.delete(key);
-          else shownAll.add(key);
-          again();
-          const next = document.querySelector('[data-focus-key="more-' + key + '"]');
-          if (next) next.focus({ preventScroll: true });
-        }, 'link')
+      const turn = () => {
+        if (all) shownAll.delete(key);
+        else shownAll.add(key);
+        again();
+        const next = document.querySelector('[data-focus-key="more-' + key + '"]');
+        if (!next) return;
+        // closed again: back to the head of the list, inside the card
+        const opened = next.closest('.map-first-wrap');
+        if (all && opened) opened.previousElementSibling.scrollIntoView({ block: 'nearest' });
+        next.focus({ preventScroll: true });
+      };
+      wrap.append(
+        all ? lessButton('more-' + key, turn) : moreButton('Show all ' + fmtInt(rows.length), 'more-' + key, turn, 'link')
       );
     }
   }

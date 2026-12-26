@@ -224,6 +224,27 @@ export function moreButton(text, focusKey, onMore, className) {
   return button;
 }
 
+// The way back from an opened list: "Show less", which floats at the bottom of
+// the window while the list is on screen and rests at its end (.list-less in
+// styles.css). It must be the last child of the box that holds the list alone.
+export function lessButton(focusKey, onLess) {
+  const wrap = el('div', 'list-less');
+  const button = moreButton('Show less', focusKey, onLess, null);
+  const arrow = el('span', null, '↑');
+  arrow.setAttribute('aria-hidden', 'true');
+  button.append(' ', arrow);
+  wrap.append(button);
+  return wrap;
+}
+
+// After "Show less" the page is thousands of pixels shorter: the head of the
+// list comes back into view when it was above it, and the cursor stands on the
+// button that opens the list again.
+export function backToHead(head, button) {
+  if (head && head.getBoundingClientRect().top < 0) head.scrollIntoView({ block: 'start' });
+  if (button) button.focus({ preventScroll: true });
+}
+
 // Which kind of icon a system gets: its filled logo, the role's or its own line
 // path, or a plain box. Never letters. The logo is looked up with hasOwn, so
 // a kind like "constructor" or "toString" is an unknown kind and gets the

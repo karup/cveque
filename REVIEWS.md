@@ -3,6 +3,17 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: "Show less" for opened lists, 2026-12-26
+
+Maintainer review from the three seats, tried on a phone width with real data (810 rows open).
+
+| Seat | Severity | Finding | Result |
+|---|---|---|---|
+| Product | High | A list of 3,245 CVEs opened at once and could not be closed (found by the owner on a phone) | Fixed: a hundred rows at a time, and "Show less" floats while the list is on screen |
+| Product | Low | An icon alone does not say what it does | Words with an arrow, 44 px high |
+| Code | Medium | The page gets thousands of pixels shorter when a list closes, and the reader would land somewhere else | Fixed: the head of the list comes into view and the cursor stands on the button that opens it again; held by browser checks at 390 and 1440 px |
+| Security | None | No new data, no new request, text only as text nodes | Checked |
+
 ## Unreleased: the public site, built once a day, 2026-12-26
 
 `.github/workflows/site.yml` and `tools/build-site.mjs`. Product pass by the maintainer; security and code by an

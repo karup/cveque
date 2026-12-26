@@ -10,7 +10,7 @@ import { createLevels } from './levels.js';
 import { buildLevels, filterItems } from './levels-model.js';
 import { createNotMineLine } from '../env/not-mine-line.js';
 import { optionRows } from '../env-page/combobox.js';
-import { rowIconNode, SVG_NS, exploitTag } from '../env-page/dom.js';
+import { rowIconNode, SVG_NS, exploitTag, lessButton, backToHead } from '../env-page/dom.js';
 import { logoForName } from '../env-page/icons.js';
 import {
   PERIODS,
@@ -31,6 +31,9 @@ import {
   tabName,
   defaultPeriod,
 } from './model.js';
+
+// The rows of the list before "Show all", and again after "Show less".
+const SHORT = 8;
 
 const $ = (id) => document.getElementById(id);
 
@@ -53,7 +56,7 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
   let period = 'week';
   let layoutId = 'levels';
   let place = null; // the pressed place: {line, cell}, or null
-  let shown = 8;
+  let shown = SHORT;
   let hot = null;
   let loading = false;
   let token = 0; // the answer of an old period never lands on a new one
@@ -287,7 +290,7 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
   // again (filter null) the list holds all.
   function onLevelsFilter(f) {
     levelsFilter = f || null;
-    shown = 8;
+    shown = SHORT;
     renderList();
   }
 
@@ -336,7 +339,7 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
     }
     data = answer;
     dataYear = newestYear(rowsOf(answer));
-    shown = 8;
+    shown = SHORT;
     render();
     if (onSuccess) onSuccess();
     if (onSay) {
@@ -837,6 +840,15 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
       rest.append(button);
       rows.append(rest);
     }
+    if (shown > SHORT && filtered.length > SHORT) {
+      rows.append(
+        lessButton('latest-less', () => {
+          shown = SHORT;
+          renderList();
+          backToHead($('latest-list-title'), rows.querySelector('.lt-rest button'));
+        })
+      );
+    }
     if (!filtered.length) {
       const quiet = document.createElement('p');
       quiet.className = 'lt-rest';
@@ -875,7 +887,7 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
       button.setAttribute('aria-pressed', String(id === layoutId));
       button.addEventListener('click', () => {
         place = null;
-        shown = 8;
+        shown = SHORT;
         pendingAsk = null;
         // a view opens on its own default period: the week for Ranked, the
         // year for the layouts, until someone chooses
@@ -1018,7 +1030,7 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
         }
         button.addEventListener('click', () => {
           place = place && place.line === li && place.cell === ci ? null : { line: li, cell: ci };
-          shown = 8;
+          shown = SHORT;
           render();
         });
         tier.append(cellBox);
@@ -1241,7 +1253,7 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
       return;
     }
     place = null;
-    shown = 8;
+    shown = SHORT;
     render();
   });
 

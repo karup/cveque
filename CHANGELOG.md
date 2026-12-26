@@ -14,6 +14,10 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   answer a few questions before it goes online. The page now asks for `index.json` afresh each time, so a
   copy in the browser's cache never names files of yesterday.
 
+- "Show less" in every list that opens: it floats at the bottom of the window while the opened list is on screen,
+  closes it with one press and leads back to its head. "Check by hand" and "Could be yours" open a hundred rows at
+  a time; they used to open thousands at once, with no way back.
+
 - A field clicked before the data is there now opens the common stacks as soon as it comes; it used to stay shut
   until the next click.
 

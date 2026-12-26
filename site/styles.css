@@ -482,6 +482,12 @@ body[data-view] header.bar{padding-inline:32px;width:100%;max-width:none}
   .counter{padding:.35rem .5rem;gap:.4rem}
 }
 .fix-more{border:0;background:none;color:var(--ink);font-weight:600;cursor:pointer;padding:.5rem .3rem;min-height:40px;text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--edge)}
+/* "Show less" of an opened list floats at the bottom of the window (or of the
+   card) while that list is on screen, and rests at the list's end. Only the
+   button takes the pointer, the rows beside it stay in reach. */
+.list-less{position:sticky;bottom:max(12px,env(safe-area-inset-bottom));z-index:5;display:flex;justify-content:center;padding-top:8px;pointer-events:none}
+.list-less button{pointer-events:auto;min-height:44px;padding:.4rem 1.1rem;border:1px solid var(--edge);border-radius:999px;background:var(--panel);color:var(--ink);font-weight:650;box-shadow:0 2px 4px rgb(28 35 51 / .12),0 8px 24px rgb(28 35 51 / .18);cursor:pointer}
+.fix-group,#latest-list-title,#fix-title{scroll-margin-top:12px}
 .fix-empty{color:var(--ink-2);padding:.5rem .25rem}
 .fix-hand .fix-head-name{color:var(--ink)}
 
@@ -625,7 +631,7 @@ body.no-motion .tile,body.no-motion .tile-sugg{animation:none}
 .map-card-could{margin-inline:-.5rem;border-top:1px solid var(--line);padding-top:.7rem}
 /* the sentence of a system without any of the pressed counter's CVEs */
 .map-card-none{margin:0;padding:0 .5rem .4rem;color:var(--ink-2);font-size:.9rem}
-.map-first-list+.map-first-head,.map-first .link+.map-first-head{margin-top:1rem;padding-top:.9rem;border-top:1px solid var(--line)}
+.map-first-wrap+.map-first-head{margin-top:1rem;padding-top:.9rem;border-top:1px solid var(--line)}
 .map-first .link,.map-card-could .link{margin:.4rem .5rem;min-height:40px}
 .map-card h2{margin:0;font-size:1.1rem}
 .map-card-line{margin:0;color:var(--ink-2);font-size:.9rem}

@@ -84,7 +84,7 @@ export default async function ({ open, check, servers, ports }) {
       // rows are on screen, then count them
       const p1plusN = await env.ev(`document.querySelector('[data-focus-key="filter-p1plus"] .counter-n').textContent`);
       for (let i = 0; i < 40; i++) {
-        const hasMore = await env.ev(`(() => { const b = document.querySelector('#fix-list .fix-more'); if (b) { b.click(); return true; } return false; })()`);
+        const hasMore = await env.ev(`(() => { const b = document.querySelector('#fix-list .fix-more:not([data-focus-key^="less-"])'); if (b) { b.click(); return true; } return false; })()`);
         if (!hasMore) break;
         await sleep(120);
       }

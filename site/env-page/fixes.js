@@ -3,16 +3,16 @@
 // flaws, the reachability once, and the deadline at the right. A CVE is one
 // line: its sign, the id, the reason that is special to it, and the priority.
 // Three CVEs show at first, then "Show N more"; five groups at first, then
-// "Show N more systems".
+// "Show N more systems". Every opened list has its way back, "Show less".
 //
 // "Check by hand" is a group of its own at the end: the maybe findings, most
 // urgent first, with their real priority, their doubt and their system's
-// name, ten rows at first, then "Show N more". They are never mixed into the
+// name, ten rows at first, then a hundred more at a time. They are never mixed into the
 // sure counts.
 //
 // A row opens its CVE in the panel of the page (site/cve-panel.js).
 
-import { el, glyph, iconNode, plural, ownSentence, exploitTag, leadsTag, fmtInt, signFor, moreButton } from './dom.js';
+import { el, glyph, iconNode, plural, ownSentence, exploitTag, leadsTag, fmtInt, signFor, moreButton, lessButton, backToHead } from './dom.js';
 import { priorityText } from '../logic.js';
 import { inOrder, reachOf } from '../env/brain.js';
 import { updateText, repairsText } from '../version-text.js';
@@ -25,9 +25,10 @@ import { createNotMineLine } from '../env/not-mine-line.js';
 // The priorities each counter stands for, as the data writes them.
 const FILTER_PRIORITY = { p1: 'P1', p2: 'P2', p3: 'P3', p4: 'P4' };
 
-// The rows of the "Check by hand" list at a time, then "Show N more", as the
-// sure groups do; a system can hold more than a thousand of them.
+// The rows of the "Check by hand" list at first, and what "Show N more" adds
+// at a time; a system can hold more than a thousand of them.
 const HAND_STEP = 10;
+const MORE_STEP = 100;
 
 // The sign of one priority, without a number (the row's id and reason carry
 // the rest of the line). A row the data has not rated wears the hollow sign of
@@ -57,8 +58,8 @@ export function createFixes(ctx) {
   const list = $('fix-list');
   const shownMore = new Set(); // system ids whose CVE list is fully shown
   let showAllGroups = false; // the five-groups-at-first switch
-  let couldShownAll = false; // the "Could be yours" list in full
-  let handShownAll = false; // the "Check by hand" list in full
+  let couldShown = HAND_STEP; // the rows of "Could be yours" on screen
+  let handShown = HAND_STEP; // the rows of "Check by hand" on screen
   let pendingFocus = null; // a focus key to put the cursor on after a render
 
   // The line inside the "Could be yours" group: the short form,
@@ -110,6 +111,14 @@ export function createFixes(ctx) {
           moreButton('Show ' + (systemIds.length - 5) + ' more systems', 'more-groups', () => {
             showAllGroups = true;
             ctx.render();
+          }, 'fix-more')
+        );
+      } else if (systemIds.length > 5) {
+        sections.push(
+          moreButton('Show fewer systems', 'less-groups', () => {
+            showAllGroups = false;
+            ctx.render();
+            backToHead($('fix-title'), list.querySelector('[data-focus-key="more-groups"]'));
           }, 'fix-more')
         );
       }
@@ -182,7 +191,22 @@ export function createFixes(ctx) {
         }, 'fix-more')
       );
     }
+    if (showAll && rows.length > 3) {
+      section.append(
+        lessButton('less-' + sysId, () => {
+          shownMore.delete(sysId);
+          collapsed('more-' + sysId);
+        })
+      );
+    }
     return section;
+  }
+
+  // A list was closed again: draw it short and go back to its head.
+  function collapsed(moreKey) {
+    ctx.render();
+    const button = list.querySelector('[data-focus-key="' + moreKey + '"]');
+    backToHead(button && button.closest('.fix-group'), button);
   }
 
   function handGroup(st, rows) {
@@ -204,16 +228,26 @@ export function createFixes(ctx) {
     section.append(head);
     const ul = el('ul', 'fix-cves');
     // the rows come in order, most urgent first (the store sorts them the
-    // same way as the findings); ten at a time, then "Show N more"
-    const shown = handShownAll ? rows : rows.slice(0, HAND_STEP);
+    // same way as the findings)
+    const shown = rows.slice(0, handShown);
     for (const row of shown) ul.append(cveRow(st, row, true));
     section.append(ul);
-    if (!handShownAll && rows.length > HAND_STEP) {
+    if (handShown < rows.length) {
+      const next = Math.min(MORE_STEP, rows.length - handShown);
       section.append(
-        moreButton('Show ' + (rows.length - HAND_STEP) + ' more', 'more-hand', () => {
-          handShownAll = true;
+        moreButton('Show ' + next + ' more', 'more-hand', () => {
+          pendingFocus = 'cve-' + rows[handShown].system + '-' + rows[handShown].cve;
+          handShown += MORE_STEP;
           ctx.render();
         }, 'fix-more')
+      );
+    }
+    if (handShown > HAND_STEP && rows.length > HAND_STEP) {
+      section.append(
+        lessButton('less-hand', () => {
+          handShown = HAND_STEP;
+          collapsed('more-hand');
+        })
       );
     }
     return section;
@@ -236,7 +270,7 @@ export function createFixes(ctx) {
       section.append(couldLine.node);
     }
     const ul = el('ul', 'fix-cves');
-    for (const row of couldShownAll ? rows : rows.slice(0, HAND_STEP)) {
+    for (const row of rows.slice(0, couldShown)) {
       const li = el('li', 'fix-cve');
       const btn = el('button', 'fix-cve-row');
       btn.type = 'button';
@@ -257,12 +291,22 @@ export function createFixes(ctx) {
       ul.append(li);
     }
     section.append(ul);
-    if (!couldShownAll && rows.length > HAND_STEP) {
+    if (couldShown < rows.length) {
+      const next = Math.min(MORE_STEP, rows.length - couldShown);
       section.append(
-        moreButton('Show ' + (rows.length - HAND_STEP) + ' more', 'more-could', () => {
-          couldShownAll = true;
+        moreButton('Show ' + next + ' more', 'more-could', () => {
+          pendingFocus = 'could-list-' + rows[couldShown].cve;
+          couldShown += MORE_STEP;
           ctx.render();
         }, 'fix-more')
+      );
+    }
+    if (couldShown > HAND_STEP && rows.length > HAND_STEP) {
+      section.append(
+        lessButton('less-could', () => {
+          couldShown = HAND_STEP;
+          collapsed('more-could');
+        })
       );
     }
     return section;
