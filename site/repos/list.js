@@ -1,0 +1,480 @@
+// The list of the top bar: one place to add, check and remove the GitHub repos
+// of the drawing, from every page, without changing the page. The repos of this
+// list ARE the repo systems of the drawing (site/env/store.js): no second list
+// and no second key in localStorage, so the tiles, the lists, the lists of CVEs
+// and the counters always agree, because they read the same store. The words
+// and the rules are the ones of site/env-page/repo.js, site/repos/results.js
+// and site/repos/address.js; this file draws them, holds the pace of the check
+// line and the popover, and asks nobody before a press on Check.
+
+import { el } from '../env-page/dom.js';
+import {
+  branchIcon,
+  displayName,
+  repoSystems,
+  entryFor,
+  checkedDaysAgo,
+} from '../env-page/repo.js';
+import { readRepoLines, repoKey } from './address.js';
+import { refText, notCheckedText, isClean, repoListOf, packageText } from './results.js';
+import { checkLabel, unreadLines, progressText } from './page.js';
+import { keptCheck } from './ask.js';
+import { removeSystem, restoreSystem, MAX_REPO_SYSTEMS } from '../env/graph.js';
+import { fmtInt } from '../logic.js';
+
+// --- the words, pure -------------------------------------------------------
+
+// The quiet line of a row: "pallets/flask, tag 2.2.0", the ref in the words of
+// the rows of "Your list". Pure.
+export function rowQuietText(repo) {
+  if (!repo) return '';
+  return repo.owner + '/' + repo.name + ', ' + refText(repo);
+}
+
+// The state of a row: the CVEs of a checked repo, the clean sentence only when
+// the check was read in full and holds no flaw of any kind (the rule of isClean,
+// read on the drawing's own repo), the reason of a check that did not read, and
+// "not all checked" for a check that was not complete. A harmful package comes
+// before every number. Pure.
+export function rowStateText(st, system) {
+  const info = st.systemInfo && st.systemInfo.get(system.id);
+  if (info && info.state === 'checking') return 'Being checked…';
+  const entry = entryFor(st, system);
+  const repo = entry.repo;
+  const total = entry.counts.total;
+  if (!entry.checked) {
+    return repo.status == null
+      ? 'Not checked yet'
+      : 'Not checked: ' + notCheckedText(repo);
+  }
+  const cveText = fmtInt(total) + (total === 1 ? ' CVE' : ' CVEs');
+  if (entry.malware.length) {
+    // two versions of one package are one name
+    const names = new Set(entry.malware.map((m) => packageText(m.name)));
+    const more = names.size - 1;
+    return 'Harmful package: ' + [...names][0] + (more ? ' and ' + fmtInt(more) + ' more' : '') + (total ? ', ' + cveText : '');
+  }
+  if (total === 0) {
+    return isClean(entry) ? 'No known CVEs' : 'No CVE found in what could be checked';
+  }
+  return repo.status === 'ok' ? cveText : cveText + ', not all checked';
+}
+
+// True when a repo is asked again: never checked, or checked more than a week
+// ago, as the card warns. Pure.
+function needsCheck(st, system, now) {
+  if (!entryFor(st, system).checked) return true;
+  const days = checkedDaysAgo(system.repo, now);
+  return days == null ? true : days > 7;
+}
+
+// The repos the Check button asks for: those not checked yet or checked more
+// than a week ago; when there are none of them, all of them, and the button
+// says "Check again". Pure.
+export function checkPlan(st, now) {
+  const all = repoSystems(st);
+  const behind = all.filter((s) => needsCheck(st, s, now));
+  if (behind.length) {
+    return { ids: behind.map((s) => s.id), label: checkLabel(behind.length, 0) };
+  }
+  return { ids: all.map((s) => s.id), label: 'Check again' };
+}
+
+// The words of the top button while a check runs: "Checking 2 of 3" while the
+// repos are asked; after that the steps count packages, which would read as
+// repos here, so the number goes. Pure.
+export function checkingLabel(run) {
+  if (!run) return null;
+  if (run.step !== 'github') return 'Checking…';
+  return 'Checking ' + fmtInt(run.done) + ' of ' + fmtInt(run.total);
+}
+
+// The sentence under the field when the text is no repo line: the first line
+// that is not one, cut as the list page cuts it. Pure.
+export function notRepoText(bad) {
+  const line = (bad && bad[0]) || '';
+  return 'This is no GitHub repo: ' + (line.length > 80 ? line.slice(0, 80) + '…' : line);
+}
+
+// The sentences of an add: the repos that are there already and the ones the
+// limit left out. Pure.
+export function addWords(twinCount, twinText, leftOut) {
+  const out = [];
+  if (twinCount === 1) out.push(twinText + ' is in the list already.');
+  else if (twinCount > 1) out.push(twinText + ' are in the list already.');
+  if (leftOut > 0) {
+    out.push(
+      fmtInt(leftOut) +
+        (leftOut === 1 ? ' repo' : ' repos') +
+        ' left out: "Your environment" holds ' + MAX_REPO_SYSTEMS + '.'
+    );
+  }
+  return out;
+}
+
+// The line of the list after a removal. Pure.
+export function removedText(name) {
+  return name + ' removed';
+}
+
+// The sentence the list says when a check it asked for ends. Pure.
+export function endWords(failed, stopped, count) {
+  if (failed) return failed;
+  if (stopped) return 'Stopped.';
+  return 'Checked ' + fmtInt(count) + (count === 1 ? ' repo.' : ' repos.');
+}
+
+// --- the button and the list -----------------------------------------------
+
+/**
+ * startRepoList(ctx) builds the button of the top bar and the list below it,
+ * and returns {open, close, onStore}. ctx holds: store (the environment's
+ * store), say (the announcer of #status), showCves(text, kept) and
+ * openCard(systemId). The button stands before "Export" in every view; the
+ * list is a native popover over the open page, and the page, its scroll place
+ * and its address do not change while it is open.
+ */
+export function startRepoList(ctx) {
+  const store = ctx.store;
+
+  const btn = el('button', 'quiet git-btn');
+  btn.type = 'button';
+  btn.id = 'git-repos-btn';
+  btn.setAttribute('popovertarget', 'git-repos-pop');
+  btn.setAttribute('aria-expanded', 'false');
+  const btnText = document.createTextNode('+ Git repos');
+  const badge = el('span', 'git-count');
+  badge.hidden = true;
+  btn.append(btnText, badge);
+
+  const pop = el('div', 'git-pop');
+  pop.id = 'git-repos-pop';
+  pop.setAttribute('popover', '');
+  pop.setAttribute('role', 'dialog');
+  pop.setAttribute('aria-label', 'Your Git repos');
+
+  const title = el('h2', null, 'Your Git repos');
+  const form = el('form', 'git-add');
+  // a field, not a line: several pasted lines stay several lines, and Enter
+  // adds, as the button does
+  const field = el('textarea');
+  field.rows = 1;
+  field.placeholder = 'owner/name or a GitHub link';
+  field.setAttribute('aria-label', 'owner/name or a GitHub link');
+  field.autocomplete = 'off';
+  field.dataset.focusKey = 'git-field';
+  field.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && !event.shiftKey) {
+      event.preventDefault();
+      add();
+    }
+  });
+  const addBtn = el('button', 'btn', '+ Add');
+  addBtn.type = 'submit';
+  addBtn.dataset.focusKey = 'git-add';
+  form.append(field, addBtn);
+
+  const notice = el('p', 'git-notice');
+  notice.hidden = true;
+  notice.setAttribute('role', 'status');
+  const rows = el('ul', 'git-rows');
+  const empty = el('p', 'git-empty', 'Add a public repo to see which CVEs apply to it.');
+  const progress = el('p', 'git-progress');
+  progress.hidden = true;
+  const ptext = el('span');
+  const stopBtn = el('button', 'btn', 'Stop');
+  stopBtn.type = 'button';
+  stopBtn.dataset.focusKey = 'git-stop';
+  progress.append(ptext, document.createTextNode(' '), stopBtn);
+  const acts = el('p', 'git-acts');
+  const checkBtn = el('button', 'btn main');
+  checkBtn.type = 'button';
+  checkBtn.dataset.focusKey = 'git-check';
+  const showBtn = el('button', 'btn', 'Show their CVEs');
+  showBtn.type = 'button';
+  showBtn.dataset.focusKey = 'git-show';
+  acts.append(checkBtn, showBtn);
+  const removed = el('p', 'git-removed');
+  removed.hidden = true;
+  const foot = el('p', 'git-foot');
+  foot.textContent =
+    'They also stand in "Your environment". Checking asks GitHub and OSV, only when you press Check.';
+  pop.append(title, form, notice, rows, empty, progress, acts, removed, foot);
+
+  const bar = document.querySelector('header.bar');
+  if (bar) bar.insertBefore(btn, bar.querySelector('.export-wrap'));
+  document.body.append(pop);
+
+  let skipFocus = false; // a press closes the list on purpose: focus goes on
+  let ourRun = null; // {ids, stopped} for a check the list asked for
+  let seenRun = null; // the state.repoCheck object last seen
+  let progressTimer = 0;
+
+  // The list stands below the button, over the page: under it on a phone, at
+  // the right of the page above it. Fixed, so the top layer holds it.
+  function place() {
+    const r = btn.getBoundingClientRect();
+    pop.style.top = Math.round(r.bottom) + 8 + 'px';
+    if (window.innerWidth <= 700) {
+      pop.style.left = '12px';
+      pop.style.right = 'auto';
+    } else {
+      pop.style.left = 'auto';
+      pop.style.right = 'clamp(1rem, 3vw, 2rem)';
+    }
+  }
+
+  pop.addEventListener('toggle', (event) => {
+    const open = event.newState ? event.newState === 'open' : pop.matches(':popover-open');
+    btn.setAttribute('aria-expanded', String(open));
+    if (open) {
+      place();
+      field.focus();
+      window.addEventListener('scroll', place, true);
+      window.addEventListener('resize', place);
+      sync();
+    } else {
+      window.removeEventListener('scroll', place, true);
+      window.removeEventListener('resize', place);
+      const keep = skipFocus;
+      skipFocus = false;
+      // the keyboard goes back to the button, but only while nothing else took
+      // the focus: a field focused after the close keeps it
+      const now = document.activeElement;
+      const nowhere = !now || now === document.body || pop.contains(now);
+      if (!keep && nowhere) btn.focus();
+    }
+  });
+
+  function open() {
+    if (!pop.matches(':popover-open')) pop.showPopover();
+    sync();
+  }
+
+  function close(skip) {
+    if (!pop.matches(':popover-open')) return;
+    skipFocus = !!skip;
+    pop.hidePopover();
+  }
+
+  function showNotice(text) {
+    notice.textContent = text || '';
+    notice.hidden = !text;
+  }
+
+  // One row: the branch sign, the name (a press opens "Your environment" with
+  // its card), the quiet line, the state and the X.
+  function drawRows() {
+    const st = store.state;
+    const systems = repoSystems(st);
+    rows.replaceChildren();
+    for (const system of systems) {
+      const name = displayName(st, system);
+      const li = el('li', 'git-row');
+      li.dataset.id = system.id;
+      const open = el('button', 'git-name');
+      open.type = 'button';
+      open.dataset.focusKey = 'git-open-' + system.id;
+      open.append(branchIcon());
+      const main = el('span', 'git-name-main');
+      main.append(el('b', null, name), el('span', 'git-quiet', rowQuietText(system.repo)));
+      open.append(main);
+      open.addEventListener('click', () => {
+        close(true);
+        ctx.openCard(system.id);
+      });
+      const words = rowStateText(st, system);
+      const state = el('span', 'git-state', words);
+      // a long state stands under the name, where it has the room
+      if (words.length > 24) li.classList.add('git-long');
+      if ((system.repo.harmful || []).length) state.classList.add('git-harmful');
+      const x = el('button', 'git-x', '×');
+      x.type = 'button';
+      x.setAttribute('aria-label', 'Remove ' + name);
+      x.dataset.focusKey = 'git-x-' + system.id;
+      x.addEventListener('click', () => remove(system.id));
+      li.append(open, state, x);
+      rows.append(li);
+    }
+    empty.hidden = systems.length > 0;
+  }
+
+  // The X takes the system away, says it in the list with an Undo, and the
+  // keyboard goes to the next row, or to the field when there is none.
+  function remove(id) {
+    const st = store.state;
+    const systems = repoSystems(st);
+    const at = systems.findIndex((s) => s.id === id);
+    if (at === -1) return;
+    const name = displayName(st, systems[at]);
+    const before = st.drawing;
+    store.change((drawing) => removeSystem(drawing, id, st.knowledge), '');
+    const after = store.state.drawing;
+    const undo = el('button', 'link', 'Undo');
+    undo.type = 'button';
+    undo.dataset.focusKey = 'git-undo';
+    undo.addEventListener('click', () => {
+      // anything changed since stays: then only this repo comes back
+      if (store.state.drawing === after) store.undo();
+      else store.change((drawing) => restoreSystem(drawing, systems[at], before));
+      removed.hidden = true;
+      field.focus();
+    });
+    removed.replaceChildren(
+      document.createTextNode(removedText(name)),
+      document.createTextNode(' '),
+      undo
+    );
+    removed.hidden = false;
+    const next = rows.children[at] || null;
+    const target = next ? next.querySelector('.git-name') : field;
+    if (target) target.focus();
+  }
+
+  // The field reads with readRepoLines: @tag and several pasted lines too. A
+  // line that is no repo is told and the text stays; the repos that are there
+  // already are told; the ones over the limit are told. Nobody is asked.
+  async function add() {
+    // the saved drawing is open first, else the repos would join an empty
+    // drawing that the saved drawing then replaces
+    if (!store.state.ready) await store.start();
+    const st = store.state;
+    const read = readRepoLines(field.value);
+    const bad = unreadLines(read.rest);
+    if (!read.repos.length) {
+      const typed = field.value.trim();
+      showNotice(typed ? notRepoText(bad.length ? bad : [typed]) : null);
+      field.focus();
+      return;
+    }
+    const byKey = new Map(
+      repoSystems(st).map((s) => [repoKey(s.repo.owner, s.repo.name, s.repo.ref), s.repo])
+    );
+    const fresh = read.repos.filter((r) => !byKey.has(r.key));
+    const twins = read.repos.filter((r) => byKey.has(r.key));
+    const before = repoSystems(st).length;
+    if (fresh.length) store.addRepos(fresh);
+    const added = repoSystems(st).length - before;
+    const leftOut = fresh.length - added;
+    const words = addWords(twins.length, repoListOf(twins.map((t) => t.key), byKey), leftOut);
+    // the lines that were read go; a mistyped one stays, to be put right
+    field.value = bad.join('\n');
+    if (bad.length) words.unshift(notRepoText(bad));
+    showNotice(words.join(' '));
+    if (added > 0) {
+      ctx.say(fmtInt(added) + (added === 1 ? ' repo added.' : ' repos added.'));
+    }
+    sync();
+  }
+
+  // The check asks for the repos that are not checked yet or checked more than
+  // a week ago, else for all; the progress and the Stop stand in the list, and
+  // closing the list does not stop the check.
+  checkBtn.addEventListener('click', () => {
+    const plan = checkPlan(store.state, Date.now());
+    if (!plan.ids.length) return;
+    ourRun = { ids: plan.ids, stopped: false };
+    showNotice(null);
+    store.checkRepos(plan.ids);
+    sync();
+    stopBtn.focus(); // the pressed button is gone while the check runs
+  });
+
+  stopBtn.addEventListener('click', () => {
+    if (ourRun) ourRun.stopped = true;
+    store.stopCheck();
+  });
+
+  // "Show their CVEs": the repos that have CVEs go into the box of "Your
+  // list"; the session's answers show the results at once, else the box stands
+  // filled and the button there asks. Nobody is asked by itself.
+  showBtn.addEventListener('click', () => {
+    const st = store.state;
+    const systems = repoSystems(st).filter((s) => (s.repo.cves || []).length > 0);
+    if (!systems.length) return;
+    const lines = systems.map(
+      (s) => s.repo.owner + '/' + s.repo.name + (s.repo.ref ? '@' + s.repo.ref : '')
+    );
+    const keys = systems.map((s) => ({ key: repoKey(s.repo.owner, s.repo.name, s.repo.ref) }));
+    close(true);
+    ctx.showCves(lines.join('\n'), keptCheck(keys));
+  });
+
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    add();
+  });
+
+  function drawTop() {
+    const run = store.state.repoCheck;
+    if (run) {
+      btnText.nodeValue = checkingLabel(run);
+      badge.textContent = '';
+      badge.hidden = true;
+      return;
+    }
+    btnText.nodeValue = '+ Git repos';
+    const n = repoSystems(store.state).length;
+    badge.textContent = n > 0 ? fmtInt(n) : '';
+    badge.hidden = n === 0;
+  }
+
+  function drawRun() {
+    const run = store.state.repoCheck;
+    const systems = repoSystems(store.state);
+    progress.hidden = !run;
+    acts.hidden = !!run || systems.length === 0;
+    if (!run) return;
+    ptext.textContent = progressText(run.step, run.done, run.total);
+  }
+
+  function drawActs() {
+    const st = store.state;
+    const plan = checkPlan(st, Date.now());
+    checkBtn.textContent = plan.label;
+    checkBtn.disabled = plan.ids.length === 0;
+    const withCves = repoSystems(st).some((s) => (s.repo.cves || []).length > 0);
+    showBtn.hidden = !withCves;
+  }
+
+  function sync() {
+    // the rows are built anew: the keyboard stays where it was
+    const at = document.activeElement;
+    const key = at && pop.contains(at) ? at.dataset.focusKey : null;
+    drawTop();
+    drawRows();
+    drawActs();
+    drawRun();
+    if (!key) return;
+    const again = key === 'git-stop' && progress.hidden ? checkBtn : pop.querySelector('[data-focus-key="' + key + '"]');
+    if (again && again !== document.activeElement) again.focus();
+  }
+
+  // The page tells the list about every change of the store, also the progress
+  // of a running check; the progress follows at the pace of the check line, at
+  // most four draws a second, and the page is not redrawn for it.
+  function onStore(st, only) {
+    const run = st.repoCheck;
+    if (seenRun && !run && ourRun) {
+      // an older result stays when nobody answered, so the reason stands here
+      if (st.repoFailed) showNotice(st.repoFailed);
+      ctx.say(endWords(st.repoFailed, ourRun.stopped, ourRun.ids.length));
+      ourRun = null;
+    }
+    seenRun = run;
+    if (only) {
+      if (!progressTimer) {
+        progressTimer = window.setTimeout(() => {
+          progressTimer = 0;
+          drawTop();
+          drawRun();
+        }, 250);
+      }
+      return;
+    }
+    sync();
+  }
+
+  sync();
+  return { open, close, onStore };
+}

@@ -73,8 +73,9 @@ function writeStoredLines(storage, lines) {
   }
 }
 
-// The progress line of one step of the ask, in the words of the task.
-function progressText(step, done, total) {
+// The progress line of one step of the ask, in the words of the task. The list
+// of the top bar draws its progress with the same words.
+export function progressText(step, done, total) {
   if (step === 'github') return 'Asking GitHub: ' + fmtInt(done) + ' of ' + fmtInt(total) + ' repos';
   if (step === 'osv') return 'Asking OSV: ' + fmtInt(done) + ' of ' + fmtInt(total) + ' packages';
   return 'Reading ' + fmtInt(done) + ' of ' + fmtInt(total) + ' advisories';

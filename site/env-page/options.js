@@ -4,6 +4,8 @@
 // every field and no field holds a second table of its own. No DOM, no fetch.
 
 import { whyOf } from '../env/search.js';
+import { readRepoLines } from '../repos/address.js';
+import { refText } from '../repos/results.js';
 
 /**
  * The options of one text from the knowledge, in the order knowledge.find
@@ -85,6 +87,25 @@ export function freeOption(text, knownNames) {
 // The mark of the free option: its value carries the prefix.
 export function isFreeOption(option) {
   return String((option && option.value) || '').indexOf('__add__') === 0;
+}
+
+/**
+ * The one choice of an add field when its text is a single GitHub repo line:
+ * "Add repo pallets/flask, tag 2.2.0", which adds the repo and opens the list
+ * of the top bar. null when the text is not exactly one repo line, so the
+ * field keeps its other answers for it. Pure.
+ */
+export function repoAddOption(text) {
+  const read = readRepoLines(text);
+  if (read.repos.length !== 1 || read.rest.trim() !== '') return null;
+  const repo = read.repos[0];
+  return {
+    value: '__repo__' + repo.key,
+    label: 'Add repo ' + repo.owner + '/' + repo.name + ', ' + refText(repo),
+    detail: '',
+    groupLabel: '',
+    data: { kind: 'repo', repo: { owner: repo.owner, name: repo.name, ref: repo.ref } },
+  };
 }
 
 /**

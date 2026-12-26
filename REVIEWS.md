@@ -3,6 +3,26 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: the button "+ Git repos" on every page, 2026-12-26
+
+Maintainer review from the three seats of `site/repos/list.js`, tried with real data: four real repos added, checked, shown,
+removed and brought back through the button, beside nginx 1.24.0. All 822 findings have the priority the library gives, "Show
+their CVEs" lists the same 732 CVEs with the same priorities, and adding asked nobody. The top bar was measured at eleven widths
+from 320 px to 1280 px.
+
+| Seat | Severity | Finding | Result |
+|---|---|---|---|
+| Product | High | A repo with a harmful package said only "No CVE found in what could be checked" in the list | Fixed: the harmful package comes first, in red |
+| Product | High | "Undo" after a removal took back whatever was changed last, for example a repo added since | Fixed: only the removed repo comes back; held by a browser check |
+| Product | Medium | A CVE of two packages counted twice in the row, not in the tile and the card | Fixed: one count everywhere |
+| Product | Medium | While OSV was asked the button said "Checking 500 of 1,900": packages that read as repos | Fixed: "Checking…" |
+| Product | Medium | Between 701 px and 840 px the new button cut "Your list" off the menu | Fixed |
+| Product | Low | An empty field said "This is no GitHub repo:"; of several lines the good ones stayed in the field too | Fixed |
+| Product | Low | A long reason squeezed the name of the repo into one letter per line on a small phone | Fixed: it stands below the name |
+| Code | Medium | The rows are drawn again after each lookup, and the keyboard fell out of the list | Fixed; held by a browser check |
+| Code | Medium | Undo of a replaced list also set the drawing back to what it was then | Fixed: only the list comes back |
+| Security | None | The field goes through the one strict reader of addresses, rows are text nodes, nothing is asked before "Check"; the request proof covers the button | Held by checks |
+
 ## Unreleased: repos on the page "Your environment", 2026-12-26
 
 Maintainer review from the three seats, tried with real data at 1440 px and 390 px, light and dark: nginx 1.24.0 and four real

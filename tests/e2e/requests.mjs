@@ -298,6 +298,42 @@ async function main() {
     const envAway4 = awayBefore();
     check('adding to your repos asks nobody', envAway4.length === envAway3.length, envAway4.slice(envAway3.length).join(' | '));
 
+    // --- the list of the top bar: the button adds, and only its Check asks --
+    const listAway0 = awayBefore();
+    await page.ev(`window.location.hash = '#environment'`);
+    await happened('the environment is back', async () => await page.ev(`document.body.dataset.view === 'environment'`));
+    await page.ev(`document.getElementById('git-repos-btn').click()`);
+    await happened('the list of the top bar opens', async () => await page.ev(`document.getElementById('git-repos-pop').matches(':popover-open')`));
+    // a repo line typed in the field: nothing may go out before the press
+    await page.ev(`(() => { const i = document.querySelector('[data-focus-key="git-field"]'); i.value = 'j/juice'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    await sleep(300);
+    await page.ev(`document.querySelector('[data-focus-key="git-add"]').click()`);
+    await happened('the repo joins the list', async () => await page.ev(`document.querySelectorAll('#git-repos-pop .git-row').length === 3`));
+    const listAway1 = awayBefore();
+    check('adding to the list asks nobody', listAway1.length === listAway0.length, listAway1.slice(listAway0.length).join(' | '));
+    // the press on the list's Check: only the three hosts, without cookies or referrer
+    await page.ev(`window.__asks.length = 0`);
+    await page.ev(`document.querySelector('[data-focus-key="git-check"]').click()`);
+    await happened('the check of the list finishes', async () => await page.ev(`[...document.querySelectorAll('#git-repos-pop .git-row')].some((li) => li.textContent.includes('1 CVE'))`));
+    const listAway2 = awayBefore();
+    const listStrange = listAway2.filter((u) => !REPO_HOSTS.includes(new URL(u).hostname));
+    check('the list check asks only the three hosts', listAway2.length > listAway1.length && listStrange.length === 0, listStrange.join(' | '));
+    const listAsks = await page.ev(`window.__asks`);
+    check('the list check leaves out cookies and the referrer', listAsks.length > 0 && listAsks.every((a) => a[1] === 'omit' && a[2] === 'no-referrer'), JSON.stringify(listAsks));
+    const listSent = repoAsks.filter((r) => r.method !== 'OPTIONS').map((r) => r.method + ' ' + r.url);
+    check('the list check asks the repo it names', listSent.some((u) => u.includes('api.github.com/repos/j/juice/')), listSent.slice(-4).join(' | '));
+    // "Show their CVEs": the session holds the answers, so the results show at once
+    const listAway3 = awayBefore();
+    await page.ev(`(() => { const i = document.getElementById('cve-text'); i.value = ''; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    await page.ev(`document.querySelector('[data-focus-key="git-show"]').click()`);
+    await happened(
+      'the results of the list show the CVEs of the repos at once',
+      async () => await page.ev(`!document.getElementById('results-screen').hidden && document.querySelectorAll('#table-body tr.row').length === 3 && document.getElementById('cve-text').value === 'a/alpha\\nj/juice'`)
+    );
+    const listAway4 = awayBefore();
+    check('showing the CVEs asks nobody', listAway4.length === listAway3.length, listAway4.slice(listAway3.length).join(' | '));
+    await sleep(800);
+
     // --- put one POST back and show the rule refuses it --------------------
     await page.ev(`fetch('/api/v1/score', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ cves: ['CVE-2021-44228'] }) }).catch(() => {})`);
     await sleep(500);

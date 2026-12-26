@@ -444,6 +444,54 @@ body[data-view] header.bar{padding-inline:32px;width:100%;max-width:none}
 .export-pop button{display:block;width:100%;text-align:start;border:0;background:none;padding:.6rem .8rem;min-height:44px;border-radius:8px;cursor:pointer;color:inherit;font:inherit}
 .export-pop button:hover{background:var(--sunk)}
 .export-note{margin:0;padding:.35rem .8rem .5rem;color:var(--ink-2);font-size:.85rem;border-bottom:1px solid var(--line);margin-bottom:.3rem}
+/* --- the list of the top bar: "+ Git repos" ------------------------------- */
+/* The button stands before "Export" in every view; on a phone the bar wraps
+   and it keeps the first line, as the mock shows it. */
+.git-btn{display:inline-flex;align-items:center;gap:.5rem;min-height:44px;white-space:nowrap}
+/* between a phone and a wide window the menu needs the room of the word: the
+   sign stands alone, and its name stays for a reader */
+@media(min-width:701px) and (max-width:960px){.brand{font-size:0;gap:0}}
+@media(min-width:701px) and (max-width:840px){
+  header.bar{gap:.4rem}
+  .viewnav{gap:0}
+  .viewnav a{padding-inline:.5rem;font-size:.92rem}
+}
+@media(max-width:345px){.brand{font-size:0;gap:0}}
+@media(max-width:840px){.git-btn,.export-wrap>.quiet{padding-inline:.45rem}}
+.git-count{display:inline-flex;align-items:center;justify-content:center;min-width:1.6rem;height:1.6rem;padding:0 .4rem;border-radius:999px;background:var(--sunk);color:var(--ink);font-size:.85rem;font-weight:650;font-variant-numeric:tabular-nums}
+/* The list is a native popover over the open page: fixed in the top layer,
+   placed under the button by site/repos/list.js, and it never scrolls the
+   page sideways. */
+.git-pop{position:fixed;inset:auto;margin:0;width:min(30rem,calc(100vw - 24px));max-height:min(72vh,34rem);overflow-x:hidden;overflow-y:auto;border:1px solid var(--line);border-radius:16px;background:var(--panel);color:var(--ink);padding:1rem 1.1rem 1.1rem;box-shadow:0 2px 4px rgb(28 35 51 / .14),0 12px 30px rgb(28 35 51 / .22)}
+.git-pop h2{font-size:1.05rem;margin:0 0 .7rem}
+.git-add{display:flex;gap:.5rem;margin:0;align-items:start}
+.git-add textarea{flex:1;min-width:0;min-height:44px;padding:.5rem .9rem;border-radius:16px;border:1px solid var(--edge);background:var(--page);color:inherit;resize:none;overflow:hidden;line-height:1.4}
+.git-add textarea::placeholder{white-space:nowrap}
+.git-add .btn{flex:none}
+.git-notice{margin:.55rem 0 0;color:var(--ink-2);font-size:.9rem;overflow-wrap:anywhere}
+.git-rows{list-style:none;margin:.4rem 0 0;padding:0}
+.git-row{display:flex;align-items:center;gap:.5rem;padding:.5rem 0;border-top:1px solid var(--line)}
+.git-name{display:flex;align-items:center;gap:.6rem;flex:1 1 0;min-width:0;background:none;border:0;padding:.35rem .3rem;border-radius:8px;cursor:pointer;color:inherit;text-align:start}
+.git-name:hover{background:var(--sunk)}
+.git-name .icon{width:20px;height:20px;background:none;box-shadow:none;border-radius:0}
+.git-name .icon svg{width:20px;height:20px}
+.git-name-main{display:flex;flex-direction:column;min-width:0}
+.git-name-main b{font-weight:650;overflow-wrap:anywhere}
+.git-quiet{color:var(--ink-2);font-size:.85rem;overflow-wrap:anywhere}
+/* the state stands beside the name and wraps inside its half, so a long
+   "Not checked: ..." never squeezes the name to nothing */
+.git-state{flex:0 1 auto;min-width:0;max-width:52%;color:var(--ink-2);font-size:.9rem;text-align:end;overflow-wrap:anywhere}
+.git-harmful{color:var(--p1x);font-weight:600}
+.git-long{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 .5rem}
+.git-long .git-state{grid-row:2;max-width:none;text-align:start;padding-inline-start:calc(20px + .9rem)}
+.git-long .git-x{grid-row:1/3;grid-column:2}
+.git-x{flex:none;display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border:0;border-radius:10px;background:none;color:var(--ink-2);font-size:1.15rem;line-height:1;cursor:pointer}
+.git-x:hover{color:var(--ink);background:var(--sunk)}
+.git-empty{margin:.7rem 0 0;color:var(--ink-2);font-size:.9rem}
+.git-progress{display:flex;align-items:center;gap:.6rem;margin:.7rem 0 0;color:var(--ink-2);font-size:.9rem}
+.git-acts{display:flex;gap:.6rem;flex-wrap:wrap;margin:.8rem 0 0}
+.git-removed{display:flex;align-items:center;gap:.4rem;margin:.7rem 0 0;color:var(--ink-2);font-size:.9rem}
+.git-foot{margin:.8rem 0 0;color:var(--ink-2);font-size:.85rem}
 
 .counters{display:flex;flex-wrap:wrap;gap:.4rem;margin-block:0 1rem}
 .counter{display:inline-flex;align-items:center;gap:.4rem;min-height:44px;padding:.4rem .8rem;border:1px solid var(--edge);border-radius:999px;background:transparent;cursor:pointer;font-weight:600;color:inherit}

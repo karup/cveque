@@ -62,12 +62,20 @@ function dayStart(time) {
   return d.getTime();
 }
 
+// The days since the check ran, by whole days: 0 on the day itself, negative
+// for a check of tomorrow. null when there is no readable check. Pure, and the
+// one rule of "days since", so a test reads it.
+export function checkedDaysAgo(repo, now) {
+  const at = repo && repo.checked ? new Date(repo.checked) : null;
+  if (!at || Number.isNaN(at.getTime())) return null;
+  return Math.round((dayStart(now === undefined ? Date.now() : now) - dayStart(at.getTime())) / DAY);
+}
+
 // When the check ran, as the card says it: the hour today, the days since, and
 // the warning once the days grow past a week. Pure, so a test reads it.
 export function checkedLine(repo, now) {
-  const at = repo && repo.checked ? new Date(repo.checked) : null;
-  if (!at || Number.isNaN(at.getTime())) return '';
-  const days = Math.round((dayStart(now === undefined ? Date.now() : now) - dayStart(at.getTime())) / DAY);
+  const days = checkedDaysAgo(repo, now);
+  if (days === null) return '';
   if (days <= 0) return 'Checked today, ' + clock(repo.checked) + '.';
   if (days === 1) return 'Checked yesterday.';
   if (days <= 7) return 'Checked ' + days + ' days ago.';
@@ -104,7 +112,8 @@ export function entryFor(st, system) {
       ((repo.harmful || []).length > 0),
     // the rows of the check, not the judged findings: while our own data has
     // not answered yet there are none, and the card must not say "No known CVEs"
-    counts: { total: rows.length },
+    // (a CVE of two packages has two rows and counts once)
+    counts: { total: new Set(rows.map((r) => r[0])).size },
     malware: Array.isArray(repo.harmful) ? repo.harmful : [],
     // only whether there are any: the words need no more
     without: (repo.without || 0) > 0 || (repo.more || 0) > 0 ? [true] : [],
@@ -315,6 +324,9 @@ export function createRepoView(ctx) {
   let timer = 0;
   let line = null;
   let lineText = null;
+  // told about every change of the store, also when only the progress of a
+  // running check moved: the list of the top bar follows the check from here
+  let listener = null;
 
   function mount() {
     const head = document.querySelector('.env-head-main');
@@ -346,16 +358,19 @@ export function createRepoView(ctx) {
 
   // Called for every change of the store. True when only the progress of the
   // running check moved: then the line follows, at most four times a second,
-  // and the page has nothing to draw.
+  // and the page has nothing to draw. The listener hears every change, so the
+  // list of the top bar keeps its own pace there.
   function onlyProgress(st) {
     const before = drawn;
     drawn = st.repoCheck;
-    if (before && drawn && before !== drawn && before.ids === drawn.ids) {
+    const only = !!(before && drawn && before !== drawn && before.ids === drawn.ids);
+    if (only) {
       if (!timer) timer = globalThis.setTimeout(drawLine, 250);
-      return true;
+    } else if (line) {
+      drawLine();
     }
-    if (line) drawLine();
-    return false;
+    if (listener) listener(st, only);
+    return only;
   }
 
   function check(ids) {
@@ -370,7 +385,15 @@ export function createRepoView(ctx) {
     check((behind.length ? behind : all).map((s) => s.id));
   }
 
-  return { mount, check, checkAgain, onlyProgress };
+  return {
+    mount,
+    check,
+    checkAgain,
+    onlyProgress,
+    onStoreChange(fn) {
+      listener = fn || null;
+    },
+  };
 }
 
 // The key of one result of the results screen, as the drawing keeps it.

@@ -130,7 +130,7 @@ test('the rows name the package, the fixed version and the repo', () => {
 test('the entry of the words reads on the drawing, not on a second rule', () => {
   const entry = entryFor(st, system);
   assert.equal(entry.checked, true);
-  assert.equal(entry.counts.total, 2);
+  assert.equal(entry.counts.total, 1); // two packages, one CVE
   assert.equal(entry.ownOnly, false);
   // before our own data has answered there are no findings: never "No known CVEs"
   assert.notEqual(firstLineText(entryFor({ ...st, findings: [] }, system)).plain, 'No known CVEs.');

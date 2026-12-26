@@ -19,6 +19,10 @@ const MAX_PAGES = 20; // pages for one question
 const MAX_CACHE = 100; // the repo states of the session
 const repoCache = new Map();
 const advisoryCache = new Map();
+// The full answers of the session, by repo key: the last result of every repo
+// that was read in full or in part, so a page can show the results of a check
+// again without asking anyone.
+const answerCache = new Map();
 // An advisory id goes into an address only when it looks like one.
 const ADVISORY_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{2,80}$/;
 const SHA_RE = /^[0-9a-f]{40}$/i;
@@ -669,5 +673,48 @@ export async function checkRepos(repos, options) {
     markNotChecked(result, unchecked, commitFailed);
   }
 
+  // The answers of this run stay in the session: a result that gave no answer
+  // (failed or limit, without flaws) never takes the place of a kept one.
+  for (let i = 0; i < results.length; i++) {
+    const result = results[i];
+    if (!result) continue;
+    if (result.status !== 'ok' && result.status !== 'partial') continue;
+    keepAnswer(result.key, result);
+  }
+
   return { repos: results, advisories };
+}
+
+// The full answer of one repo, kept for the session; the oldest leaves first
+// when the cap is reached, as the states of the session do.
+function keepAnswer(key, result) {
+  if (answerCache.size >= MAX_CACHE && !answerCache.has(key)) {
+    const oldest = answerCache.keys().next();
+    if (!oldest.done) answerCache.delete(oldest.value);
+  }
+  answerCache.set(key, result);
+}
+
+/**
+ * keptCheck(repos) gives the full answers of the session for these repos: the
+ * kept result of every one, with the advisories the session holds for their
+ * findings, in the shape the results screen takes. null when the list is empty
+ * or the session does not hold every repo of it. Pure over the session's own
+ * memory; it asks nobody.
+ */
+export function keptCheck(repos) {
+  const list = Array.isArray(repos) ? repos : [];
+  if (!list.length) return null;
+  const out = [];
+  const advisories = new Map();
+  for (const repo of list) {
+    const hit = repo && typeof repo.key === 'string' ? answerCache.get(repo.key) : null;
+    if (!hit) return null;
+    out.push(hit);
+    for (const finding of hit.findings || []) {
+      const advisory = advisoryCache.get(finding.advisory);
+      if (advisory) advisories.set(finding.advisory, advisory);
+    }
+  }
+  return { repos: out, advisories };
 }

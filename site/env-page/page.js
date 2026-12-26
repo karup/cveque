@@ -8,7 +8,7 @@
 // here belongs to #environment.
 
 import { createStore, BROKEN_KEY } from '../env/store.js';
-import { knowledgeOptions, freeOption, stackOptions, chipSource } from './options.js';
+import { knowledgeOptions, freeOption, stackOptions, chipSource, repoAddOption } from './options.js';
 import { prettyName, joinedNamesText, idName, systemProduct } from './names.js';
 import { stacksFor } from '../env/stacks.js';
 import { INTERNET, addSystem, withInternet, connect, changeKind, setProducts, rename, removeSystem, restoreSystem, putInFront } from '../env/graph.js';
@@ -44,7 +44,7 @@ const COUNTERS = [
   { key: 'hand', label: 'check by hand', glyph: 'none' },
 ];
 
-export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld, notMine = null, goToList = null } = {}) {
+export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld, notMine = null, goToList = null, openRepoList = null } = {}) {
   const $ = (id) => document.getElementById(id);
   const say = makeAnnouncer($('env-status')).say;
 
@@ -283,9 +283,17 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld, 
     if (opts.stacks) {
       for (const stack of stacksFor(store.state.knowledge, text)) out.push(stackOptions(stack));
     }
-    // the last group: add the text as a system without a product, unless the
-    // text is a name we already know. Only for the environment's add fields.
     if (opts.addFree) {
+      // a repo line is one choice: the repo joins and the list of the top bar
+      // opens; the other answers of the field stand aside for it
+      const repo = repoAddOption(text);
+      if (repo) {
+        out.length = 0;
+        out.push(repo);
+        return out;
+      }
+      // the last group: add the text as a system without a product, unless the
+      // text is a name we already know. Only for the environment's add fields.
       const last = freeOption(text, labels);
       if (last) out.push(last);
     }
@@ -371,6 +379,12 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld, 
       addStack(data.stack);
       return;
     }
+    // a repo line: the repo joins the drawing, as every repo of the list
+    // joins, and the list of the top bar opens on it
+    if (data.kind === 'repo') {
+      addRepoFromOption(data.repo);
+      return;
+    }
     if (!data.kind) return;
     takeOffOption(option);
     const name = data.name || option.label;
@@ -398,6 +412,18 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld, 
       text,
       { focusVersion: true, kind: 'add', systemId: addedId }
     );
+  }
+
+  // The repo of an add field's choice: it joins on the internet, as every repo
+  // of the list joins, and the list of the top bar opens on it. Nobody is
+  // asked. The saved drawing is open first, else the repo would join an empty
+  // drawing that the saved drawing then replaces.
+  async function addRepoFromOption(repo) {
+    if (!store.state.ready) await store.start();
+    const before = store.state.drawing;
+    store.addRepos([repo]);
+    say(repo.name + (store.state.drawing === before ? ' was not added: it is there already, or the list is full.' : ' added.'));
+    if (openRepoList) openRepoList();
   }
 
   // Add a common stack, in one step with one Undo: the internet

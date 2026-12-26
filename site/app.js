@@ -26,6 +26,7 @@ import { staleNotice, dateLine } from './stale.js';
 import { tableText } from './table-text.js';
 import { findingsTable } from './export.js';
 import { startRepoPage, startRepoResults, rankCves, typedCves } from './repos/page.js';
+import { startRepoList } from './repos/list.js';
 import {
   headlineRepo,
   isChecked,
@@ -80,6 +81,9 @@ let envPage = null;
 let latestPage = null;
 let comparePage = null;
 let repoPage = null;
+// the list of the top bar: "+ Git repos", one place for the repos of the
+// drawing, from every page (site/repos/list.js)
+let repoList = null;
 // the results panel of the repo check and the model of the last answer
 let repoResults = null;
 let repoModelNow = null;
@@ -2246,11 +2250,11 @@ function applyOpenView(v) {
   return true;
 }
 
-function showViewUndo() {
+function showViewUndo(text) {
   hideViewUndo();
   const bar = el('div', 'view-undo');
   bar.id = 'view-undo';
-  bar.append(document.createTextNode('The view replaced what you had.'));
+  bar.append(document.createTextNode(text || 'The view replaced what you had.'));
   const undo = el('button', 'link', 'Undo');
   undo.type = 'button';
   undo.addEventListener('click', undoView);
@@ -2620,6 +2624,92 @@ function layoutAsk(layout, mode) {
   if (mode === 'add' || mode === 'replace') applyLayoutStart(layout, mode);
 }
 
+// --- the list of the top bar: its two doors into the page -------------------
+
+// The name of a row: "Your environment" opens with its card, as a tile does.
+// The tiles stand a tick after the view opens, so the press waits for them.
+function openRepoCard(systemId) {
+  window.location.hash = '#environment';
+  let tries = 0;
+  const open = () => {
+    const tile = document.querySelector('.tile[data-id="' + systemId + '"]');
+    if (!tile) return false;
+    tile.click();
+    return true;
+  };
+  if (open()) return;
+  const timer = window.setInterval(() => {
+    tries += 1;
+    if (open() || tries > 20) window.clearInterval(timer);
+  }, 50);
+}
+
+// The question before a list in the box is replaced, in the shape the page's
+// own question stands in: Replace and Cancel, and Undo brings the old back.
+function askReplaceList(run) {
+  hideViewAsk();
+  const bar = el('div', 'view-ask');
+  bar.id = 'view-ask';
+  bar.setAttribute('role', 'alertdialog');
+  bar.setAttribute('aria-labelledby', 'view-ask-q');
+  const q = el(
+    'p',
+    'view-ask-q',
+    'Your list holds other CVEs. Replace it with the repos of your Git repos? Undo brings the old list back.'
+  );
+  q.id = 'view-ask-q';
+  const rep = el('button', 'btn', 'Replace');
+  rep.type = 'button';
+  rep.addEventListener('click', () => {
+    hideViewAsk();
+    run();
+  });
+  const cancel = el('button', 'quiet', 'Cancel');
+  cancel.type = 'button';
+  cancel.addEventListener('click', () => {
+    hideViewAsk();
+    announce('The list was not replaced.');
+  });
+  bar.append(q, rep, cancel);
+  document.body.append(bar);
+  rep.focus();
+}
+
+// "Show their CVEs": the repos of the drawing go into the box of the list. The
+// session's answers show the results at once; else the box stands filled and
+// the button of the list asks. A list that is there is not lost: the page's
+// question stands first, and Undo brings the old list back.
+function showRepoCves(text, kept) {
+  const box = $('cve-text');
+  if (!box) return;
+  const old = box.value;
+  const replaces = old.trim() !== '' && old !== text;
+  const apply = () => {
+    viewUndo = replaces
+      ? {
+          drawing: null, // only the list was replaced
+          cves: old,
+          view: document.body.dataset.view,
+          limits: { ...state.thresholds },
+        }
+      : null;
+    box.value = text;
+    clearRepoCheck();
+    window.location.hash = '#list';
+    if (kept) {
+      onRepoChecked({ repos: kept.repos, advisories: kept.advisories });
+    } else {
+      dropScoring();
+      $('results-screen').hidden = true;
+      $('start-screen').hidden = false;
+      announce('The repos of your Git repos stand in your list; its button checks them.');
+    }
+    if (viewUndo) showViewUndo('The list was replaced.');
+  };
+  if (replaces) askReplaceList(apply);
+  else apply();
+}
+
 // CVE IDs typed or dropped on the first page go to the list, ranked there.
 // The environment view walks the same way through the same function.
 function goToList(text) {
@@ -2685,6 +2775,10 @@ function init() {
     openWorld,
     notMine,
     goToList,
+    // a repo line of an add field opens the list of the top bar on it
+    openRepoList: () => {
+      if (repoList) repoList.open();
+    },
   });
   comparePage = startComparePage({
     env: envPage,
@@ -2747,6 +2841,15 @@ function init() {
     onRest: checkRest,
     onAdd: addCheckedToEnv,
   });
+  // the list of the top bar: one place for the repos of the drawing, and the
+  // page tells it about every change of the store, also the progress
+  repoList = startRepoList({
+    store: envPage.store,
+    say: announce,
+    showCves: showRepoCves,
+    openCard: openRepoCard,
+  });
+  envPage.ctx.repo.onStoreChange((st, only) => repoList.onStore(st, only));
   wireValidation();
   wireExports();
   wireExportMenu();

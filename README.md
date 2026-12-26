@@ -4,7 +4,7 @@ Which CVEs should you fix first? CVEQue ranks them by known attacks (CISA),
 likelihood (EPSS) and severity (CVSS), and tells you which ones concern the
 systems you run. It is a static page: your browser works everything out from
 public data files, and what you type stays there, except the repos you ask
-GitHub and OSV about with "Check repos".
+GitHub and OSV about.
 
 **Use it: <https://karup.github.io/cveque/>**, with new data once a day.
 
@@ -15,13 +15,12 @@ GitHub and OSV about with "Check repos".
 - **Compare**: your CVEs on two axes of your choice.
 - **Your list**: paste CVE IDs or drop a scanner's report.
 
-On **Your list**, "Check repos" asks GitHub and OSV which CVEs the packages of
-your public repos hold, at a tag, a release or a commit, and ranks them like
-all others: the table names the package, its fixed version and the repos.
-
-On **Your environment** a repo is a system like any other: "Add to your repos"
-puts the results there without asking anybody. Its card names the first update
-and every package, and only "Check" and "Check again" ask GitHub and OSV.
+**GitHub repos.** "+ Git repos" at the top of every page holds the public repos
+you care about, at a tag, a commit or the latest state. "Check" asks GitHub for
+their packages and OSV for the flaws; nothing is asked before you press it.
+Their CVEs are ranked like all others, name the package and the version that
+repairs it, and stand in **Your environment** beside your other systems. For a
+single look, paste repos into **Your list**.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screens/latest-dark-1440.webp">
@@ -64,10 +63,9 @@ drawing stays in `localStorage` (`cveque-environment`), with your two
 limits (`cveque-thresholds`) and how the drawing is shown (`cveque-env-form`,
 `cveque-env-arrange`). There are no cookies and no analytics. The page makes no
 third-party request except when you press a button that checks repos ("Check
-repos" on the list, "Check" on a repo system), which asks GitHub and
-OSV about the repos you typed, with no cookies and no referrer. The only
-external links are the NVD
-link in the row details, the CISA and EPSS links of the CVE panel, the five
+repos" on the list, "Check" on a repo system, the Check in the "+ Git repos"
+list), which asks GitHub and OSV about the repos you typed, with no cookies
+and no referrer. The only external links are the NVD link in the row details, the CISA and EPSS links of the CVE panel, the five
 links of the "How this works" page (NVD, the CISA list, EPSS, OSV and the
 directive) and the credit links in the footer, which you click yourself. The
 page follows none of them itself, and the request proof of the end-to-end run
