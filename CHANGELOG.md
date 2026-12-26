@@ -115,8 +115,7 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - The page: paste, drop or type a list of CVE IDs, ranked on a
   severity/likelihood map and a sortable table.
 - Priorities P1+ to P4 and Unscored, with the API's reason for each row.
-- Threshold controls for the CVSS and EPSS limits, with drag, arrow keys and
-  typed values.
+- Threshold controls for the CVSS and EPSS limits, set in the two number fields.
 - Filters by priority group and by text, CSV and JSON export.
 - Light and dark themes, phone layout, screen-reader announcements.
 - A dev server with mock answers (`npm run dev`), unit tests and end-to-end
@@ -143,6 +142,9 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Changed
 
+- Task 86: the two limits of Your list are set in the number fields only. The two
+  knobs in the chart stay as plain labels of the value: no slider, no drag, no grab
+  cursor; the hover text and the click on a point stay.
 - Task 75, the e2e run is no longer one function of about 5,100 lines: the checks are cut into 33 parts under `tests/e2e/parts/`, each opening its own pages and relying on nothing an earlier part left behind, and the runner starts the servers once and runs the parts in separate processes (at most `E2E_JOBS`, default 4, the longest first), stopping every server and browser at the end and at Ctrl+C. A full run went from about 6.2 minutes to about 1.7 minutes at 4 jobs, and the sorted list of the 546 check names is the same as before, duplicates counted.
 - Task 64, the page shows the new answers: the advised version's own CVEs as a quiet second sentence (the urgent part in the P1 colour) in the fix list and the drawing card and as the last two CSV columns, a joined product search hit its other names as an "also …" note under the name, and the version field takes a build number a person types and keeps it as typed.
 - Task 63, the browser answers like the library again: the library's version

@@ -150,7 +150,7 @@ a.btn:not(.main){color:var(--ink)}
 .seg input:checked + span{background:var(--act);color:var(--act-ink);font-weight:600}
 .seg input:focus-visible + span{outline:3px solid var(--p3);outline-offset:-3px}
 
-/* plot: points on a canvas, axes, labels, quadrant names and handles above it */
+/* plot: points on a canvas, axes, labels, quadrant names and the limit labels above it */
 .plot-wrap{position:relative;margin-top:.5rem}
 .plot-wrap canvas{display:block;width:100%;height:auto}
 /* the terms disclosure at the end of the map cards: quiet, native details */
@@ -169,12 +169,8 @@ a.btn:not(.main){color:var(--ink)}
 .plot-overlay .q + text{paint-order:stroke;stroke:var(--panel);stroke-width:4px;stroke-linejoin:round}
 .knob{position:absolute;transform:translate(-50%,-50%);display:flex;align-items:center;justify-content:center;
   min-width:2.6rem;height:26px;padding:0 .6rem;border:0;border-radius:999px;background:var(--ink);color:var(--panel);
-  font-weight:600;font-size:.8125rem;cursor:grab;font-variant-numeric:tabular-nums}
-.knob:active{cursor:grabbing}
-.knob::before{content:"";position:absolute;inset:-9px -8px}
-.knob[data-axis=x]{touch-action:pan-y}
-.knob[data-axis=y]{transform:translate(0,-50%);touch-action:pan-x}
-.knob-static{cursor:default}
+  font-weight:600;font-size:.8125rem;font-variant-numeric:tabular-nums}
+.knob[data-axis=y]{transform:translate(0,-50%)}
 .tip{position:absolute;z-index:2;pointer-events:none;background:var(--panel);border:1px solid var(--edge);
   border-radius:10px;padding:.4rem .7rem;font-size:.875rem;line-height:1.4;white-space:normal;
   max-width:min(16rem,80%);box-shadow:0 2px 8px rgb(0 0 0 / .12)}

@@ -16,9 +16,9 @@ export default async function ({ open, check, servers, ports }) {
       await sleep(700);
       await racer.ev(`(()=>{const i=document.querySelector('#epss-thr');i.value='70';i.dispatchEvent(new Event('input',{bubbles:true}));i.dispatchEvent(new Event('change',{bubbles:true}))})()`);
       await sleep(2600);
-      const sliders = await racer.ev(`[...document.querySelectorAll('[role=slider]')].map((s)=>s.getAttribute('aria-valuenow')).join(',')`);
+      const label = await racer.ev(`document.querySelector('#results-plot .knob[data-axis=y]').textContent`);
       const p1 = await racer.ev(`document.querySelector('[data-group=P1] .n').textContent`);
-      check('only the last limit answer shows', sliders.split(',')[1] === '70' && p1 === '2', sliders + '/' + p1);
+      check('only the last limit answer shows', label === '70%' && p1 === '2', label + '/' + p1);
     } finally {
       racer.close();
     }

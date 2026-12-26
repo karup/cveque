@@ -152,23 +152,20 @@ export default async function ({ open, check, servers, ports }) {
   await page.ev(`document.querySelectorAll('#table-head button')[0].click()`);
   await sleep(200);
 
-  // 5. dragging a threshold line
+  // 5. the limits are set in the number fields; the chart shows them as labels
+  check('no slider in the list', (await page.ev(`document.querySelectorAll('[role=slider]').length`)) === 0);
   const before = await page.ev(`document.querySelector('#cvss-thr').value`);
-  const rect = await page.ev(`(()=>{const b=document.querySelectorAll('[role=slider]')[0].getBoundingClientRect();return [b.x+b.width/2,b.y+b.height/2]})()`);
-  await page.mouse('mousePressed', rect[0], rect[1]);
-  await page.mouse('mouseMoved', rect[0] + 90, rect[1] - 30);
-  await page.mouse('mouseReleased', rect[0] + 90, rect[1] - 30);
-  await sleep(900);
-  const afterDrag = await page.ev(`document.querySelector('#cvss-thr').value`);
-  check('drag moves the CVSS line', afterDrag !== before, before + ' -> ' + afterDrag);
-
-  // 6. arrow keys on the line
-  await page.ev(`document.querySelectorAll('[role=slider]')[0].focus()`);
-  const beforeKey = await page.ev(`document.querySelector('#cvss-thr').value`);
-  await page.key('ArrowLeft');
+  await page.ev(`(()=>{const i=document.querySelector('#cvss-thr');i.value='7';i.dispatchEvent(new Event('input',{bubbles:true}));i.dispatchEvent(new Event('change',{bubbles:true}))})()`);
   await sleep(700);
-  const afterKey = await page.ev(`document.querySelector('#cvss-thr').value`);
-  check('arrow key steps the CVSS line', Number(afterKey) < Number(beforeKey), beforeKey + ' -> ' + afterKey);
+  const afterField = await page.ev(`document.querySelector('#cvss-thr').value`);
+  const knobLabel = await page.ev(`document.querySelector('#results-plot .knob[data-axis=x]').textContent`);
+  check(
+    'the field sets the limit and the label shows it',
+    afterField !== before && knobLabel === '7.0',
+    before + ' -> ' + afterField + ' / ' + knobLabel
+  );
+  await page.ev(`(()=>{const i=document.querySelector('#cvss-thr');i.value='6';i.dispatchEvent(new Event('input',{bubbles:true}));i.dispatchEvent(new Event('change',{bubbles:true}))})()`);
+  await sleep(700);
 
   // 7. bad threshold: real key presses, error shown, no score message sent
   const requestsBefore = await page.scoreRequests();
@@ -201,11 +198,11 @@ export default async function ({ open, check, servers, ports }) {
   await sleep(900);
   await page.ev(`(()=>{const i=document.querySelector('#cvss-thr');i.value='99';i.dispatchEvent(new Event('input',{bubbles:true}))})()`);
   await sleep(400);
-  const knobNow = await page.ev(`document.querySelector('[role=slider]').getAttribute('aria-valuenow')`);
+  const knobNow = await page.ev(`document.querySelector('#results-plot .knob[data-axis=x]').textContent`);
   const savedNow = await page.ev(`JSON.parse(localStorage.getItem('cveque-thresholds')).cvss_threshold`);
   check(
     'a bad value returns to the last committed limit',
-    knobNow === '9' && savedNow === 9,
+    knobNow === '9.0' && savedNow === 9,
     knobNow + ' / ' + savedNow
   );
   await page.ev(`(()=>{const i=document.querySelector('#cvss-thr');i.value='6';i.dispatchEvent(new Event('input',{bubbles:true}));i.dispatchEvent(new Event('change',{bubbles:true}))})()`);

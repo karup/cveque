@@ -839,18 +839,11 @@ function buildPlot(wrap, interactive) {
   const wrapNode = el('div', 'plot-wrap');
   wrap.replaceChildren(wrapNode);
   wrapNode.append(canvas, overlay);
+  // the limits are set in the number fields; the knobs are plain labels
   const knobs = {};
   for (const axis of ['x', 'y']) {
-    const knob = interactive ? el('button', 'knob') : el('span', 'knob knob-static');
-    if (interactive) {
-      knob.type = 'button';
-      knob.setAttribute('role', 'slider');
-      knob.setAttribute('aria-label', axis === 'x' ? 'CVSS limit' : 'EPSS limit');
-      knob.addEventListener('pointerdown', (event) => startDrag(event, axis));
-      knob.addEventListener('keydown', (event) => knobKey(event, axis));
-    } else {
-      knob.setAttribute('aria-hidden', 'true');
-    }
+    const knob = el('span', 'knob');
+    knob.setAttribute('aria-hidden', 'true');
     knob.dataset.axis = axis;
     knobs[axis] = knob;
     wrapNode.append(knob);
@@ -869,89 +862,6 @@ function buildPlot(wrap, interactive) {
   const plot = { wrap: wrapNode, canvas, overlay, knobs, tip, interactive, points: [] };
   plots.push(plot);
   return plot;
-}
-
-function knobKey(event, axis) {
-  const isX = axis === 'x';
-  const min = 0;
-  const max = isX ? 10 : 100;
-  const step = event.shiftKey ? (isX ? 1 : 10) : isX ? 0.1 : 1;
-  const page = isX ? 1 : 10;
-  let value = isX ? state.thresholds.cvss_threshold : state.thresholds.epss_threshold * 100;
-  let next = null;
-  switch (event.key) {
-    case 'ArrowRight':
-    case 'ArrowUp':
-      next = value + step;
-      break;
-    case 'ArrowLeft':
-    case 'ArrowDown':
-      next = value - step;
-      break;
-    case 'PageUp':
-      next = value + page;
-      break;
-    case 'PageDown':
-      next = value - page;
-      break;
-    case 'Home':
-      next = min;
-      break;
-    case 'End':
-      next = max;
-      break;
-    default:
-      return;
-  }
-  event.preventDefault();
-  next = Math.min(max, Math.max(min, next));
-  applyKnobValue(axis, next, true);
-}
-
-function applyKnobValue(axis, value, rescore) {
-  if (axis === 'x') {
-    state.thresholds.cvss_threshold = Math.round(value * 10) / 10;
-    $('cvss-thr').value = state.thresholds.cvss_threshold.toFixed(1);
-  } else {
-    state.thresholds.epss_threshold = Math.round(value) / 100;
-    $('epss-thr').value = fmtPercent(Math.round(value));
-  }
-  writeSettings();
-  drawPlots();
-  if (rescore) scheduleRescore();
-}
-
-function startDrag(event, axis) {
-  event.preventDefault();
-  const plot = plots.find((p) => p.knobs[axis]);
-  const knob = plot.knobs[axis];
-  knob.setPointerCapture(event.pointerId);
-  const move = (moveEvent) => {
-    const rect = plot.wrap.getBoundingClientRect();
-    const geo = plotGeom(plot);
-    const value =
-      axis === 'x'
-        ? ((moveEvent.clientX - rect.left) / rect.width) * geo.W
-        : ((moveEvent.clientY - rect.top) / rect.height) * geo.H;
-    if (axis === 'x') {
-      const v = ((value - geo.L) / (geo.W - geo.L - geo.R)) * 10;
-      applyKnobValue('x', Math.min(10, Math.max(0, v)), false);
-    } else {
-      const t = 1 - (value - geo.TP) / (geo.H - geo.TP - geo.B);
-      const e = Math.pow(Math.min(1, Math.max(0, t)), 3) * 100;
-      applyKnobValue('y', Math.min(100, Math.max(0, e)), false);
-    }
-  };
-  const up = () => {
-    knob.removeEventListener('pointermove', move);
-    knob.removeEventListener('pointerup', up);
-    knob.removeEventListener('pointercancel', up);
-    state.thresholdSnapshot = { ...state.thresholds };
-    scheduleRescore();
-  };
-  knob.addEventListener('pointermove', move);
-  knob.addEventListener('pointerup', up);
-  knob.addEventListener('pointercancel', up);
 }
 
 function cssToVirtual(plot, geo, event) {
@@ -1189,20 +1099,11 @@ function placeKnobs(plot, geo, x6, y20) {
   cvssKnob.style.setProperty('left', (x6 / geo.W) * 100 + '%');
   cvssKnob.style.setProperty('top', (bottom / geo.H) * 100 + '%');
   cvssKnob.textContent = state.thresholds.cvss_threshold.toFixed(1);
-  cvssKnob.setAttribute('aria-valuemin', '0');
-  cvssKnob.setAttribute('aria-valuemax', '10');
-  cvssKnob.setAttribute('aria-valuenow', String(state.thresholds.cvss_threshold));
-  cvssKnob.setAttribute('aria-valuetext', state.thresholds.cvss_threshold.toFixed(1));
 
   const epssKnob = plot.knobs.y;
   epssKnob.style.setProperty('left', ((geo.L - 4) / geo.W) * 100 + '%');
   epssKnob.style.setProperty('top', (y20 / geo.H) * 100 + '%');
-  const percent = fmtPercent(state.thresholds.epss_threshold * 100);
-  epssKnob.textContent = percent + '%';
-  epssKnob.setAttribute('aria-valuemin', '0');
-  epssKnob.setAttribute('aria-valuemax', '100');
-  epssKnob.setAttribute('aria-valuenow', percent);
-  epssKnob.setAttribute('aria-valuetext', percent + '%');
+  epssKnob.textContent = fmtPercent(state.thresholds.epss_threshold * 100) + '%';
 }
 
 // --- groups -----------------------------------------------------------
