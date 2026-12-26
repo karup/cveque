@@ -210,6 +210,8 @@ export default async function ({ open, check, servers, ports }) {
       await waitFor(h5, `!document.getElementById('env-empty').hidden`);
       await h5.ev(`document.getElementById('empty-example').click()`);
       await waitFor(h5, `document.querySelectorAll('#run-list .sys').length > 0`, 9000);
+      // the counts of the systems come after the systems: wait for the headline that names them
+      await waitFor(h5, `!!document.querySelector('#env-title .h-answer')`, 15000);
       await sleep(600);
       const envHead = await h5.ev(`(() => {
         const h = document.getElementById('env-title');

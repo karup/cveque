@@ -442,6 +442,8 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
       .then((found) => {
         // typed on while it was in flight: this answer is not for this text
         if (query !== lastProductPart($('latest-q').value).trim()) return;
+        // the stacks of an empty field never open under someone who moved on
+        if (!query && document.activeElement !== $('latest-q')) return;
         suggestions = found || [];
         if (arrowOpens) {
           arrowOpens = false;

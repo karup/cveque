@@ -172,6 +172,8 @@ export default async function ({ open, check, servers, ports }) {
       await waitFor(v46, `!document.getElementById('env-empty').hidden`);
       await v46.ev(`document.getElementById('empty-example').click()`);
       await waitFor(v46, `document.querySelectorAll('#run-list .sys').length > 0`);
+      // the counts come after the systems: wait for the headline that names them
+      await waitFor(v46, `!!document.querySelector('#env-title .h-answer')`, 15000);
       const hasSave = await v46.ev(`(() => {
         const acts = document.querySelector('.env-head-acts');
         const save = acts && acts.querySelector('[data-env-action="save"]');

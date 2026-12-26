@@ -22,6 +22,8 @@ export default async function ({ open, check, servers, ports }) {
       await waitFor(n67, `!document.getElementById('env-empty').hidden`);
       check('Start again leads back to the question', true);
       await n67.ev(`document.getElementById('empty-example').click()`);
+      // the counts of the systems come after the systems: wait for the headline that names them
+      await waitFor(n67, `!!document.querySelector('#env-title .h-answer')`, 15000);
       await waitFor(n67, `document.querySelectorAll('.map-first-row').length > 10`, 9000);
       await sleep(600);
       const f67 = await n67.ev(`(() => {
@@ -80,6 +82,8 @@ export default async function ({ open, check, servers, ports }) {
       await waitFor(x69, `!document.getElementById('env-empty').hidden`);
       await x69.ev(`document.getElementById('empty-example').click()`);
       await waitFor(x69, `document.querySelectorAll('#run-list .sys').length > 0`, 9000);
+      // the counts of the systems come after the systems: wait for the headline that names them
+      await waitFor(x69, `!!document.querySelector('#env-title .h-answer')`, 15000);
       await sleep(600); // the lookups land
       const rowSeen = (sel, cve) =>
         x69.ev(`[...document.querySelectorAll(${JSON.stringify(sel)})].some((r) => /${cve}/.test(r.textContent))`);

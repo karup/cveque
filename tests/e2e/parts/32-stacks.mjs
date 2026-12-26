@@ -152,6 +152,25 @@ export default async function ({ open, check, servers, ports }) {
     }
   }
 
+  for (const [place, field, box] of [
+    ['#environment', 'empty-q', 'empty-listbox'],
+    ['#latest', 'latest-q', 'latest-listbox'],
+  ]) {
+    // Somebody clicks the field before the data is there, on the slow server:
+    // the common stacks open when it comes.
+    const early = await open('about:blank', { w: 1360, h: 1000 });
+    try {
+      await early.send('Page.navigate', { url: servers.slow + '/?theme=light&debug' + place });
+      // the page runs (its debug hook is there) and the data is still on its way
+      await waitFor(early, `(() => { if (!window.__cpv || !window.__cpv.store.state.loading) return false; const q = document.getElementById('${field}'); if (!q || !q.offsetParent) return false; q.focus(); return document.activeElement === q; })()`);
+      const before = await early.ev(`document.getElementById('${box}').querySelectorAll('[role=option]').length`);
+      const after = await waitFor(early, `!document.getElementById('${box}').hidden && document.getElementById('${box}').querySelectorAll('[role=option]').length === 7`, 15000);
+      check('a field clicked before the data still opens the stacks, ' + place, before === 0 && after, before + ' -> ' + after);
+    } finally {
+      early.close();
+    }
+  }
+
   {
     // Part 2 by keyboard: Escape closes, the arrow reopens, the heading is no
     // option, and Enter joins the stack under the cursor.

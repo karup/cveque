@@ -535,12 +535,22 @@ export function createStore({
 
   // --- the actions ----------------------------------------------------
 
+  let starting = null; // the promise of the start() that runs, or the last one
+
   const store = {
     state,
 
-    /** Load the environment once and open the saved drawing. */
-    async start() {
-      if (state.loading) return;
+    /**
+     * Load the environment once and open the saved drawing. While it loads,
+     * another call gives the same promise, so a search can wait for the data.
+     */
+    start() {
+      if (!state.loading) starting = store.load();
+      return starting;
+    },
+
+    /** The work of start(); nobody else calls it. */
+    async load() {
       state.loading = true;
       state.error = null;
       emit();

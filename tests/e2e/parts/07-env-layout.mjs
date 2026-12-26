@@ -75,6 +75,8 @@ export default async function ({ open, check, servers, ports }) {
       await waitFor(lower, `!document.getElementById('env-empty').hidden`);
       await lower.ev(`document.getElementById('empty-example').click()`);
       await waitFor(lower, `document.querySelectorAll('#fix-list .fix-cve').length > 0`);
+      // the counts come after the systems: wait for the headline that names them
+      await waitFor(lower, `!!document.querySelector('#env-title .h-answer')`, 15000);
       await sleep(400);
       await lower.ev(`(() => { const r = [...document.querySelectorAll('#run-list .sys')].find((x) => x.querySelector('.sys-name').textContent === 'GitLab'); r.querySelector('.sys-open').click(); })()`);
       await sleep(300);
@@ -82,13 +84,13 @@ export default async function ({ open, check, servers, ports }) {
       check('a reachable P1 system offers a sign-in', !!offer, String(offer));
       const p1Before = await lower.ev(`document.querySelector('[data-focus-key="filter-p1"] .counter-n').textContent`);
       await lower.ev(`(() => { const b = [...document.querySelectorAll('.sys-help .btn')].find((x) => /Sign-in/.test(x.textContent)); b.click(); })()`);
-      await sleep(800);
+      await waitFor(lower, `/drop/.test(document.getElementById('env-effect-text').textContent)`);
       const effectText = await lower.ev(`document.getElementById('env-effect-text').textContent`);
       check('the effect says the CVEs drop', /drop/.test(effectText), effectText);
       const p1After = await lower.ev(`document.querySelector('[data-focus-key="filter-p1"] .counter-n').textContent`);
       check('the P1 counter drops', p1After !== p1Before, p1Before + ' -> ' + p1After);
       await lower.ev(`document.getElementById('env-undo').click()`);
-      await sleep(700);
+      await waitFor(lower, `document.querySelector('[data-focus-key="filter-p1"] .counter-n').textContent === ${JSON.stringify(p1Before)}`);
       const p1Undo = await lower.ev(`document.querySelector('[data-focus-key="filter-p1"] .counter-n').textContent`);
       check('undo brings the priority back', p1Undo === p1Before, p1After + ' -> ' + p1Undo);
     } finally {

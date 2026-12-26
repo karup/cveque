@@ -240,6 +240,9 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld, 
   // says so. The first group and the last chip come from the same helpers the
   // dock uses (env-page/options.js), so every field answers the same.
   async function searchProducts(text, opts = {}) {
+    // A field somebody clicked before the data came waits for it, so the
+    // common stacks still open.
+    if (!store.state.knowledge && store.state.loading) await store.start();
     let { options: out, labels } = await productOptions(text);
     // the version in one text: "linux kernel 6.12.100" is no product
     // name. When the whole text finds nothing and its last word is a version,

@@ -32,6 +32,8 @@ export default async function ({ open, check, servers, ports }) {
       // the example loads and the work view shows numbers
       await env.ev(`document.getElementById('empty-example').click()`);
       await waitFor(env, `document.querySelectorAll('#fix-list .fix-cve').length > 0`);
+      // the counts come after the systems: wait for the headline that names them
+      await waitFor(env, `!!document.querySelector('#env-title .h-answer')`, 15000);
       await sleep(400);
       const work = await env.ev(`(() => ({
         headline: document.getElementById('env-title').textContent,
