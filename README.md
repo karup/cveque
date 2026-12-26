@@ -16,7 +16,26 @@ public data files, and what you type stays there.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screens/latest-dark-1440.webp">
-  <img src="docs/screens/latest-light-1440.webp" alt="The first page: the levels view, how the new CVEs get in and what they hit, and beside it the ranked list" width="900">
+  <img src="docs/screens/latest-light-1440.webp" alt="The first page: how the new CVEs get in and what they hit, and beside it the ranked list" width="900">
+</picture>
+
+**Your environment**, here with the example company: red lines are ways in
+from the internet to an urgent CVE.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screens/environment-dark-1440.webp">
+  <img src="docs/screens/environment-light-1440.webp" alt="A drawing of an example company, its systems in layers with their CVEs around them, and the list of what to fix first" width="900">
+</picture>
+
+**Your list** and **Compare**:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screens/list-dark-1440.webp">
+  <img src="docs/screens/list-light-1440.webp" alt="Nine CVEs ranked on a chart of severity and likelihood" width="440">
+</picture>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screens/compare-dark-1440.webp">
+  <img src="docs/screens/compare-light-1440.webp" alt="The CVEs of the example company as dots, severity against likelihood" width="440">
 </picture>
 
 Plain ES modules, no framework, no bundler, no npm packages. Data reaches the
@@ -126,8 +145,9 @@ GitHub Pages sends no headers of ours: the content policy stands in
 
     node --test tests/    unit tests, no browser needed
     npm run e2e           end-to-end checks in a real Chrome
-    npm run shots         rewrites the screenshots in work/shots/ and
-                          refreshes the two of the README in docs/screens/
+    npm run shots         rewrites the screenshots in work/shots/
+    node tools/readme-pictures.mjs https://karup.github.io/cveque/
+                          takes the pictures of this README from the site
 
 `CHROME_PATH` points the e2e run at a Chrome install; `E2E_ALLOW_SKIP=1` lets
 `npm run e2e` pass without Chrome (CI does not set it, so a missing Chrome
@@ -153,12 +173,13 @@ run only the parts whose name holds it (`node tests/e2e/run.mjs stacks`), and
     site/privacy.js    the one privacy sentence of the footer
     dev.mjs            dev server: static site/, /data/ from the packed set
                        or CVEQUE_EXPORT, strict CSP
-    tools/             build-site.mjs, the folder of the public site
+    tools/             build-site.mjs, the folder of the public site, and
+                       readme-pictures.mjs
     mock/              the small real set (data.json.gz) and the files the
                        tests read
     tests/             unit tests (node --test) and the e2e run (Chrome, CDP)
     docs/              the contract of the local answers (api-contract.md),
-                       the two pictures of the README (docs/screens/), and
+                       the pictures of the README (docs/screens/), and
                        docs/mocks/ with the original design the page was
                        built against
 

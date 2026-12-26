@@ -1,6 +1,6 @@
-// Writes the screenshots with headless Chrome over CDP: most go to
-// work/shots/, a folder git ignores, and the two the README shows are
-// refreshed in place in docs/screens/.
+// Writes the screenshots with headless Chrome over CDP to work/shots/, a
+// folder git ignores. The pictures of the README come from the live site:
+// tools/readme-pictures.mjs.
 // start and results at 1360 in both themes, a 620-row list at 1360 in both
 // themes, the 390 px iframe composite, and the big list at 390 in both themes.
 // Run with `npm run shots` against dev.mjs --mock.
@@ -13,7 +13,6 @@ import { open, sleep, findChrome } from './cdp.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SHOTS = path.join(REPO, 'work', 'shots');
-const README_SHOTS = path.join(REPO, 'docs', 'screens');
 
 // The first `count` CVE ids of the real mock set, read from the packed file, so
 // the big-list shots rank real CVEs and not synthetic ones.
@@ -135,10 +134,7 @@ async function main() {
         const pg = await open(base + '/?theme=' + theme, { w: width, h: height });
         await sleep(900);
         const tag = theme + '-' + width;
-        // the two pictures of the README stay in docs/screens/, the rest in
-        // work/shots/
-        const dir = width === 1440 ? README_SHOTS : SHOTS;
-        await pg.shot(path.join(dir, 'latest-' + tag + '.webp'), width !== 1440);
+        await pg.shot(path.join(SHOTS, 'latest-' + tag + '.webp'), width !== 1440);
         if (width === 1440) {
           await pg.ev(`document.querySelectorAll('#latest-rows summary')[1].click()`);
           await sleep(300);
@@ -291,7 +287,7 @@ async function main() {
   } finally {
     server.kill();
   }
-  console.log('screenshots written to work/shots/, and the two of the README refreshed in docs/screens/');
+  console.log('screenshots written to work/shots/');
   process.exit(0);
 }
 
