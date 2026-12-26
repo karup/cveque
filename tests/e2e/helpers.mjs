@@ -212,7 +212,12 @@ export async function answerRepos(page, { delayMs = 40 } = {}) {
           const queries = Array.isArray(body.queries) ? body.queries : [];
           const results = queries.map((q) => {
             const pkg = q && q.package ? q.package : {};
-            const key = (pkg.ecosystem || '') + '|' + (pkg.name || '') + '|' + (q.version || '');
+            // a question of a commit (the project itself) stands under its own
+            // key, so a mock answers it without touching the package keys
+            const key =
+              q && q.commit
+                ? 'commit|' + q.commit
+                : (pkg.ecosystem || '') + '|' + (pkg.name || '') + '|' + (q.version || '');
             const ids = services.vulns[key] || [];
             return { vulns: ids.map((id) => ({ id })) };
           });

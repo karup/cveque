@@ -507,8 +507,11 @@ function dateCompare(a, b, sign) {
  * insensitively against CVE ID, vendor, product and priority, so the search
  * text "unscored" still finds the CVEs the data has not rated; "_"
  * counts as a space on both sides so "log4j2" and "log_4j2" behave the same.
+ * extraOf, when given, adds the words of one row that only the view knows,
+ * the packages and the repos of a repo check; the view works them out once
+ * per answer and never per key press.
  */
-export function filterResults(rows, { priorities, text } = {}) {
+export function filterResults(rows, { priorities, text, extraOf } = {}) {
   const active =
     priorities instanceof Set
       ? priorities.size > 0
@@ -522,7 +525,7 @@ export function filterResults(rows, { priorities, text } = {}) {
     if (active && !active.has(row.priority)) return false;
     if (q) {
       const hay = normalize(
-        [row.cve, row.vendor ?? '', row.product ?? '', row.priority ?? ''].join(' ')
+        [row.cve, row.vendor ?? '', row.product ?? '', row.priority ?? '', extraOf ? extraOf(row) : ''].join(' ')
       );
       if (!hay.includes(q)) return false;
     }
@@ -601,10 +604,14 @@ const CSV_HEADER = [
  * Rows to CSV text, RFC 4180: CRLF records, fields with a comma, quote, CR or
  * LF are quoted and quotes doubled. A text cell starting with = + - @ tab or
  * CR gets a leading apostrophe so spreadsheets do not run it as a formula;
- * numbers are left alone. Includes a header row.
+ * numbers are left alone. Includes a header row. extra, when given, holds
+ * { header, cellsOf }: columns the view adds in one mode (the packages of a
+ * repo check), with one function of the row for their cells; every cell of
+ * them goes through the same guard.
  */
-export function toCsv(rows) {
-  const lines = [CSV_HEADER.map(csvCell).join(',')];
+export function toCsv(rows, extra = null) {
+  const head = extra && Array.isArray(extra.header) ? CSV_HEADER.concat(extra.header) : CSV_HEADER;
+  const lines = [head.map(csvCell).join(',')];
   for (const row of rows) {
     lines.push(
       [
@@ -622,6 +629,7 @@ export function toCsv(rows) {
         row.kev && row.kev.ransomware !== null ? (row.kev.ransomware ? 'yes' : 'no') : '',
         row.status ?? '',
         row.reason ?? '',
+        ...(extra && typeof extra.cellsOf === 'function' ? extra.cellsOf(row) : []),
       ]
         .map(csvCell)
         .join(',')

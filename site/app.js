@@ -25,9 +25,21 @@ import { viewLimitsOf, limitsDiffer, limitsLine, askQuestion } from './view-limi
 import { staleNotice, dateLine } from './stale.js';
 import { tableText } from './table-text.js';
 import { findingsTable } from './export.js';
-import { startRepoPage, startRepoResults, rankCves } from './repos/page.js';
-import { headlineRepo, isClean, repoModel, summaryLine } from './repos/results.js';
-import { cvesOf } from './repos/fix.js';
+import { startRepoPage, startRepoResults, rankCves, typedCves } from './repos/page.js';
+import {
+  headlineRepo,
+  isClean,
+  orderPackages,
+  packageCell,
+  packageHay,
+  repoByKey,
+  repoExportCells,
+  repoModel,
+  repoNameText,
+  repoPartLines,
+  summaryLine,
+} from './repos/results.js';
+import { cvesOf, mergeRepos } from './repos/fix.js';
 import { readRepoLines } from './repos/address.js';
 import {
   extractCves,
@@ -182,6 +194,68 @@ function endRepoPanel() {
   state.repoKey = null;
   repoModelNow = null;
   if (repoResults) repoResults.show(false);
+}
+
+// --- the packages of a repo check -------------------------------------
+//
+// The packages of every CVE of the last answer, worked out once per answer
+// and not per key press: the rows of each CVE, the search text the filter
+// reads, and the cells of the table. The cells follow the pressed repo alone.
+let repoTables = null;
+
+function repoTablesFor() {
+  const check = state.repoCheck;
+  if (!check) return null;
+  if (!repoTables || repoTables.check !== check || repoTables.rows !== state.rows) {
+    const byKey = repoByKey(check.repos);
+    const byCve = new Map();
+    for (const [cve, rows] of mergeRepos(check.repos, check.advisories)) {
+      byCve.set(cve, { rows, hay: packageHay(rows, byKey) });
+    }
+    repoTables = { check, rows: state.rows, byKey, byCve, cells: null, cellsFor: undefined };
+  }
+  if (repoTables.cellsFor !== state.repoKey) {
+    const cells = new Map();
+    for (const [cve, info] of repoTables.byCve) {
+      cells.set(cve, packageCell(info.rows, repoTables.byKey, state.repoKey));
+    }
+    repoTables.cells = cells;
+    repoTables.cellsFor = state.repoKey;
+  }
+  return repoTables;
+}
+
+// The cells of one CVE row for the exports, or null in no mode.
+function repoCellsOf(tables, row) {
+  const info = tables ? tables.byCve.get(row.cve) : null;
+  return info ? repoExportCells(info.rows, tables.byKey) : null;
+}
+
+// One list of cells as a single text, for the CSV and the "Copy as text".
+function joinCells(list) {
+  return list.map((x) => (x == null ? '' : String(x))).join('; ');
+}
+
+// The four columns the repo mode adds to the exports of the list, or null in
+// the other modes. Every cell goes through the guard of the CSV cell.
+const REPO_EXPORT_COLUMNS = ['Package', 'Version', 'Fixed in', 'Repos'];
+
+function repoExtra() {
+  const tables = repoTablesFor();
+  if (!tables) return null;
+  return {
+    header: REPO_EXPORT_COLUMNS,
+    cellsOf: (row) => {
+      const cells = repoCellsOf(tables, row);
+      if (!cells) return ['', '', '', ''];
+      return [
+        joinCells(cells.packages),
+        joinCells(cells.versions),
+        joinCells(cells.fixed),
+        joinCells(cells.repos),
+      ];
+    },
+  };
 }
 
 // --- small helpers ---------------------------------------------------
@@ -807,7 +881,7 @@ function renderHeadline() {
     // the sentence of the repos: the checked and the not, the CVEs of the
     // repos and the attacked ones among them, and the ids of the box that are
     // not in the repos
-    const seen = new Set(extractCves($('cve-text').value));
+    const seen = new Set(typedCves($('cve-text').value));
     let extra = 0;
     for (const id of seen) if (!repoModelNow.repoCves.has(id)) extra += 1;
     let attacked = 0;
@@ -1455,13 +1529,20 @@ function repoNameOf(key) {
   const check = state.repoCheck;
   if (!check) return null;
   const repo = check.repos.find((r) => r.key === key);
-  return repo ? repo.name : null;
+  return repo ? repoNameText(repo, check.repos) : null;
 }
 
 function filteredSorted() {
+  const tables = repoTablesFor();
   let filtered = filterResults(state.rows, {
     priorities: [...state.groups],
     text: state.text,
+    extraOf: tables
+      ? (row) => {
+          const info = tables.byCve.get(row.cve);
+          return info ? info.hay : '';
+        }
+      : null,
   });
   if (state.repoKey && state.repoCheck) {
     const set = repoCveSet(state.repoKey);
@@ -1470,7 +1551,23 @@ function filteredSorted() {
   return sortResults(filtered, state.sort.column, state.sort.direction);
 }
 
+// The head of the table: the name of the column that holds the packages of a
+// repo check is "Package", the name of today's column otherwise. The button
+// keeps its arrow, so only its text stands for the new name.
+function syncPackageHead() {
+  const th = $('table-head').querySelector('th[data-column="vendor"]');
+  const button = th ? th.querySelector('button') : null;
+  if (!button || !button.firstChild) return;
+  const label = state.repoCheck ? 'Package' : 'Vendor and product';
+  if (button.firstChild.nodeValue === label) return;
+  button.firstChild.nodeValue = label;
+  const words = state.repoCheck ? 'Filter by CVE, package or repo' : 'Filter by CVE, vendor or product';
+  $('filter').placeholder = words;
+  $('filter').setAttribute('aria-label', words);
+}
+
 function renderTable() {
+  syncPackageHead();
   const sorted = filteredSorted();
   const pages = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE));
   state.page = Math.min(state.page, pages - 1);
@@ -1531,10 +1628,22 @@ function buildRow(row) {
   if (exploit) id.append(exploit);
   tr.append(id);
 
+  // in a repo check the column names the package of the row: its name with
+  // its version in bold, how many more packages beside it, and the fixed
+  // line under; a CVE in no repo keeps the product of today
+  const tables = repoTablesFor();
+  const info = tables ? tables.cells.get(row.cve) : null;
   const vendor = el('td', 'c-v');
-  for (const part of vendorCell(row)) {
-    vendor.append(el('span', part.sub ? 'sub' : '', part.text));
-    if (!part.sub) vendor.append(document.createTextNode(' '));
+  if (info) {
+    const lead = el('span', 'pkg-lead');
+    lead.append(el('b', null, info.lead));
+    if (info.more) lead.append(document.createTextNode(' '), el('span', 'sub', info.more));
+    vendor.append(lead, el('span', 'pkg-sub sub', info.sub));
+  } else {
+    for (const part of vendorCell(row)) {
+      vendor.append(el('span', part.sub ? 'sub' : '', part.text));
+      if (!part.sub) vendor.append(document.createTextNode(' '));
+    }
   }
   tr.append(vendor);
 
@@ -1577,6 +1686,22 @@ function buildRow(row) {
   return tr;
 }
 
+// The "In your repos" part of the detail: every package of the CVE with its
+// fixed version and its repos, one line per package. The words come from
+// site/repos/results.js; the names are text nodes, never markup.
+function repoPartNode(lines) {
+  const box = el('div', 'cp-repos');
+  const head = el('p');
+  head.append(el('strong', null, 'In your repos'));
+  box.append(head);
+  for (const line of lines) {
+    const p = el('p');
+    p.append(el('b', null, line.name), document.createTextNode(': ' + line.detail));
+    box.append(p);
+  }
+  return box;
+}
+
 // A row of the reader's list in the panel: the reason the ranking gave, and why
 // a CVE without an answer has none.
 function openRow(row) {
@@ -1584,6 +1709,12 @@ function openRow(row) {
   const parts = [];
   if (row.reason) parts.push(partLine('Why here', row.reason.replace(/\.?$/, '.')));
   if (row.status !== 'ok') parts.push(partLine('Status', sentenceCase(row.status) + '.'));
+  // in a repo check, the part that says which package the CVE sits in
+  const tables = repoTablesFor();
+  const info = tables ? tables.byCve.get(row.cve) : null;
+  if (info && info.rows.length > 0) {
+    parts.push(repoPartNode(repoPartLines(orderPackages(info.rows, state.repoKey), tables.byKey)));
+  }
   cvePanel.open(row.cve, {
     priority: row.priority,
     // the name the row's product says everywhere: the one name of a product
@@ -1649,9 +1780,10 @@ function clearFilters() {
 // The JSON file holds the rows as the list has always written them (the CSV
 // and JSON exports are unchanged). The worker now carries the facts
 // in every row, so the file is written from this projection and the facts
-// stay out of it, as they always did.
-function jsonRow(r) {
-  return {
+// stay out of it, as they always did. In a repo check the four fields of the
+// packages stand beside them, and null for a CVE the repos do not hold.
+function jsonRow(r, tables) {
+  const row = {
     cve: r.cve,
     priority: r.priority,
     reason: r.reason,
@@ -1663,11 +1795,19 @@ function jsonRow(r) {
     product: r.product,
     published: r.published === undefined ? null : r.published,
   };
+  if (tables) {
+    const cells = repoCellsOf(tables, r);
+    row.package = cells ? cells.packages : null;
+    row.version = cells ? cells.versions : null;
+    row.fixed_in = cells ? cells.fixed : null;
+    row.repos = cells ? cells.repos : null;
+  }
+  return row;
 }
 
 function wireExports() {
   $('copy-csv-btn').addEventListener('click', async () => {
-    const csv = toCsv(filteredSorted());
+    const csv = toCsv(filteredSorted(), repoExtra());
     try {
       await navigator.clipboard.writeText(csv);
       announce('CSV copied to the clipboard.');
@@ -1676,11 +1816,16 @@ function wireExports() {
     }
   });
   $('download-csv-btn').addEventListener('click', () => {
-    download('cveque.csv', toCsv(filteredSorted()), 'text/csv');
+    download('cveque.csv', toCsv(filteredSorted(), repoExtra()), 'text/csv');
     announce('CSV download started.');
   });
   $('download-json-btn').addEventListener('click', () => {
-    download('cveque.json', JSON.stringify(filteredSorted().map(jsonRow), null, 2), 'application/json');
+    const tables = repoTablesFor();
+    download(
+      'cveque.json',
+      JSON.stringify(filteredSorted().map((r) => jsonRow(r, tables)), null, 2),
+      'application/json'
+    );
     announce('JSON download started.');
   });
   $('prev-page').addEventListener('click', () => goPage(-1, 'prev-page'));
@@ -1707,7 +1852,15 @@ function exportData() {
   const st = envPage && envPage.store ? envPage.store.state : null;
   if (view === 'list') {
     const rows = filteredSorted();
-    return { view, csv: toCsv(rows), text: tableText(LIST_HEADER, rows.map(listRow)), count: rows.length, noun: 'CVEs' };
+    // in a repo check the four columns of the packages stand in the CSV and
+    // in the text, as the table shows them
+    const extra = repoExtra();
+    const header = extra ? LIST_HEADER.concat(REPO_EXPORT_COLUMNS) : LIST_HEADER;
+    const body = rows.map((r) => {
+      const base = listRow(r);
+      return extra ? base.concat(extra.cellsOf(r)) : base;
+    });
+    return { view, csv: toCsv(rows, extra), text: tableText(header, body), count: rows.length, noun: 'CVEs' };
   }
   if (view === 'latest' && latestPage) {
     const rows = latestPage.exportRows();
@@ -1862,6 +2015,14 @@ function wireExportMenu() {
   });
 }
 
+// The repo lines of the box, as the view file keeps them: one per line, in
+// the order the box holds them. Null when the box holds no repo line.
+function repoLinesOfBox() {
+  const box = $('cve-text');
+  const lines = box ? readRepoLines(box.value).repos.map((r) => r.line) : [];
+  return lines.length ? lines : null;
+}
+
 // The pieces of the view file for the current view: the input and the view,
 // not the results.
 function currentViewFilePieces() {
@@ -1878,7 +2039,8 @@ function currentViewFilePieces() {
       epss_threshold: state.thresholds.epss_threshold,
     },
     environment: hasEnv && envView ? JSON.parse(toFile(drawing)) : null,
-    cves: view === 'list' ? extractCves($('cve-text') ? $('cve-text').value : '') : null,
+    cves: view === 'list' ? typedCves($('cve-text') ? $('cve-text').value : '') : null,
+    repos: view === 'list' ? repoLinesOfBox() : null,
     note: null,
     dataDate: (st && st.meta && st.meta.built_at) || null,
     counts:
@@ -2021,8 +2183,13 @@ function applyOpenView(v) {
       envPage.ctx.setDrawing(() => restored, 'View opened');
     }
   }
-  if (v.cves && $('cve-text')) {
-    $('cve-text').value = v.cves.join('\n');
+  // the box gets the repo lines of the file and then its CVE ids, and nothing
+  // is asked: the person presses the button when they want the check
+  if (($('cve-text') && (v.repos || v.cves))) {
+    const lines = [];
+    if (v.repos) lines.push(...v.repos);
+    if (v.cves) lines.push(...v.cves);
+    $('cve-text').value = lines.join('\n');
     clearRepoCheck();
   }
   if (v.view) window.location.hash = '#' + v.view;

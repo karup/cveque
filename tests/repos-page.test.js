@@ -53,6 +53,10 @@ test('the lines that are no repo and hold no CVE id are named', () => {
   assert.deepEqual(unreadLines('CVE-2024-3094\ngitlab.com/x/y\n\ncve 2024 1'), ['gitlab.com/x/y']);
 });
 
+test('a CVE number in the name of a repo is no typed CVE', () => {
+  assert.deepEqual(rankCves(null, 'someone/CVE-2021-44228\nhttps://github.com/x/CVE-2020-1472-poc\nCVE-2024-3094'), ['CVE-2024-3094']);
+});
+
 test('without a repo check the ranking is just the box ids', () => {
   assert.deepEqual(rankCves(null, 'CVE-2024-3094'), ['CVE-2024-3094']);
   assert.deepEqual(rankCves(null, 'no ids here'), []);

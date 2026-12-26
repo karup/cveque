@@ -6,7 +6,12 @@
 //
 // A view file is:
 //   { format: "cveque-view", version: 1, saved, data_date, view,
-//     filters, options, environment, cves, note, counts }
+//     filters, options, environment, cves, repos, note, counts }
+//
+// The repos are the lines of the last repo check, kept so an opened view
+// fills the box again; an older file without them opens as before.
+
+import { readRepoLines } from './repos/address.js';
 
 // The mark of a view file and the version it is written with.
 export const VIEW_FORMAT = 'cveque-view';
@@ -76,10 +81,30 @@ function readCves(value) {
   return out.length ? out : null;
 }
 
+// The repo lines of a view, with the same care as the CVE list: a list of
+// strings, each whole line a repo for readRepoLines and nothing else, at most
+// 200 of them; a line that is no repo is left out. Or null when the file
+// holds none or nothing worth keeping.
+const MAX_REPO_LINES = 200;
+
+function readRepos(value) {
+  if (!Array.isArray(value)) return null;
+  const out = [];
+  for (const line of value) {
+    if (typeof line !== 'string' || line.trim() === '') continue;
+    const read = readRepoLines(line);
+    if (read.repos.length !== 1 || read.rest !== '') continue;
+    out.push(read.repos[0].line);
+    if (out.length >= MAX_REPO_LINES) break;
+  }
+  return out.length ? out : null;
+}
+
 /**
  * Build a view file. Takes the pieces of the current view and gives the JSON
  * text, with the mark, the version and the time. The environment is the saved
- * environment file (an object) or null; the cves are the list's ids or null.
+ * environment file (an object) or null; the cves are the list's ids or null;
+ * the repos are the repo lines of the list or null.
  */
 export function buildViewFile({
   view,
@@ -87,6 +112,7 @@ export function buildViewFile({
   options = null,
   environment = null,
   cves = null,
+  repos = null,
   note = null,
   dataDate = null,
   counts = null,
@@ -102,6 +128,7 @@ export function buildViewFile({
     options: options || null,
     environment: environment || null,
     cves: cves || null,
+    repos: repos || null,
     note: cutNote(note),
     counts: counts || null,
   };
@@ -111,8 +138,8 @@ export function buildViewFile({
 /**
  * Read a view file back. Nothing is trusted: the size, the mark and the
  * version are checked, and a newer version is refused with a sentence. Gives
- * {view, filters, options, environment, cves, note, saved, dataDate, counts},
- * with null for what the file does not hold.
+ * {view, filters, options, environment, cves, repos, note, saved, dataDate,
+ * counts}, with null for what the file does not hold.
  */
 export function readViewFile(text) {
   if (String(text ?? '').length > MAX_VIEW_FILE_LENGTH) {
@@ -144,6 +171,7 @@ export function readViewFile(text) {
     options: readOptions(file.options),
     environment,
     cves: readCves(file.cves),
+    repos: readRepos(file.repos),
     note: cutNote(file.note),
     saved: typeof file.saved === 'string' ? file.saved : null,
     dataDate: typeof file.data_date === 'string' ? file.data_date : null,

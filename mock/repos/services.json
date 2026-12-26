@@ -19,7 +19,12 @@
     "s/sad": { "failSbom": true },
     "t/taint": { "sbom": ["pkg:npm/<img src=x onerror=alert(1)>@1.0.0"] },
     "v/virus": { "sbom": ["pkg:npm/virus@1.2.3"] },
-    "w/wide": { "sbom": ["pkg:npm/wide@2.0.0"] }
+    "w/wide": { "sbom": ["pkg:npm/wide@2.0.0"] },
+    "j/juice": { "sbom": ["pkg:npm/vite@8.3.0"] },
+    "s/shop": { "sbom": ["pkg:npm/vite@8.3.0"] },
+    "b/babel": { "sbom": ["pkg:npm/@babel/core@7.0.0"] },
+    "d/deep": { "sbom": ["pkg:npm/lodash@4.17.20"] },
+    "u/curl": { "sha": "d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4" }
   },
   "vulns": {
     "npm|one|1.0.0": ["GHSA-test-one", "GHSA-test-two"],
@@ -28,7 +33,11 @@
     "npm|lib|1.0.0": ["GHSA-lib"],
     "npm|<img src=x onerror=alert(1)>|1.0.0": ["GHSA-taint"],
     "npm|virus|1.2.3": ["MAL-2026-0001"],
-    "npm|wide|2.0.0": ["GHSA-wide"]
+    "npm|wide|2.0.0": ["GHSA-wide"],
+    "npm|vite|8.3.0": ["GHSA-vite"],
+    "npm|@babel/core|7.0.0": ["GHSA-babel"],
+    "npm|lodash|4.17.20": ["GHSA-lodash"],
+    "commit|d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4": ["GHSA-own"]
   },
   "advisories": {
     "GHSA-test-two": {
@@ -104,6 +113,50 @@
           "package": { "ecosystem": "npm", "name": "wide" },
           "ranges": [
             { "type": "SEMVER", "events": [ { "introduced": "0" }, { "fixed": "3.0.0" } ] }
+          ]
+        }
+      ]
+    },
+    "GHSA-vite": {
+      "aliases": ["CVE-2026-140097"],
+      "affected": [
+        {
+          "package": { "ecosystem": "npm", "name": "vite" },
+          "ranges": [
+            { "type": "SEMVER", "events": [ { "introduced": "0" }, { "fixed": "8.3.7" } ] }
+          ]
+        }
+      ]
+    },
+    "GHSA-babel": {
+      "aliases": ["CVE-2026-140097"],
+      "affected": [
+        {
+          "package": { "ecosystem": "npm", "name": "@babel/core" },
+          "ranges": [
+            { "type": "SEMVER", "events": [ { "introduced": "0" }, { "fixed": "7.1.0" } ] }
+          ]
+        }
+      ]
+    },
+    "GHSA-lodash": {
+      "aliases": ["CVE-2026-140097"],
+      "affected": [
+        {
+          "package": { "ecosystem": "npm", "name": "lodash" },
+          "ranges": [
+            { "type": "SEMVER", "events": [ { "introduced": "0" }, { "fixed": "4.17.21" } ] }
+          ]
+        }
+      ]
+    },
+    "GHSA-own": {
+      "aliases": ["CVE-2024-99999"],
+      "affected": [
+        {
+          "package": { "ecosystem": "GIT", "name": "curl" },
+          "ranges": [
+            { "type": "GIT", "events": [ { "introduced": "0" } ] }
           ]
         }
       ]

@@ -136,10 +136,10 @@ test('the rows stand: harmful first, then most P1+, then P1, then P2, then the n
   ]);
 });
 
-test('the headline names the worst repo that has a P1+ or a P1, with the ref when the name is shared', () => {
+test('the headline names the worst repo that has a P1+ or a P1, with its owner beside a fork', () => {
   const check = bigCheck();
   const model = repoModel(check, check.rows);
-  assert.deepEqual(headlineRepo(model.entries), { name: 'lib 2.2.0' });
+  assert.deepEqual(headlineRepo(model.entries), { name: 'l/lib' });
   // without a second "lib" the name stands alone
   const alone = { repos: check.repos.filter((r) => r.key !== 'm/lib@3.0.0'), advisories: check.advisories };
   assert.deepEqual(headlineRepo(repoModel(alone, check.rows).entries), { name: 'lib' });

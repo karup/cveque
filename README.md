@@ -15,6 +15,10 @@ GitHub and OSV about with "Check repos".
 - **Compare**: your CVEs on two axes of your choice.
 - **Your list**: paste CVE IDs or drop a scanner's report.
 
+On **Your list**, "Check repos" asks GitHub and OSV which CVEs the packages of
+your public repos hold, at a tag, a release or a commit, and ranks them like
+all others: the table names the package, its fixed version and the repos.
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screens/latest-dark-1440.webp">
   <img src="docs/screens/latest-light-1440.webp" alt="The first page: how the new CVEs get in and what they hit, and beside it the ranked list" width="900">

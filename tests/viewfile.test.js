@@ -116,6 +116,37 @@ test('isViewFile tells a view file from the rest', () => {
   assert.equal(isViewFile('not json'), false);
 });
 
+test('a view file round-trips its repo lines', () => {
+  const text = buildViewFile({ view: 'list', cves: ['CVE-2024-3094'], repos: ['j/juice', 's/shop@2.2.0'] });
+  const file = JSON.parse(text);
+  assert.deepEqual(file.repos, ['j/juice', 's/shop@2.2.0']);
+  const back = readViewFile(text);
+  assert.deepEqual(back.repos, ['j/juice', 's/shop@2.2.0']);
+  assert.deepEqual(back.cves, ['CVE-2024-3094']);
+  // a file without the field keeps it null, as an older one did
+  assert.equal(readViewFile(buildViewFile({ view: 'list' })).repos, null);
+});
+
+test('the repo lines are read with the same care as the CVE list', () => {
+  const file = { format: VIEW_FORMAT, version: VIEW_VERSION, view: 'list' };
+  // a line that is no repo, a CVE id and a blank line are left out
+  const back = readViewFile(JSON.stringify({ ...file, repos: ['j/juice', 'not a repo', 'CVE-2021-44228', '', 7, null] }));
+  assert.deepEqual(back.repos, ['j/juice']);
+  // a line that holds a repo and something else is no repo line
+  const mixed = readViewFile(JSON.stringify({ ...file, repos: ['j/juice and more'] }));
+  assert.equal(mixed.repos, null);
+  // at most 200 lines, in the order the file holds them
+  const many = [];
+  for (let i = 0; i < 250; i++) many.push('o' + i + '/name');
+  const cut = readViewFile(JSON.stringify({ ...file, repos: many }));
+  assert.equal(cut.repos.length, 200);
+  assert.equal(cut.repos[0], 'o0/name');
+  assert.equal(cut.repos[199], 'o199/name');
+  // an empty list and a list of nothing worth keeping are null
+  assert.equal(readViewFile(JSON.stringify({ ...file, repos: [] })).repos, null);
+  assert.equal(readViewFile(JSON.stringify({ ...file, repos: 'j/juice' })).repos, null);
+});
+
 test('the file name carries the local day', () => {
   // late in the local evening: the UTC date can be the next day, and the old
   // name carried it; the name carries the reader's own day. A date built from

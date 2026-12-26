@@ -23,6 +23,12 @@ export function checkLabel(repoCount, cveCount) {
   return repos;
 }
 
+// The CVE ids a person typed: a repo line is no CVE, even one with an id in
+// its name ("someone/CVE-2021-44228").
+export function typedCves(text) {
+  return extractCves(readRepoLines(text).rest);
+}
+
 // The CVE ids that go to the ranking: the CVEs of the repos, then the ids in
 // the box, each once. Pure, so a test reads which CVEs go to the ranking.
 export function rankCves(repoCheck, boxText) {
@@ -37,7 +43,7 @@ export function rankCves(repoCheck, boxText) {
   if (repoCheck) {
     for (const cve of mergeRepos(repoCheck.repos, repoCheck.advisories).keys()) add(cve);
   }
-  for (const id of extractCves(boxText)) add(id);
+  for (const id of typedCves(boxText)) add(id);
   return out;
 }
 
@@ -149,7 +155,7 @@ export function startRepoPage(ctx) {
     const text = box.value;
     const read = readRepoLines(text);
     const repos = read.repos;
-    const cves = extractCves(text);
+    const cves = extractCves(read.rest);
     const odd = repos.length > 0 ? unreadLines(read.rest) : [];
     unread.hidden = odd.length === 0;
     unread.textContent =

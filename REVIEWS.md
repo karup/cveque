@@ -3,6 +3,20 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: the package of each CVE in the table and the exports, 2026-12-26
+
+Maintainer review from the three seats, tried with four real repos (Juice Shop, WebGoat, Flask 2.2.0, Rails 6.0.0) and five typed
+CVEs: 737 CVEs, a letter in the filter takes 3 ms at most.
+
+| Seat | Severity | Finding | Result |
+|---|---|---|---|
+| Product | High | The detail said "in 5 repos" and nothing on the page named them | Fixed: the detail names every repo |
+| Product | Medium | A repo and its fork, both "flask", could not be told apart in table and exports | Fixed: "pallets/flask" beside a fork, "flask 2.2.0" beside another state |
+| Product | Medium | A repo called "CVE-2021-44228" counted as a typed CVE | Fixed: repo lines are not read for CVE IDs |
+| Product | Low | Without a known fix the row did not say which repo | Fixed |
+| Security | None | Package names starting with `=` or `@` go through the guard of the CSV cell; the repo lines of an opened view are read by the same strict reader and nothing is asked | Held by tests |
+| Code | None | Packages and search text are worked out once per answer | Checked with real data |
+
 ## Unreleased: the results of a repo check, 2026-12-26
 
 Maintainer review from the three seats of `site/repos/results.js` and the panel "Your repos", tried with real data and six real

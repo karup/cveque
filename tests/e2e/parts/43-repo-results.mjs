@@ -70,7 +70,7 @@ export default async function ({ open, check, servers }) {
     try {
       check('the check answers with the whole set', await checked(pg));
       const head = await pg.ev(`document.getElementById('headline').textContent`);
-      check('the headline names the worst repo that has a P1+, with the ref of the shared name', head === 'Start with lib 2.2.0', head);
+      check('the headline names the worst repo that has a P1+, with its owner beside a fork', head === 'Start with l/lib', head);
       const sub = await pg.ev(`document.getElementById('subline').textContent`);
       check(
         'the sentence counts the repos, the checked and the not, the CVEs and the attacked',
@@ -120,7 +120,7 @@ export default async function ({ open, check, servers }) {
       await pg.ev(`(() => { const row = [...document.querySelectorAll('.repo-row')].find((r) => r.querySelector('.repo-name').textContent.startsWith('l/')); row.querySelector('.repo-open').focus(); row.querySelector('.repo-open').click(); })()`);
       await sleep(300);
       const pressed = await pg.ev(`({ title: document.getElementById('list-title').textContent, points: window.__cpvExport.points(), pressed: [...document.querySelectorAll('.repo-open[aria-pressed=true]')].length, focus: document.activeElement.className, p1plus: document.querySelector('#groups button[data-group="P1+"] .n').textContent })`);
-      check('a pressed row shows only its CVEs in the table', pressed.title === '3 CVEs in lib', pressed.title);
+      check('a pressed row shows only its CVEs in the table', pressed.title === '3 CVEs in l/lib', pressed.title);
       check('the counts at the right belong to the pressed repo', pressed.p1plus === '2', pressed.p1plus);
       check('the picture shows only the CVEs of the repo', pressed.points.length === 3 && pressed.points.every((c) => ['CVE-2021-44228', 'CVE-2020-1472', 'CVE-2024-3094'].includes(c)), JSON.stringify(pressed.points));
       check('the row rests pressed and the focus stays on it', pressed.pressed === 1 && /repo-open/.test(pressed.focus), JSON.stringify(pressed));

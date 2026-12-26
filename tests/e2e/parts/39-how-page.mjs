@@ -70,9 +70,35 @@ export default async function ({ open, check, servers }) {
         JSON.stringify(shapes.dts) + ' glyphs ' + shapes.glyphs
       );
       check(
-        'the five headings stand',
-        shapes.h2s.join('|') === 'The order|Your systems|What it cannot tell you|How good is the order?|Where the data comes from',
+        'the six headings stand',
+        shapes.h2s.join('|') ===
+          'The order|Your systems|Checking a GitHub repo|What it cannot tell you|How good is the order?|Where the data comes from',
         shapes.h2s.join('|')
+      );
+      // the part about the repo check stands with its three sentences, word
+      // for word, between "Your systems" and "What it cannot tell you"
+      const repoHow = await pg.ev(`(() => {
+        const h2 = [...document.querySelectorAll('#how-view h2')].find((h) => h.textContent === 'Checking a GitHub repo');
+        if (!h2) return null;
+        const ps = [];
+        let n = h2.nextElementSibling;
+        while (n && n.tagName !== 'H2') {
+          if (n.tagName === 'P') ps.push(n.textContent);
+          n = n.nextElementSibling;
+        }
+        return ps;
+      })()`);
+      check(
+        'the checking-a-repo part stands with its three sentences',
+        Array.isArray(repoHow) &&
+          repoHow.length === 3 &&
+          repoHow[0] ===
+            'The page asks GitHub for the list of packages in a public repo. For a tag, a release or a commit it reads the package files as they were then. It then asks OSV, a public database, which known flaws those versions have, and ranks the CVEs like all others.' &&
+          repoHow[1] ===
+            'GitHub sees which repos you check. OSV sees the names and versions of the packages. Nothing is asked before you press the button.' &&
+          repoHow[2] ===
+            'A match means the version has the flaw. It does not mean that your code uses that part. Tools for tests and development count too. Packages without an exact version, the operating system and copied code cannot be checked this way.',
+        JSON.stringify(repoHow)
       );
       check('the six limits stand', shapes.limits === 6, String(shapes.limits));
       check(

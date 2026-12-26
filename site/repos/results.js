@@ -219,18 +219,141 @@ export function orderEntries(entries) {
   return harmful.concat(checked, unchecked);
 }
 
+// The name of a repo as the words show it: "flask", or as much more as it takes
+// to tell it from another asked repo: "pallets/flask" beside a fork, "flask
+// 2.2.0" beside another state of the same repo. Pure.
+export function repoNameText(repo, repos) {
+  const low = (r, key) => String((r && r[key]) || '').toLowerCase();
+  const name = String((repo && repo.name) || '');
+  const twins = (Array.isArray(repos) ? repos : []).filter((r) => r !== repo && low(r, 'name') === name.toLowerCase());
+  const fork = twins.some((r) => low(r, 'owner') !== low(repo, 'owner'));
+  const state = twins.some((r) => low(r, 'owner') === low(repo, 'owner'));
+  return (fork ? repo.owner + '/' : '') + name + (state ? ' ' + (repo.ref || 'latest') : '');
+}
+
+// The repos of a check by key, for the words of the packages. Pure.
+export function repoByKey(repos) {
+  const out = new Map();
+  for (const repo of Array.isArray(repos) ? repos : []) {
+    if (repo) out.set(repo.key, repo);
+  }
+  return out;
+}
+
+// The repos of one package as the words show them: the one name, "a and b",
+// "a, b and c", or the count over three ("5 repos"), the names of a longer
+// list standing in the row's detail. Pure.
+export function repoListOf(keys, byKey, max = 3) {
+  const all = byKey instanceof Map ? Array.from(byKey.values()) : [];
+  const names = [];
+  for (const key of Array.isArray(keys) ? keys : []) {
+    const repo = byKey instanceof Map ? byKey.get(key) : null;
+    names.push(repo ? repoNameText(repo, all) : String(key));
+  }
+  if (names.length > max) return fmtInt(names.length) + ' repos';
+  if (names.length < 2) return names.join('');
+  return names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1];
+}
+
+// The name of a flaw of the project itself: the repo it stands in ("curl"),
+// from the repos of the row or, when the key is unknown, the last part of its
+// name. Pure.
+export function ownNameOf(row, byKey) {
+  const repo = byKey instanceof Map ? byKey.get(row && row.repos && row.repos[0]) : null;
+  if (repo) return String(repo.name);
+  const name = String((row && row.name) || '');
+  const at = name.lastIndexOf('/');
+  return at === -1 ? name : name.slice(at + 1);
+}
+
+// The line under a package: the fixed version and the repos that hold it;
+// "No fixed version known" when the data names no version; and the advice of
+// the project itself, for a flaw of its own, which no version repairs. Pure.
+export function fixedLine(row, byKey, max) {
+  if (row.own) return 'Look for a newer release';
+  const fix = row.fixed == null ? 'No fixed version known' : 'Fixed in ' + row.fixed;
+  return fix + ', in ' + repoListOf(row.repos, byKey, max);
+}
+
+// The rows of the pressed repo first, then the rest, each once. Pure.
+export function orderPackages(rows, pressedKey) {
+  const list = Array.isArray(rows) ? rows : [];
+  if (!pressedKey) return list.slice();
+  const holds = (row) => !!row.repos && row.repos.indexOf(pressedKey) !== -1;
+  return list.filter(holds).concat(list.filter((row) => !holds(row)));
+}
+
+// The packages of one CVE as the column shows them: the first package in bold
+// with how many more, and the fixed line under it; the rows of the pressed
+// repo first. { lead, sub, more }, or null when the CVE is in no repo. Pure.
+export function packageCell(rows, byKey, pressedKey) {
+  const list = orderPackages(rows, pressedKey);
+  if (list.length === 0) return null;
+  const first = list[0];
+  return {
+    lead: first.own ? ownNameOf(first, byKey) + ' itself' : String(first.name) + ' ' + first.version,
+    sub: fixedLine(first, byKey),
+    more: list.length > 1 ? 'and ' + (list.length - 1) + ' more' : null,
+  };
+}
+
+// The search text of one CVE's packages: the package names, whole and short,
+// and the repos that hold them, so the filter finds a row by its package or
+// by its repo. Pure, and worked out once per answer, not per key press.
+export function packageHay(rows, byKey) {
+  const parts = [];
+  for (const row of Array.isArray(rows) ? rows : []) {
+    parts.push(String(row.name), packageText(row.name));
+    for (const key of (row && row.repos) || []) {
+      const repo = byKey instanceof Map ? byKey.get(key) : null;
+      if (repo) parts.push(String(repo.name));
+    }
+  }
+  return parts.join(' ');
+}
+
+// The lines of the "In your repos" part of the detail: one per package, its
+// name with its version and the line under it, as the column shows them. Pure.
+export function repoPartLines(rows, byKey) {
+  const out = [];
+  for (const row of Array.isArray(rows) ? rows : []) {
+    out.push({
+      name: row.own ? ownNameOf(row, byKey) + ' itself' : String(row.name) + ' ' + row.version,
+      detail: fixedLine(row, byKey, Infinity), // every repo by name
+    });
+  }
+  return out;
+}
+
+// The export cells of one CVE row: the packages, their versions, their fixed
+// versions and their repos, each a list with one entry per package, and null
+// where the data names none. Pure.
+export function repoExportCells(rows, byKey) {
+  const all = byKey instanceof Map ? Array.from(byKey.values()) : [];
+  const packages = [];
+  const versions = [];
+  const fixed = [];
+  const repos = [];
+  for (const row of Array.isArray(rows) ? rows : []) {
+    packages.push(row.own ? ownNameOf(row, byKey) : String(row.name));
+    versions.push(row.version == null ? null : String(row.version));
+    fixed.push(row.fixed == null ? null : String(row.fixed));
+    for (const key of (row && row.repos) || []) {
+      const repo = byKey instanceof Map ? byKey.get(key) : null;
+      const label = repo ? repoNameText(repo, all) : String(key);
+      if (repos.indexOf(label) === -1) repos.push(label);
+    }
+  }
+  return { packages, versions, fixed, repos };
+}
+
 // The name of the headline: the worst repo that has a P1+ or a P1, in the
 // order of the rows; its name, with the ref when another asked repo shares the
 // name. null when no repo has either. Pure.
 export function headlineRepo(entries) {
   const worst = entries.find((e) => e.checked && (e.counts['P1+'] > 0 || e.counts.P1 > 0));
   if (!worst) return null;
-  const name = String(worst.repo.name);
-  const shared = entries.some(
-    (e) => e !== worst && String(e.repo.name).toLowerCase() === name.toLowerCase()
-  );
-  const ref = shared && typeof worst.repo.ref === 'string' && worst.repo.ref !== '' ? ' ' + worst.repo.ref : '';
-  return { name: name + ref };
+  return { name: repoNameText(worst.repo, entries.map((e) => e.repo)) };
 }
 
 // The sentence under the headline: the repos, the checked and the not, the
