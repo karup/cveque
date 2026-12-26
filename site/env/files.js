@@ -15,7 +15,7 @@ import {
   REPO_STATUSES,
 } from './graph.js';
 import { kindName } from './knowledge.js';
-import { readRepoLines, repoKey } from '../repos/address.js';
+import { isRepoAddress, repoKey } from '../repos/address.js';
 import { CVE_ID_RE } from '../local/scores.js';
 
 // The limits of a saved file.
@@ -342,7 +342,7 @@ function readSystem(row, at, ids, notes) {
 }
 
 // The repo of one row. The address is trusted like nothing else: owner, name
-// and ref must give exactly that repo back through readRepoLines, the one
+// and ref must give exactly that repo back through isRepoAddress, the one
 // reader of GitHub addresses ("owner/name" or "owner/name@ref"). Everything
 // else about the check is read with the limits below; anything odd gives a
 // note and the repo stays "not checked yet", so a file from someone else
@@ -365,10 +365,7 @@ function readRepo(raw, id, notes) {
   ) {
     throw new Error(`The repo of ${id} has no valid address`);
   }
-  const line = owner + '/' + name + (ref === null ? '' : '@' + ref);
-  const { repos } = readRepoLines(line);
-  const hit = repos.length === 1 ? repos[0] : null;
-  if (!hit || hit.owner !== owner || hit.name !== name || hit.ref !== ref) {
+  if (!isRepoAddress(owner, name, ref)) {
     throw new Error(`The repo of ${id} has no valid address`);
   }
   const bad = () => {

@@ -28,6 +28,7 @@ import { findingsTable } from './export.js';
 import { startRepoPage, startRepoResults, rankCves, typedCves } from './repos/page.js';
 import {
   headlineRepo,
+  isChecked,
   isClean,
   orderPackages,
   packageCell,
@@ -41,6 +42,7 @@ import {
 } from './repos/results.js';
 import { cvesOf, mergeRepos } from './repos/fix.js';
 import { readRepoLines } from './repos/address.js';
+import { keysOf, resultKey } from './env-page/repo.js';
 import {
   extractCves,
   createCveScanner,
@@ -824,6 +826,48 @@ async function checkRest(panel, title) {
   renderNote();
   if (rankCves(check, $('cve-text').value).length > 0) runScore({ first: true });
   else showNoCve(check);
+}
+
+// The repos of a drawing, counted, for the sentence of "Add to your repos".
+function repoSystemCount(st) {
+  return st.drawing.systems.filter((s) => s.repo).length;
+}
+
+// "Add to your repos" on the results of "Your list": the answers this check
+// gave go into the environment, with the priorities the results screen uses,
+// so the card names the same first update. It asks nobody. One repo pressed
+// takes only that one, else every repo that was checked. The repos that are
+// there already are renewed, and the ones over the limit are left out; the
+// sentence says both, and the saved drawing is open before the answers go in.
+async function addCheckedToEnv() {
+  const check = state.repoCheck;
+  if (!check || !envPage) return;
+  const pressed = state.repoKey;
+  const results = check.repos.filter((r) => (pressed ? r.key === pressed : isChecked(r)));
+  if (!results.length) {
+    toast('This repo could not be checked, so there is nothing to add.');
+    return;
+  }
+  const store = envPage.store;
+  // the saved drawing first, else the repos would replace it
+  if (!store.state.ready) await store.start();
+  const keys = keysOf(store.state);
+  const renewed = results.filter((r) => keys.has(resultKey(r))).length;
+  const before = repoSystemCount(store.state);
+  const byCve = new Map();
+  for (const row of state.rows) byCve.set(row.cve, row.priority);
+  store.addChecked(results, check.advisories, (cve) => (byCve.has(cve) ? byCve.get(cve) : null));
+  const added = repoSystemCount(store.state) - before;
+  const leftOut = results.length - renewed - added;
+  const parts = [];
+  if (added > 0) parts.push(fmtInt(added) + (added === 1 ? ' repo added' : ' repos added'));
+  if (renewed > 0) parts.push(fmtInt(renewed) + (renewed === 1 ? ' repo renewed' : ' repos renewed'));
+  if (leftOut > 0) {
+    parts.push(fmtInt(leftOut) + (leftOut === 1 ? ' repo left out' : ' repos left out') + ': "Your environment" holds 30');
+  }
+  const text = parts.length ? parts.join(', ') + '.' : 'Nothing to add.';
+  announce(text);
+  toast(text, { text: 'Your environment', run: () => { window.location.hash = '#environment'; } });
 }
 
 // End a running ranking: its late answer must not replace what stands now.
@@ -2701,6 +2745,7 @@ function init() {
     section: document.querySelector('#results-screen .panel.map'),
     onPick: pickRepo,
     onRest: checkRest,
+    onAdd: addCheckedToEnv,
   });
   wireValidation();
   wireExports();

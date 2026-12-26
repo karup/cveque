@@ -13,6 +13,7 @@ import { INTERNET, changeKind, rename, setProducts, setTags, usersOf } from '../
 import { influence, reachOf } from '../env/brain.js';
 import { kindName, productField, notLookedUp, reachText, versionField, chipGroup, helpNode, addGuard, removeButton } from './details.js';
 import { isClean, CLEAN_TEXT } from './clean.js';
+import { branchIcon, displayName as repoName, refField, stateLine, headLines as repoHeadLines, bodyNodes as repoBodyNodes } from './repo.js';
 
 // What the state of a system says, in words.
 const STATE_WORDS = {
@@ -159,9 +160,12 @@ export function createSystems(ctx) {
     openBtn.setAttribute('aria-expanded', String(isOpen));
     openBtn.setAttribute('aria-controls', 'det-' + system.id);
     openBtn.dataset.focusKey = 'open-' + system.id;
-    openBtn.append(iconNode(system.kind, system.name, ctx.lineIcons));
+    // a repo system wears the branch sign and the name a person reads
+    openBtn.append(
+      system.repo ? branchIcon() : iconNode(system.kind, system.name, ctx.lineIcons)
+    );
     const nameWrap = el('span', 'sys-name-wrap');
-    nameWrap.append(el('span', 'sys-name', system.name));
+    nameWrap.append(el('span', 'sys-name', system.repo ? repoName(st, system) : system.name));
     nameWrap.append(el('span', 'sys-reach', reachText(r, byId)));
     // the reader's own tags, small under the name
     const ownTags = system.tags || [];
@@ -181,11 +185,18 @@ export function createSystems(ctx) {
     // the counts as signs with numbers
     rowLine.append(countsNode(counts));
 
-    // the version field, the same one the card carries
+    // the version field, the same one the card carries; a repo system carries
+    // its tag field in its place ("Tag or commit", placeholder "latest")
     // a system without a product has no version to look up yet: its question
     // stands under the row
     const asks = info.state === 'no_product' && !notLookedUp(knowledge, system);
-    rowLine.append(asks ? el('span', 'sys-ver') : versionField(ctx, st, system));
+    rowLine.append(
+      system.repo
+        ? refField(ctx, st, system)
+        : asks
+          ? el('span', 'sys-ver')
+          : versionField(ctx, st, system)
+    );
 
     // the chevron, an indicator of the open state
     const chev = el('span', 'sys-chev');
@@ -205,6 +216,19 @@ export function createSystems(ctx) {
   }
 
   function fillState(st, knowledge, system, info, counts, node) {
+    // a repo system speaks in the words of clean.js; its own data gave no answer is said and
+    // asked again with "Try again", as for the other systems
+    if (system.repo) {
+      node.textContent = stateLine(info, counts);
+      if (info.state === 'failed') {
+        const retry = el('button', 'link', 'Try again');
+        retry.type = 'button';
+        retry.dataset.focusKey = 'retry-' + system.id;
+        retry.addEventListener('click', () => ctx.store.retry(system.id));
+        node.append(' ', retry);
+      }
+      return;
+    }
     const state = info.state;
     const could = (ctx.could().bySystem.get(system.id) || []).length;
     // a product the library cannot look up: say so, do not ask
@@ -286,11 +310,12 @@ export function createSystems(ctx) {
     const users = usersOf(st.drawing, system.id);
     box.append(chipGroup(ctx, st, system, 'Used by', users.map((s) => s.id), false));
 
-    // kind, name, NVD product, reachability
+    // kind, name, NVD product, reachability; a repo has no product, so its
+    // repo block (address, check, tag, first update, buttons) stands instead
     const facts = el('dl', 'sys-facts');
     facts.append(kindFact(st, knowledge, system));
-    facts.append(nameFact(st, knowledge, system));
-    facts.append(productFact(st, knowledge, system, info));
+    if (!system.repo) facts.append(nameFact(st, knowledge, system)); // a repo keeps its own name
+    if (!system.repo) facts.append(productFact(st, knowledge, system, info));
     const reachRow = el('div');
     reachRow.append(el('dt', null, 'Reachable from the internet'));
     const reachDd = el('dd');
@@ -305,6 +330,13 @@ export function createSystems(ctx) {
     reachRow.append(reachDd);
     facts.append(reachRow);
     box.append(facts);
+
+    // the same facts the card carries: the address, when the check ran or why
+    // it did not, the tag, the first update and the check and remove buttons
+    if (system.repo) {
+      box.append(...repoHeadLines(ctx, st, system));
+      box.append(...repoBodyNodes(ctx, st, system, { key: 'det-' }));
+    }
 
     // the reader's own tags: saved in the file, never sent anywhere
     box.append(tagsNode(ctx, system));
@@ -329,12 +361,15 @@ export function createSystems(ctx) {
       }
     }
 
-    box.append(
-      removeButton(ctx, st, knowledge, system, {
-        class: 'sys-remove-big',
-        onRemoved: (id) => open.delete(id),
-      })
-    );
+    // a repo carries its own Remove in its body; the others take it here
+    if (!system.repo) {
+      box.append(
+        removeButton(ctx, st, knowledge, system, {
+          class: 'sys-remove-big',
+          onRemoved: (id) => open.delete(id),
+        })
+      );
+    }
     return box;
   }
 

@@ -19,6 +19,7 @@ import { updateText, repairsText } from '../version-text.js';
 import { specialReason } from '../words.js';
 import { WHY_WORDS } from './about.js';
 import { reachText } from './details.js';
+import { branchIcon, displayName as repoName, cardRowWhere } from './repo.js';
 import { pct } from '../latest/model.js';
 import { createNotMineLine } from '../env/not-mine-line.js';
 
@@ -154,10 +155,23 @@ export function createFixes(ctx) {
     const info = st.systemInfo.get(sysId) || {};
 
     const head = el('div', 'fix-group-head');
-    head.append(iconNode(system ? system.kind : sysId, system ? system.name : sysId, ctx.lineIcons));
+    head.append(
+      system && system.repo
+        ? branchIcon()
+        : iconNode(system ? system.kind : sysId, system ? system.name : sysId, ctx.lineIcons)
+    );
     const text = el('div', 'fix-head-text');
+    // a repo group wears the name a person reads (owner/name beside a fork)
     text.append(
-      el('span', 'fix-head-name', system ? system.name + (system.version ? ' ' + system.version : '') : sysId)
+      el(
+        'span',
+        'fix-head-name',
+        system
+          ? system.repo
+            ? repoName(st, system)
+            : system.name + (system.version ? ' ' + system.version : '')
+          : sysId
+      )
     );
     if (info.update) {
       // the one text for the update and the repair count: "Update to later
@@ -338,7 +352,11 @@ export function createFixes(ctx) {
       reason.append(document.createTextNode(WHY_WORDS[row.why] || row.why || ''));
       btn.append(reason);
     } else {
-      btn.append(el('span', 'fix-cve-reason', specialReason(row)));
+      // a repo's CVE names its package and its fixed version in the reason
+      const system = st.drawing.systems.find((s) => s.id === row.system);
+      const ofRepo = !!system && !!system.repo;
+      btn.classList.toggle('of-repo', ofRepo);
+      btn.append(el('span', 'fix-cve-reason', ofRepo ? cardRowWhere(st, system, row) : specialReason(row)));
     }
     btn.append(el('span', 'fix-cve-days', deadlineSmall(row.days)));
     // the priority as it stands on the screen: "Not rated yet", never the

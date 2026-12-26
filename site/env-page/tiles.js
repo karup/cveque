@@ -7,6 +7,7 @@
 
 import { el, iconNode } from './dom.js';
 import { isClean, isUnknownState, tileStateText, CLEAN_TEXT } from './clean.js';
+import { branchIcon, displayName as repoName } from './repo.js';
 import { INTERNET } from '../env/graph.js';
 
 // The name under a tile in the drawing, cut at 14 characters so no name lies
@@ -32,12 +33,14 @@ export function createTiles(ctx) {
   // carries no state text and no sign.
   function tileName(state, system, counts, reach) {
     if (system.kind === INTERNET) return system.name;
+    // a repo system shows the name a person reads (owner/name beside a fork)
+    const shown = repoName(state, system);
     const info = state.systemInfo && state.systemInfo.get(system.id);
     const fix = tileStateText(info, counts);
     const could = (ctx.could().bySystem.get(system.id) || []).length;
     const maybe = could ? ', ' + could + ' CVEs could be yours' : '';
     const reachText = reach ? reach.text : '';
-    return system.name + ', ' + fix + maybe + (reachText ? ', ' + reachText : '');
+    return shown + ', ' + fix + maybe + (reachText ? ', ' + reachText : '');
   }
 
   function render(state, layout, opts) {
@@ -85,11 +88,15 @@ export function createTiles(ctx) {
       if (!isInternet && (counts.handP1plus || 0) > 0) btn.classList.add('hand1x');
       const total = counts.p1plus + counts.p1 + counts.p2 + counts.p3 + counts.p4 + counts.unscored;
       if (!total && !ctx.could().bySystem.has(id)) btn.classList.add('bare'); // no ring, the name sits closer
-      btn.append(iconNode(system.kind, system.name, ctx.lineIcons));
-      const name = el('span', 'tile-name', tileLabel(system.name));
+      // a repo system wears the branch sign, the others their own icon
+      btn.append(
+        system.repo ? branchIcon() : iconNode(system.kind, system.name, ctx.lineIcons)
+      );
+      const shown = repoName(state, system);
+      const name = el('span', 'tile-name', tileLabel(shown));
       name.setAttribute('aria-hidden', 'true');
       // the whole name with the title, so the pointer says it too
-      btn.title = system.name;
+      btn.title = shown;
       btn.append(name);
       btn.addEventListener('pointerdown', (ev) => ctx.startDrag(ev, { id }));
       btn.addEventListener('click', () => {

@@ -116,8 +116,23 @@ async function main() {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'cpv-req-'));
   const report = path.join(dir, 'scan.txt');
   const viewFile = path.join(dir, 'view.json');
+  const envFile = path.join(dir, 'env-repos.json');
   writeFileSync(viewFile, JSON.stringify({ format: 'cveque-view', version: 1, view: 'list', options: {}, cves: ['CVE-2024-3094'] }), 'utf8');
   writeFileSync(report, 'CVE-2021-44228\nCVE-2024-3094\nCVE-2019-0708\n', 'utf8');
+  // a saved environment with two repo systems, both "not checked yet"
+  writeFileSync(
+    envFile,
+    JSON.stringify({
+      format: 'cveque-environment',
+      version: 1,
+      systems: [
+        { id: 't1', kind: 'internet', name: 'Internet', version: null, products: null, tags: null, uses: ['t2', 't3'] },
+        { id: 't2', kind: 'webapp', name: 'alpha', version: null, products: null, tags: null, uses: [], repo: { owner: 'a', name: 'alpha', ref: null } },
+        { id: 't3', kind: 'webapp', name: 'delta', version: null, products: null, tags: null, uses: [], repo: { owner: 'd', name: 'delta', ref: null } },
+      ],
+    }),
+    'utf8'
+  );
 
   const page = await open(base + '/#list');
   try {
@@ -249,6 +264,39 @@ async function main() {
     check('the asks carry no cookie, no referrer and no key', named.length === 0, JSON.stringify(named.slice(0, 1)));
     const asks = await page.ev(`window.__asks`);
     check('every ask leaves out cookies and the referrer', asks.length === expected.length && asks.every((a) => a[1] === 'omit' && a[2] === 'no-referrer'), JSON.stringify(asks));
+
+    // --- the environment: a saved drawing with two repos from a file; the
+    // press on the card's "Check" is the only ask, and "Add to your repos"
+    // on the results of the list asks nobody -------------------------------
+    const envAway0 = awayBefore();
+    await page.ev(`window.location.hash = '#environment'`);
+    await page.file('#env-file-input', envFile);
+    await happened('the file of two repos is read', async () => (await page.ev(`document.querySelectorAll('.tile').length`)) === 3);
+    await sleep(400);
+    const envAway1 = awayBefore();
+    check('opening the file asks nobody', envAway1.length === envAway0.length, envAway1.slice(envAway0.length).join(' | '));
+    // the options of each ask of the card's press, as the page hands them on
+    await page.ev(`window.__asks.length = 0`);
+    await page.ev(`document.querySelector('.tile[data-id="t2"]').click()`);
+    await happened('the card of the repo opens', async () => await page.ev(`!document.getElementById('map-card').hidden`));
+    await page.ev(`document.querySelector('[data-focus-key="check-t2"]').click()`);
+    await happened('the check of the card finishes', async () => (await page.ev(`document.getElementById('map-card').textContent`)).includes('Checked today,'));
+    const envAway2 = awayBefore();
+    const envStrange = envAway2.filter((u) => !REPO_HOSTS.includes(new URL(u).hostname));
+    check('the card press asks only the three hosts', envAway2.length > envAway1.length && envStrange.length === 0, envStrange.join(' | '));
+    const envAsks = await page.ev(`window.__asks`);
+    check('the card press leaves out cookies and the referrer', envAsks.length > 0 && envAsks.every((a) => a[1] === 'omit' && a[2] === 'no-referrer'), JSON.stringify(envAsks));
+    // back to the results of the list: "Add to your repos" renews a/alpha and asks nobody
+    await page.ev(`window.location.hash = '#list'`);
+    await happened('the results of the list are back', async () => await page.ev(`!document.getElementById('results-screen').hidden`));
+    const envAway3 = awayBefore();
+    await page.ev(`(() => { const b = [...document.querySelectorAll('.repos-top button')].find((x) => x.textContent === 'Add to your repos'); b.click(); })()`);
+    await happened(
+      'the repo of the results is renewed in the environment',
+      async () => (await page.ev(`document.getElementById('cpv-toast') ? document.getElementById('cpv-toast').textContent : ''`)).includes('repo renewed')
+    );
+    const envAway4 = awayBefore();
+    check('adding to your repos asks nobody', envAway4.length === envAway3.length, envAway4.slice(envAway3.length).join(' | '));
 
     // --- put one POST back and show the rule refuses it --------------------
     await page.ev(`fetch('/api/v1/score', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ cves: ['CVE-2021-44228'] }) }).catch(() => {})`);

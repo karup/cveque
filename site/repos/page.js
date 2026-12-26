@@ -325,7 +325,14 @@ export function startRepoResults(ctx) {
   btnRepos.type = 'button';
   btnChart.type = 'button';
   seg.append(btnRepos, btnChart);
-  head.append(title, seg);
+  // "Add to your repos": the answers this check gave, into the environment;
+  // it asks nobody, so it stands beside the switch and the rows
+  const addBtn = el('button', 'btn', 'Add to your repos');
+  addBtn.type = 'button';
+  addBtn.addEventListener('click', () => {
+    if (ctx.onAdd) ctx.onAdd();
+  });
+  head.append(title, seg, addBtn);
   // the chart of today keeps its own place: the limits row stays with it
   const chart = el('div', 'repos-chart');
   const rest = [...section.children].filter((node) => node !== mapTop);

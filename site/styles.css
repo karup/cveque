@@ -316,6 +316,15 @@ dd{margin:0;overflow-wrap:anywhere}
 /* the counts keep their height beside a long list of repos */
 .with-repos{align-items:start}
 .repo-rest{margin-top:.5rem}
+
+/* the repo systems on the environment page: the check line, the acts of the
+   card, the harmful packages in red and the repo link in the card lines */
+.env-repo-progress{display:flex;align-items:center;gap:.6rem;margin:.4rem 0 0;font-size:.9375rem;color:var(--ink-2)}
+.env-repo-progress .btn{min-height:32px;padding:.15rem .7rem;font-size:.875rem}
+.map-card-acts{display:flex;gap:.6rem;flex-wrap:wrap;margin:.6rem 0 0}
+.sys-ver input[aria-invalid="true"]{border-color:var(--p1x)}
+.repo-harmful{color:var(--p1x);font-weight:600}
+.map-card-line a{color:var(--ink);text-underline-offset:3px;text-decoration-color:var(--edge)}
 /* on a phone the counts share their own line under the name, and nothing
    scrolls sideways */
 @media(max-width:699px){
@@ -521,6 +530,12 @@ body[data-view] header.bar{padding-inline:32px;width:100%;max-width:none}
 .fix-cve-pr{grid-area:pr;font-size:.75rem;font-weight:600;border:1px solid var(--line);border-radius:6px;padding:.05rem .35rem;color:var(--ink-2)}
 .fix-head-reach,.fix-cve-reason{display:block}
 .fix-head-reach::first-letter,.fix-cve-reason::first-letter{text-transform:uppercase}
+/* a package keeps its own spelling, and its line stands under the id: beside
+   two labels it had no room */
+.of-repo .fix-cve-reason::first-letter{text-transform:none}
+@media(min-width:1201px){
+  .fix-cve-row.of-repo{grid-template-columns:20px minmax(0,1fr) auto auto auto;grid-template-areas:"sign id days pr was" ". reason reason reason reason";row-gap:.15rem}
+}
 .fix-cve-was{grid-area:was;color:var(--ink-2);font-size:.75rem;white-space:nowrap}
 /* below the wide desktop the right column is narrow: the reason goes on its
    own line so nothing is squeezed out of the row */

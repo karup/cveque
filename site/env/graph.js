@@ -22,7 +22,7 @@
 // that holds data) take the knowledge from knowledge.js as their last
 // argument. Without it they do the plain thing: no trait is known.
 
-import { repoKey } from '../repos/address.js';
+import { repoKey, isRepoAddress } from '../repos/address.js';
 
 // The kind that stands for the internet.
 export const INTERNET = 'internet';
@@ -297,9 +297,7 @@ export function addRepoSystem(drawing, repo) {
   const owner = repo.owner;
   const name = repo.name;
   const ref = repo.ref === undefined ? null : repo.ref;
-  if (typeof owner !== 'string' || !owner) return null;
-  if (typeof name !== 'string' || !name) return null;
-  if (ref !== null && typeof ref !== 'string') return null;
+  if (!isRepoAddress(owner, name, ref)) return null;
   const key = repoKey(owner, name, ref);
   let repos = 0;
   for (const s of drawing.systems) {
@@ -325,12 +323,18 @@ export function addRepoSystem(drawing, repo) {
  * Change the ref a repo system asks for. The result of the old check is
  * emptied: the repo is "not checked yet" again, so no CVE of the old version
  * stays. The ref must be text or null (anything else throws, as setVersion
- * does). A system without a repo is left as it is.
+ * does). A system without a repo is left as it is, and so is a repo whose new
+ * ref GitHub could not have, or that would stand in the drawing twice.
  */
 export function setRepoRef(drawing, id, ref) {
   if (ref !== null && typeof ref !== 'string') {
     throw new TypeError('The ref must be text or null');
   }
+  const own = drawing.systems.find((s) => s.id === id);
+  if (!own || !own.repo || !isRepoAddress(own.repo.owner, own.repo.name, ref)) return drawing;
+  const key = repoKey(own.repo.owner, own.repo.name, ref);
+  const twin = (s) => s.repo && s.id !== id && repoKey(s.repo.owner, s.repo.name, s.repo.ref) === key;
+  if (drawing.systems.some(twin)) return drawing;
   let changed = false;
   const systems = drawing.systems.map((s) => {
     if (s.id !== id || !s.repo) return s;

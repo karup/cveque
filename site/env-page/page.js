@@ -11,7 +11,7 @@ import { createStore, BROKEN_KEY } from '../env/store.js';
 import { knowledgeOptions, freeOption, stackOptions, chipSource } from './options.js';
 import { prettyName, joinedNamesText, idName, systemProduct } from './names.js';
 import { stacksFor } from '../env/stacks.js';
-import { INTERNET, addSystem, withInternet, connect, changeKind, setProducts, rename, removeSystem, restoreSystem } from '../env/graph.js';
+import { INTERNET, addSystem, withInternet, connect, changeKind, setProducts, rename, removeSystem, restoreSystem, putInFront } from '../env/graph.js';
 import { removeStored } from '../keys.js';
 import { OFFLINE_LINE } from '../words.js';
 import { versionWord, loneDigitTail } from '../logic.js';
@@ -25,6 +25,7 @@ import { createSystems } from './systems.js';
 import { createFixes } from './fixes.js';
 import { createFiles } from './files.js';
 import { createMap } from './map.js';
+import { createRepoView } from './repo.js';
 import { openOwnCve } from './about.js';
 import { couldBeYours, awaited } from './could.js';
 
@@ -71,6 +72,8 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld, 
     api,
     storage: window.localStorage,
     onChange: () => {
+      // the progress of a repo check moves its own line, not the whole page
+      if (ctx.repo.onlyProgress(store.state)) return;
       render();
       if (onState) onState(store.state);
     },
@@ -220,11 +223,14 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld, 
   const fixes = createFixes(ctx);
   const files = createFiles(ctx);
   const map = createMap(ctx);
+  // the repo systems: the branch sign, the card and the lists, the check line
+  ctx.repo = createRepoView(ctx);
+  ctx.repo.mount();
 
   // A small hook for the perf harness: only when the page is opened with
   // ?debug, so an ordinary page keeps the store private.
   if (new URLSearchParams(window.location.search).has('debug')) {
-    window.__cpv = { store, ctx, map, graph: { addSystem, connect } };
+    window.__cpv = { store, ctx, map, graph: { addSystem, connect, putInFront } };
   }
 
   // --- the shared pieces the views call ----------------------------------
@@ -680,6 +686,7 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld, 
   // broken saved drawing. Loading, notes and the like are quiet lines, not
   // banners. With systems saved, the line says they are safe in this browser
   // and the button offers to try again.
+  let retryRepos = false; // the button of the banner checks the repos again
   function renderBanner(st) {
     const banner = $('env-banner');
     const text = $('env-banner-text');
@@ -700,12 +707,18 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld, 
     } else if (worldFailed) {
       msg = 'The list of the world’s CVEs could not be loaded.';
       canRetry = true;
+    } else if (st.repoFailed) {
+      // the reason of a repo check that failed, with "Check again"
+      msg = st.repoFailed;
+      canRetry = true;
     } else if (st.broken) {
       msg = 'Your saved systems could not be read, so they were kept aside and the page starts empty.';
       canDismiss = true;
     }
     retry.hidden = !canRetry;
-    retry.textContent = canRetry && hasSystems && !(st.error && st.error.code === 'no_data') ? 'Try again' : 'Retry';
+    retryRepos = msg !== null && msg === st.repoFailed;
+    if (retryRepos) retry.textContent = 'Check again';
+    else retry.textContent = canRetry && hasSystems && !(st.error && st.error.code === 'no_data') ? 'Try again' : 'Retry';
     dismiss.hidden = !canDismiss;
     if (!msg) {
       banner.hidden = true;
@@ -779,6 +792,13 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld, 
       setHeadline(whichHeadline(could.rows.length));
       return;
     }
+    // the numbers of a checked repo lead the version question: its CVEs are
+    // already judged, so the headline tells them, not the missing version
+    const sum = st.summary || {};
+    if ((sum.p1plus || 0) + (sum.p1 || 0) > 0) {
+      setHeadline(numbersHeadline(st.summary));
+      return;
+    }
     if (!anyVersion && lookedUp(st).length) {
       // every CVE is a maybe until a version is there: the question names them
       const maybe = new Set([...could.rows, ...(st.unsure || [])].map((r) => r.cve)).size;
@@ -793,9 +813,11 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld, 
 
   // The systems a version helps: one without a product in the data (a cloud
   // service, a plain firewall) is never looked up, so nobody asks for its version.
+  // A repo system has no version field of its own: it has its tag, and its CVEs
+  // come from the check, so it is not looked up and never asked a version.
   function lookedUp(st) {
     return st.drawing.systems.filter((s) => {
-      if (s.kind === INTERNET) return false;
+      if (s.kind === INTERNET || s.repo) return false;
       const info = st.systemInfo && st.systemInfo.get(s.id);
       return !info || info.state !== 'no_product';
     });
@@ -957,7 +979,9 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld, 
   $('env-banner-retry').addEventListener('click', () => {
     noteBanner = null;
     worldFailed = false;
-    store.start();
+    // a failed repo check is asked again by its own button, not by a load
+    if (retryRepos) ctx.repo.checkAgain(store.state);
+    else store.start();
     render();
   });
   $('env-banner-dismiss').addEventListener('click', () => {

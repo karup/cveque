@@ -522,9 +522,10 @@ test('addRepos adds the repos as not checked yet and asks nobody', async () => {
     { owner: 'add1', name: 'flask', ref: 'v2' }, // the same repo, another ref
   ]);
   await settle(clock);
-  assert.equal(store.state.drawing.systems.length, 2);
+  const repos = store.state.drawing.systems.filter((s) => s.repo);
+  assert.equal(repos.length, 2);
   assert.equal(api.calls.length, 0, 'adding asks nobody');
-  for (const system of store.state.drawing.systems) {
+  for (const system of repos) {
     assert.equal(system.kind, 'webapp');
     assert.equal(system.repo.checked, null);
     assert.equal(system.repo.status, null);
@@ -536,11 +537,11 @@ test('addRepos adds the repos as not checked yet and asks nobody', async () => {
   assert.equal(store.state.summary.systems.unchecked, 2);
   // and the saved drawing holds them
   const saved = JSON.parse(storage.mem.get('cveque-environment'));
-  assert.equal(saved.systems.length, 2);
+  assert.equal(saved.systems.length, 3, 'the two repos and the internet');
   assert.equal(saved.systems[0].repo.owner, 'add1');
   // the same repo with the same ref is not added twice
   store.addRepos([{ owner: 'add1', name: 'flask', ref: null }]);
-  assert.equal(store.state.drawing.systems.length, 2);
+  assert.equal(store.state.drawing.systems.length, 3);
 });
 
 test('a repo system never goes to api.lookup, its CVE ids go to api.score', async () => {
@@ -583,7 +584,7 @@ test('state.repoCheck walks the run and ends at null', async () => {
   await store.start();
   const repoId = repoOnInternet(store, 'run1', 'flask', null);
   store.checkRepos([repoId]);
-  assert.deepEqual(store.state.repoCheck, { step: 'github', done: 0, total: 1 });
+  assert.deepEqual(store.state.repoCheck, { ids: [repoId], step: 'github', done: 0, total: 1 });
   await clock.drain();
   assert.ok(store.state.repoCheck, 'the check runs: state.repoCheck is not null');
   gated.open();
@@ -1308,13 +1309,13 @@ test('a full storage loses nothing on screen', async () => {
   });
   await store.start();
   store.addRepos([{ owner: 'full1', name: 'flask', ref: null }]);
-  assert.equal(store.state.drawing.systems.length, 1, 'the system stands on screen');
+  assert.equal(store.state.drawing.systems.length, 2, 'the repo and the internet stand on screen');
   assert.equal(store.state.systemInfo.get('t1').state, 'unchecked');
   assert.equal(store.state.canUndo, true);
   store.undo();
   assert.equal(store.state.drawing.systems.length, 0);
   store.redo();
-  assert.equal(store.state.drawing.systems.length, 1);
+  assert.equal(store.state.drawing.systems.length, 2);
 });
 
 test('names such as constructor stay plain text in the store', async () => {
@@ -1447,4 +1448,51 @@ test('the hourly limit of GitHub never takes the CVEs of an older check away', a
   await settle(clock);
   assert.equal(store.state.drawing.systems[0].repo.status, 'ok');
   assert.equal(store.state.findings.length, 1);
+});
+
+test('an added repo stands on the internet, so its CVEs keep the priority of the data', async () => {
+  const rules = (owner) => [
+    sbomOf(owner, ['pkg:npm/left-pad@1.0.0']),
+    osvVulns(['GHSA-net']),
+    osvDetails({ 'GHSA-net': advisory('GHSA-net', ALL_CVES, 'npm', 'left-pad', '2.0.0') }),
+  ];
+  const limits = { cvss_threshold: 6.0, epss_threshold: 0.2 };
+  const same = (store, id) => {
+    const own = store.state.findings.filter((f) => f.system === id);
+    assert.equal(own.length, ALL_CVES.length);
+    for (const f of own) assert.equal(f.priority, resultFor(f.cve, limits).priority, f.cve);
+  };
+  // added by its address, with another system there already, then checked
+  const sw = switchableFetch();
+  sw.set(rules('net1'));
+  const { store, clock } = repoStore({ fetchOutside: sw.fetch });
+  await store.start();
+  const net = add(emptyDrawing(), 'internet');
+  store.change(() => net.drawing);
+  store.addRepos([{ owner: 'net1', name: 'flask', ref: null }]);
+  const one = store.state.drawing.systems.find((s) => s.repo).id;
+  store.checkRepos([one]);
+  await settle(clock);
+  same(store, one);
+  // added from the results of "Your list"
+  const out = await ranCheck(rules('net2'), [repoEntry('net2', 'flask', null)]);
+  store.addChecked(out.repos, out.advisories);
+  await settle(clock);
+  same(store, store.state.drawing.systems.find((s) => s.repo && s.repo.owner === 'net2').id);
+  assert.equal(store.state.drawing.systems.filter((s) => s.kind === 'internet').length, 1);
+});
+
+test('a ref that GitHub could not have never enters the drawing', () => {
+  const drawing = addRepoSystem(emptyDrawing(), { owner: 'odd1', name: 'flask', ref: 'v1' });
+  const id = drawing.systems[0].id;
+  for (const ref of ['my tag', 'a..b', 'x@y z', '']) {
+    assert.equal(setRepoRef(drawing, id, ref), drawing, JSON.stringify(ref));
+  }
+  // the same state of the same repo twice
+  const two = addRepoSystem(drawing, { owner: 'odd1', name: 'flask', ref: 'v2' });
+  assert.equal(setRepoRef(two, id, 'v2'), two);
+  // what does enter is read back from the saved drawing
+  const changed = setRepoRef(drawing, id, 'release/2.0');
+  assert.equal(fromFile(toFile(changed)).drawing.systems[0].repo.ref, 'release/2.0');
+  assert.equal(addRepoSystem(emptyDrawing(), { owner: 'odd 1', name: 'flask', ref: null }), null);
 });

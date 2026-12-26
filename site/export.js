@@ -4,6 +4,7 @@
 // (site/app.js) formats the table into CSV and into text.
 
 import { updateText } from './version-text.js';
+import { packageText, repoNameText } from './repos/results.js';
 
 // The environment's columns, in their order. "Check by hand" rows are
 // in it with certain = the reason; they are never left out.
@@ -52,6 +53,20 @@ export function certainText(f) {
   return 'No: ' + est.join(', ');
 }
 
+// The "version" cell of a repo CVE: the package that carries it with its
+// version, so the row reads "juice-shop" beside "tar 6.2.1"; a flaw of the
+// project itself says so. Pure.
+function repoVersionCell(sys, f) {
+  if (!f.pkg) return 'the project itself';
+  const rows = (sys.repo && sys.repo.cves) || [];
+  for (const r of rows) {
+    if (r[0] === f.cve && r[1] === f.pkg) {
+      return packageText(f.pkg) + (r[2] == null ? '' : ' ' + r[2]);
+    }
+  }
+  return packageText(f.pkg);
+}
+
 /**
  * The environment's rows in the columns above, from the store's state: the
  * judged findings first, then the "check by hand" rows the view shows (`hand`),
@@ -61,6 +76,7 @@ export function certainText(f) {
  */
 export function findingsTable(st, rows, hand = []) {
   const byId = new Map((st.drawing.systems || []).map((s) => [s.id, s]));
+  const repos = (st.drawing.systems || []).filter((s) => s.repo).map((s) => s.repo);
   const date = (st.meta && st.meta.built_at) || '';
   const cellFor = (f, byHand) => {
     const sys = byId.get(f.system);
@@ -69,8 +85,10 @@ export function findingsTable(st, rows, hand = []) {
     const upd = info.update;
     const reasons = (f.reasons || []).map((x) => x.text).join('; ');
     return [
-      sys ? sys.name : f.system,
-      (sys && sys.version) || info.version || '',
+      sys ? (sys.repo ? repoNameText(sys.repo, repos) : sys.name) : f.system,
+      // a repo has no version of its own: its CVE names the package that
+      // carries it, and the fixed version stands in its own column
+      sys && sys.repo ? repoVersionCell(sys, f) : (sys && sys.version) || info.version || '',
       f.cve,
       f.priority || '',
       f.base || '',

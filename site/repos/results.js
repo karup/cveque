@@ -127,7 +127,8 @@ export function quietLines(entry) {
   if (repo.status !== 'ok' && repo.status !== 'partial') {
     return [notCheckedText(repo)];
   }
-  const packages = Array.isArray(repo.packages) ? repo.packages.length : 0;
+  // a drawing keeps the number of the packages, a check their list
+  const packages = Array.isArray(repo.packages) ? repo.packages.length : repo.packages || 0;
   let line = fmtInt(packages) + (packages === 1 ? ' package' : ' packages');
   if (repo.noVersion > 0) {
     line += ', ' + fmtInt(repo.noVersion) + ' without an exact version: check by hand';

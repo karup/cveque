@@ -205,6 +205,17 @@ export function repoKey(owner, name, ref) {
   return ref === null ? base : base + '@' + ref;
 }
 
+// True when owner, name and ref give exactly this repo back through the one
+// reader of addresses: only such a repo may stand in a drawing, because a
+// saved drawing is read with the same rule.
+export function isRepoAddress(owner, name, ref) {
+  if (typeof owner !== 'string' || typeof name !== 'string') return false;
+  if (ref !== null && typeof ref !== 'string') return false;
+  const { repos } = readRepoLines(owner + '/' + name + (ref === null ? '' : '@' + ref));
+  const hit = repos.length === 1 ? repos[0] : null;
+  return !!hit && hit.owner === owner && hit.name === name && hit.ref === ref;
+}
+
 // Read the lines of a pasted text. Every line that is a GitHub address becomes
 // a repo; every other line is kept in "rest", unchanged and in order, so CVE
 // ids and mistakes still reach the reader. The same key twice gives one entry

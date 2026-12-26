@@ -9,6 +9,8 @@ import { partLine, focusNextAfter } from '../cve-panel.js';
 import { systemProduct } from './names.js';
 import { hideText } from '../env/not-mine.js';
 import { canSentence } from '../env/does.js';
+import { branchIcon, displayName as repoName, panelRepoText } from './repo.js';
+import { refText } from '../repos/results.js';
 
 const DUE = { 3: 'within 3 days', 14: 'within 14 days', 60: 'within two months' };
 
@@ -97,9 +99,14 @@ export function openOwnCve(panel, state, row, opts = {}) {
   if (hand) {
     parts.push(partLine('Check by hand', (WHY_WORDS[row.why] || row.why || 'The data cannot say whether your version has it') + '.'));
   }
+  // a repo's CVE names its package, its fixed version and its repo, as the
+  // lists and the exports do
+  if (system && system.repo && row.pkg !== undefined) {
+    parts.push(partLine('In your repos', panelRepoText(state, system, row)));
+  }
   parts.push(partLine('What to do', fixed
         ? 'update, it is fixed in ' + fixed + '.'
-        : system && !system.version
+        : system && !system.version && !system.repo
           ? 'give the version of ' + system.name + ', then we can say whether you have it and which update repairs it.'
           : 'no fixed version is known yet.'));
   // CISA's deadline, with the reasons that drive it
@@ -134,8 +141,17 @@ export function openOwnCve(panel, state, row, opts = {}) {
   panel.open(row.cve, {
     priority: row.priority,
     note: hand ? 'check by hand' : row.base && row.base !== row.priority ? 'was ' + row.base : '',
-    name: system ? system.name + (system.version ? ' ' + system.version : '') : row.system,
-    icon: system ? iconNode(system.kind, system.name, opts.lineIcons) : null,
+    // a repo is named as the page names it, with its ref; the others as today
+    name: system
+      ? system.repo
+        ? repoName(state, system) + ' · ' + refText(system.repo)
+        : system.name + (system.version ? ' ' + system.version : '')
+      : row.system,
+    icon: system
+      ? system.repo
+        ? branchIcon()
+        : iconNode(system.kind, system.name, opts.lineIcons)
+      : null,
     can: canSentence(result.facts, state.does),
     parts,
     actions,

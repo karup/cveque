@@ -19,6 +19,10 @@ On **Your list**, "Check repos" asks GitHub and OSV which CVEs the packages of
 your public repos hold, at a tag, a release or a commit, and ranks them like
 all others: the table names the package, its fixed version and the repos.
 
+On **Your environment** a repo is a system like any other: "Add to your repos"
+puts the results there without asking anybody. Its card names the first update
+and every package, and only "Check" and "Check again" ask GitHub and OSV.
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screens/latest-dark-1440.webp">
   <img src="docs/screens/latest-light-1440.webp" alt="The first page: how the new CVEs get in and what they hit, and beside it the ranked list" width="900">
@@ -48,9 +52,9 @@ page as text, never as markup.
 
 ## Privacy
 
-Your list, your systems and your searches stay in this browser. Only
-"Check repos" asks others: GitHub and OSV. The host of the page can see which
-of 256 product files and which blocks of 1,000 CVEs a browser loads. That hints
+Your list, your systems and your searches stay in this browser. Only the
+buttons that check repos ask others: GitHub and OSV. The host of the page can
+see which of 256 product files and which blocks of 1,000 CVEs a browser loads. That hints
 at what someone looks at; the list, the versions and the searches never reach
 it. A public host should keep no access log for `/data/p/` and `/data/c/`;
 GitHub, which hosts the public site, does log visitors' addresses. Run your own
@@ -59,7 +63,8 @@ footer says the first sentence, from one constant (`site/privacy.js`). The
 drawing stays in `localStorage` (`cveque-environment`), with your two
 limits (`cveque-thresholds`) and how the drawing is shown (`cveque-env-form`,
 `cveque-env-arrange`). There are no cookies and no analytics. The page makes no
-third-party request except when you press "Check repos", which asks GitHub and
+third-party request except when you press a button that checks repos ("Check
+repos" on the list, "Check" on a repo system), which asks GitHub and
 OSV about the repos you typed, with no cookies and no referrer. The only
 external links are the NVD
 link in the row details, the CISA and EPSS links of the CVE panel, the five

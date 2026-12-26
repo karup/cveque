@@ -3,6 +3,25 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: repos on the page "Your environment", 2026-12-26
+
+Maintainer review from the three seats, tried with real data at 1440 px and 390 px, light and dark: nginx 1.24.0 and four real
+repos (Juice Shop, WebGoat, Flask 2.2.0, Rails 6.0.0). All 822 findings have the priority the library gives, none is out of
+order, "Your list" names the same CVEs with the same priorities, removing one repo takes only its CVEs and Undo brings them back.
+
+| Seat | Severity | Finding | Result |
+|---|---|---|---|
+| Product | High | An added repo stood beside the internet, not on it, so its CVEs got a lower priority than on "Your list" | Fixed: it stands on the internet like every added system; a test compares every priority |
+| Product | High | While our own data had not answered yet, or gave no answer, the card said "No known CVEs." | Fixed; "Try again" stands on the card too |
+| Code | High | A tag that cannot exist ("my tag") was saved, and the next visit could not read the saved drawing at all | Fixed at the drawing itself: it takes only an address its own reader gives back; the page says what is wrong |
+| Product | Medium | Warnings without a CVE number did not stop "No known CVEs." on the card | Fixed |
+| Product | Medium | The card said "0 packages" for every repo | Fixed |
+| Product | Medium | In the lists the package was squeezed into a column of one word and written with a capital letter | Fixed: its own line, its own spelling |
+| Product | Low | The list offered to rename a repo, which changed nothing; two repos called "flask" had the same name in the export | Fixed |
+| Code | Medium | A change during a check could stay undrawn until the check ended | Fixed: only the progress is held back, four times a second at most |
+| Code | Medium | "Add to your repos" loaded the saved drawing again each time, which loses changes when the storage is full | Fixed |
+| Security | None | Names, tags and packages are text nodes; the link goes to github.com with encoded parts; opening, adding and changing a tag ask nobody | Held by browser checks and the request proof |
+
 ## Unreleased: repos as systems of "Your environment", the model, 2026-12-26
 
 Maintainer review from the three seats of `site/env/` and `site/env-page/clean.js`. Nothing of it is on the page yet; the page

@@ -14,6 +14,7 @@ import { pct } from '../latest/model.js';
 import { productsOf } from './could.js';
 import { sourceOf } from './options.js';
 import { reachText, versionField, chipGroup, helpNode, removeButton, kindName, productField, notLookedUp } from './details.js';
+import { branchIcon, displayName as repoName, headLines as repoHeadLines, bodyNodes as repoBodyNodes, cardRowWhere, listRowWhere } from './repo.js';
 import { whatWouldHelp, reachOf } from '../env/brain.js';
 import {
   INTERNET,
@@ -812,10 +813,15 @@ export function createMap(ctx) {
           if (world) return couldNode(null)(row, rank);
           const system = byId.get(row.system);
           const due = { 3: '3 days', 14: '14 days', 60: '60 days' }[row.days] || '';
+          // a repo's CVE reads "juice-shop · tar 6.2.1", as the lists do
+          const where =
+            system && system.repo
+              ? listRowWhere(state, system, row) + (due ? ' · ' + due : '')
+              : (system ? system.name : '') + (due ? ' · ' + due : '');
           const li = cveRowNode(row, {
             rank,
             key: 'first-' + row.system + '-' + row.cve,
-            where: (system ? system.name : '') + (due ? ' · ' + due : ''),
+            where,
             open: () =>
               ctx.openCve(row, system ? [{ text: 'Open ' + system.name, main: false, run: () => ctx.select(row.system) }] : []),
           });
@@ -866,10 +872,13 @@ export function createMap(ctx) {
     const byId = new Map(state.drawing.systems.map((s) => [s.id, s]));
 
     // the head: the icon, the name, the close. The name can take the focus
-    // when the card has no Version field to take it.
+    // when the card has no Version field to take it. A repo system wears the
+    // branch sign and the name a person reads (site/env-page/repo.js).
     const head = el('div', 'map-card-head');
-    head.append(iconNode(system.kind, system.name, ctx.lineIcons));
-    const headName = el('h2', null, system.name);
+    head.append(
+      system.repo ? branchIcon() : iconNode(system.kind, system.name, ctx.lineIcons)
+    );
+    const headName = el('h2', null, system.repo ? repoName(state, system) : system.name);
     headName.tabIndex = -1;
     head.append(headName);
     const close = el('button', 'map-card-close', '×');
@@ -886,21 +895,27 @@ export function createMap(ctx) {
     head.append(close);
     card.append(head);
 
+    // the repo address and when it was checked stand above the reach line;
+    // a repo has no product and no version of its own, so its tag field and
+    // its check take the place of those
+    if (system.repo) card.append(...repoHeadLines(ctx, state, system));
+
     // how it is reached, then the version field
     const reach = ctx.reachOf(st, selected);
     card.append(
       line('Reachable', reach ? reachText(reach, byId) || 'unknown' : 'unknown until the knowledge is loaded')
     );
+    if (system.repo) card.append(...repoBodyNodes(ctx, state, system));
     const info = state.systemInfo && state.systemInfo.get(selected);
     const could = ctx.could().bySystem.get(selected) || [];
     const unnamed = !!info && (info.state === 'no_product' || info.state === 'unknown_product') && !notLookedUp(state.knowledge, system);
     // without a product nothing can be looked up, so that is the question; the
     // version is the next one
     if (unnamed) card.append(whichProduct(system, could));
-    if (!unnamed || info.state === 'unknown_product') {
+    if (!system.repo && (!unnamed || info.state === 'unknown_product')) {
       card.append(versionField(ctx, state, system, { label: true, key: 'card-' }));
     }
-    if (could.length) {
+    if (could.length && !system.repo) {
       const box = el('div', 'map-card-could');
       cveList(box, {
         title: 'Could be yours',
@@ -949,18 +964,21 @@ export function createMap(ctx) {
         again: () => renderCard(state),
         node: (row, rank) => {
           const lowered = (row.reasons || []).find((r) => r.code === 'lowered');
+          // the row of a repo names its package and its fixed version
+          const where = system.repo
+            ? cardRowWhere(state, system, row) + (row.base && row.base !== row.priority ? ', was ' + row.base : '')
+            : row.sure === false
+              ? 'check by hand'
+              : lowered
+                ? lowered.text
+                : row.base && row.base !== row.priority
+                  ? 'was ' + row.base
+                  : specialReason(row);
           return cveRowNode(row, {
             rank,
             key: 'card-cve-' + row.cve,
             // the reason already says "was P1. …", so it stands as it is
-            where:
-              row.sure === false
-                ? 'check by hand'
-                : lowered
-                  ? lowered.text
-                  : row.base && row.base !== row.priority
-                    ? 'was ' + row.base
-                    : specialReason(row),
+            where,
             open: () => ctx.openCve(row),
           });
         },
@@ -1037,7 +1055,11 @@ export function createMap(ctx) {
       box.append(fix);
       card.append(box);
     }
-    card.append(removeButton(ctx, state, state.knowledge, system, { class: 'map-card-remove' }));
+    // a repo carries its own Check and Remove in its body; the others take
+    // the remove at the end of the card
+    if (!system.repo) {
+      card.append(removeButton(ctx, state, state.knowledge, system, { class: 'map-card-remove' }));
+    }
   }
 
   // The question of a box without a product: the products of the CVEs that

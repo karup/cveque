@@ -65,8 +65,14 @@ export function numbersHeadline(sum) {
     (systems.no_product || 0) +
     (systems.checking || 0) +
     (systems.unchecked || 0);
-  if (systems.waiting) return 'Checking your systems…';
+  // a repo whose check runs, and a repo that was never checked, are never
+  // silent: the reassurance and the last line both stay out while they stand
+  if (systems.waiting || systems.checking) return 'Checking your systems…';
   if (s.not_affected && !unchecked) return 'Not affected by the CVEs we know.';
+  const repos = systems.unchecked || 0;
+  if (repos) {
+    return fmtInt(repos) + (repos === 1 ? ' repo is not checked yet.' : ' repos are not checked yet.');
+  }
   return 'Nothing to fix yet.';
 }
 

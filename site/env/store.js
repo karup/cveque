@@ -21,6 +21,8 @@ import {
   emptyDrawing,
   emptyRepo,
   addRepoSystem,
+  withInternet,
+  connect,
   setRepoCheck,
   MAX_REPO_CVES,
   MAX_HARMFUL,
@@ -202,7 +204,7 @@ export function createStore({
     repairedBy: new Map(), // system+cve -> {update, near}, as the library says
     meta: null, // the lookup meta: built_at, epss_date, without_products
     lastEffect: null, // what the last change did
-    repoCheck: null, // {step, done, total} while a repo check runs, else null
+    repoCheck: null, // {ids, step, done, total} while a repo check runs, else null
     repoFailed: null, // the reason of a repo check that failed, else null
     canUndo: false,
     canRedo: false,
@@ -625,6 +627,16 @@ export function createStore({
     }
   }
 
+  // New repos stand on the internet, as every system that is added does: a
+  // system nothing reaches would get lower priorities than "Your list" gives.
+  function onInternet(drawing, ids) {
+    if (!ids.length) return drawing;
+    let next = withInternet(drawing);
+    const net = next.systems.find((s) => s.kind === INTERNET).id;
+    for (const id of ids) next = connect(next, net, id).drawing || next;
+    return next;
+  }
+
   // Put the answer of a check into the kept drawings too: an undo of another
   // change must not take a repo back to "not checked yet". Only where the
   // same system asks for the same ref.
@@ -877,6 +889,7 @@ export function createStore({
       if (!list.length) return;
       store.change((drawing) => {
         let next = drawing;
+        const ids = [];
         for (const repo of list) {
           if (!repo || typeof repo !== 'object') continue;
           const added = addRepoSystem(next, {
@@ -884,9 +897,11 @@ export function createStore({
             name: repo.name,
             ref: repo.ref === undefined ? null : repo.ref,
           });
-          if (added) next = added;
+          if (!added) continue;
+          next = added;
+          ids.push(next.systems[next.systems.length - 1].id);
         }
-        return next;
+        return onInternet(next, ids);
       });
     },
 
@@ -894,7 +909,7 @@ export function createStore({
      * Check the repos of some systems, one call for all of them, through
      * site/repos/ask.js with the fetch given to createStore (fetchOutside,
      * default globalThis.fetch). While one runs, state.repoCheck is
-     * {step, done, total}; a failed check keeps the old CVEs and says
+     * {ids, step, done, total}; a failed check keeps the old CVEs and says
      * state.repoFailed. The answer is no step of its own in the undo
      * history: it belongs to the repo it was asked for.
      */
@@ -918,8 +933,11 @@ export function createStore({
       if (!list.length) return;
       const controller = new AbortController();
       repoRun = { controller, ids: new Set(list.map((item) => item.id)) };
-      state.repoCheck = { step: 'github', done: 0, total: list.length };
+      state.repoCheck = { ids: [...repoRun.ids], step: 'github', done: 0, total: list.length };
       state.repoFailed = null;
+      // the states change at once: the checked systems say "being checked"
+      // while the run goes, so the page can draw it
+      recompute();
       emit();
       runCheck(list, controller);
     },
@@ -942,6 +960,7 @@ export function createStore({
       const adv = advisories instanceof Map ? advisories : new Map();
       store.change((drawing) => {
         let next = drawing;
+        const ids = [];
         for (const result of list) {
           if (!result || typeof result !== 'object') continue;
           if (typeof result.owner !== 'string' || typeof result.name !== 'string') continue;
@@ -962,8 +981,9 @@ export function createStore({
           if (!added) continue; // the limit or a twin: left out
           const id = added.systems[added.systems.length - 1].id;
           next = setRepoCheck(added, id, repoFromResult(result, adv, priorityOf));
+          ids.push(id);
         }
-        return next;
+        return onInternet(next, ids);
       });
     },
   };
@@ -995,6 +1015,7 @@ export function createStore({
           onProgress: (p) => {
             if (!repoRun) return;
             state.repoCheck = {
+              ids: state.repoCheck.ids,
               step: p && p.step ? p.step : null,
               done: (p && p.done) || 0,
               total: (p && p.total) || 0,
@@ -1010,6 +1031,8 @@ export function createStore({
       if (!err || err.name !== 'AbortError') {
         state.repoFailed = err && err.message ? err.message : 'The check failed.';
       }
+      // the states come back to what they were, so "being checked" does not stick
+      recompute();
       emit();
       return;
     }
