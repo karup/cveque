@@ -4,7 +4,7 @@
 // the arrangement (Layers, Urgency) and the pause of the motion. Every
 // change goes through the store, so each drop can be undone.
 
-import { computeLayout, freeAngle } from './layout.js';
+import { computeLayout, freeAngle, narrowHeight } from './layout.js';
 import { createScene, springStep } from './scene.js';
 import { createTiles } from './tiles.js';
 import { createDock } from './dock.js';
@@ -61,6 +61,16 @@ const COUNTER_NONE = {
 
 const FORM_KEY = 'cveque-env-form';
 const ARRANGE_KEY = 'cveque-env-arrange';
+
+// The one place that says "phone": below 700 px, or a low touch screen (a
+// phone on its side, where a picture that takes the finger would fill the
+// window and leave no place to scroll). There the picture stands in the page
+// for looking and tapping, whatever the wide window stored, and the stored
+// choices wait for the wide window. styles.css asks the same question.
+const PHONE = window.matchMedia('(max-width:699px), (max-height:480px) and (pointer:coarse)');
+function onPhone() {
+  return PHONE.matches;
+}
 
 // The one line under the switch of the drawing: what the arrangement means.
 // The dashed line is a link the internet cannot reach: scene.js draws it
@@ -126,6 +136,8 @@ export function createMap(ctx) {
   ctx.startDrag = (ev, source) => drag.start(ev, source);
   ctx.justDropped = () => drag.justDropped();
   ctx.selectedId = () => selected;
+  // the one "phone" say, for the drag: nothing drags on a phone
+  ctx.onPhone = onPhone;
 
   ctx.select = (id) => {
     selected = id;
@@ -140,8 +152,11 @@ export function createMap(ctx) {
   function focusCard(id) {
     const card = document.getElementById('map-card');
     if (!card || card.hidden) return;
-    const target =
-      card.querySelector('[data-focus-key="card-ver-' + id + '"]') || card.querySelector('h2');
+    // on a phone the focus goes to the heading, not into the version field:
+    // a focused field would open the keyboard over the picture
+    const target = onPhone()
+      ? card.querySelector('h2')
+      : card.querySelector('[data-focus-key="card-ver-' + id + '"]') || card.querySelector('h2');
     if (target) target.focus({ preventScroll: true });
   }
 
@@ -248,9 +263,10 @@ export function createMap(ctx) {
     document.getElementById('form-lists').addEventListener('click', () => setForm('lists'));
     // the keyboard on the picture: arrows walk the tiles, Delete removes the
     // focused one (the undo lives in the note), Escape closes the card and
-    // puts the focus back on the tile
+    // puts the focus back on the tile. On a phone the picture stands whatever
+    // the form says, so the keys work there too, with a keyboard.
     document.addEventListener('keydown', (event) => {
-      if (!(ctx.visible && ctx.visible()) || currentForm() !== 'drawing') return;
+      if (!(ctx.visible && ctx.visible()) || (!onPhone() && currentForm() !== 'drawing')) return;
       const active = document.activeElement;
       const onTile = !!(active && active.classList && active.classList.contains('tile'));
       const step = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[event.key];
@@ -304,7 +320,8 @@ export function createMap(ctx) {
       btn.setAttribute('aria-pressed', String(btn.dataset.arrange === arrange));
     }
     const mean = document.getElementById('map-mean');
-    if (mean) mean.textContent = MEANING[arrange] || '';
+    // on a phone the picture always wears layers, whatever is stored
+    if (mean) mean.textContent = MEANING[onPhone() ? 'layers' : arrange] || '';
   }
 
   function setForm(next) {
@@ -315,33 +332,50 @@ export function createMap(ctx) {
   }
 
   // The form on screen: the stored one, or drawing from 700 px and lists
-  // below it. Drawing needs the width; lists never do.
+  // below it. Drawing needs the width; lists never do. The stored choice is
+  // the choice of the wide window; a phone never reads it and never writes it.
   function currentForm() {
     const wide = window.innerWidth >= 700;
     const chosen = form || (wide ? 'drawing' : 'lists');
     return chosen === 'drawing' && wide ? 'drawing' : 'lists';
   }
 
+  // The picture stands: on a wide window as the form says; on a phone always,
+  // whatever the form says, but never with nothing but the internet in the
+  // drawing (there is nothing to draw, and the lists carry the work).
+  function pictureStands(state) {
+    if (onPhone()) return state.drawing.systems.some((s) => s.kind !== INTERNET);
+    return currentForm() === 'drawing';
+  }
+
   function applyForm() {
-    const drawing = currentForm() === 'drawing';
-    // The class means "the drawing is open on screen": it stands only while
-    // the environment view is the one in front. On the other views the foot,
-    // the scroll and the widths of the page stay as they are (the
-    // how page stands in every width, and its foot carries its link).
-    const open = drawing && !!(ctx.visible && ctx.visible());
-    document.getElementById('form-drawing').setAttribute('aria-pressed', String(form ? form === 'drawing' : drawing));
-    document.getElementById('form-lists').setAttribute('aria-pressed', String(form ? form === 'lists' : !drawing));
-    document.getElementById('env-map').hidden = !drawing;
-    document.getElementById('env-cols').hidden = drawing;
-    // on a phone the lists stand alone and the bar goes; on a wide window the
-    // bar stays with the lists, because it holds the way back to the drawing
-    document.getElementById('map-bar').hidden = window.innerWidth < 700;
-    document.getElementById('map-mean').hidden = !drawing;
-    document.body.classList.toggle('map-open', open);
-    for (const el of document.querySelectorAll('#map-bar .seg:has([data-arrange]), #map-pause')) {
-      el.hidden = !drawing;
+    const phone = onPhone();
+    const chosen = currentForm() === 'drawing';
+    const stands = pictureStands(ctx.store.state);
+    const live = stands && !!(ctx.visible && ctx.visible());
+    document.getElementById('form-drawing').setAttribute('aria-pressed', String(form ? form === 'drawing' : chosen));
+    document.getElementById('form-lists').setAttribute('aria-pressed', String(form ? form === 'lists' : !chosen));
+    document.getElementById('env-map').hidden = !stands;
+    // on a phone the lists stand below the picture and never go away; on a
+    // wide window they go while the drawing is open, as today
+    document.getElementById('env-cols').hidden = !phone && chosen;
+    // the bar keeps only the pause on a phone: the two switches go, the
+    // picture and its meaning stay above it. The bar itself never hides:
+    // on a wide window it stays with the lists, because it holds the way
+    // back to the drawing.
+    document.getElementById('map-bar').hidden = false;
+    const formSeg = document.querySelector('#map-bar .seg:not(:has([data-arrange]))');
+    if (formSeg) formSeg.hidden = phone;
+    for (const seg of document.querySelectorAll('#map-bar .seg:has([data-arrange])')) {
+      seg.hidden = phone || !chosen;
     }
-    if (open) scene.kick();
+    document.getElementById('map-pause').hidden = !stands;
+    document.getElementById('map-mean').hidden = !stands;
+    // body.map-open stops the page from scrolling and hides the foot: never
+    // on a phone, where the picture stands in the page and the lists follow
+    document.body.classList.toggle('map-open', live && !phone);
+    markArrange();
+    if (live) scene.kick();
     else scene.stop();
   }
 
@@ -354,17 +388,29 @@ export function createMap(ctx) {
     if (!mounted) return;
     const state = ctx.store.state;
     applyForm();
-    if (currentForm() !== 'drawing') return;
+    const phone = onPhone();
+    if (!pictureStands(state)) return;
     const area = document.getElementById('map-area');
     const areaW = area.clientWidth || 800;
-    const areaH = area.clientHeight || 500;
+    const map = document.getElementById('env-map');
+    let areaH = area.clientHeight || 500;
+    if (phone) {
+      // the picture takes the height it needs, from the same file that lays
+      // it out, and the lists follow it in the page
+      areaH = narrowHeight(state.drawing, areaW);
+      map.style.height = areaH + 'px';
+    } else if (map.style.height) {
+      map.style.height = '';
+    }
     scene.sizeTo(areaW, areaH);
     // the tiles get the box without the dock (82 + 12) and, when it is open,
-    // without the card (304 + 16); without a selection they use the whole width
+    // without the card (304 + 16); a phone has neither: the dock is out, and
+    // the card is a sheet over the picture, so it takes no width
     const cardOpen =
-      !!selected || (areaW >= FIRST_MIN_WIDTH && (firstRows(state).length > 0 || ctx.could().rows.length > 0));
+      !phone &&
+      (!!selected || (areaW >= FIRST_MIN_WIDTH && (firstRows(state).length > 0 || ctx.could().rows.length > 0)));
     const width = Math.max(240, areaW - (cardOpen ? 320 : 0));
-    const height = Math.max(240, areaH - 94);
+    const height = phone ? areaH : Math.max(240, areaH - 94);
     lastBox = { l: 0, t: 0, r: width, b: height };
     const rank = urgencyRank(state);
     const weights = new Map();
@@ -372,7 +418,15 @@ export function createMap(ctx) {
       const w = (weights.get(row.system) || 0) + (row.priority === 'P1+' ? 3 : row.priority === 'P1' ? 1 : 0);
       weights.set(row.system, w);
     }
-    const layout = computeLayout(state.drawing, { mode: arrange, width, height, rank, weights });
+    // on a phone the arrangement is always layers, whatever is stored
+    const layout = computeLayout(state.drawing, {
+      mode: phone ? 'layers' : arrange,
+      width,
+      height,
+      rank,
+      weights,
+      narrow: phone,
+    });
     const withReach = Object.assign({}, state, { reach: reachOf(state.drawing, state.knowledge), could: ctx.could().bySystem });
     const prevPositions = lastLayout ? lastLayout.positions : null;
     lastLayout = layout;
@@ -543,6 +597,9 @@ export function createMap(ctx) {
   function renderSuggestions(state, layout) {
     const area = document.getElementById('map-area');
     area.querySelectorAll('.tile-sugg').forEach((n) => n.remove());
+    // no suggestions around a tile on a phone: the picture is for looking and
+    // tapping, and the lists carry the adding
+    if (onPhone()) return;
     if (!selected) return;
     const knowledge = state.knowledge;
     const system = state.drawing.systems.find((s) => s.id === selected);

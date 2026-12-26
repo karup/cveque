@@ -13,6 +13,9 @@ export function createDrag(ctx) {
   let endedAt = 0;
 
   function start(ev, source) {
+    // a phone looks and taps: nothing drags there, and the page scrolls from
+    // the picture. map.js owns the one "phone" say, and hands it over.
+    if (ctx.onPhone && ctx.onPhone()) return;
     if (ev.button !== undefined && ev.button !== 0) return;
     drag = {
       source,

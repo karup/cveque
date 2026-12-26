@@ -9,6 +9,13 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- On a phone, below 700 px or held sideways, the drawing stands in the page too: under the counters, above the lists, in the
+  layers arrangement, for looking and tapping. It fits the width (few tiles per line, tiles at least 44 px,
+  no floor labels lying on the tiles), the page scrolls from it and nothing drags; a tap opens the card with
+  the focus on its heading; the dock, the two switches and the suggestions stay out, and the stored choices
+  (`cveque-env-form`, `cveque-env-arrange`) keep ruling the wide window only. The motion rests while the
+  picture is scrolled out of sight.
+
 - The public site on GitHub Pages, built once a day (`.github/workflows/site.yml`, `tools/build-site.mjs`).
   The packed data files go up under the plain names, 80 MB instead of 790 MB, and the finished folder must
   answer a few questions before it goes online. The page now asks for `index.json` afresh each time, so a

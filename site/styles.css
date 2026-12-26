@@ -667,6 +667,23 @@ body.no-motion .tile,body.no-motion .tile-sugg{animation:none}
   .map-card{position:fixed;left:12px;right:12px;bottom:12px;top:auto;width:auto;max-height:58%;border-radius:16px;z-index:40}
 }
 @media(max-width:900px){.map-area{inset:0 0 64px 0}}
+/* the phone picture: it stands in the page, in the height the script gives
+   it (layout.js, narrowHeight), for looking and tapping. The page scrolls
+   from the picture and its tiles (touch-action auto, not none, which blocks
+   the scroll); nothing drags, so the dock is out; the tiles stay at least
+   44 px (the layout owes them it); the card is the sheet from below. The
+   second half is a phone on its side; map.js (PHONE) asks the same. */
+@media(max-width:699px),(max-height:480px) and (pointer:coarse){
+  .map{min-height:0}
+  .map-area{inset:0;touch-action:auto}
+  .tile{touch-action:auto;cursor:pointer}
+  .tile-name{font-size:12px}
+  .map-dock{display:none}
+  /* the counters keep the whole width; the pause shares the line below them */
+  .map-controls .counters{flex:1 0 100%}
+  .map-mean{flex:1 1 12rem;order:1}
+  .map-controls .map-bar{order:2}
+}
 
 /* on a phone the two columns stack, a system is two lines, and the file
    actions sit behind one File button */
@@ -686,16 +703,16 @@ body.no-motion .tile,body.no-motion .tile-sugg{animation:none}
   .sys-row{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"open chev" "counts ver";row-gap:.5rem}
   .sys-chev{justify-self:end}
   .sys-facts>div{grid-template-columns:1fr}
-  .counters{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}
-  .counter{justify-content:center;min-width:0}
+  /* three in a line at 360 and 390, so the seven chips do not fill the screen */
+  .counters{display:grid;grid-template-columns:repeat(auto-fill,minmax(6.4rem,1fr));gap:.5rem}
+  .counter{justify-content:center;min-width:0;padding-inline:.35rem;gap:.25rem}
   /* a counter whose label does not fit its column takes the whole row, so no
      label is cut; the measure is made in page.js (fitCounters) */
   .counter-wide{grid-column:1/-1}
   /* the label shrinks only as a last resort: with the whole row it fits */
   .counter .counter-label{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
 }
-/* on the narrowest phones one counter per row, so the numbers never cut; at
-   360 and 390 two per row, so the seven chips do not fill the screen */
+/* on the narrowest phones one counter per row, so the numbers never cut */
 @media(max-width:359px){
   .counters{grid-template-columns:1fr}
 }

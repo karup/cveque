@@ -12,6 +12,21 @@ const LABEL = 96; // room at the left edge for the floor label ("Layer 4")
 const TILE = 52; // a tile is 52 px before the scale
 const MIN_SIZE = 26;
 
+// The phone picture ("narrow"): the same layers, but fewer tiles per line,
+// a row of its own height, and no floor label at the left edge. A name is cut
+// at fourteen characters, so a line owes each tile NARROW_NAME px for its
+// name beside it; the tiles stay at least NARROW_TILE px, big enough for a
+// finger. The height the picture needs comes from narrowHeight, so the row
+// height of the layout comes out exact.
+const NARROW_PAD = 14;
+const NARROW_ROW = 104;
+const NARROW_NAME = 100;
+const NARROW_TILE = 44;
+const NARROW_MAX_PER_LINE = 4;
+// A tile's middle keeps this far from the edge: half of the longest name, which
+// is also more than the ring of findings needs.
+const NARROW_SIDE = 50;
+
 function ordered(drawing) {
   const real = drawing.systems.filter((s) => s.kind !== INTERNET);
   const net = drawing.systems.filter((s) => s.kind === INTERNET);
@@ -33,26 +48,57 @@ function rows(drawing) {
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
+// How many tiles stand side by side on one line of the phone: as many as
+// their names owe, at most four, never fewer than two. Pure, so the height
+// and the layout count the same lines.
+function narrowPerLine(width) {
+  const room = Math.floor((width - 2 * NARROW_PAD) / NARROW_NAME);
+  return Math.max(2, Math.min(NARROW_MAX_PER_LINE, room));
+}
+
+// The lines of the rows on the phone: the rows in chunks of narrowPerLine.
+function narrowRowLines(drawing, width) {
+  const per = narrowPerLine(width);
+  return rows(drawing).map((g) => {
+    const out = [];
+    for (let i = 0; i < g.length; i += per) out.push(g.slice(i, i + per));
+    return out.length ? out : [[]];
+  });
+}
+
+/**
+ * The height the phone picture needs: its lines times the row, plus the
+ * margins and the room for the name under the last line. Pure, so map.js
+ * gives the picture its height before it lays it out.
+ */
+export function narrowHeight(drawing, width) {
+  const lines = narrowRowLines(drawing, width).reduce((n, ls) => n + ls.length, 0);
+  return Math.max(1, lines) * NARROW_ROW + 2 * NARROW_PAD + 26;
+}
+
 // Layers: the row height and the tile scale from the box, the tiles spread out
 // with a fixed distance, not a heap, a floor behind each row, and each row
 // ordered by the mean x of the systems that use it (from the rows above,
 // already placed), ties by id. A row with one system stands at that mean x,
 // clamped to the box, not always in the middle. A row of more than twelve
-// tiles goes on in further lines of twelve, so no name lies over another.
-function placeLayers(drawing, groups, width, height) {
-  const bw = width - 2 * PAD;
-  const bh = height - 2 * PAD - 26; // room for the name under the last row
+// tiles goes on in further lines of twelve (on the phone, in lines of
+// narrowPerLine), so no name lies over another.
+function placeLayers(drawing, groups, width, height, narrow) {
+  const pad = narrow ? NARROW_PAD : PAD;
+  const bw = width - 2 * pad;
+  const bh = height - 2 * pad - 26; // room for the name under the last row
   // the lines of the rows: twelve tiles per line, the last line of a row as
-  // many as it holds
+  // many as it holds; on the phone, as many as their names owe, at most four
+  const perLine = narrow ? narrowPerLine(width) : 12;
   const rowLines = groups.map((g) => {
     const out = [];
-    for (let i = 0; i < g.length; i += 12) out.push(g.slice(i, i + 12));
+    for (let i = 0; i < g.length; i += perLine) out.push(g.slice(i, i + perLine));
     return out.length ? out : [[]];
   });
   const total = rowLines.reduce((n, lines) => n + lines.length, 0);
   const rh = bh / Math.max(1, total);
   const scale = clamp(rh / 114, 0.52, 1.1);
-  const size = TILE * scale;
+  const size = Math.max(narrow ? NARROW_TILE : MIN_SIZE, TILE * scale);
   const users = new Map();
   for (const s of drawing.systems) {
     for (const u of s.uses) {
@@ -66,7 +112,7 @@ function placeLayers(drawing, groups, width, height) {
   let lineAt = 0;
   rowLines.forEach((lines, r) => {
     lines.forEach((row, j) => {
-      const y = PAD + rh * (lineAt + j + 0.44);
+      const y = pad + rh * (lineAt + j + 0.44);
       const want = new Map();
       for (const id of row) {
         const up = (users.get(id) || []).filter((u) => placed.has(u));
@@ -78,7 +124,11 @@ function placeLayers(drawing, groups, width, height) {
         if (wa !== wb) return wa - wb;
         return a.localeCompare(b);
       });
-      const gap = Math.min(bw > 900 ? 225 : 170, (bw - 2 * PAD) / Math.max(1, orderedRow.length));
+      // the distance between two tiles of the row: on the phone the whole
+      // width in equal columns, so no name lies over another
+      const gap = narrow
+        ? bw / Math.max(1, orderedRow.length)
+        : Math.min(bw > 900 ? 225 : 170, (bw - 2 * PAD) / Math.max(1, orderedRow.length));
       const spread = ((orderedRow.length - 1) / 2) * gap;
       let center = width / 2;
       if (want.size) {
@@ -86,11 +136,13 @@ function placeLayers(drawing, groups, width, height) {
         center = mean;
       }
       // the whole row, spread included, stays inside the box, clear of the
-      // floor label at the left edge
-      center = clamp(center, LABEL + size / 2 + spread, width - PAD - size / 2 - spread);
+      // floor label at the left edge (none on the phone: its labels are out)
+      const lo = narrow ? NARROW_SIDE : LABEL + size / 2;
+      const hi = width - (narrow ? NARROW_SIDE : pad + size / 2);
+      center = clamp(center, lo + spread, hi - spread);
       if (orderedRow.length === 1) {
         const id = orderedRow[0];
-        const x = want.has(id) ? clamp(want.get(id), LABEL + size / 2, width - PAD - size / 2) : center;
+        const x = want.has(id) ? clamp(want.get(id), lo, hi) : center;
         positions.set(id, { x, y });
         placed.set(id, { x, y });
       } else {
@@ -102,9 +154,10 @@ function placeLayers(drawing, groups, width, height) {
       }
     });
     floors.push({
-      y: PAD + rh * (lineAt + 0.44),
+      y: pad + rh * (lineAt + 0.44),
       h: rh * lines.length,
-      label: r === 0 ? 'Outside' : 'Layer ' + r,
+      // the floor labels lie on the tiles of a phone; they are left out there
+      label: narrow ? '' : r === 0 ? 'Outside' : 'Layer ' + r,
     });
     lineAt += lines.length;
   });
@@ -245,20 +298,25 @@ function inside(res, width, height) {
 /**
  * The layout of a drawing. Gives {positions, size, floors, mode}: positions
  * maps a system id to its centre {x, y}, size is the tile side, floors the
- * trapezoids behind the rows (layers). Deterministic.
+ * trapezoids behind the rows (layers). Deterministic. "narrow" is the phone:
+ * layers only, fewer tiles per line, a row of its own, no floor labels, and
+ * tiles never below the size a finger needs; the height then comes from
+ * narrowHeight, so the picture needs no scrolling.
  */
-export function computeLayout(drawing, { mode = 'layers', width, height, rank, weights } = {}) {
+export function computeLayout(drawing, { mode = 'layers', width, height, rank, weights, narrow = false } = {}) {
   const systems = ordered(drawing);
   if (!systems.length) return { positions: new Map(), size: TILE, floors: [], mode };
   if (mode === 'layers') {
-    const res = placeLayers(drawing, rows(drawing), width, height);
+    const res = placeLayers(drawing, rows(drawing), width, height, narrow);
     if (inside(res, width, height)) return { ...res, mode };
-    // too tall or wide: shrink the tiles until it fits
-    for (let s = res.size; s > MIN_SIZE; s -= 2) {
+    // too tall or wide: shrink the tiles until it fits, but never below the
+    // size a finger needs on a phone
+    const floor = narrow ? NARROW_TILE : MIN_SIZE;
+    for (let s = res.size; s > floor; s -= 2) {
       const smaller = { ...res, size: s };
       if (inside(smaller, width, height)) return { ...smaller, mode };
     }
-    return { ...res, size: MIN_SIZE, mode };
+    return { ...res, size: floor, mode };
   }
   return { ...placeUrgency(drawing, weights, width, height), mode };
 }

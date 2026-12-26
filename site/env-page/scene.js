@@ -3,7 +3,8 @@
 // way, and the findings around each tile. The findings are prepared in render
 // (not per frame) and the colours are read once per render, again when the
 // colour scheme changes. The loop stops when nothing moves, when the page is
-// hidden and when another view is open.
+// hidden, when the picture is scrolled out of sight and when another view is
+// open.
 
 const MAX_DOTS = 24; // above this the rest becomes one thin ring
 const MAX_SIGNS = 18;
@@ -107,6 +108,7 @@ export function createScene(ctx) {
   let raf = 0;
   let offset = 0;
   let running = false;
+  let inSight = true; // false while the picture is scrolled out of the window
   let lastLayout = null;
   let lastState = null;
   let selected = null;
@@ -127,6 +129,14 @@ export function createScene(ctx) {
       if (document.hidden) stopLoop();
       else if (lastState) kick();
     });
+    // on a phone the picture scrolls away with the page: no frame is drawn for
+    // a picture nobody sees
+    new IntersectionObserver((entries) => {
+      const now = entries[entries.length - 1].isIntersecting;
+      if (now === inSight) return;
+      inSight = now;
+      if (lastState) kick();
+    }).observe(el);
     // the colours again when the colour scheme changes
     window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
       colors = null;
@@ -217,10 +227,14 @@ export function createScene(ctx) {
         g.quadraticCurveTo(left + i, y0, left + i + r, y0);
         g.closePath();
         g.fill();
-        g.fillStyle = colors.ink2;
-        g.font = '12.5px system-ui';
-        g.fillText(fl.label, left + 22, y1 - 8);
-        g.fillStyle = colors.floor;
+        // the floor label stands at the left edge; a phone draws none, so an
+        // empty label leaves the floor plain
+        if (fl.label) {
+          g.fillStyle = colors.ink2;
+          g.font = '12.5px system-ui';
+          g.fillText(fl.label, left + 22, y1 - 8);
+          g.fillStyle = colors.floor;
+        }
       }
     }
     // the lines, as bezier curves. In urgency the picture is the tiles and
@@ -399,7 +413,7 @@ export function createScene(ctx) {
   }
 
   function canFlow() {
-    if (document.hidden) return false;
+    if (document.hidden || !inSight) return false;
     if (ctx.reducedMotion && ctx.reducedMotion()) return false;
     if (ctx.motionPaused && ctx.motionPaused()) return false;
     return true;

@@ -908,16 +908,19 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld, 
   }
 
   // A counter whose label does not fit its column takes the whole row: on a
-  // phone the counters stand in two columns, and a long label such
+  // phone the counters stand in columns, and a long label such
   // as "not rated yet" or "check by hand" beside a big number would be cut.
-  // No label is cut: the one that does not fit spans both columns instead. The
+  // No label is cut: the one that does not fit spans the row instead. The
   // measure is the label's own box, cut when its content is wider than the box
-  // it got, so it holds at every width and with numbers of any length.
+  // it got, so it holds at every width and with numbers of any length. Every
+  // counter is measured in its own column: one that still had the whole row
+  // from the last time would fit, lose the row and be cut.
   function fitCounters() {
     const wrap = $('env-counters');
     // hidden (another view, or no work yet): there is no layout to measure
     if (!wrap || wrap.offsetParent === null) return;
     const buttons = [...wrap.querySelectorAll('.counter')];
+    for (const button of buttons) button.classList.remove('counter-wide');
     const cut = buttons.map((button) => {
       const label = button.querySelector('.counter-label');
       return !!label && label.scrollWidth > label.clientWidth + 1;

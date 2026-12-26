@@ -1,4 +1,5 @@
-// Part 18: the header at seven widths, 19-2, and the phone drawing bar, 19-3.
+// Part 18: the header at seven widths, 19-2, and the phone bar with its pause
+// and its switches gone, 19-3.
 // estimate: 24 seconds (the runner runs the longest parts first)
 
 import { sleep, waitFor } from '../helpers.mjs';
@@ -84,18 +85,24 @@ export default async function ({ open, check, servers, ports }) {
   }
 
   {
-    // 19-3: the phone hides the whole drawing bar and shows the lists, and a
-    // drawing chosen on a wide window comes back when the window is wide
+    // 19-3: the phone keeps the picture in the page (the lists below it),
+    // and its bar keeps only the pause: the two switches go. A drawing chosen
+    // on a wide window comes back when the window is wide, and the phone
+    // never lets the lists go.
     const ph = await open(servers.main + '/?theme=light#environment', { w: 390, h: 1200 });
     try {
       await waitFor(ph, `!document.getElementById('env-empty').hidden`);
       await ph.ev(`document.getElementById('empty-example').click()`);
       await waitFor(ph, `document.querySelectorAll('#run-list .sys').length > 0`);
       await sleep(400);
-      const barGone = await ph.ev(`document.getElementById('map-bar').hidden || getComputedStyle(document.getElementById('map-bar')).display === 'none'`);
-      const listsShown = await ph.ev(`!document.getElementById('env-cols').hidden && document.getElementById('env-map').hidden`);
-      check('the phone hides the whole drawing bar', barGone);
-      check('the phone shows the lists', listsShown);
+      const barPhone = await ph.ev(`(() => {
+        const bar = document.getElementById('map-bar');
+        const segs = [...bar.querySelectorAll('.seg')];
+        return !bar.hidden && segs.length === 2 && segs.every((s) => s.hidden) && !document.getElementById('map-pause').hidden;
+      })()`);
+      const bothShown = await ph.ev(`!document.getElementById('env-cols').hidden && !document.getElementById('env-map').hidden`);
+      check('the phone hides the drawing switches and keeps the pause', barPhone);
+      check('the phone shows the picture above the lists', bothShown);
       await ph.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
       await sleep(500);
       await ph.ev(`document.getElementById('form-drawing').click()`);
@@ -107,8 +114,8 @@ export default async function ({ open, check, servers, ports }) {
       await ph.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 1200, deviceScaleFactor: 1, mobile: true });
       await sleep(500);
       check(
-        'the narrow window shows the lists with the bar hidden',
-        await ph.ev(`!document.getElementById('env-cols').hidden && document.getElementById('env-map').hidden && (document.getElementById('map-bar').hidden || getComputedStyle(document.getElementById('map-bar')).display === 'none')`)
+        'the narrow window shows the picture and the lists, without the switches',
+        await ph.ev(`!document.getElementById('env-cols').hidden && !document.getElementById('env-map').hidden && [...document.getElementById('map-bar').querySelectorAll('.seg')].every((s) => s.hidden)`)
       );
       await ph.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
       await sleep(500);

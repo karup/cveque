@@ -3,6 +3,21 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: the drawing on a phone, 2026-12-26
+
+Maintainer review from the three seats, tried with real data and a finger at 360 and 390 px, and at 844 x 390 for a
+phone on its side.
+
+| Seat | Severity | Finding | Result |
+|---|---|---|---|
+| Product | High | A phone on its side got the wide drawing: it fills the screen and takes the finger, so the page could not be scrolled away from it | Fixed: a low touch screen counts as a phone; held by a browser check that drags a finger from a tile |
+| Product | Medium | The findings around the first tile of a line were cut at the left edge | Fixed: a tile keeps room for its name and its findings at both sides, held by a unit test at five widths |
+| Product | Low | "Pause motion" squeezed the counters, and four lines of them pushed the drawing down | Fixed: the counters keep the whole width, three in a line, and the pause stands under them |
+| Code | Medium | On a wide window a layer of one system no longer kept clear of the floor label | Fixed before the commit, held by a unit test |
+| Code | Medium | The motion went on drawing while the picture was scrolled out of sight, at the cost of the battery | Fixed: it rests until the picture is back, held by a browser check that counts the frames |
+| Code | Medium | A second resize (a phone's address bar hiding is one) cut the label of a counter that had taken the whole row | Fixed: each counter is measured in its own column, held by a browser check |
+| Security | None | No new data, no new request, nothing stored on a phone | Checked |
+
 ## Unreleased: "Show less" for opened lists, 2026-12-26
 
 Maintainer review from the three seats, tried on a phone width with real data (810 rows open).
