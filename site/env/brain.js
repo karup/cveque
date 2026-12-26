@@ -72,6 +72,30 @@ export function judge(drawing, findings, knowledge) {
 }
 
 /**
+ * Whether the internet reaches each system, judged once for the whole
+ * drawing: a Map of system id to {exposed, code, via, text}, the first
+ * "exposure_" reason of the judge. Empty without knowledge or without
+ * systems. Pure.
+ */
+export function reachOf(drawing, knowledge) {
+  const reach = new Map();
+  if (!knowledge) return reach;
+  const real = drawing.systems.filter((s) => s.kind !== INTERNET);
+  if (!real.length) return reach;
+  const rows = judge(drawing, real.map((s) => ({ system: s.id })), knowledge);
+  rows.forEach((row, i) => {
+    const reason = row.reasons.find((r) => r.code.startsWith('exposure_'));
+    reach.set(real[i].id, {
+      exposed: row.exposed,
+      code: reason ? reason.code : null,
+      via: reason ? reason.via || null : null,
+      text: reason ? reason.text : '',
+    });
+  });
+  return reach;
+}
+
+/**
  * The influence of one system: judge every other finding with and without
  * it. Nobody sets this number, it follows from the drawing. Gives {later,
  * sooner, moved}: findings whose deadline got longer or shorter because of

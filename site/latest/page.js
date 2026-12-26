@@ -4,11 +4,12 @@
 // to it. Data reaches the page through the api client only, and as text: no
 // markup strings, no inline handlers.
 
-import { extractCves, splitProducts, lastProductPart } from '../logic.js';
+import { extractCves, splitProducts, lastProductPart, fmtInt } from '../logic.js';
 import { createPlot } from './plot.js';
 import { createLevels } from './levels.js';
 import { buildLevels, filterItems } from './levels-model.js';
 import { createNotMineLine } from '../env/not-mine-line.js';
+import { optionRows } from '../env-page/combobox.js';
 import { rowIconNode, SVG_NS, exploitTag } from '../env-page/dom.js';
 import { logoForName } from '../env-page/icons.js';
 import {
@@ -40,8 +41,7 @@ const $ = (id) => document.getElementById(id);
  * when it changes and renders the view. env is the environment page, for the
  * product logos, the line icons; search(text) gives the suggestions of the
  * field. onChoose(option) joins one suggestion, onChooseMany(hits, misses)
- * joins a typed list of products in one step (task 71). The returned object
- * carries reload() for the Retry of the error banner. notMine is the list of
+ * joins a typed list of products in one step (task 71). notMine is the list of
  * task 72: the rows of the products it holds are out of the tiles, the counts,
  * the list and the exports, and the line under the list heading says how many
  * and offers them back.
@@ -341,7 +341,7 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
     if (onSay) {
       const said = data.total || 0;
       onSay(
-        said.toLocaleString('en-US') +
+        fmtInt(said) +
           ' new CVE' +
           (said === 1 ? '' : 's') +
           ' ' +
@@ -402,50 +402,17 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
   function renderSuggest() {
     const box = $('latest-listbox');
     const input = $('latest-q');
-    box.replaceChildren();
-    let lastGroup = null;
-    suggestions.forEach((option, i) => {
-      // a group header when the group changes, as the combobox of the
-      // environment does: the header is not an option, so the arrow keys step
-      // over it (task 71)
-      const group = option.groupLabel || null;
-      if (group && group !== lastGroup) {
-        const head = document.createElement('li');
-        head.setAttribute('role', 'presentation');
-        head.className = 'combo-group';
-        head.textContent = group;
-        box.append(head);
-      }
-      lastGroup = group;
-      const li = document.createElement('li');
-      li.setAttribute('role', 'option');
-      li.id = 'latest-opt-' + i;
-      li.setAttribute('aria-selected', String(i === active));
-      if (option.also) {
-        // the name, and under it the quiet note: the systems a stack holds
-        const main = document.createElement('span');
-        main.className = 'opt-main';
-        main.append(document.createTextNode(option.label));
-        const also = document.createElement('span');
-        also.className = 'opt-also';
-        also.textContent = option.also;
-        main.append(also);
-        li.append(main);
-      } else {
-        li.append(document.createTextNode(option.label));
-      }
-      if (option.detail) {
-        const detail = document.createElement('span');
-        detail.className = 'detail';
-        detail.textContent = option.detail;
-        li.append(detail);
-      }
-      li.addEventListener('pointerdown', (ev) => {
-        ev.preventDefault();
-        chooseSuggestion(i);
-      });
-      box.append(li);
+    const items = optionRows(suggestions, {
+      active,
+      idPrefix: 'latest',
+      onOption: (li, _option, i) => {
+        li.addEventListener('pointerdown', (ev) => {
+          ev.preventDefault();
+          chooseSuggestion(i);
+        });
+      },
     });
+    box.replaceChildren(...items);
     box.hidden = !suggestions.length;
     input.setAttribute('aria-expanded', String(suggestions.length > 0));
     if (active >= 0 && suggestions[active]) {
@@ -704,7 +671,7 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
     const total = data.total || 0;
     const totalNode = document.createElement('span');
     totalNode.className = 'lt-total';
-    totalNode.textContent = total.toLocaleString('en-US');
+    totalNode.textContent = fmtInt(total);
     h1.append(totalNode, document.createTextNode(' new CVE' + (total === 1 ? '' : 's') + ' '));
     const when = document.createElement('span');
     when.className = 'lt-when';
@@ -746,7 +713,7 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
       mark.style.setProperty('--k', 'var(' + entry.var + ')');
       item.append(mark);
       const b = document.createElement('b');
-      b.textContent = entry.count.toLocaleString('en-US');
+      b.textContent = fmtInt(entry.count);
       item.append(b);
       item.append(document.createTextNode(' ' + entry.name));
       key.append(item);
@@ -835,13 +802,13 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
     const title = lvName ? 'Fix first: ' + lvName : cell ? 'Fix first: ' + cell.name : 'Fix first';
     const part = !ranked && !cell && !lvName && filtered.length < all.length;
     head.textContent = data
-      ? filtered.length.toLocaleString('en-US') + (part ? ' of ' + all.length.toLocaleString('en-US') : '')
+      ? fmtInt(filtered.length) + (part ? ' of ' + fmtInt(all.length) : '')
       : '';
     clear.hidden = !cell && !lvName;
     clear.textContent = 'Show all';
     // the rest of the list stays readable at the button of the head
     allBtn.hidden = !data || ranked || !!cell || !!lvName;
-    allBtn.textContent = data ? 'Show all ' + all.length.toLocaleString('en-US') : 'Show all';
+    allBtn.textContent = data ? 'Show all ' + fmtInt(all.length) : 'Show all';
     if (!data) return;
     // the list paginates in every view; the head button of a layout carries
     // the whole list, the bottom button the rest of the picture
@@ -859,7 +826,7 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
       rest.className = 'lt-rest';
       const button = document.createElement('button');
       button.type = 'button';
-      button.textContent = 'Show all ' + filtered.length.toLocaleString('en-US');
+      button.textContent = 'Show all ' + fmtInt(filtered.length);
       button.addEventListener('click', () => {
         shown = 1e6;
         renderList();
@@ -1244,7 +1211,7 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
       document.createTextNode(
         split.libs.length +
           ' of the ' +
-          few.toLocaleString('en-US') +
+          fmtInt(few) +
           ' are in libraries. You rarely choose them: they arrive with something else you use. ' +
           "A scanner's CVE list shows which are yours."
       )
@@ -1292,11 +1259,8 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
 
   return {
     route,
-    reload,
     fillWorld,
     iconOf: (name, kind) => rowIconNode(name, kind, iconSources()),
-    fit,
-    mount,
     // the layouts arrive with the environment, after the first page has
     // already drawn its tabs: this re-draws them when they land
     refresh,

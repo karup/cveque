@@ -106,6 +106,19 @@ export function hideText(name) {
   return text.length > HIDE_BUTTON_MAX ? "I don't have this" : text;
 }
 
+// The sentence of a hide (task 72): the product, how many CVEs went with it
+// and how many of them were attacked. Pure.
+export function hiddenSentence(name, n, attacked) {
+  return (
+    (name || 'This product') +
+    ' is hidden, ' +
+    fmtInt(n) +
+    (n === 1 ? ' CVE' : ' CVEs') +
+    (attacked > 0 ? ', ' + fmtInt(attacked) + ' of them attacked' : '') +
+    '.'
+  );
+}
+
 // The line under a list heading: how many CVEs of the rows the list stands at
 // are left out, the products named in the whole form (three at most, then
 // "and N more"), and the attacked among the hidden ones. The short form names

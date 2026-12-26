@@ -7,10 +7,10 @@
 // The open rows are kept between renders, so an answer arriving does not shut
 // what the reader has open. Focus keys let the page put the focus back.
 
-import { el, svgEl, iconNode, sign, plural } from './dom.js';
+import { el, svgEl, iconNode, sign, plural, countsOf } from './dom.js';
 import { createCombobox } from './combobox.js';
 import { INTERNET, changeKind, rename, setProducts, setTags, usersOf } from '../env/graph.js';
-import { judge, influence } from '../env/brain.js';
+import { influence, reachOf } from '../env/brain.js';
 import { kindName, productField, notLookedUp, reachText, versionField, chipGroup, helpNode, addGuard, removeButton } from './details.js';
 import { isClean, CLEAN_TEXT } from './clean.js';
 
@@ -60,24 +60,6 @@ export function createSystems(ctx) {
   if (runQ) runQ.addEventListener('input', () => ctx.render());
 
   // --- the rows -----------------------------------------------------------
-
-  function countsOf(st, id) {
-    const out = { p1plus: 0, p1: 0, p2: 0, p3: 0, p4: 0, unscored: 0, unsure: 0, total: 0, handP1plus: 0, handP1: 0 };
-    for (const row of st.findings) {
-      if (row.system !== id) continue;
-      const slot = { 'P1+': 'p1plus', P1: 'p1', P2: 'p2', P3: 'p3', P4: 'p4' }[row.priority];
-      if (slot) out[slot] += 1;
-      else out.unscored += 1;
-      out.total += 1;
-    }
-    for (const row of st.unsure) {
-      if (row.system !== id) continue;
-      out.unsure += 1;
-      if (row.priority === 'P1+') out.handP1plus += 1;
-      else if (row.priority === 'P1') out.handP1 += 1;
-    }
-    return out;
-  }
 
   // The signs of one system's counts, by priority, and the words a screen
   // reader gets. Five priority signs fit on one line.
@@ -145,19 +127,7 @@ export function createSystems(ctx) {
     });
 
     // whether the internet reaches each system, judged once for all of them
-    const reach = new Map();
-    if (knowledge && real.length) {
-      const rows = judge(st.drawing, real.map((s) => ({ system: s.id })), knowledge);
-      rows.forEach((row, i) => {
-        const reason = row.reasons.find((r) => r.code.startsWith('exposure_'));
-        reach.set(real[i].id, {
-          exposed: row.exposed,
-          code: reason ? reason.code : null,
-          via: reason ? reason.via || null : null,
-          text: reason ? reason.text : '',
-        });
-      });
-    }
+    const reach = reachOf(st.drawing, knowledge);
 
     const items = real.map((system) => row(st, knowledge, byId, system, reach));
     if (needle && !real.length) {
@@ -491,5 +461,5 @@ export function createSystems(ctx) {
     return box;
   }
 
-  return { render, addCombo };
+  return { render };
 }

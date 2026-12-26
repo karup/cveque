@@ -445,15 +445,9 @@ function descendingMissing(x, y) {
   return x > y ? -1 : 1;
 }
 
-// CVE ID newest first: year, then number, descending.
+// CVE ID newest first: the fixed newest-first case of cveCompare.
 function cveNewest(a, b) {
-  const pa = parseCve(a);
-  const pb = parseCve(b);
-  if (!pa || !pb) return (pa ? 1 : 0) - (pb ? 1 : 0);
-  if (pa.year !== pb.year) return pb.year - pa.year;
-  if (pa.num < pb.num) return 1;
-  if (pa.num > pb.num) return -1;
-  return 0;
+  return -cveCompare(a, b);
 }
 
 function rank(row) {
@@ -630,15 +624,18 @@ export function toCsv(rows) {
 
 const INJECT_RE = /^[=+\-@\t\r]/;
 
-function csvCell(value) {
+// The guard against a spreadsheet running a cell as a formula: an apostrophe
+// before = + - @ tab or CR. Numbers are left alone, as toCsv has always done.
+export function guardCell(value) {
   if (value == null || value === '') return '';
-  let text;
-  if (typeof value === 'number') {
-    text = String(value);
-  } else {
-    text = String(value);
-    if (INJECT_RE.test(text)) text = "'" + text;
-  }
+  const text = String(value);
+  return typeof value === 'number' || !INJECT_RE.test(text) ? text : "'" + text;
+}
+
+// One cell as RFC 4180 asks: the guard, and quotes around a cell with a
+// comma, a quote, CR or LF, with the quotes doubled.
+export function csvCell(value) {
+  const text = guardCell(value);
   if (/[",\r\n]/.test(text)) {
     return '"' + text.replaceAll('"', '""') + '"';
   }

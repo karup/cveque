@@ -9,12 +9,12 @@ import { createScene, springStep } from './scene.js';
 import { createTiles } from './tiles.js';
 import { createDock } from './dock.js';
 import { createDrag } from './drag.js';
-import { el, iconNode, glyph, ownSentence, fmtInt, exploitTag, leadsTag, signFor } from './dom.js';
+import { el, iconNode, glyph, ownSentence, fmtInt, exploitTag, leadsTag, signFor, countsOf, moreButton } from './dom.js';
 import { pct } from '../latest/model.js';
 import { productsOf } from './could.js';
 import { sourceOf } from './options.js';
 import { reachText, versionField, chipGroup, helpNode, removeButton, kindName, productField, notLookedUp } from './details.js';
-import { judge, whatWouldHelp } from '../env/brain.js';
+import { whatWouldHelp, reachOf } from '../env/brain.js';
 import {
   INTERNET,
   addSystem,
@@ -94,23 +94,7 @@ export function createMap(ctx) {
 
   // --- what the tiles, the dock and the drag ask of the page --------------
 
-  ctx.countsOf = (state, id) => {
-    const out = { p1plus: 0, p1: 0, p2: 0, p3: 0, p4: 0, unscored: 0, unsure: 0, total: 0, handP1plus: 0, handP1: 0 };
-    for (const row of state.findings) {
-      if (row.system !== id) continue;
-      const slot = { 'P1+': 'p1plus', P1: 'p1', P2: 'p2', P3: 'p3', P4: 'p4' }[row.priority];
-      if (slot) out[slot] += 1;
-      else out.unscored += 1;
-      out.total += 1;
-    }
-    for (const row of state.unsure || []) {
-      if (row.system !== id) continue;
-      out.unsure += 1;
-      if (row.priority === 'P1+') out.handP1plus += 1;
-      else if (row.priority === 'P1') out.handP1 += 1;
-    }
-    return out;
-  };
+  ctx.countsOf = countsOf;
 
   ctx.reachOf = (state, id) => (state.reach && state.reach.get(id)) || null;
 
@@ -190,7 +174,6 @@ export function createMap(ctx) {
       const added = addSystem(drawing, data.kind, { name, products: data.products || null });
       const guardId = added.systems[added.systems.length - 1].id;
       if (ctx.isGuard(data.kind)) return putInFront(added, guardId, [tileId]);
-      if (data.kind === 'backup' || data.kind === 'linux') return connect(added, tileId, guardId).drawing || added;
       return connect(added, tileId, guardId).drawing || added;
     }, name + ' added', { kind: 'add', systemId: addedId });
   };
@@ -362,27 +345,6 @@ export function createMap(ctx) {
     else scene.stop();
   }
 
-  // The reachability of every system, judged once per change for the scene and
-  // the tiles, so the brain is not re-run per frame.
-  function reachOf(state) {
-    const knowledge = state.knowledge;
-    const reach = new Map();
-    if (!knowledge) return reach;
-    const real = state.drawing.systems.filter((s) => s.kind !== INTERNET);
-    if (!real.length) return reach;
-    const rows = judge(state.drawing, real.map((s) => ({ system: s.id })), knowledge);
-    rows.forEach((row, i) => {
-      const reason = row.reasons.find((r) => r.code.startsWith('exposure_'));
-      reach.set(real[i].id, {
-        exposed: row.exposed,
-        text: reason ? reason.text : '',
-        via: reason ? reason.via || null : null,
-      });
-    });
-    return reach;
-  }
-
-
   let lastLayout = null;
   let lastBox = null; // {l,t,r,b} the box the tiles were laid out in
   let lastView = null; // {state, layout}, kept so selecting need not recompute
@@ -411,13 +373,13 @@ export function createMap(ctx) {
       weights.set(row.system, w);
     }
     const layout = computeLayout(state.drawing, { mode: arrange, width, height, rank, weights });
-    const withReach = Object.assign({}, state, { reach: reachOf(state), could: ctx.could().bySystem });
+    const withReach = Object.assign({}, state, { reach: reachOf(state.drawing, state.knowledge), could: ctx.could().bySystem });
     const prevPositions = lastLayout ? lastLayout.positions : null;
     lastLayout = layout;
     lastView = { state: withReach, layout };
     scene.render(withReach, layout, selected);
     renderSelection();
-    dock.render(state, ctx.dockSort());
+    dock.render(state);
     startGlide(prevPositions, layout.positions);
   }
 
@@ -551,22 +513,23 @@ export function createMap(ctx) {
     return rank;
   }
 
+  // The rows one counter stands for: "check by hand" the unsure rows, "not
+  // rated yet" the ones the data has not rated (task 73), a priority counter
+  // the findings of that priority. The counters are the keys of page.js; a
+  // null filter never reaches here, its callers say so before they call.
+  function counterRows(state, filter) {
+    if (filter === 'hand') return state.unsure || [];
+    if (filter === 'unscored') return state.findings.filter((r) => !r.priority || r.priority === 'Unscored');
+    return state.findings.filter((r) => r.priority === COUNTER_PRIORITY[filter]);
+  }
+
   // The tiles the current counter filter hides: those without a finding of the
   // chosen priority (or without a maybe finding for "check by hand").
   function dimmedSet(state) {
     const filter = ctx.currentFilter ? ctx.currentFilter() : null;
     if (!filter) return null;
     const have = new Set();
-    if (filter === 'hand') {
-      for (const row of state.unsure) have.add(row.system);
-    } else if (filter === 'unscored') {
-      // the CVEs the data has not rated (task 73)
-      for (const row of state.findings) if (!row.priority || row.priority === 'Unscored') have.add(row.system);
-    } else {
-      const want = { p1plus: 'P1+', p1: 'P1', p2: 'P2', p3: 'P3', p4: 'P4' }[filter];
-      if (!want) return null;
-      for (const row of state.findings) if (row.priority === want) have.add(row.system);
-    }
+    for (const row of counterRows(state, filter)) have.add(row.system);
     const dim = new Set();
     for (const s of state.drawing.systems) {
       if (s.kind === INTERNET) continue;
@@ -649,12 +612,7 @@ export function createMap(ctx) {
       return ctx.notMine ? ctx.notMine.split(rows).shown : rows;
     }
     const filter = ctx.currentFilter ? ctx.currentFilter() : null;
-    if (filter === 'hand') return state.unsure || [];
-    if (filter === 'unscored') {
-      return state.findings.filter((r) => !r.priority || r.priority === 'Unscored');
-    }
-    const want = { p1plus: 'P1+', p1: 'P1', p2: 'P2', p3: 'P3', p4: 'P4' }[filter];
-    if (want) return state.findings.filter((r) => r.priority === want);
+    if (filter) return counterRows(state, filter);
     const urgent = state.findings.filter((r) => r.priority === 'P1+' || r.priority === 'P1');
     return urgent.length ? urgent : state.findings;
   }
@@ -718,17 +676,15 @@ export function createMap(ctx) {
     shown.forEach((row, i) => list.append(node(row, i + 1)));
     box.append(list);
     if (rows.length > FIRST_SHORT) {
-      const more = el('button', 'link', all ? 'Show less' : 'Show all ' + fmtInt(rows.length));
-      more.type = 'button';
-      more.dataset.focusKey = 'more-' + key;
-      more.addEventListener('click', () => {
-        if (all) shownAll.delete(key);
-        else shownAll.add(key);
-        again();
-        const next = document.querySelector('[data-focus-key="more-' + key + '"]');
-        if (next) next.focus({ preventScroll: true });
-      });
-      box.append(more);
+      box.append(
+        moreButton(all ? 'Show less' : 'Show all ' + fmtInt(rows.length), 'more-' + key, () => {
+          if (all) shownAll.delete(key);
+          else shownAll.add(key);
+          again();
+          const next = document.querySelector('[data-focus-key="more-' + key + '"]');
+          if (next) next.focus({ preventScroll: true });
+        }, 'link')
+      );
     }
   }
 
@@ -840,7 +796,7 @@ export function createMap(ctx) {
     }
     card.hidden = false;
     card.replaceChildren();
-    const st = Object.assign({}, state, { reach: reachOf(state) });
+    const st = Object.assign({}, state, { reach: reachOf(state.drawing, state.knowledge) });
     const byId = new Map(state.drawing.systems.map((s) => [s.id, s]));
 
     // the head: the icon, the name, the close. The name can take the focus
@@ -903,23 +859,16 @@ export function createMap(ctx) {
     // heading names the counter, pressing it again shows all, and a system
     // without any says so in words.
     const rows = state.findings.filter((r) => r.system === selected);
-    const handRows = (state.unsure || []).filter((r) => r.system === selected);
     const filter = ctx.currentFilter ? ctx.currentFilter() : null;
     const settled = !!system.version || rows.length > 0;
-    let listRows;
-    let title;
-    if (filter) {
-      listRows =
-        filter === 'hand'
-          ? handRows
-          : filter === 'unscored'
-            ? rows.filter((r) => !r.priority || r.priority === 'Unscored')
-            : rows.filter((r) => r.priority === COUNTER_PRIORITY[filter]);
-      title = 'Its CVEs, ' + (COUNTER_LABEL[filter] || filter);
-    } else {
-      listRows = [...rows, ...handRows];
-      title = settled ? 'Its CVEs' : 'Could be yours';
-    }
+    const listRows = filter
+      ? counterRows(state, filter).filter((r) => r.system === selected)
+      : [...rows, ...(state.unsure || []).filter((r) => r.system === selected)];
+    const title = filter
+      ? 'Its CVEs, ' + (COUNTER_LABEL[filter] || filter)
+      : settled
+        ? 'Its CVEs'
+        : 'Could be yours';
     if (filter && !listRows.length) {
       const box = el('div', 'map-card-could');
       box.append(el('p', 'map-card-none', COUNTER_NONE[filter] || 'None of its CVEs match.'));
@@ -1055,11 +1004,7 @@ export function createMap(ctx) {
     return wrap;
   }
 
-  function stop() {
-    scene.stop();
-  }
-
-  return { init, refresh, stop, setForm, get form() { return form; } };
+  return { init, refresh };
 }
 
 function readForm() {

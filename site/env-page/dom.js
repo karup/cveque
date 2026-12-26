@@ -7,6 +7,10 @@ import { PRODUCT_LOGOS } from './icons.js';
 import { ownText } from '../version-text.js';
 import { leadsP2 } from '../logic.js';
 
+// The one fmtInt of the page (site/logic.js), for the files that already
+// import their helpers from here.
+export { fmtInt } from '../logic.js';
+
 export const SVG_NS = 'http://www.w3.org/2000/svg';
 
 export function el(tag, className, text) {
@@ -20,10 +24,6 @@ export function svgEl(tag, attrs) {
   const node = document.createElementNS(SVG_NS, tag);
   for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
   return node;
-}
-
-export function fmtInt(n) {
-  return new Intl.NumberFormat('en-US').format(n);
 }
 
 // A date as people read it: "18 Dec 2026", in UTC like the rest of the page.
@@ -49,6 +49,27 @@ export function fmtDay(iso) {
 
 export function plural(n, word) {
   return n + ' ' + word + (n === 1 ? '' : 's');
+}
+
+// The counts of one system's findings: the priority slots, the unscored and
+// the "check by hand" rows, and the total. Pure, so the tiles and the list
+// count a system the same way.
+export function countsOf(state, id) {
+  const out = { p1plus: 0, p1: 0, p2: 0, p3: 0, p4: 0, unscored: 0, unsure: 0, total: 0, handP1plus: 0, handP1: 0 };
+  for (const row of state.findings) {
+    if (row.system !== id) continue;
+    const slot = { 'P1+': 'p1plus', P1: 'p1', P2: 'p2', P3: 'p3', P4: 'p4' }[row.priority];
+    if (slot) out[slot] += 1;
+    else out.unscored += 1;
+    out.total += 1;
+  }
+  for (const row of state.unsure || []) {
+    if (row.system !== id) continue;
+    out.unsure += 1;
+    if (row.priority === 'P1+') out.handP1plus += 1;
+    else if (row.priority === 'P1') out.handP1 += 1;
+  }
+  return out;
 }
 
 // --- the "Public exploit" label (task 69) ---------------------------------
@@ -191,6 +212,16 @@ export function sign(glyphKind, n) {
   span.append(glyph(glyphKind));
   span.append(el('b', null, String(n)));
   return span;
+}
+
+// The "Show N more" button of a list: one focus key, so the focus restore
+// finds it again after the re-render, and one click for the caller's flip.
+export function moreButton(text, focusKey, onMore, className) {
+  const button = el('button', className, text);
+  button.type = 'button';
+  button.dataset.focusKey = focusKey;
+  button.addEventListener('click', onMore);
+  return button;
 }
 
 // Which kind of icon a system gets: its filled logo, the role's or its own line

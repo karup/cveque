@@ -7,6 +7,54 @@
 // search(text) gives a promise of [{value, label, detail, data}]; a late
 // answer is dropped, so fast typing never shows an old list.
 
+// The option rows of one search answer, as both fields draw them: a group
+// header when the group changes (the header is not an option, so the arrow
+// keys step over it), and one <li> per option with its quiet second line and
+// its detail. The caller adds its own keys, listeners and aria on top.
+export function optionRows(options, { active = -1, idPrefix = '', onOption = null } = {}) {
+  const items = [];
+  let lastGroup = null;
+  options.forEach((option, i) => {
+    const group = option.groupLabel || null;
+    if (group && group !== lastGroup) {
+      const head = document.createElement('li');
+      head.setAttribute('role', 'presentation');
+      head.className = 'combo-group';
+      head.textContent = group;
+      items.push(head);
+    }
+    lastGroup = group;
+    const li = document.createElement('li');
+    li.setAttribute('role', 'option');
+    li.id = idPrefix + '-opt-' + i;
+    li.dataset.index = String(i);
+    li.setAttribute('aria-selected', String(i === active));
+    if (option.also) {
+      // a joined group: the name, and under it the other names the data
+      // holds for it as a quiet note (task 64)
+      const main = document.createElement('span');
+      main.className = 'opt-main';
+      main.append(document.createTextNode(option.label));
+      const also = document.createElement('span');
+      also.className = 'opt-also';
+      also.textContent = option.also;
+      main.append(also);
+      li.append(main);
+    } else {
+      li.append(document.createTextNode(option.label));
+    }
+    if (option.detail) {
+      const detail = document.createElement('span');
+      detail.className = 'detail';
+      detail.textContent = option.detail;
+      li.append(detail);
+    }
+    if (onOption) onOption(li, option, i);
+    items.push(li);
+  });
+  return items;
+}
+
 export function createCombobox({ input, listbox, search, pick, minChars = 0, debounceMs = 150 }) {
   let options = [];
   let shownFor = null; // the text the options answer
@@ -30,47 +78,7 @@ export function createCombobox({ input, listbox, search, pick, minChars = 0, deb
   }
 
   function render() {
-    const items = [];
-    let lastGroup = null;
-    options.forEach((option, i) => {
-      // a group header when the group changes and the option names one; the
-      // header is not an option, so the arrow keys step over it
-      const group = option.groupLabel || null;
-      if (group && group !== lastGroup) {
-        const head = document.createElement('li');
-        head.setAttribute('role', 'presentation');
-        head.className = 'combo-group';
-        head.textContent = group;
-        items.push(head);
-      }
-      lastGroup = group;
-      const li = document.createElement('li');
-      li.setAttribute('role', 'option');
-      li.id = optionId(i);
-      li.dataset.index = String(i);
-      if (option.also) {
-        // a joined group: the name, and under it the other names the data
-        // holds for it as a quiet note (task 64)
-        const main = document.createElement('span');
-        main.className = 'opt-main';
-        main.append(document.createTextNode(option.label));
-        const also = document.createElement('span');
-        also.className = 'opt-also';
-        also.textContent = option.also;
-        main.append(also);
-        li.append(main);
-      } else {
-        li.append(document.createTextNode(option.label));
-      }
-      if (option.detail) {
-        const detail = document.createElement('span');
-        detail.className = 'detail';
-        detail.textContent = option.detail;
-        li.append(detail);
-      }
-      li.setAttribute('aria-selected', String(i === active));
-      items.push(li);
-    });
+    const items = optionRows(options, { active, idPrefix: listbox.id });
     listbox.replaceChildren(...items);
     if (isOpen && active >= 0) input.setAttribute('aria-activedescendant', optionId(active));
     else input.removeAttribute('aria-activedescendant');

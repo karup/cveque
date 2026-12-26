@@ -46,6 +46,16 @@ export function addSystem(drawing, kind, options = {}) {
 }
 
 /**
+ * The drawing with the internet in it: the internet first when it is not
+ * there yet, else the drawing as it is. Every add starts from it, so no way
+ * in is ever missing. Pure.
+ */
+export function withInternet(drawing) {
+  if (drawing.systems.some((s) => s.kind === INTERNET)) return drawing;
+  return addSystem(drawing, INTERNET, { name: 'Internet' });
+}
+
+/**
  * The reader's own tags of one system, a new list of at most 8. The caller
  * keeps the limits; this only writes them.
  */

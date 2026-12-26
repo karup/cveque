@@ -12,7 +12,7 @@ test('a cell that would start a formula gets an apostrophe, as the CSV cell does
     const cell = textCell(bad);
     assert.ok(cell.startsWith("'"), JSON.stringify(bad) + ' -> ' + JSON.stringify(cell));
   }
-  // the same guard as exportCell: these are not guarded
+  // the same guard as the CSV cell: these are not guarded
   assert.equal(textCell('normal'), 'normal');
   assert.equal(textCell('a=b'), 'a=b');
   assert.equal(textCell('(x)'), '(x)');

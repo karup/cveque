@@ -12,13 +12,13 @@
 //
 // A row opens its CVE in the panel of the page (site/cve-panel.js).
 
-import { el, glyph, iconNode, plural, ownSentence, exploitTag, leadsTag, fmtInt, signFor } from './dom.js';
+import { el, glyph, iconNode, plural, ownSentence, exploitTag, leadsTag, fmtInt, signFor, moreButton } from './dom.js';
 import { priorityText } from '../logic.js';
-import { judge, inOrder } from '../env/brain.js';
-import { INTERNET } from '../env/graph.js';
+import { inOrder, reachOf } from '../env/brain.js';
 import { updateText, repairsText } from '../version-text.js';
 import { specialReason } from '../words.js';
 import { WHY_WORDS } from './about.js';
+import { reachText } from './details.js';
 import { pct } from '../latest/model.js';
 import { createNotMineLine } from '../env/not-mine-line.js';
 
@@ -75,29 +75,9 @@ export function createFixes(ctx) {
 
   function render(st, filter) {
     const byId = new Map(st.drawing.systems.map((s) => [s.id, s]));
-    // the reachability, judged once for all systems, shown once per group
-    const reach = new Map();
-    const real = st.drawing.systems.filter((s) => s.kind !== INTERNET);
-    if (st.knowledge && real.length) {
-      const rows = judge(st.drawing, real.map((s) => ({ system: s.id })), st.knowledge);
-      rows.forEach((row, i) => {
-        const reason = row.reasons.find((r) => r.code.startsWith('exposure_'));
-        reach.set(real[i].id, {
-          exposed: row.exposed,
-          via: reason ? reason.via || null : null,
-        });
-      });
-    }
-    const reachLabel = (id) => {
-      const r = reach.get(id);
-      if (!r) return '';
-      if (!r.exposed) return 'not reachable from outside';
-      if (r.via) {
-        const sys = byId.get(r.via);
-        return 'through ' + (sys ? sys.name : r.via);
-      }
-      return 'reachable from the internet';
-    };
+    // the reachability, judged once for all systems (env/brain.js), shown once
+    // per group through the one reachText of the details
+    const reach = reachOf(st.drawing, st.knowledge);
 
     const sections = [];
     const showHand = filter === 'hand';
@@ -123,17 +103,15 @@ export function createFixes(ctx) {
       for (const sysId of shown) {
         const rows = bySystem.get(sysId).filter((r) => matchesFilter(r, filter));
         if (!rows.length) continue;
-        sections.push(group(st, sysId, rows, reachLabel(sysId)));
+        sections.push(group(st, sysId, rows, reachText(reach.get(sysId), byId)));
       }
       if (!showAllGroups && systemIds.length > 5) {
-        const more = el('button', 'fix-more', 'Show ' + (systemIds.length - 5) + ' more systems');
-        more.type = 'button';
-        more.dataset.focusKey = 'more-groups';
-        more.addEventListener('click', () => {
-          showAllGroups = true;
-          ctx.render();
-        });
-        sections.push(more);
+        sections.push(
+          moreButton('Show ' + (systemIds.length - 5) + ' more systems', 'more-groups', () => {
+            showAllGroups = true;
+            ctx.render();
+          }, 'fix-more')
+        );
       }
     }
 
@@ -196,15 +174,13 @@ export function createFixes(ctx) {
     section.append(ul);
 
     if (!showAll && rows.length > 3) {
-      const more = el('button', 'fix-more', 'Show ' + (rows.length - 3) + ' more');
-      more.type = 'button';
-      more.dataset.focusKey = 'more-' + sysId;
-      more.addEventListener('click', () => {
-        shownMore.add(sysId);
-        pendingFocus = 'cve-' + sysId + '-' + rows[3].cve;
-        ctx.render();
-      });
-      section.append(more);
+      section.append(
+        moreButton('Show ' + (rows.length - 3) + ' more', 'more-' + sysId, () => {
+          shownMore.add(sysId);
+          pendingFocus = 'cve-' + sysId + '-' + rows[3].cve;
+          ctx.render();
+        }, 'fix-more')
+      );
     }
     return section;
   }
@@ -233,14 +209,12 @@ export function createFixes(ctx) {
     for (const row of shown) ul.append(cveRow(st, row, true));
     section.append(ul);
     if (!handShownAll && rows.length > HAND_STEP) {
-      const more = el('button', 'fix-more', 'Show ' + (rows.length - HAND_STEP) + ' more');
-      more.type = 'button';
-      more.dataset.focusKey = 'more-hand';
-      more.addEventListener('click', () => {
-        handShownAll = true;
-        ctx.render();
-      });
-      section.append(more);
+      section.append(
+        moreButton('Show ' + (rows.length - HAND_STEP) + ' more', 'more-hand', () => {
+          handShownAll = true;
+          ctx.render();
+        }, 'fix-more')
+      );
     }
     return section;
   }
@@ -284,14 +258,12 @@ export function createFixes(ctx) {
     }
     section.append(ul);
     if (!couldShownAll && rows.length > HAND_STEP) {
-      const more = el('button', 'fix-more', 'Show ' + (rows.length - HAND_STEP) + ' more');
-      more.type = 'button';
-      more.dataset.focusKey = 'more-could';
-      more.addEventListener('click', () => {
-        couldShownAll = true;
-        ctx.render();
-      });
-      section.append(more);
+      section.append(
+        moreButton('Show ' + (rows.length - HAND_STEP) + ' more', 'more-could', () => {
+          couldShownAll = true;
+          ctx.render();
+        }, 'fix-more')
+      );
     }
     return section;
   }

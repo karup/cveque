@@ -107,9 +107,5 @@ export function createTiles(ctx) {
     layer.replaceChildren(...buttons);
   }
 
-  function clear() {
-    if (layer) layer.replaceChildren();
-  }
-
-  return { mount, render, clear };
+  return { mount, render };
 }

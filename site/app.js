@@ -7,7 +7,7 @@
 import { createLocalApi } from './local.js';
 import { LOAD_FAILED_LINE } from './local/errors.js';
 import { startLoadBar } from './load-bar.js';
-import { toast, exploitTag, hasExploitTag, leadsTag, hasLeadsTag } from './env-page/dom.js';
+import { toast, exploitTag, hasExploitTag, leadsTag, hasLeadsTag, el, svgEl, fmtDate, makeAnnouncer, glyph as domGlyph } from './env-page/dom.js';
 import { rowProductName, prettyName } from './env-page/names.js';
 import { startEnvPage } from './env-page/page.js';
 import { startLatestPage } from './latest/page.js';
@@ -15,9 +15,9 @@ import { startComparePage } from './compare/page.js';
 import { createCvePanel, partLine, focusNextAfter } from './cve-panel.js';
 import { openWorldCve } from './env-page/about.js';
 import { parseHash, pct } from './latest/model.js';
-import { INTERNET, addSystem } from './env/graph.js';
+import { INTERNET, withInternet } from './env/graph.js';
 import { readStored, writeStored } from './keys.js';
-import { createNotMine, hideText, rowBelongs } from './env/not-mine.js';
+import { createNotMine, hideText, rowBelongs, hiddenSentence } from './env/not-mine.js';
 import { PRIVACY_NOTE } from './privacy.js';
 import { toFile, fromFile, environmentFileName } from './env/files.js';
 import { buildViewFile, readViewFile, isViewFile, viewFileName } from './viewfile.js';
@@ -31,7 +31,7 @@ import {
   sortResults,
   filterResults,
   toCsv,
-  chunk,
+  csvCell,
   createScoreGate,
   findMalformed,
   detectEncoding,
@@ -99,7 +99,6 @@ function redrawForNotMine() {
   if (comparePage && envPage) comparePage.render(envPage.store.state);
 }
 const $ = (id) => document.getElementById(id);
-const SVG_NS = 'http://www.w3.org/2000/svg';
 
 const SAMPLE = [
   'CVE-2021-44228',
@@ -158,63 +157,16 @@ const state = {
 
 // --- small helpers ---------------------------------------------------
 
-function announce(message) {
-  $('status').textContent = '';
-  // one tick later so the same text replacing itself is announced again
-  window.setTimeout(() => {
-    $('status').textContent = message;
-  }, 30);
-}
+// The one live region of the page, said through the one announcer.
+const announce = makeAnnouncer($('status')).say;
 
-function el(tag, className, text) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
-
-function svgEl(tag, attrs) {
-  const node = document.createElementNS(SVG_NS, tag);
-  for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
-  return node;
-}
-
-function fmtDate(iso) {
-  if (!iso) return '';
-  const date = new Date(iso.length === 10 ? iso + 'T00:00:00Z' : iso);
-  if (Number.isNaN(date.getTime())) return String(iso);
-  return new Intl.DateTimeFormat('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    timeZone: 'UTC',
-  }).format(date);
-}
-
-// EPSS as people read it: two decimals below 0.1%, one above, ">99.9%" at the top.
-// The vendor column is built from vendorCell in logic.js.
-
+// The glyph of one priority: the one shape table of dom.js. "Unscored" wears
+// the dashed ring, the sign of the counter it stands for; the priorities map
+// to their lower-case kind; anything else falls to dom.js's plain circle.
 function glyph(priority) {
-  const svg = svgEl('svg', { class: 'g', viewBox: '0 0 22 22', 'aria-hidden': 'true' });
-  if (priority === 'P1+') {
-    svg.append(svgEl('path', { d: 'M11 1 21 11 11 21 1 11Z', fill: 'var(--p1x)' }));
-  } else if (priority === 'Unscored') {
-    svg.append(
-      svgEl('circle', {
-        cx: 11,
-        cy: 11,
-        r: 7,
-        fill: 'none',
-        stroke: 'var(--p4)',
-        'stroke-width': 2.5,
-        'stroke-dasharray': '4 3',
-      })
-    );
-  } else {
-    const color = { P1: 'var(--p1)', P2: 'var(--p2)', P3: 'var(--p3)', P4: 'var(--p4)' }[priority] ?? 'var(--p4)';
-    svg.append(svgEl('circle', { cx: 11, cy: 11, r: 8, fill: color }));
-  }
-  return svg;
+  if (priority === 'P1+') return domGlyph('p1x');
+  if (priority === 'Unscored') return domGlyph('none');
+  return domGlyph(String(priority || '').toLowerCase());
 }
 
 function chevron() {
@@ -402,7 +354,7 @@ function readFile(file) {
     file
       .text()
       .then((text) => {
-        if (isViewFile(text)) openViewFile(text);
+        if (isViewFile(text)) askOpenView(text);
         else scanReportFile(file);
       })
       .catch(() => scanReportFile(file));
@@ -604,13 +556,6 @@ const gate = createScoreGate();
 let scoreController = null;
 let rescoreTimer = null;
 
-function currentThresholds() {
-  return {
-    cvss_threshold: state.thresholds.cvss_threshold,
-    epss_threshold: state.thresholds.epss_threshold,
-  };
-}
-
 function runScore(options = {}) {
   const ids = extractCves($('cve-text').value);
   if (ids.length === 0) return;
@@ -627,7 +572,7 @@ function runScore(options = {}) {
   if (options.first) showBanner('Ranking ' + fmtInt(ids.length) + (ids.length === 1 ? ' CVE…' : ' CVEs…'));
 
   api
-    .score(ids, currentThresholds(), { maxPerRequest: max, signal: scoreController.signal })
+    .score(ids, { ...state.thresholds }, { maxPerRequest: max, signal: scoreController.signal })
     .then((answer) => {
       if (!gate.isCurrent(seq)) return; // a late old answer never replaces a newer one
       state.rows = answer.results;
@@ -1569,10 +1514,6 @@ function clearFilters() {
 
 // --- exports ----------------------------------------------------------
 
-function exportRows() {
-  return filteredSorted();
-}
-
 // The JSON file holds the rows as the list has always written them (task 69:
 // the CSV and JSON exports are unchanged). The worker now carries the facts
 // in every row, so the file is written from this projection and the facts
@@ -1594,7 +1535,7 @@ function jsonRow(r) {
 
 function wireExports() {
   $('copy-csv-btn').addEventListener('click', async () => {
-    const csv = toCsv(exportRows());
+    const csv = toCsv(filteredSorted());
     try {
       await navigator.clipboard.writeText(csv);
       announce('CSV copied to the clipboard.');
@@ -1603,11 +1544,11 @@ function wireExports() {
     }
   });
   $('download-csv-btn').addEventListener('click', () => {
-    download('cveque.csv', toCsv(exportRows()), 'text/csv');
+    download('cveque.csv', toCsv(filteredSorted()), 'text/csv');
     announce('CSV download started.');
   });
   $('download-json-btn').addEventListener('click', () => {
-    download('cveque.json', JSON.stringify(exportRows().map(jsonRow), null, 2), 'application/json');
+    download('cveque.json', JSON.stringify(filteredSorted().map(jsonRow), null, 2), 'application/json');
     announce('JSON download started.');
   });
   $('prev-page').addEventListener('click', () => goPage(-1, 'prev-page'));
@@ -1616,16 +1557,8 @@ function wireExports() {
 
 // --- the Export menu, in the same place in every view -------------------
 
-// One cell, quoted as RFC 4180 asks and safe in a spreadsheet, as toCsv does.
-function exportCell(value) {
-  if (value == null || value === '') return '';
-  let text = typeof value === 'number' ? String(value) : String(value);
-  if (/^[=+\-@\t\r]/.test(text)) text = "'" + text;
-  return /[",\r\n]/.test(text) ? '"' + text.replaceAll('"', '""') + '"' : text;
-}
-
 function tableCsv(header, rows) {
-  return [header.map(exportCell).join(','), ...rows.map((r) => r.map(exportCell).join(','))].join('\r\n') + '\r\n';
+  return [header.map(csvCell).join(','), ...rows.map((r) => r.map(csvCell).join(','))].join('\r\n') + '\r\n';
 }
 
 // tableText (the cells as text, guarded like the CSV cells) comes from
@@ -2005,10 +1938,6 @@ function undoView() {
   announce('What you had is back.');
 }
 
-function openViewFile(text) {
-  return askOpenView(text);
-}
-
 function download(name, text, type) {
   const url = URL.createObjectURL(new Blob([text], { type }));
   const link = el('a');
@@ -2214,14 +2143,7 @@ function hideWorldProduct(t, name) {
   const mine = worldRowsNow().filter((row) => rowBelongs(entry, row, entityIds));
   const attacked = mine.filter((row) => row.priority === 'P1+').length;
   notMine.add(entry);
-  const n = mine.length;
-  const said =
-    (name || 'This product') +
-    ' is hidden, ' +
-    fmtInt(n) +
-    (n === 1 ? ' CVE' : ' CVEs') +
-    (attacked > 0 ? ', ' + fmtInt(attacked) + ' of them attacked' : '') +
-    '.';
+  const said = hiddenSentence(name, mine.length, attacked);
   announce(said);
   toast(said, { text: 'Undo', run: () => notMine.remove(entry) });
 }
@@ -2301,10 +2223,7 @@ function applyLayoutStart(layout, mode) {
   envPage.ctx.takeOffForDrawing(start);
   envPage.ctx.setDrawing((drawing) => {
     if (mode === 'replace') return start;
-    let next = drawing;
-    if (!next.systems.some((s) => s.kind === INTERNET)) {
-      next = addSystem(next, INTERNET, { name: 'Internet' });
-    }
+    let next = withInternet(drawing);
     const netId = next.systems.find((s) => s.kind === INTERNET).id;
     const taken = new Set(next.systems.map((s) => s.id));
     const map = new Map([['internet', netId]]);
@@ -2353,7 +2272,8 @@ function layoutAsk(layout, mode) {
 }
 
 // CVE IDs typed or dropped on the first page go to the list, ranked there.
-function goToListWithIds(text) {
+// The environment view walks the same way through the same function.
+function goToList(text) {
   const textarea = $('cve-text');
   if (!textarea) return;
   textarea.value = text;
@@ -2406,6 +2326,7 @@ function init() {
     panel: cvePanel,
     openWorld,
     notMine,
+    goToList,
   });
   comparePage = startComparePage({
     env: envPage,
@@ -2425,7 +2346,7 @@ function init() {
     onChooseMany: runManyInEnv,
     onRunLayout: runLayoutInEnv,
     onLayoutAsk: layoutAsk,
-    onGoList: goToListWithIds,
+    onGoList: goToList,
     notMine,
     onError: (message, retry) => {
       loadBar.fail();
@@ -2460,7 +2381,7 @@ function init() {
   if (new URLSearchParams(window.location.search).has('debug')) {
     window.__cpvExport = {
       saveText: () => buildViewFile(currentViewFilePieces()),
-      open: (text) => openViewFile(text),
+      open: (text) => askOpenView(text),
       data: () => safeExportData(),
     };
   }

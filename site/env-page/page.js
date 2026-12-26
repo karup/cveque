@@ -11,13 +11,14 @@ import { createStore, BROKEN_KEY } from '../env/store.js';
 import { knowledgeOptions, freeOption, stackOptions, chipSource } from './options.js';
 import { prettyName, joinedNamesText, idName, systemProduct } from './names.js';
 import { stacksFor } from '../env/stacks.js';
-import { INTERNET, addSystem, connect, changeKind, setProducts, rename, removeSystem, restoreSystem } from '../env/graph.js';
+import { INTERNET, addSystem, withInternet, connect, changeKind, setProducts, rename, removeSystem, restoreSystem } from '../env/graph.js';
 import { removeStored } from '../keys.js';
 import { OFFLINE_LINE } from '../words.js';
 import { versionWord, loneDigitTail } from '../logic.js';
 import { normalizeVersion, versionFormFit } from '../local/versions.js';
 import { checkLine, handLine, uncheckedLine, couldLine, whichHeadline, numbersHeadline, effectParts, effectTail } from './sentences.js';
 import { captureFocus, restoreFocus, makeAnnouncer, el, glyph, fmtInt, fmtDate, plural, toast } from './dom.js';
+import { hiddenSentence } from '../env/not-mine.js';
 import { createNotMineLine } from '../env/not-mine-line.js';
 import { createEmpty } from './empty.js';
 import { createSystems } from './systems.js';
@@ -42,7 +43,7 @@ const COUNTERS = [
   { key: 'hand', label: 'check by hand', glyph: 'none' },
 ];
 
-export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld, notMine = null } = {}) {
+export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld, notMine = null, goToList = null } = {}) {
   const $ = (id) => document.getElementById(id);
   const say = makeAnnouncer($('env-status')).say;
 
@@ -86,7 +87,9 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld, 
     nvdKind,
     notMine,
     setDrawing,
-    goToListWithCves,
+    // CVE IDs go to the list page, ranked: the one function of app.js, handed
+    // in so both views walk the same way
+    goToListWithCves: goToList,
     isPhone: () => window.matchMedia('(max-width: 700px)').matches,
     visible: () => document.body.getAttribute('data-view') === 'environment',
     currentFilter: () => filter,
@@ -199,25 +202,17 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld, 
     setDrawing((drawing) => removeSystem(drawing, system.id, st.knowledge), system.name + ' removed');
     const after = st.drawing;
     notMine.add(product);
-    toast(
-      (product.name || 'This product') +
-        ' is hidden, ' +
-        fmtInt(rows) +
-        (rows === 1 ? ' CVE' : ' CVEs') +
-        (attacked > 0 ? ', ' + fmtInt(attacked) + ' of them attacked' : '') +
-        '.',
-      {
-        text: 'Undo',
-        run: () => {
-          notMine.remove(product);
-          if (store.state.drawing === after) {
-            store.undo();
-          } else if (removed) {
-            store.change((drawing) => restoreSystem(drawing, removed, before), '');
-          }
-        },
-      }
-    );
+    toast(hiddenSentence(product.name, rows, attacked), {
+      text: 'Undo',
+      run: () => {
+        notMine.remove(product);
+        if (store.state.drawing === after) {
+          store.undo();
+        } else if (removed) {
+          store.change((drawing) => restoreSystem(drawing, removed, before), '');
+        }
+      },
+    });
   }
 
   const empty = createEmpty(ctx);
@@ -379,10 +374,7 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld, 
     if (refused) text += ', but its version ' + refused + ' does not look like the ones in the data';
     setDrawing(
       (drawing) => {
-        let next = drawing;
-        if (!next.systems.some((s) => s.kind === INTERNET)) {
-          next = addSystem(next, INTERNET, { name: 'Internet' });
-        }
+        let next = withInternet(drawing);
         const netId = next.systems.find((s) => s.kind === INTERNET).id;
         const added = addSystem(next, data.kind, {
           name: data.name || option.label,
@@ -422,10 +414,7 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld, 
     const firstId = haveFirst ? haveFirst.id : 't' + (seq + 1);
     setDrawing(
       (drawing) => {
-        let next = drawing;
-        if (!next.systems.some((s) => s.kind === INTERNET)) {
-          next = addSystem(next, INTERNET, { name: 'Internet' });
-        }
+        let next = withInternet(drawing);
         const map = new Map([[INTERNET, next.systems.find((s) => s.kind === INTERNET).id]]);
         for (const sys of stack.systems) {
           const have = next.systems.find((s) => s.kind === sys.id);
@@ -484,10 +473,7 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld, 
     const lastId = 't' + (seq + adds.length);
     setDrawing(
       (drawing) => {
-        let next = drawing;
-        if (!next.systems.some((s) => s.kind === INTERNET)) {
-          next = addSystem(next, INTERNET, { name: 'Internet' });
-        }
+        let next = withInternet(drawing);
         const netId = next.systems.find((s) => s.kind === INTERNET).id;
         for (const { add } of adds) {
           next = addSystem(next, add.kind || 'box', {
@@ -511,11 +497,7 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld, 
   // again.
   function startBlank() {
     blank = true;
-    setDrawing(
-      (drawing) =>
-        drawing.systems.some((s) => s.kind === INTERNET) ? drawing : addSystem(drawing, INTERNET, { name: 'Internet' }),
-      ''
-    );
+    setDrawing((drawing) => withInternet(drawing), '');
     const field = document.querySelector('[data-focus-key="dock-q"]');
     if (field && field.offsetParent) field.focus({ preventScroll: true });
   }
@@ -604,18 +586,6 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld, 
     // 61). The note of this change is set after the change, by the caller.
     noteBanner = null;
     store.change(fn);
-  }
-
-  // CVE IDs go to the list page, ranked.
-  function goToListWithCves(text) {
-    const textarea = $('cve-text');
-    if (!textarea) return;
-    textarea.value = text;
-    window.location.hash = '#list';
-    window.setTimeout(() => {
-      const rank = $('rank-btn');
-      if (rank) rank.click();
-    }, 0);
   }
 
   function showNote(note) {

@@ -140,11 +140,11 @@ export function createDock(ctx) {
     if (!text) {
       shownOptions = null;
       if (found) found.textContent = '';
-      render(ctx.store.state, ctx.dockSort());
+      render(ctx.store.state);
       return;
     }
     shownOptions = capOptions(immediate(text));
-    render(ctx.store.state, ctx.dockSort());
+    render(ctx.store.state);
     const mine = searchSeq;
     askTimer = setTimeout(() => {
       askTimer = null;
@@ -182,7 +182,7 @@ export function createDock(ctx) {
     shownOptions = capOptions(answer);
     shownSettled = true;
     shownKnowledge = withKnowledge;
-    render(ctx.store.state, ctx.dockSort());
+    render(ctx.store.state);
     // said aloud once per answer, not on every key: the "without a product"
     // chip is a way in, not a find
     const counted = answer.filter((option) => !isFreeOption(option)).length;
@@ -226,7 +226,7 @@ export function createDock(ctx) {
       if (input.value) {
         ev.preventDefault();
         clearField();
-        render(ctx.store.state, ctx.dockSort());
+        render(ctx.store.state);
       }
     }
   }
@@ -313,7 +313,7 @@ export function createDock(ctx) {
     return chip;
   }
 
-  function render(state, sort) {
+  function render(state) {
     if (!tray) return;
     const knowledge = state.knowledge;
     if (!knowledge) return;
@@ -369,8 +369,7 @@ export function createDock(ctx) {
         return ga.localeCompare(gb) || a.name.localeCompare(b.name);
       };
       rest.sort(byGroup);
-      let kinds = [...featured, ...rest];
-      if (sort) kinds = kinds.slice().sort(sort);
+      const kinds = [...featured, ...rest].sort(ctx.dockSort());
       buttons = kinds.map((entry) =>
         optionChip(knowledge, {
           value: entry.id,
