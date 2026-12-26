@@ -3,6 +3,22 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: the results of a repo check, 2026-12-26
+
+Maintainer review from the three seats of `site/repos/results.js` and the panel "Your repos", tried with real data and six real
+repos at 1440 px and 390 px.
+
+| Seat | Severity | Finding | Result |
+|---|---|---|---|
+| Product | High | curl at a tag has no package list, but 65 flaws of its own: the row said "Not checked" while the counts held all 65 | Fixed: such a repo is checked, the row says that these are flaws of the project itself |
+| Product | High | The same row said that no fixed version is known; the data only does not name one | Fixed: "look for a newer release" |
+| Product | Medium | A repo with packages without a version and no CVE said nothing about CVEs | Fixed: "No CVE found in what could be checked." |
+| Product | Medium | Without any CVE the reasons stood twice, in a line and in the rows | Fixed: only in the rows |
+| Code | High | "Check the rest" ran without progress, its Stop was on the hidden start screen, and the test pressed the hidden button | Fixed: both stand in the panel, the keyboard is on Stop; the test looks for what a person sees |
+| Code | High | "Edit list" while the rest was asked: the late answer came into the edited list | Fixed: the ask ends; held by a browser check |
+| Code | Low | A raw NUL character in a source file, so tools took it for a binary file | Fixed |
+| Security | None | Names and versions are text, never markup; links go only to osv.dev with a checked id; pressing a row, the switch and the limits ask nobody | Held by browser checks |
+
 ## Unreleased: the start screen of the repo check, 2026-12-26
 
 Maintainer review from the three seats of `site/repos/page.js` and its place in "Your list", tried with real data and six real

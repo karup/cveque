@@ -5,9 +5,10 @@
 
 import { readRepoLines } from './address.js';
 import { checkRepos } from './ask.js';
-import { mergeRepos, cvesOf } from './fix.js';
-import { el } from '../env-page/dom.js';
-import { extractCves, fmtInt } from '../logic.js';
+import { mergeRepos } from './fix.js';
+import { ADVISORY_ID_RE, canRest, notCheckedText, packageText, refText } from './results.js';
+import { el, glyph } from '../env-page/dom.js';
+import { extractCves, fmtInt, PRIORITY_ORDER } from '../logic.js';
 
 // The one key of the last repos, in this browser only.
 export const REPO_STORAGE_KEY = 'cveque-repos';
@@ -38,31 +39,6 @@ export function rankCves(repoCheck, boxText) {
   }
   for (const id of extractCves(boxText)) add(id);
   return out;
-}
-
-// Why a repo is not clean, in one sentence that starts with its name, or null
-// when it is: read in full, every package with a version, no advisory at all
-// that lacks a CVE. Pure, so a test reads every state.
-export function repoReason(repo, advisories) {
-  const parts = (Array.isArray(repo.notes) ? repo.notes : []).map((n) => n.replace(/\.$/, ''));
-  if (repo.status === 'not-found') parts.push('GitHub does not show this repo, it may be private or misspelt');
-  else if (repo.status === 'no-ref') parts.push('this tag, release or commit was not found');
-  else if (repo.status === 'no-packages') parts.push('no package list was found in it');
-  else if (repo.status === 'limit') parts.push('GitHub answers no more questions ' + (repo.limitUntil ? 'until ' + clock(repo.limitUntil) : 'for now'));
-  else if (repo.status === 'too-many') parts.push('not checked, one check takes 50 repos');
-  else if (repo.status !== 'ok' && parts.length === 0) parts.push('it could not be checked in full');
-  if (repo.noVersion > 0) {
-    parts.push(fmtInt(repo.noVersion) + (repo.noVersion === 1 ? ' package has' : ' packages have') + ' no version and could not be checked');
-  }
-  const without = new Set(cvesOf(repo, advisories).withoutCve.map((a) => a.id)).size;
-  if (without > 0) parts.push(fmtInt(without) + (without === 1 ? ' advisory' : ' advisories') + ' without a CVE');
-  if (parts.length === 0) return null;
-  return repo.owner + '/' + repo.name + (repo.ref ? '@' + repo.ref : '') + ': ' + parts.join('; ') + '.';
-}
-
-// the hour and minute of an ISO time, as the person's clock shows it
-function clock(iso) {
-  return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
 // The lines beside the repos that are neither a repo nor hold a CVE id: a
@@ -143,7 +119,7 @@ export function startRepoPage(ctx) {
   last.hidden = true;
 
   const acts = panel.querySelector('.acts');
-  acts.before(progress);
+  acts.before(progress); // its home; "Check the rest" borrows it for a while
   acts.before(unread);
   acts.before(tip);
   acts.before(ask);
@@ -160,6 +136,7 @@ export function startRepoPage(ctx) {
     busy = on;
     for (const b of buttons()) b.disabled = on;
     box.readOnly = on; // the answer belongs to the text that was asked
+    if (!on) unread.before(progress);
     progress.hidden = !on;
     if (on) {
       bar.value = 0;
@@ -281,6 +258,222 @@ export function startRepoPage(ctx) {
     timer = window.setTimeout(sync, 150);
   });
 
+  // The ask of the repos that were not checked, from a press on "Check the
+  // rest" in the panel `host`: progress and Stop stand there meanwhile. Gives
+  // the answer, or null when it was stopped, failed or overtaken.
+  async function askRest(repos, host) {
+    if (busy) return null;
+    const mine = ++run;
+    controller = new AbortController();
+    setBusy(true);
+    host.prepend(progress);
+    stopBtn.focus();
+    let result = null;
+    try {
+      result = await checkRepos(repos, {
+        fetch: (url, init) => fetch(url, init),
+        signal: controller.signal,
+        onProgress: (p) => {
+          if (mine !== run) return;
+          bar.value = p.total > 0 ? Math.round((p.done / p.total) * 100) : 0;
+          ptext.textContent = progressText(p.step, p.done, p.total);
+        },
+      });
+    } catch (err) {
+      if (mine !== run) return null;
+      setBusy(false);
+      sync();
+      announce(err && err.name === 'AbortError' ? 'Stopped.' : 'The repos could not be checked.');
+      return null;
+    }
+    if (mine !== run) return null;
+    setBusy(false);
+    sync();
+    return result;
+  }
+
   sync();
-  return { sync, reset };
+  return { sync, reset, askRest };
+}
+
+// --- the results panel: "Your repos" beside the chart ----------------------
+//
+// The panel of the results screen that holds the rows of the repos, in the
+// place of the chart, with the switch "Repos | Chart" of the environment's
+// switches. The chart view is the panel of today, limits and all; the choice
+// is not stored. setModel draws one row per asked repo; the rows keep their
+// place and their focus while a row is pressed, so the keyboard stays on the
+// button that was pressed.
+
+export function startRepoResults(ctx) {
+  const section = ctx.section;
+  const mapTop = section.querySelector('.map-top');
+  const head = el('div', 'repos-top');
+  const title = el('h2', null, 'Your repos');
+  title.tabIndex = -1; // the keyboard comes here when "Check the rest" ends
+  const seg = el('div', 'seg');
+  seg.setAttribute('role', 'group');
+  seg.setAttribute('aria-label', 'Form of the results');
+  const btnRepos = el('button', null, 'Repos');
+  const btnChart = el('button', null, 'Chart');
+  btnRepos.type = 'button';
+  btnChart.type = 'button';
+  seg.append(btnRepos, btnChart);
+  head.append(title, seg);
+  // the chart of today keeps its own place: the limits row stays with it
+  const chart = el('div', 'repos-chart');
+  const rest = [...section.children].filter((node) => node !== mapTop);
+  chart.append(...rest);
+  const rows = el('div', 'repos-rows');
+  section.replaceChildren(mapTop, head, chart, rows);
+
+  let shown = false;
+  let view = 'repos';
+  let pressedKey = null;
+
+  function applyView() {
+    const reposView = shown && view === 'repos';
+    const chartView = shown && !reposView;
+    if (!shown) {
+      seg.remove();
+      section.parentElement.classList.remove('with-repos');
+      head.hidden = true;
+      mapTop.hidden = false;
+      chart.hidden = false;
+      rows.hidden = true;
+      btnRepos.setAttribute('aria-pressed', 'false');
+      btnChart.setAttribute('aria-pressed', 'false');
+      return;
+    }
+    const home = reposView ? head : mapTop;
+    if (seg.parentElement !== home) home.append(seg);
+    head.hidden = !reposView;
+    mapTop.hidden = !chartView;
+    chart.hidden = !chartView;
+    rows.hidden = !reposView;
+    section.parentElement.classList.toggle('with-repos', reposView);
+    btnRepos.setAttribute('aria-pressed', String(reposView));
+    btnChart.setAttribute('aria-pressed', String(chartView));
+  }
+
+  btnRepos.addEventListener('click', () => {
+    view = 'repos';
+    applyView();
+  });
+  btnChart.addEventListener('click', () => {
+    view = 'chart';
+    applyView();
+  });
+
+  // One row of the panel. A checked repo is a button that filters the table,
+  // the counts and the chart; a repo that was not checked is no button, and
+  // says why beside a dashed circle.
+  function rowNode(entry) {
+    const box = el('div', 'repo-row');
+    if (!entry.checked) {
+      box.classList.add('repo-unchecked');
+      const line = el('div', 'repo-line');
+      line.append(el('b', 'repo-name', entry.repo.owner + '/' + entry.repo.name));
+      line.append(el('span', 'repo-ref', refText(entry.repo)));
+      const state = el('span', 'repo-counts repo-state');
+      state.append(glyph('none'));
+      state.append(el('b', null, 'Not checked'));
+      line.append(state);
+      box.append(line);
+      box.append(el('p', 'repo-quiet', notCheckedText(entry.repo)));
+      if (canRest(entry.repo)) {
+        const again = el('button', 'btn repo-rest', 'Check the rest');
+        again.type = 'button';
+        again.addEventListener('click', () => ctx.onRest(section, title));
+        box.append(again);
+      }
+      return box;
+    }
+    const button = el('button', 'repo-open');
+    button.type = 'button';
+    button.setAttribute('aria-pressed', String(pressedKey === entry.key));
+    button.dataset.focusKey = 'repo-' + entry.repo.key;
+    const line = el('div', 'repo-line');
+    line.append(el('b', 'repo-name', entry.repo.owner + '/' + entry.repo.name));
+    line.append(el('span', 'repo-ref', refText(entry.repo)));
+    const counts = el('span', 'repo-counts');
+    for (const key of PRIORITY_ORDER) {
+      const n = entry.counts[key];
+      if (!(n > 0)) continue;
+      const sign = el('span', 'repo-sign');
+      sign.append(glyph(key === 'P1+' ? 'p1x' : key === 'Unscored' ? 'none' : key.toLowerCase()));
+      sign.append(el('b', null, fmtInt(n)));
+      sign.append(el('span', null, key === 'Unscored' ? 'Not rated yet' : key));
+      counts.append(sign);
+    }
+    line.append(counts);
+    button.append(line);
+    for (const pkg of entry.malware) {
+      const bad = el('span', 'repo-first');
+      bad.append(el('b', null, 'Harmful package: ' + packageText(pkg.name) + ' ' + pkg.version + '. Remove it.'));
+      button.append(bad);
+    }
+    if (entry.first) {
+      const first = el('span', 'repo-first');
+      if (entry.first.lead) first.append(el('b', null, entry.first.lead));
+      first.append(document.createTextNode(entry.first.rest || entry.first.plain || ''));
+      button.append(first);
+    }
+    for (const text of entry.quiet) button.append(el('span', 'repo-quiet', text));
+    button.addEventListener('click', () => ctx.onPick(entry));
+    box.append(button);
+    // the flaws without a CVE number open in a list of links to OSV; the
+    // opener stands beside the row button, never inside it
+    if (entry.without.length > 0) {
+      const open = el(
+        'button',
+        'repo-flaws',
+        fmtInt(entry.without.length) + (entry.without.length === 1 ? ' flaw' : ' flaws') + ' without a CVE number'
+      );
+      open.type = 'button';
+      open.setAttribute('aria-expanded', 'false');
+      const list = el('ul', 'repo-flaw-list');
+      list.hidden = true;
+      for (const flaw of entry.without) {
+        const li = el('li');
+        if (ADVISORY_ID_RE.test(String(flaw.id))) {
+          const link = el('a', null, String(flaw.id));
+          link.href = 'https://osv.dev/vulnerability/' + flaw.id;
+          link.target = '_blank';
+          link.rel = 'noopener noreferrer';
+          li.append(link);
+        } else {
+          li.append(document.createTextNode(String(flaw.id)));
+        }
+        list.append(li);
+      }
+      open.addEventListener('click', () => {
+        list.hidden = !list.hidden;
+        open.setAttribute('aria-expanded', String(!list.hidden));
+      });
+      box.append(open, list);
+    }
+    return box;
+  }
+
+  return {
+    show(on) {
+      shown = on;
+      if (!on) {
+        pressedKey = null;
+        rows.replaceChildren();
+      }
+      applyView();
+    },
+    setView(name) {
+      view = name === 'chart' ? 'chart' : 'repos';
+      applyView();
+    },
+    setModel(entries, key) {
+      pressedKey = key || null;
+      rows.replaceChildren();
+      for (const entry of entries || []) rows.append(rowNode(entry));
+      applyView();
+    },
+  };
 }

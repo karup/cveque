@@ -119,7 +119,17 @@ export async function answerRepos(page, { delayMs = 40 } = {}) {
       requestId,
       responseCode: code,
       responseHeaders: list,
-      body: Buffer.from(JSON.stringify(body)).toString('base64'),
+      body: Buffer.from(typeof body === 'string' ? body : JSON.stringify(body)).toString('base64'),
+    });
+  };
+  // the plain-text answers of the ask (a sha, a package file): not JSON
+  const fulfillText = async (requestId, code, text) => {
+    if (delayMs) await sleep(delayMs);
+    await page.send('Fetch.fulfillRequest', {
+      requestId,
+      responseCode: code,
+      responseHeaders: [CORS, { name: 'content-type', value: 'text/plain; charset=utf-8' }],
+      body: Buffer.from(text).toString('base64'),
     });
   };
   await page.send('Fetch.enable', {
@@ -156,21 +166,39 @@ export async function answerRepos(page, { delayMs = 40 } = {}) {
         const repoKey = m ? m[1].toLowerCase() + '/' + m[2].toLowerCase() : '';
         const entry = services.repos[repoKey] || {};
         if (m && m[3] === 'dependency-graph/sbom') {
+          if (entry.failSbom) return fulfill(params.requestId, 500, { message: 'server error' });
           if (entry.limit) {
-            await fulfill(params.requestId, 403, { message: 'limit' }, [
-              { name: 'content-type', value: 'application/json' },
-              // GitHub lets a page read these two, so the test must too
-              { name: 'access-control-expose-headers', value: 'x-ratelimit-remaining, x-ratelimit-reset' },
-              { name: 'x-ratelimit-remaining', value: '0' },
-              { name: 'x-ratelimit-reset', value: String(Math.floor(Date.now() / 1000) + 3600) },
-            ]);
-            return;
+            // the limit stands for the first ask of a repo; a later ask of the
+            // same repo (a "Check the rest") gets the answer of its packages
+            page.__limitSeen = page.__limitSeen || new Set();
+            const seen = page.__limitSeen.has(repoKey);
+            page.__limitSeen.add(repoKey);
+            if (!seen) {
+              await fulfill(params.requestId, 403, { message: 'limit' }, [
+                { name: 'content-type', value: 'application/json' },
+                // GitHub lets a page read these two, so the test must too
+                { name: 'access-control-expose-headers', value: 'x-ratelimit-remaining, x-ratelimit-reset' },
+                { name: 'x-ratelimit-remaining', value: '0' },
+                { name: 'x-ratelimit-reset', value: String(Math.floor(Date.now() / 1000) + 3600) },
+              ]);
+              return;
+            }
+            return fulfill(params.requestId, 200, sbomBody(entry.sbom || []));
           }
           if (entry.notFound) return fulfill(params.requestId, 404, { message: 'not found' });
           return fulfill(params.requestId, 200, sbomBody(entry.sbom || []));
         }
-        // any other github ask (tree, commits): 404 for a missing repo, empty tree otherwise
+        // any other github ask (tree, commits): 404 for a missing repo, the
+        // ref of the entry for a commits ask, its tree when it has one, and an
+        // empty tree otherwise
         if (entry.notFound) return fulfill(params.requestId, 404, { message: 'not found' });
+        if (m && m[3].indexOf('commits/') === 0) {
+          if (entry.noRef) return fulfill(params.requestId, 422, { message: 'no such ref' });
+          if (entry.sha) return fulfillText(params.requestId, 200, entry.sha);
+        }
+        if (entry.tree) {
+          return fulfill(params.requestId, 200, { tree: entry.tree.map((path) => ({ path, type: 'blob' })) });
+        }
         return fulfill(params.requestId, 200, { tree: [] });
       }
       if (host === 'api.osv.dev') {
@@ -195,7 +223,16 @@ export async function answerRepos(page, { delayMs = 40 } = {}) {
         if (adv) return fulfill(params.requestId, 200, Object.assign({ id }, adv));
         return fulfill(params.requestId, 404, { message: 'no such advisory' });
       }
-      // raw.githubusercontent.com: a package file, empty for the tests
+      // raw.githubusercontent.com: a package file the entry holds, else none
+      if (host === 'raw.githubusercontent.com') {
+        const parts = url.pathname.split('/').filter(Boolean);
+        const owner = parts[0] || '';
+        const name = parts[1] || '';
+        const path = decodeURIComponent(parts.slice(3).join('/'));
+        const entry = services.repos[owner.toLowerCase() + '/' + name.toLowerCase()] || {};
+        const text = entry.files ? entry.files[path] : undefined;
+        if (typeof text === 'string') return fulfillText(params.requestId, 200, text);
+      }
       return fulfill(params.requestId, 404, { message: 'not found' });
     } catch (err) {
       try {

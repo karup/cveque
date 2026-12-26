@@ -2,7 +2,7 @@
 // to the ranking. No DOM, no network.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { checkLabel, rankCves, repoReason, unreadLines } from '../site/repos/page.js';
+import { checkLabel, rankCves, unreadLines } from '../site/repos/page.js';
 
 test('the button counts the repos, and the CVEs beside them', () => {
   assert.equal(checkLabel(1, 0), 'Check 1 repo');
@@ -47,26 +47,6 @@ function repoCheck() {
 test('the ranking takes the repo CVEs and the box ids, each once', () => {
   const ids = rankCves(repoCheck(), 'CVE-2024-3094\nCVE-2021-44228\nowner/name');
   assert.deepEqual(ids, ['CVE-2021-44228', 'CVE-2024-3094']);
-});
-
-test('only a repo read in full has no reason, every other state names one', () => {
-  const none = new Map();
-  const base = { owner: 'a', name: 'b', ref: null, status: 'ok', noVersion: 0, notes: [], limitUntil: null, findings: [] };
-  const reason = (change, advisories = none) => repoReason({ ...base, ...change }, advisories);
-  assert.equal(reason({}), null);
-  for (const status of ['partial', 'not-found', 'no-ref', 'no-packages', 'limit', 'too-many', 'failed']) {
-    assert.match(reason({ status }), /^a\/b: .+\.$/, status);
-  }
-  assert.match(reason({ status: 'no-ref', ref: 'v9' }), /^a\/b@v9: this tag/);
-  assert.match(reason({ status: 'limit', limitUntil: '2026-12-26T10:00:00Z' }), /until .*\d\d/);
-  assert.equal(reason({ noVersion: 2 }), 'a/b: 2 packages have no version and could not be checked.');
-  assert.equal(reason({ status: 'partial', notes: ['One file was not read.'] }), 'a/b: One file was not read.');
-});
-
-test('an advisory without a CVE keeps a repo from looking clean', () => {
-  const check = repoCheck();
-  check.advisories.get('GHSA-x').cves = [];
-  assert.equal(repoReason(check.repos[0], check.advisories), 'a/alpha: 1 advisory without a CVE.');
 });
 
 test('the lines that are no repo and hold no CVE id are named', () => {

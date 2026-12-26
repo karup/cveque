@@ -279,6 +279,46 @@ dd{margin:0;overflow-wrap:anywhere}
 .drop .acts button:disabled{opacity:.5;cursor:default}
 .repo-unread{overflow-wrap:anywhere}
 .repo-last{display:flex;flex-wrap:wrap;gap:.2rem .8rem;align-items:center}
+
+/* the results panel of a repo check: the rows of the repos in the place of the
+   chart, with the switch of the environment's switches; the chart view is the
+   panel of today, limits and all */
+.repos-top{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap;padding-inline:.25rem}
+.repos-top .seg{margin-inline-start:auto}
+.repos-chart{display:grid}
+.repos-rows{display:grid}
+.repo-row{padding:.7rem .25rem}
+.repo-row + .repo-row{border-top:1px solid var(--line)}
+.repo-line{display:flex;align-items:baseline;gap:.6rem;flex-wrap:wrap}
+.repo-name{font-weight:650;overflow-wrap:anywhere}
+.repo-ref{color:var(--ink-2);font-size:.9375rem}
+.repo-counts{margin-inline-start:auto;display:flex;gap:.7rem;flex-wrap:wrap;align-items:center}
+.repo-sign{display:inline-flex;align-items:center;gap:.3rem;font-weight:650;font-variant-numeric:tabular-nums}
+.repo-sign .g{width:15px;height:15px;flex:none}
+.repo-open{display:block;width:100%;text-align:start;border:0;background:none;border-radius:10px;padding:.5rem;cursor:pointer;color:inherit}
+.repo-open:hover{background:var(--sunk)}
+.repo-open[aria-pressed=true]{background:var(--sunk);box-shadow:inset 0 0 0 1.5px var(--edge)}
+.repo-first{display:block;margin-top:.35rem;overflow-wrap:anywhere}
+.repo-quiet{display:block;margin-top:.25rem;color:var(--ink-2);font-size:.9375rem;overflow-wrap:anywhere}
+.repo-flaws{display:inline-block;margin-top:.35rem;border:0;background:none;padding:.3rem 0;min-height:40px;color:var(--ink-2);font-size:.9375rem;text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--line);cursor:pointer}
+.repo-flaws:hover{color:var(--ink)}
+.repo-flaw-list{margin:.2rem 0 .3rem;padding-inline-start:1.2rem;display:grid;gap:.2rem;overflow-wrap:anywhere}
+.repo-flaw-list a{color:var(--ink);text-underline-offset:3px;text-decoration-color:var(--edge)}
+.repo-unchecked .repo-line,.repo-unchecked .repo-quiet,.repo-flaws,.repo-flaw-list,.repo-rest{margin-inline:.5rem}
+.repo-unchecked{padding-block:1.2rem}
+.repo-state{gap:.4rem}
+.repo-state .g{width:18px;height:18px}
+/* the counts keep their height beside a long list of repos */
+.with-repos{align-items:start}
+.repo-rest{margin-top:.5rem}
+/* on a phone the counts share their own line under the name, and nothing
+   scrolls sideways */
+@media(max-width:699px){
+  .repo-counts{margin-inline-start:0;flex-basis:100%;gap:.5rem}
+  .repo-line{gap:.3rem .6rem}
+  .repo-open{padding:.5rem .25rem}
+  .repo-unchecked .repo-line,.repo-unchecked .repo-quiet,.repo-flaws,.repo-flaw-list,.repo-rest{margin-inline:.25rem}
+}
 .file-note{color:var(--ink-2);font-size:.9375rem}
 .file-note:empty{display:none}
 .progress{display:flex;align-items:center;gap:.75rem;color:var(--ink-2);font-size:.9375rem}

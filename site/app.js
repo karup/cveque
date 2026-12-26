@@ -25,7 +25,9 @@ import { viewLimitsOf, limitsDiffer, limitsLine, askQuestion } from './view-limi
 import { staleNotice, dateLine } from './stale.js';
 import { tableText } from './table-text.js';
 import { findingsTable } from './export.js';
-import { startRepoPage, rankCves, repoReason } from './repos/page.js';
+import { startRepoPage, startRepoResults, rankCves } from './repos/page.js';
+import { headlineRepo, isClean, repoModel, summaryLine } from './repos/results.js';
+import { cvesOf } from './repos/fix.js';
 import { readRepoLines } from './repos/address.js';
 import {
   extractCves,
@@ -64,6 +66,9 @@ let envPage = null;
 let latestPage = null;
 let comparePage = null;
 let repoPage = null;
+// the results panel of the repo check and the model of the last answer
+let repoResults = null;
+let repoModelNow = null;
 // what a CVE is, in one panel for every view
 const cvePanel = createCvePanel({ api });
 // The list of the products a person does not have: its own key in
@@ -159,13 +164,24 @@ const state = {
   // the answer of the last repo check, or null: the repos and their CVEs go
   // to the ranking beside the ids of the box until a hand edit clears it
   repoCheck: null,
+  // the key of the repo whose CVEs the table shows alone, or null for all
+  repoKey: null,
 };
 
 // Another text in the box (a sample, a file, an opened view) ends the last repo
 // check and a running one: their CVEs do not belong to the new text.
 function clearRepoCheck() {
   state.repoCheck = null;
+  endRepoPanel();
   if (repoPage) repoPage.reset();
+}
+
+// The panel of the repos ends with its answer: the rows go and the chart of
+// today stands alone, as before any repo check.
+function endRepoPanel() {
+  state.repoKey = null;
+  repoModelNow = null;
+  if (repoResults) repoResults.show(false);
 }
 
 // --- small helpers ---------------------------------------------------
@@ -511,6 +527,7 @@ function wireStartScreen() {
     state.malformed = [];
     state.sourceLabel = null;
     state.repoCheck = null;
+    endRepoPanel();
     renderNote();
   });
   $('sample-btn').addEventListener('click', () => {
@@ -531,7 +548,7 @@ function wireStartScreen() {
   $('edit-list-btn').addEventListener('click', () => {
     $('results-screen').hidden = true;
     $('start-screen').hidden = false;
-    if (repoPage) repoPage.sync();
+    if (repoPage) repoPage.reset();
     $('cve-text').focus();
   });
 
@@ -633,9 +650,12 @@ function showNoCve(check) {
   renderGroups();
   renderTable();
   drawPlots();
+  // the panel of the repos stands beside the no-CVE sentence: its rows say
+  // what was checked and what was not
+  repoModelNow = repoModel(check, []);
+  syncRepoPanel();
   const n = repos.length;
-  const reasons = repos.map((r) => repoReason(r, check.advisories)).filter(Boolean);
-  const clean = reasons.length === 0;
+  const clean = repoModelNow.entries.every(isClean);
   const h = $('headline');
   h.replaceChildren();
   if (clean) {
@@ -647,14 +667,7 @@ function showNoCve(check) {
   $('subline').textContent = clean
     ? fmtInt(n) + (n === 1 ? ' repo' : ' repos') + ' checked, no CVE found.'
     : 'No CVE was found in the part that could be checked.';
-  const invalidLine = $('invalid-line');
-  if (reasons.length > 0) {
-    invalidLine.hidden = false;
-    invalidLine.textContent = reasons.join(' ');
-  } else {
-    invalidLine.hidden = true;
-    invalidLine.textContent = '';
-  }
+  $('invalid-line').hidden = true; // the rows of the panel give the reasons
   announce($('headline').textContent);
 }
 
@@ -663,13 +676,80 @@ function showNoCve(check) {
 function onRepoChecked(result) {
   const text = $('cve-text').value;
   state.repoCheck = { repos: result.repos, advisories: result.advisories };
+  state.repoKey = null;
   state.sourceLabel = null;
   state.fileNote = '';
   // a mistyped CVE id beside the repos is named, as in a list without repos
   state.malformed = findMalformed(text);
   renderNote();
+  if (repoResults) repoResults.setView('repos');
   if (rankCves(state.repoCheck, text).length > 0) runScore({ first: true });
   else showNoCve(state.repoCheck);
+}
+
+// The panel of the repos follows the answer: the rows of the model, or gone.
+function syncRepoPanel() {
+  if (!repoResults) return;
+  if (!state.repoCheck || !repoModelNow) {
+    repoResults.show(false);
+    return;
+  }
+  repoResults.show(true);
+  repoResults.setModel(repoModelNow.entries, state.repoKey);
+}
+
+// Pressing a row: the table, the counts and the picture show that repo's CVEs
+// alone; pressing it again shows all. The rows keep their place, so the focus
+// stays on the button that was pressed.
+function pickRepo(entry) {
+  const key = entry.repo.key;
+  state.repoKey = state.repoKey === key ? null : key;
+  for (const button of document.querySelectorAll('.repo-open')) {
+    button.setAttribute(
+      'aria-pressed',
+      String(state.repoKey !== null && button.dataset.focusKey === 'repo-' + state.repoKey)
+    );
+  }
+  state.page = 0;
+  renderTable();
+  renderGroups();
+  drawPlots();
+  announce(
+    state.repoKey ? 'Showing only the CVEs of ' + repoNameOf(state.repoKey) + '.' : 'Showing all CVEs.'
+  );
+}
+
+// "Check the rest": ask only the repos that a limit or a failure left out,
+// after a press, and join the answer to the last one.
+let restBusy = false;
+async function checkRest(panel, title) {
+  const check = state.repoCheck;
+  if (!check || restBusy || !repoPage) return;
+  const repos = check.repos.filter((r) => r.status === 'limit' || r.status === 'failed');
+  if (repos.length === 0) return;
+  restBusy = true;
+  let result = null;
+  try {
+    result = await repoPage.askRest(repos, panel);
+  } finally {
+    restBusy = false;
+  }
+  title.focus();
+  // another text came meanwhile: this answer belongs to the old one
+  if (!result || state.repoCheck !== check) return;
+  for (const repo of result.repos) {
+    const at = check.repos.findIndex((r) => r.key === repo.key);
+    if (at !== -1) check.repos[at] = repo;
+    else check.repos.push(repo);
+  }
+  for (const [id, advisory] of result.advisories) {
+    if (!check.advisories.has(id)) check.advisories.set(id, advisory);
+  }
+  state.repoKey = null;
+  state.malformed = findMalformed($('cve-text').value);
+  renderNote();
+  if (rankCves(check, $('cve-text').value).length > 0) runScore({ first: true });
+  else showNoCve(check);
 }
 
 // End a running ranking: its late answer must not replace what stands now.
@@ -710,17 +790,37 @@ function renderHeadline() {
   const s = state.summary;
   const h = $('headline');
   h.replaceChildren();
-  if (s && s['P1+'] > 0) {
+  // with a repo check the headline names the worst repo that has a P1+ or a
+  // P1; without one it is the headline of today
+  const worst = repoModelNow ? headlineRepo(repoModelNow.entries) : null;
+  if (worst) {
+    h.append(el('span', 'h-quiet', 'Start with '));
+    h.append(el('span', 'h-answer', worst.name));
+  } else if (s && s['P1+'] > 0) {
     // the two tones of every view: the quiet verb, the claim in red
     h.append(el('span', 'h-quiet', 'Attackers use '));
     h.append(el('span', 'h-answer', fmtInt(s['P1+']) + ' of the ' + fmtInt(s.submitted) + ' CVEs'));
   } else {
     h.append(el('span', 'h-quiet', headlineText()));
   }
-  const ranked = s ? fmtInt(s.submitted - s.Unscored) : '';
-  let sub = fmtInt(s ? s.submitted : 0) + ' submitted, ' + ranked + ' ranked, ' + fmtInt(s ? s.Unscored : 0) + ' without a score.';
-  if (state.sourceLabel) sub = 'From ' + state.sourceLabel + '. ' + sub;
-  $('subline').textContent = sub;
+  if (repoModelNow && s) {
+    // the sentence of the repos: the checked and the not, the CVEs of the
+    // repos and the attacked ones among them, and the ids of the box that are
+    // not in the repos
+    const seen = new Set(extractCves($('cve-text').value));
+    let extra = 0;
+    for (const id of seen) if (!repoModelNow.repoCves.has(id)) extra += 1;
+    let attacked = 0;
+    for (const row of state.rows) {
+      if (row.priority === 'P1+' && repoModelNow.repoCves.has(row.cve)) attacked += 1;
+    }
+    $('subline').textContent = summaryLine(repoModelNow.entries, repoModelNow.repoCves.size, attacked, extra);
+  } else {
+    const ranked = s ? fmtInt(s.submitted - s.Unscored) : '';
+    let sub = fmtInt(s ? s.submitted : 0) + ' submitted, ' + ranked + ' ranked, ' + fmtInt(s ? s.Unscored : 0) + ' without a score.';
+    if (state.sourceLabel) sub = 'From ' + state.sourceLabel + '. ' + sub;
+    $('subline').textContent = sub;
+  }
   const invalidLine = $('invalid-line');
   const parts = [];
   if (state.invalid.length > 0) parts.push('Not ranked: ' + listText(state.invalid) + '.');
@@ -1098,8 +1198,9 @@ function drawPlot(plot) {
   ctx.stroke();
   ctx.setLineDash([]);
 
-  // points: unscored are not on the map; P1+ diamonds are drawn last
-  const rows = plot.interactive ? state.rows : [];
+  // points: unscored are not on the map; P1+ diamonds are drawn last. The
+  // pressed repo's CVEs alone stand while a row is pressed.
+  const rows = plot.interactive ? visibleRows() : [];
   const filters = plot.interactive ? activeFilterSets() : { groups: new Set(), text: '' };
   const scored = rows.filter((row) => row.cvss && row.epss && row.cvss.score != null && row.epss.score != null);
   const small = scored.length > 400;
@@ -1227,9 +1328,24 @@ function buildGroups() {
   }
 }
 
+// The counts at the right: the summary of the ranking, or, while a repo row is
+// pressed, the counts of that repo's CVEs alone.
+function groupCounts() {
+  if (!state.repoKey || !state.repoCheck || state.rows.length === 0) return state.summary;
+  const counts = { 'P1+': 0, P1: 0, P2: 0, P3: 0, P4: 0, Unscored: 0 };
+  for (const row of visibleRows()) {
+    const key =
+      typeof row.priority === 'string' && Object.prototype.hasOwnProperty.call(counts, row.priority)
+        ? row.priority
+        : 'Unscored';
+    counts[key] += 1;
+  }
+  return counts;
+}
+
 function renderGroups() {
   // no number stands before there is an answer: a 0 would read as one
-  const counts = state.summary;
+  const counts = groupCounts();
   for (const button of $('groups').children) {
     const key = button.dataset.group;
     const n = counts ? counts[key] ?? 0 : null;
@@ -1316,11 +1432,41 @@ function columnLabel(key) {
   return (COLUMNS.find((c) => c.key === key) || {}).label || key;
 }
 
+// The CVEs of the repo whose row is pressed, as a set; empty without one.
+function repoCveSet(key) {
+  const out = new Set();
+  const check = state.repoCheck;
+  if (!check || !key) return out;
+  for (const repo of check.repos) {
+    if (repo.key !== key) continue;
+    for (const cve of cvesOf(repo, check.advisories).keys()) out.add(cve);
+  }
+  return out;
+}
+
+// The rows the table and the picture show: all of them, or the pressed repo's.
+function visibleRows() {
+  if (!state.repoKey || !state.repoCheck) return state.rows;
+  const set = repoCveSet(state.repoKey);
+  return state.rows.filter((row) => set.has(row.cve));
+}
+
+function repoNameOf(key) {
+  const check = state.repoCheck;
+  if (!check) return null;
+  const repo = check.repos.find((r) => r.key === key);
+  return repo ? repo.name : null;
+}
+
 function filteredSorted() {
-  const filtered = filterResults(state.rows, {
+  let filtered = filterResults(state.rows, {
     priorities: [...state.groups],
     text: state.text,
   });
+  if (state.repoKey && state.repoCheck) {
+    const set = repoCveSet(state.repoKey);
+    filtered = filtered.filter((row) => set.has(row.cve));
+  }
   return sortResults(filtered, state.sort.column, state.sort.direction);
 }
 
@@ -1330,9 +1476,11 @@ function renderTable() {
   state.page = Math.min(state.page, pages - 1);
   const slice = sorted.slice(state.page * PAGE_SIZE, (state.page + 1) * PAGE_SIZE);
 
-  $('list-title').textContent = 'All ' + fmtInt(sorted.length) + ' CVE' + (sorted.length === 1 ? '' : 's');
-  $('table-cap').textContent =
-    'All ' + fmtInt(sorted.length) + ' CVE' + (sorted.length === 1 ? '' : 's') + ', sorted by ' + columnLabel(state.sort.column);
+  // while a repo row is pressed the title names the repo, not "All"
+  const name = state.repoKey && state.repoCheck ? repoNameOf(state.repoKey) : null;
+  const what = fmtInt(sorted.length) + ' CVE' + (sorted.length === 1 ? '' : 's');
+  $('list-title').textContent = name ? what + ' in ' + name : 'All ' + what;
+  $('table-cap').textContent = (name ? what + ' in ' + name : 'All ' + what) + ', sorted by ' + columnLabel(state.sort.column);
 
   const body = $('table-body');
   body.replaceChildren();
@@ -1940,10 +2088,12 @@ function download(name, text, type) {
 // --- wiring -----------------------------------------------------------
 
 function renderAll() {
+  repoModelNow = state.repoCheck ? repoModel(state.repoCheck, state.rows) : null;
   renderHeadline();
   renderGroups();
   renderTable();
   drawPlots();
+  syncRepoPanel();
   const unscored = state.summary ? state.summary.Unscored : 0;
   $('unscored-note').textContent =
     unscored > 0
@@ -2379,6 +2529,12 @@ function init() {
     onRank: () => rankCurrent(),
     onChecked: onRepoChecked,
   });
+  // the results panel of the repo check, in the place of the chart
+  repoResults = startRepoResults({
+    section: document.querySelector('#results-screen .panel.map'),
+    onPick: pickRepo,
+    onRest: checkRest,
+  });
   wireValidation();
   wireExports();
   wireExportMenu();
@@ -2389,6 +2545,11 @@ function init() {
       saveText: () => buildViewFile(currentViewFilePieces()),
       open: (text) => askOpenView(text),
       data: () => safeExportData(),
+      // the points the picture holds, for the end-to-end checks
+      points: () => {
+        const plot = plots.find((p) => p.interactive);
+        return plot ? plot.points.map((pt) => pt.row.cve) : null;
+      },
     };
   }
 

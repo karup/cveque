@@ -100,9 +100,9 @@ export default async function ({ open, check, servers }) {
       await pg.ev(`document.getElementById('rank-btn').click()`);
       check('the results screen stands', await waitFor(pg, `!document.getElementById('results-screen').hidden`));
       const head = await pg.ev(`document.getElementById('headline').textContent`);
-      const reasons = await pg.ev(`document.getElementById('invalid-line').textContent`);
+      const reasons = await pg.ev(`[...document.querySelectorAll('.repo-row')].map((r) => r.textContent).join(' | ')`);
       check('not everything checked, never a clean word', head.includes('Not everything could be checked') && !head.includes('No known CVEs'), head);
-      check('the reasons are named below', reasons.includes('b/beta: GitHub does not show this repo') && /c\/gamma: GitHub answers no more questions until \d/.test(reasons), reasons);
+      check('the reasons are named below', /b\/beta.*GitHub does not show this repo/.test(reasons) && /c\/gamma.*Try again after \d/.test(reasons), reasons);
     } finally {
       pg.close();
     }

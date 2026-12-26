@@ -3,11 +3,32 @@
     "a/alpha": { "sbom": ["pkg:npm/one@1.0.0"] },
     "d/delta": { "sbom": ["pkg:npm/two@1.0.0"] },
     "b/beta": { "notFound": true },
-    "c/gamma": { "limit": true }
+    "c/gamma": { "limit": true },
+    "e/eleven": { "sbom": ["pkg:maven/com.thoughtworks.xstream:xstream@1.4.5"] },
+    "l/lib": {
+      "sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+      "tree": ["package.json"],
+      "files": { "package.json": "{\"dependencies\":{\"lib\":\"1.0.0\"}}" }
+    },
+    "m/lib": { "sbom": ["pkg:npm/one@1.0.0"] },
+    "n/nose": { "sha": "b1b2c3d4e5f60718293a4b5c6d7e8f9012345678" },
+    "o/omit": { "notFound": true },
+    "p/press": { "limit": true, "sbom": ["pkg:npm/two@1.0.0"] },
+    "q/quiet": {},
+    "r/ref": { "noRef": true },
+    "s/sad": { "failSbom": true },
+    "t/taint": { "sbom": ["pkg:npm/<img src=x onerror=alert(1)>@1.0.0"] },
+    "v/virus": { "sbom": ["pkg:npm/virus@1.2.3"] },
+    "w/wide": { "sbom": ["pkg:npm/wide@2.0.0"] }
   },
   "vulns": {
     "npm|one|1.0.0": ["GHSA-test-one", "GHSA-test-two"],
-    "npm|two|1.0.0": []
+    "npm|two|1.0.0": [],
+    "Maven|com.thoughtworks.xstream:xstream|1.4.5": ["GHSA-xstream-1"],
+    "npm|lib|1.0.0": ["GHSA-lib"],
+    "npm|<img src=x onerror=alert(1)>|1.0.0": ["GHSA-taint"],
+    "npm|virus|1.2.3": ["MAL-2026-0001"],
+    "npm|wide|2.0.0": ["GHSA-wide"]
   },
   "advisories": {
     "GHSA-test-two": {
@@ -28,6 +49,61 @@
           "package": { "ecosystem": "npm", "name": "one" },
           "ranges": [
             { "type": "SEMVER", "events": [ { "introduced": "0" }, { "fixed": "2.0.0" } ] }
+          ]
+        }
+      ]
+    },
+    "GHSA-xstream-1": {
+      "aliases": ["CVE-2021-44228", "CVE-2024-3094", "CVE-2006-3017"],
+      "affected": [
+        {
+          "package": { "ecosystem": "Maven", "name": "com.thoughtworks.xstream:xstream" },
+          "ranges": [
+            { "type": "SEMVER", "events": [ { "introduced": "0" }, { "fixed": "1.4.21" } ] }
+          ]
+        }
+      ]
+    },
+    "GHSA-lib": {
+      "aliases": ["CVE-2021-44228", "CVE-2020-1472", "CVE-2024-3094"],
+      "affected": [
+        {
+          "package": { "ecosystem": "npm", "name": "lib" },
+          "ranges": [
+            { "type": "SEMVER", "events": [ { "introduced": "0" }, { "fixed": "2.0.0" } ] }
+          ]
+        }
+      ]
+    },
+    "GHSA-taint": {
+      "aliases": ["CVE-2021-44228"],
+      "affected": [
+        {
+          "package": { "ecosystem": "npm", "name": "<img src=x onerror=alert(1)>" },
+          "ranges": [
+            { "type": "SEMVER", "events": [ { "introduced": "0" }, { "fixed": "2.0.0" } ] }
+          ]
+        }
+      ]
+    },
+    "MAL-2026-0001": {
+      "aliases": [],
+      "affected": [
+        {
+          "package": { "ecosystem": "npm", "name": "virus" },
+          "ranges": [
+            { "type": "SEMVER", "events": [ { "introduced": "0" }, { "fixed": "9.9.9" } ] }
+          ]
+        }
+      ]
+    },
+    "GHSA-wide": {
+      "aliases": ["CVE-2020-99999"],
+      "affected": [
+        {
+          "package": { "ecosystem": "npm", "name": "wide" },
+          "ranges": [
+            { "type": "SEMVER", "events": [ { "introduced": "0" }, { "fixed": "3.0.0" } ] }
           ]
         }
       ]
