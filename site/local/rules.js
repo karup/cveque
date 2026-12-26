@@ -136,6 +136,27 @@ export function formatPercent(value) {
 }
 
 /**
+ * The thresholds of one request, checked: both finite numbers, else a
+ * validation error with the one sentence; without thresholds the defaults
+ * stand. This is input validation, not a priority rule: prioritize is the
+ * rule, and it checks what it uses.
+ */
+export function limitsOf(thresholds, defaults) {
+  if (!thresholds) return defaults;
+  const cvss = thresholds.cvss_threshold;
+  const epss = thresholds.epss_threshold;
+  if (
+    typeof cvss !== 'number' ||
+    !Number.isFinite(cvss) ||
+    typeof epss !== 'number' ||
+    !Number.isFinite(epss)
+  ) {
+    throw new LocalError(ERROR_CODES.VALIDATION, 'The thresholds are wrong.');
+  }
+  return { cvss_threshold: cvss, epss_threshold: epss };
+}
+
+/**
  * prioritize(kev, attacked, cvss, epss, cvss_threshold, epss_threshold) gives
  * {priority, reason}. The rules, in order:
  *

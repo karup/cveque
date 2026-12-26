@@ -39,7 +39,7 @@ export function fmtDate(iso) {
   }).format(date);
 }
 
-// A short date for the tile tags: "18 Dec", no year.
+// A short date: "18 Dec", no year; a bare 10-char day is read as UTC midnight.
 export function fmtDay(iso) {
   if (!iso) return '';
   const date = new Date(iso.length === 10 ? iso + 'T00:00:00Z' : iso);

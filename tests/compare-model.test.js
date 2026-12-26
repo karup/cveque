@@ -6,10 +6,9 @@ import {
   axisScale,
   spreadOf,
   comparePoints,
-  deadlineFilter,
   offeredAxes,
-  tickTexts,
-  headlineText,
+  tickMarks,
+  headlineParts,
 } from '../site/compare/model.js';
 
 const AXES = builtInAxes().concat([
@@ -94,18 +93,19 @@ test('an axis whose values are all unknown is not offered', () => {
 
 test('the ticks of an axis are the labels the task names', () => {
   const at = (id) => builtInAxes().find((a) => a.id === id);
-  assert.deepEqual(tickTexts(at('cvss'), 0, 10), ['0', '2', '4', '6', '8', '10']);
-  assert.deepEqual(tickTexts(at('cvss'), 5, 8), ['6', '8'], 'only the ticks inside the span');
-  assert.deepEqual(tickTexts(at('epss'), 0, 1), ['1%', '10%', '50%']);
-  assert.deepEqual(tickTexts(at('priority'), 0, 4), ['P1+', 'P1', 'P2', 'P3', 'P4']);
-  assert.deepEqual(tickTexts(at('priority'), 1, 3), ['P1', 'P2', 'P3']);
-  assert.deepEqual(tickTexts(at('deadline'), 0, 3), ['3 days', '14 days', '60 days', 'next upgrade']);
-  assert.deepEqual(tickTexts(at('deadline'), 0, 1), ['3 days', '14 days']);
-  const years = tickTexts(at('published'), Date.parse('2024-03-01'), Date.parse('2026-06-01'));
+  const texts = (axis, min, max) => tickMarks(axis, min, max).map((m) => m.text);
+  assert.deepEqual(texts(at('cvss'), 0, 10), ['0', '2', '4', '6', '8', '10']);
+  assert.deepEqual(texts(at('cvss'), 5, 8), ['6', '8'], 'only the ticks inside the span');
+  assert.deepEqual(texts(at('epss'), 0, 1), ['1%', '10%', '50%']);
+  assert.deepEqual(texts(at('priority'), 0, 4), ['P1+', 'P1', 'P2', 'P3', 'P4']);
+  assert.deepEqual(texts(at('priority'), 1, 3), ['P1', 'P2', 'P3']);
+  assert.deepEqual(texts(at('deadline'), 0, 3), ['3 days', '14 days', '60 days', 'next upgrade']);
+  assert.deepEqual(texts(at('deadline'), 0, 1), ['3 days', '14 days']);
+  const years = texts(at('published'), Date.parse('2024-03-01'), Date.parse('2026-06-01'));
   assert.deepEqual(years, ['2025', '2026'], 'a wide span is told in years, at the first of each year');
-  const months = tickTexts(at('kev'), Date.parse('2026-01-15'), Date.parse('2026-05-02'));
+  const months = texts(at('kev'), Date.parse('2026-01-15'), Date.parse('2026-05-02'));
   assert.deepEqual(months, ['Feb 2026', 'Mar 2026', 'Apr 2026', 'May 2026'], 'a narrow span in months');
-  assert.deepEqual(tickTexts(at('value'), 0, 8), ['0', '2', '4', '6', '8']);
+  assert.deepEqual(texts(at('value'), 0, 8), ['0', '2', '4', '6', '8']);
 });
 
 test('the scales place one value, all equal and the unknown', () => {
@@ -159,17 +159,13 @@ test('the picture carries the two text lines to the list', () => {
   assert.equal(bare.points[0].reason, '');
 });
 
-test('the deadline filter keeps the findings of its step', () => {
-  assert.equal(deadlineFilter(3, '3'), true);
-  assert.equal(deadlineFilter(14, '3'), false);
-  assert.equal(deadlineFilter(null, 'next'), true);
-  assert.equal(deadlineFilter(60, 'next'), false);
-  assert.equal(deadlineFilter(3, 'all'), true);
-});
-
 test('the headline follows the axes and the filter, and never says zero stand out above rows', () => {
   const axes = builtInAxes();
   const at = (id) => axes.find((a) => a.id === id);
+  const headlineText = (rows, x, y, filter) => {
+    const parts = headlineParts(rows, x, y, filter);
+    return parts.quiet + parts.answer;
+  };
   const f = (over) => Object.assign({ priority: 'P2', days: 14 }, over);
   const rows = [f(), f(), f({ priority: 'P1+' }), f({ priority: 'P1' })];
   // the default pair and no filter: the sentence of today
@@ -193,6 +189,10 @@ test('the headline follows the axes and the filter, and never says zero stand ou
 test('the compare headline counts the certain ones, and with none the hand is the story', () => {
   const axes = builtInAxes();
   const at = (id) => axes.find((a) => a.id === id);
+  const headlineText = (rows, x, y, filter) => {
+    const parts = headlineParts(rows, x, y, filter);
+    return parts.quiet + parts.answer;
+  };
   const f = (over) => Object.assign({ priority: 'P2', days: 14 }, over);
   // a hand row does not "stand out": it is drawn and listed, not promised
   const mixed = [f({ priority: 'P1+', hand: true }), f()];

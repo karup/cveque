@@ -146,7 +146,7 @@ export function lineText(entries, counts, short) {
 
 /**
  * The list of one browser. createNotMine({storage, idsOf, onChange, win})
- * gives read, write, add, remove, clear, takeOff, belongs(row) and
+ * gives read, add, remove, clear, takeOff, belongs(row) and
  * split(rows) -> {shown, hidden, attackedHidden}. `onChange` is told after
  * every change and after the storage event of another tab, and `win` (the
  * window, when there is one) is watched for that event. Pure of the page: the
@@ -240,11 +240,6 @@ export function createNotMine({ storage, idsOf, onChange, win } = {}) {
 
   return {
     read: () => entries.slice(),
-    write: (list) => {
-      entries = (list || []).map(cleanEntry).filter(Boolean).slice(-MAX_ENTRIES);
-      writeList(storage, entries);
-      if (onChange) onChange(entries.slice());
-    },
     add,
     remove,
     clear,

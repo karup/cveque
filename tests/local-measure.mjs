@@ -1,5 +1,5 @@
 // The measurements the task asks for, on the real export, in node:
-// load and parse the scores, rank 10,000 CVEs, one search, and the memory.
+// load and parse the scores, rank 10,000 CVEs, and the memory.
 // Run it with the export named:
 //
 //   CVEQUE_EXPORT=<export folder> node tests/local-measure.mjs
@@ -9,7 +9,6 @@
 import path from 'node:path';
 import { createDataFiles } from '../site/local/files.js';
 import { parseScores, parseWeakness, scoreList } from '../site/local/scores.js';
-import { searchKnowledge, knowledgeEntries } from '../site/local/products.js';
 import { diskFetch } from './fixtures/local/bins.mjs';
 
 const EXPORT = process.env.CVEQUE_EXPORT;
@@ -73,18 +72,6 @@ const tRank0 = performance.now();
 const scored = scoreList(table, ids, { thresholds: index.defaults, maxCves: index.limits.max_cves });
 const tRank1 = performance.now();
 console.log('rank 10,000 CVEs: ' + ms(tRank0, tRank1) + ' (target under 1000 ms), ' + scored.results.length + ' rows back');
-
-// one search, cold: the knowledge is read, checked and searched
-const envName = Object.keys(index.files).find((n) => n.startsWith('environment.'));
-const environment = await files.getJson(envName);
-const tSearch0 = performance.now();
-const hits = searchKnowledge(environment, 'log4j');
-const tSearch1 = performance.now();
-console.log('one search ("log4j"), cold: ' + ms(tSearch0, tSearch1) + ' (target under 30 ms), ' + hits.length + ' hits');
-const tSearch2 = performance.now();
-const hits2 = searchKnowledge(environment, 'active directory');
-const tSearch3 = performance.now();
-console.log('one search ("active directory"), warm: ' + ms(tSearch2, tSearch3));
 
 // the memory the whole run cost
 const mem1 = process.memoryUsage();

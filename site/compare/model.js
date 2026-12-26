@@ -23,14 +23,6 @@ export function builtInAxes() {
   ];
 }
 
-export const DEADLINE_STEPS = [
-  { id: 'all', label: 'All' },
-  { id: '3', label: '3 days' },
-  { id: '14', label: '14 days' },
-  { id: '60', label: '60 days' },
-  { id: 'next', label: 'Next upgrade' },
-];
-
 // The words of the deadline steps, in the order of the steps.
 export const DEADLINE_WORDS = ['3 days', '14 days', '60 days', 'next upgrade'];
 
@@ -46,19 +38,12 @@ export function offeredAxes(findings, axes) {
   return axes.filter((axis) => list.some((f) => axisValue(axis, f.result, f.extra) !== null));
 }
 
-/**
- * The tick labels of one axis between its min and max: the steps the task
- * names, told where they fall inside the span. The scores in 0 to 10 by twos,
- * the likelihood in 1%, 10% and 50%, the priorities P1+ to P4, the deadline in
- * its four steps, the dates in years when the span is wide and in months when
- * it is narrow, and the counts in whole steps of 1, 2 or 5.
- */
-export function tickTexts(axis, min, max) {
-  return tickMarks(axis, min, max).map((m) => m.text);
-}
-
-// The same ticks with their places on the axis, so the page can put the words
-// where the value falls.
+// The ticks of one axis between its min and max, with their places on the
+// axis, so the page can put the words where the value falls: the steps the
+// task names. The scores in 0 to 10 by twos, the likelihood in 1%, 10% and
+// 50%, the priorities P1+ to P4, the deadline in its four steps, the dates in
+// years when the span is wide and in months when it is narrow, and the counts
+// in whole steps of 1, 2 or 5.
 export function tickMarks(axis, min, max) {
   if (!axis || !Number.isFinite(min) || !Number.isFinite(max) || max < min) return [];
   const inside = (v) => v >= min - 1e-9 && v <= max + 1e-9;
@@ -127,13 +112,10 @@ export function axisValue(axis, result, extra) {
       return result && result.cvss ? result.cvss.score : null;
     case 'priority':
       return result && result.priority ? PRIORITY_ORDER.indexOf(result.priority) : null;
-    case 'deadline': {
-      const days = result && result.days;
-      if (days === 3) return 0;
-      if (days === 14) return 1;
-      if (days === 60) return 2;
-      return 3; // at the next upgrade
-    }    case 'value':
+    case 'deadline':
+      // the days to their step; 3, the step no other day holds, is the next upgrade
+      return stepOf(result && result.days);
+    case 'value':
       return extra && typeof extra.systemValue === 'number' ? extra.systemValue : null;
     case 'kev': {
       const added = result && result.kev && result.kev.added;
@@ -228,13 +210,6 @@ export function comparePoints(findings, xId, yId, axes) {
   return { points, xAxis, yAxis, unknownX, unknownY, spanX: [Math.min(...xs), Math.max(...xs)], spanY: [Math.min(...ys), Math.max(...ys)] };
 }
 
-// The deadline filter: the findings whose deadline matches the button.
-export function deadlineFilter(days, id) {
-  if (!id || id === 'all') return true;
-  if (id === 'next') return days === null || days === undefined;
-  return days === Number(id);
-}
-
 // The short words of the axes, for the headline: the label in lower case
 // without the first letter, so the sentence reads as prose.
 const SHORT_WORDS = {
@@ -298,17 +273,4 @@ export function headlineParts(findings, xAxis, yAxis, filter) {
     }
   }
   return { quiet: subject, answer: ' by ' + shortOf(xAxis) + ' and ' + shortOf(yAxis) + '.' };
-}
-
-/**
- * The headline of the compare: a true sentence over the rows of the list.
- * With the default pair and no filter it is the sentence of today, but only
- * while something stands out, so "0 to fix first" is never said above rows. With
- * other axes it names them; with a filter it names the filter; with the
- * deadline axis and every finding at one step it says the deadline, as in
- * "14 CVEs are due within 3 days."
- */
-export function headlineText(findings, xAxis, yAxis, filter) {
-  const parts = headlineParts(findings, xAxis, yAxis, filter);
-  return parts.quiet + parts.answer;
 }

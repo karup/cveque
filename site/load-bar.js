@@ -74,15 +74,21 @@ export function startLoadBar({ api } = {}) {
     fill.style.setProperty('width', lastPct + '%');
   }
 
-  function tuckAway() {
-    hideTimer = 0;
-    if (state !== 'resting') return;
+  // The bar back to rest: the line and its number away, the date slot back to
+  // what it held before the words.
+  function resetBar() {
     state = 'idle';
     line.hidden = true;
     lastPct = 0;
     line.setAttribute('aria-valuenow', '0');
     fill.style.setProperty('width', '0%');
     dateSlot.textContent = saved;
+  }
+
+  function tuckAway() {
+    hideTimer = 0;
+    if (state !== 'resting') return;
+    resetBar();
     status.textContent = SAY_LOADED;
   }
 
@@ -166,13 +172,8 @@ export function startLoadBar({ api } = {}) {
       showTimer = 0;
       hideTimer = 0;
       if (state === 'idle') return;
-      state = 'idle';
       active = false;
-      lastPct = 0;
-      line.hidden = true;
-      line.setAttribute('aria-valuenow', '0');
-      fill.style.setProperty('width', '0%');
-      dateSlot.textContent = saved;
+      resetBar();
       status.textContent = '';
     },
   };

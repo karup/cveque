@@ -6,7 +6,7 @@
 
 import { el, iconNode, glyph, fmtDate, fmtInt, exploitTag, leadsTag } from '../env-page/dom.js';
 import { builtInAxes, comparePoints, offeredAxes, tickMarks, axisScale, headlineParts, DEADLINE_WORDS, PRIORITY_ORDER } from './model.js';
-import { priorityText } from '../logic.js';
+import { priorityText, capFirst } from '../logic.js';
 import { specialReason, OFFLINE_LINE } from '../words.js';
 import { pct, LEGEND, exportRow } from '../latest/model.js';
 import { canSentence } from '../env/does.js';
@@ -16,17 +16,9 @@ const PRIORITY_SIGN = { 'P1+': ['p1x', true], P1: ['p1', false], P2: ['p2', fals
 const SHORT_ROWS = 8; // the same number as in styles.css
 const FILTERS = ['all', 'P1+', 'P1', 'P2', 'P3', 'P4'];
 
-// The first letter of a sentence capitalised, so the row's second line reads
-// as a sentence whichever way it is filled: "Attackers can …" or, when the
-// library has no words for the flaw, "Attackers use it".
 // The counts a split gives, for the line of the list.
 function splitCounts(split) {
   return { hidden: split.hidden.length, attacked: split.attackedHidden };
-}
-
-function capFirst(text) {
-  const s = String(text ?? '');
-  return s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
 }
 
 export function startComparePage({ env, lineIcons, onSay, getWorld, worldIcon, notMine = null }) {
@@ -90,16 +82,9 @@ export function startComparePage({ env, lineIcons, onSay, getWorld, worldIcon, n
     }
   }
 
-  function systemName(id) {
+  function systemOf(id) {
     const st = env.store.state;
-    const s = st.drawing.systems.find((x) => x.id === id);
-    return s ? s.name : id;
-  }
-
-  function systemKind(id) {
-    const st = env.store.state;
-    const s = st.drawing.systems.find((x) => x.id === id);
-    return s ? s.kind : id;
+    return st.drawing.systems.find((x) => x.id === id);
   }
 
   // Without systems the compare still has something to say: the CVEs to fix
@@ -161,7 +146,9 @@ export function startComparePage({ env, lineIcons, onSay, getWorld, worldIcon, n
   }
 
   function iconOfPoint(p) {
-    return (onWorld || p.could) && worldIcon ? worldIcon(p.system, worldKind.get(p.system)) : iconNode(systemKind(p.system), systemName(p.system), lineIcons);
+    if ((onWorld || p.could) && worldIcon) return worldIcon(p.system, worldKind.get(p.system));
+    const s = systemOf(p.system);
+    return iconNode(s ? s.kind : p.system, s ? s.name : p.system, lineIcons);
   }
 
   function collect(st) {
@@ -410,7 +397,8 @@ export function startComparePage({ env, lineIcons, onSay, getWorld, worldIcon, n
       // first page: the sign of the priority with its colour
       const nameLine = el('span', 'cmp-row-nameline');
       nameLine.append(el('b', 'cmp-row-cve', p.cve));
-      nameLine.append(el('span', 'cmp-row-name', (onWorld || p.could ? '' : 'in ') + systemName(p.system)));
+      const named = systemOf(p.system);
+      nameLine.append(el('span', 'cmp-row-name', (onWorld || p.could ? '' : 'in ') + (named ? named.name : p.system)));
       const chip = el('span', 'cmp-chip');
       chip.append(glyph(PRIORITY_SIGN[p.priority] ? PRIORITY_SIGN[p.priority][0] : 'none'));
       chip.append(el('b', null, priorityText(p.priority)));
@@ -510,7 +498,8 @@ export function startComparePage({ env, lineIcons, onSay, getWorld, worldIcon, n
     box.replaceChildren();
     const head = el('span', 'cmp-tip-head');
     head.append(iconOfPoint(p));
-    head.append(document.createTextNode(' ' + systemName(p.system)));
+    const named = systemOf(p.system);
+    head.append(document.createTextNode(' ' + (named ? named.name : p.system)));
     box.append(head);
     box.append(el('span', null, p.cve));
     if (p.hand) box.append(el('span', null, p.could ? 'could be yours' : 'check by hand'));
@@ -609,10 +598,8 @@ export function startComparePage({ env, lineIcons, onSay, getWorld, worldIcon, n
     $('cmp-filters').append(b);
   }
   const canvas = $('cmp-c');
-  canvas.addEventListener('pointermove', (ev) => {
-    const box = canvas.getBoundingClientRect();
-    const x = ev.clientX - box.left;
-    const y = ev.clientY - box.top;
+  // The drawn point nearest a place on the canvas, within 12 px, or null.
+  function nearestHit(x, y) {
     let best = null;
     let bestD = 12;
     for (const h of hit) {
@@ -622,6 +609,13 @@ export function startComparePage({ env, lineIcons, onSay, getWorld, worldIcon, n
         best = h;
       }
     }
+    return best;
+  }
+  canvas.addEventListener('pointermove', (ev) => {
+    const box = canvas.getBoundingClientRect();
+    const x = ev.clientX - box.left;
+    const y = ev.clientY - box.top;
+    const best = nearestHit(x, y);
     if (best) tip(best.p, x, y);
     else $('cmp-tip').hidden = true;
   });
@@ -632,15 +626,7 @@ export function startComparePage({ env, lineIcons, onSay, getWorld, worldIcon, n
     const box = canvas.getBoundingClientRect();
     const x = ev.clientX - box.left;
     const y = ev.clientY - box.top;
-    let best = null;
-    let bestD = 12;
-    for (const h of hit) {
-      const d = Math.hypot(h.x - x, h.y - y);
-      if (d < bestD) {
-        bestD = d;
-        best = h;
-      }
-    }
+    const best = nearestHit(x, y);
     if (best) {
       active = points.points.indexOf(best.p);
       drawPlot();

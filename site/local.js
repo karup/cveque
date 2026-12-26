@@ -7,24 +7,9 @@
 // getSources and the metrics of lookup are not here: the page does not use
 // them.
 
-import { ApiError, LOAD_FAILED_LINE } from './local/errors.js';
+import { ApiError, LOAD_FAILED_LINE, abortError } from './local/errors.js';
+import { EMPTY_SUMMARY } from './local/scores.js';
 import { chunk } from './logic.js';
-
-const EMPTY_SUMMARY = Object.freeze({
-  submitted: 0,
-  'P1+': 0,
-  P1: 0,
-  P2: 0,
-  P3: 0,
-  P4: 0,
-  Unscored: 0,
-});
-
-function abortError() {
-  const err = new Error('The operation was aborted.');
-  err.name = 'AbortError';
-  return err;
-}
 
 // The worker of the page: a file of the site, with the data address in its
 // URL. makeWorker can be named for a test; it gets {baseUrl} and gives back a

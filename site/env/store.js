@@ -12,7 +12,7 @@
 import { INTERNET, emptyDrawing } from './graph.js';
 import { fromFile, toFile } from './files.js';
 import { makeKnowledge } from './knowledge.js';
-import { judge, inOrder } from './brain.js';
+import { judge, inOrder, dayRank, prioRank, mostCommonDrop } from './brain.js';
 import { readStored, writeStored } from '../keys.js';
 import { LOAD_FAILED_LINE } from '../local/errors.js';
 
@@ -22,12 +22,6 @@ export const BROKEN_KEY = 'cveque-environment-broken';
 // At most this many steps for undo, and this many systems in one request.
 const MAX_STEPS = 50;
 const MAX_PER_REQUEST = 100;
-
-// A deadline as a number to compare: null ("at the next upgrade") is the
-// longest of all.
-function dayRank(days) {
-  return days === null || days === undefined ? Infinity : days;
-}
 
 // The key an answer is kept under: the product names and the version.
 function answerKey(products, version) {
@@ -79,17 +73,7 @@ export function effect(before, after) {
     else if (afterRank < beforeRank) sooner += 1;
   }
   // the most common drop, so the sentence can say "from P1 to P2"
-  let lowFrom = null;
-  let lowTo = null;
-  let best = 0;
-  for (const [k, n] of drops) {
-    if (n > best) {
-      best = n;
-      const pair = k.split('>');
-      lowFrom = pair[0];
-      lowTo = pair[1];
-    }
-  }
+  const { lowFrom, lowTo } = mostCommonDrop(drops);
   return {
     later,
     sooner,
@@ -101,12 +85,6 @@ export function effect(before, after) {
     lowFrom,
     lowTo,
   };
-}
-
-// The priority as a number to compare, most urgent first.
-function prioRank(value) {
-  const rank = { 'P1+': 0, P1: 1, P2: 2, P3: 3, P4: 4 }[value];
-  return rank === undefined ? 5 : rank;
 }
 
 // The rows of a list by CVE: one row per CVE, the most urgent of them (the
@@ -181,7 +159,6 @@ export function createStore({
   storage,
   onChange,
   delay = 300,
-  thresholds,
   setTimeout: setTimer = (fn, ms) => globalThis.setTimeout(fn, ms),
   clearTimeout: clearTimer = (id) => globalThis.clearTimeout(id),
 } = {}) {
@@ -371,18 +348,9 @@ export function createStore({
     // system holds them as certain - a CVE certain in one system and to check
     // in another counts as certain only. The lists keep one row per system.
     const sureByCve = byCve(findings);
-    const handByCve = new Map();
-    for (const row of unsure) {
-      if (sureByCve.has(row.cve)) continue;
-      const own = handByCve.get(row.cve);
-      if (
-        !own ||
-        prioRank(row.priority) < prioRank(own.priority) ||
-        (prioRank(row.priority) === prioRank(own.priority) && dayRank(row.days) < dayRank(own.days))
-      ) {
-        handByCve.set(row.cve, row);
-      }
-    }
+    // the ones to check by hand, by their most urgent row, and only the CVEs
+    // the sure rows do not already hold
+    const handByCve = byCve(unsure.filter((row) => !sureByCve.has(row.cve)));
     // The ones to check by hand, by priority, and how many systems carry a
     // P1+ or P1 to check (task 60).
     const hand = { p1plus: 0, p1: 0, rest: 0, systems: 0 };
@@ -501,7 +469,7 @@ export function createStore({
   }
 
   function lookupOptions() {
-    return { facts: true, thresholds: thresholds ? thresholds() : undefined };
+    return { facts: true };
   }
 
   async function lookupChunk(chunk) {
@@ -659,14 +627,6 @@ export function createStore({
       }
       scheduleLookup(0);
       emit();
-    },
-
-    summary() {
-      return state.summary;
-    },
-
-    effect(before, after) {
-      return effect(before, after);
     },
   };
 

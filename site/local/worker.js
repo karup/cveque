@@ -18,7 +18,7 @@
 // a product, a version, a search text or a count.
 
 import { createDataFiles } from './files.js';
-import { LocalError, ERROR_CODES, isLocalError, LOAD_FAILED_LINE } from './errors.js';
+import { LocalError, ERROR_CODES, isLocalError, LOAD_FAILED_LINE, fail } from './errors.js';
 import {
   parseScores,
   parseWeakness,
@@ -69,10 +69,6 @@ export class WorkerError extends Error {
   }
 }
 
-function localFail(code, message) {
-  throw new LocalError(code, message);
-}
-
 // One file name of the set by its shape; more than one is no honest answer.
 function uniqueName(index, pattern) {
   let found = null;
@@ -83,7 +79,7 @@ function uniqueName(index, pattern) {
     found = name;
   }
   if (many) {
-    localFail(ERROR_CODES.INTERNAL, 'The data set holds more than one file of that shape.');
+    fail(ERROR_CODES.INTERNAL, 'The data set holds more than one file of that shape.');
   }
   return found;
 }
@@ -127,6 +123,19 @@ export function toWireError(err) {
   }
   // Never the exception text.
   return { status: 500, code: 'internal', message: 'The request failed.' };
+}
+
+// One memoised load: the first call runs the body and keeps its promise in
+// the slot, the later calls answer from it; a failed load is not remembered,
+// the next call tries again. The bodies hold the file names and the checks,
+// which are the data contract.
+function memoise(slot, body) {
+  if (slot.load) return slot.load;
+  slot.load = body().catch((err) => {
+    slot.load = null;
+    throw err;
+  });
+  return slot.load;
 }
 
 /**
@@ -298,12 +307,10 @@ export function createWorker(options = {}) {
     if (!tables) {
       tables = {
         indexLoad: null,
-        core: null,
-        coreLoad: null,
-        environment: null,
-        environmentLoad: null,
-        productRows: null,
-        productsLoad: null,
+        // each held load is a slot; memoise keeps the load's promise in it
+        core: { load: null },
+        environment: { load: null },
+        productRows: { load: null },
         overviews: new Map(),
         lookup: null,
       };
@@ -352,101 +359,62 @@ export function createWorker(options = {}) {
   // remembered: the next call tries again.
   async function coreTables() {
     const set = tableSet();
-    if (set.core) return set.core;
-    if (!set.coreLoad) {
-      set.coreLoad = (async () => {
-        const idx = await ensureIndex();
-        const scoresName = uniqueName(idx, /^scores\.[0-9a-f]+\.bin$/);
-        if (scoresName === null) {
-          localFail(ERROR_CODES.NOT_FOUND, 'The data set holds no CVE table.');
-        }
-        const namesBinName = uniqueName(idx, /^names\.[0-9a-f]+\.bin$/);
-        const namesTxtName = uniqueName(idx, /^names\.[0-9a-f]+\.txt$/);
-        if (namesBinName === null || namesTxtName === null) {
-          localFail(ERROR_CODES.NOT_FOUND, 'The data set holds no product names.');
-        }
-        const weaknessName = uniqueName(idx, /^weakness\.[0-9a-f]+\.bin$/);
-        const kevName = uniqueName(idx, /^kev\.[0-9a-f]+\.json$/);
-        const read = reader();
-        const [scoresBytes, namesBinBytes, namesTxt, weaknessBytes, kevJson] =
-          await Promise.all([
-            read.getFile(scoresName),
-            read.getFile(namesBinName),
-            read.getText(namesTxtName),
-            weaknessName === null ? Promise.resolve(null) : read.getFile(weaknessName),
-            kevName === null ? Promise.resolve({}) : read.getJson(kevName),
-          ]);
-        return {
-          scores: parseScores(scoresBytes),
-          names: parseNames(namesBinBytes, parseNamesText(namesTxt)),
-          weakness: weaknessBytes === null ? null : parseWeakness(weaknessBytes),
-          kev: kevJson && typeof kevJson === 'object' && !Array.isArray(kevJson) ? kevJson : {},
-        };
-      })().then(
-        (value) => {
-          set.core = value;
-          return value;
-        },
-        (err) => {
-          set.coreLoad = null;
-          throw err;
-        }
-      );
-    }
-    return set.coreLoad;
+    return memoise(set.core, async () => {
+      const idx = await ensureIndex();
+      const scoresName = uniqueName(idx, /^scores\.[0-9a-f]+\.bin$/);
+      if (scoresName === null) {
+        fail(ERROR_CODES.NOT_FOUND, 'The data set holds no CVE table.');
+      }
+      const namesBinName = uniqueName(idx, /^names\.[0-9a-f]+\.bin$/);
+      const namesTxtName = uniqueName(idx, /^names\.[0-9a-f]+\.txt$/);
+      if (namesBinName === null || namesTxtName === null) {
+        fail(ERROR_CODES.NOT_FOUND, 'The data set holds no product names.');
+      }
+      const weaknessName = uniqueName(idx, /^weakness\.[0-9a-f]+\.bin$/);
+      const kevName = uniqueName(idx, /^kev\.[0-9a-f]+\.json$/);
+      const read = reader();
+      const [scoresBytes, namesBinBytes, namesTxt, weaknessBytes, kevJson] =
+        await Promise.all([
+          read.getFile(scoresName),
+          read.getFile(namesBinName),
+          read.getText(namesTxtName),
+          weaknessName === null ? Promise.resolve(null) : read.getFile(weaknessName),
+          kevName === null ? Promise.resolve({}) : read.getJson(kevName),
+        ]);
+      return {
+        scores: parseScores(scoresBytes),
+        names: parseNames(namesBinBytes, parseNamesText(namesTxt)),
+        weakness: weaknessBytes === null ? null : parseWeakness(weaknessBytes),
+        kev: kevJson && typeof kevJson === 'object' && !Array.isArray(kevJson) ? kevJson : {},
+      };
+    });
   }
 
   // The environment file: the knowledge, the deadline table and the version
   // forms. getEnvironment answers it; the lookup uses it when it is there.
   async function environmentData() {
     const set = tableSet();
-    if (set.environment) return set.environment;
-    if (!set.environmentLoad) {
-      set.environmentLoad = (async () => {
-        const idx = await ensureIndex();
-        const name = uniqueName(idx, /^environment\.[0-9a-f]+\.json$/);
-        if (name === null) {
-          localFail(ERROR_CODES.NOT_FOUND, 'The data set holds no environment.');
-        }
-        return reader().getJson(name);
-      })().then(
-        (value) => {
-          set.environment = value;
-          return value;
-        },
-        (err) => {
-          set.environmentLoad = null;
-          throw err;
-        }
-      );
-    }
-    return set.environmentLoad;
+    return memoise(set.environment, async () => {
+      const idx = await ensureIndex();
+      const name = uniqueName(idx, /^environment\.[0-9a-f]+\.json$/);
+      if (name === null) {
+        fail(ERROR_CODES.NOT_FOUND, 'The data set holds no environment.');
+      }
+      return reader().getJson(name);
+    });
   }
 
   // products.txt: the product names and their counts, read once.
   async function productNames() {
     const set = tableSet();
-    if (set.productRows !== null) return set.productRows;
-    if (!set.productsLoad) {
-      set.productsLoad = (async () => {
-        const idx = await ensureIndex();
-        const name = uniqueName(idx, /^products\.[0-9a-f]+\.txt$/);
-        if (name === null) {
-          localFail(ERROR_CODES.NOT_FOUND, 'The data set holds no product list.');
-        }
-        return parseProductNames(await reader().getText(name));
-      })().then(
-        (value) => {
-          set.productRows = value;
-          return value;
-        },
-        (err) => {
-          set.productsLoad = null;
-          throw err;
-        }
-      );
-    }
-    return set.productsLoad;
+    return memoise(set.productRows, async () => {
+      const idx = await ensureIndex();
+      const name = uniqueName(idx, /^products\.[0-9a-f]+\.txt$/);
+      if (name === null) {
+        fail(ERROR_CODES.NOT_FOUND, 'The data set holds no product list.');
+      }
+      return parseProductNames(await reader().getText(name));
+    });
   }
 
   // The thresholds a request asked for, with the defaults of the set filled
@@ -524,26 +492,17 @@ export function createWorker(options = {}) {
     }
     await ensureIndex();
     const set = tableSet();
-    const held = set.overviews.get(period);
-    if (held) return held;
+    let slot = set.overviews.get(period);
+    if (slot && slot.load) return slot.load;
     const name = uniqueName(index, new RegExp('^overview-' + period + '\\.[0-9a-f]+\\.json$'));
     if (name === null) {
       throw new WorkerError(503, 'no_data', 'No snapshot for that period.');
     }
-    const load = reader()
-      .getJson(name)
-      .then(
-        (value) => {
-          set.overviews.set(period, value);
-          return value;
-        },
-        (err) => {
-          set.overviews.delete(period);
-          throw err;
-        }
-      );
-    set.overviews.set(period, load);
-    return load;
+    if (!slot) {
+      slot = { load: null };
+      set.overviews.set(period, slot);
+    }
+    return memoise(slot, () => reader().getJson(name));
   }
 
   // The product search of the add box: the NVD product names of products.txt,

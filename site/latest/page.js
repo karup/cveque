@@ -1120,13 +1120,13 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
     // a short name that stands for more than one package gets its group in
     // front, so the two are told apart in the column
     const shorts = new Map();
-    for (const t of split.shown) {
+    for (const t of split.libs) {
       for (const p of t.packages || []) {
         const key = String(p.name || '').replace(/^.*:/, '');
         shorts.set(key, (shorts.get(key) || 0) + 1);
       }
     }
-    for (const t of split.shown) {
+    for (const t of split.libs) {
       const model = modelOf(t);
       const fi = document.createElement('div');
       fi.className = 'lt-fi';

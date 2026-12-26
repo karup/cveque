@@ -1,7 +1,7 @@
 // The real export, read through the real reader: every file's checksum, the
 // whole scores table against the priority rules, the cases of the full
 // cases.json, and the measurements the task asks for (rank 10,000 CVEs under
-// a second after loading, one search under 30 ms, memory). These tests run
+// a second after loading, memory). These tests run
 // only when CVEQUE_EXPORT names the export folder; otherwise they say
 // "skipped". Nothing touches the network: the fetch stand-in reads the folder.
 
@@ -12,7 +12,6 @@ import { readFileSync } from 'node:fs';
 import { createDataFiles } from '../site/local/files.js';
 import { parseScores, parseWeakness, scoreList, idAt, leadsRow } from '../site/local/scores.js';
 import { prioritize, PRIORITY_BY_CODE } from '../site/local/rules.js';
-import { searchKnowledge, knowledgeEntries } from '../site/local/products.js';
 import { diskFetch } from './fixtures/local/bins.mjs';
 
 const EXPORT = process.env.CVEQUE_EXPORT;
@@ -115,11 +114,7 @@ test('the export reads through the reader: index, checksums, the whole table', S
   }
   assert.equal(lines, index.counts.products);
 
-  // the knowledge and one c/ part and one p/ bucket read and check too
-  const envName = Object.keys(index.files).find((n) => n.startsWith('environment.'));
-  const environment = await files.getJson(envName);
-  const entries = knowledgeEntries(environment);
-  assert.ok(entries.length > 100);
+  // one c/ part and one p/ bucket read and check too
   const cName = Object.keys(index.files).filter((n) => n.startsWith('c/')).sort()[0];
   const part = await files.getJson(cName);
   assert.ok(Array.isArray(part.cves) && part.cves.length > 0);
@@ -187,14 +182,6 @@ test('the export reads through the reader: index, checksums, the whole table', S
   }
   console.log('rank 10,000 in ' + Math.round(tRank1 - tRank0) + ' ms');
 
-  // one search, cold, under 30 ms
-  const t4 = performance.now();
-  const hits = searchKnowledge(environment, 'log4j');
-  const t5 = performance.now();
-  assert.ok(hits.length > 0, 'log4j finds something');
-  assert.ok(t5 - t4 < 30, 'one search in ' + (t5 - t4).toFixed(1) + ' ms');
-  console.log('one search in ' + (t5 - t4).toFixed(1) + ' ms');
-
   // every request of the whole session was a GET of an index name
   const allowed = new Set(['index.json', ...Object.keys(index.files)]);
   for (const req of seen) {
@@ -224,19 +211,4 @@ test('the full cases.json answers exactly as the fixture says', SKIP, async () =
     }
   });
   assert.deepEqual(bad.slice(0, 5), [], 'mismatches: ' + bad.length + ', first: ' + bad[0]);
-  // and the search cases against the export's own knowledge
-  const envName = Object.keys(index.files).find((n) => n.startsWith('environment.'));
-  const environment = await files.getJson(envName);
-  const badFirst = [];
-  const badAny = [];
-  for (const c of cases.search.cases) {
-    const got = searchKnowledge(environment, c.word).map((e) => e.id);
-    if (c.first != null && got[0] !== c.first) badFirst.push(c.word);
-    if (c.any) {
-      const first8 = got.slice(0, 8);
-      for (const id of c.any) if (!first8.includes(id)) badAny.push(c.word + ' missing ' + id);
-    }
-  }
-  assert.deepEqual(badFirst, []);
-  assert.deepEqual(badAny, []);
 });

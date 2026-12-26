@@ -6,14 +6,13 @@
 
 import { el, plural } from './dom.js';
 import { INTERNET, connect, disconnect, putInFront, addSystem, removeSystem, setVersion, changeKind, setProducts } from '../env/graph.js';
+import { kindName } from '../env/knowledge.js';
 import { createCombobox } from './combobox.js';
 import { whatWouldHelp } from '../env/brain.js';
 
-// The plain name of a kind, for sentences.
-export function kindName(knowledge, kind) {
-  const entry = knowledge && knowledge.get(kind);
-  return entry && entry.name ? entry.name : kind;
-}
+// The plain name of a kind, for sentences: the one of env/knowledge.js, kept
+// here for the list and the card that take their helpers from this file.
+export { kindName };
 
 // How the system is reached, in words; empty when the knowledge is not there.
 export function reachText(reach, byId) {

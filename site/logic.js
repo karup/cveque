@@ -547,6 +547,14 @@ export function sentenceCase(value) {
   return lower.charAt(0).toUpperCase() + lower.slice(1);
 }
 
+// The first letter of a sentence capitalised, the rest as typed, so a row or
+// a reason reads as a sentence wherever it opens one. sentenceCase lower-cases
+// the rest, for the words the data carries.
+export function capFirst(text) {
+  const s = String(text ?? '');
+  return s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
+}
+
 /**
  * What the vendor column shows: vendor and product from their own fields,
  * vendor in plain ink and product greyed. A row whose name is only the two

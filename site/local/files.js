@@ -5,7 +5,7 @@
 // product, a version or a count (one test watches every request). A file with
 // a wrong checksum or a wrong size is never used.
 
-import { LocalError, ERROR_CODES } from './errors.js';
+import { ERROR_CODES, fail, checkNotAborted } from './errors.js';
 
 // A name in index.json is a plain relative file name: letters, digits, dot,
 // underscore, slash and dash, starting with a letter or digit. Nothing else:
@@ -17,20 +17,6 @@ const SHA256_RE = /^[0-9a-f]{64}$/;
 // scores.bin at under 7 MB; the cap is a guard against a wrong or hostile
 // index, not a format limit.
 const MAX_FILE_BYTES = 64 * 1024 * 1024;
-
-function fail(code, message) {
-  throw new LocalError(code, message);
-}
-
-function aborted() {
-  const err = new Error('The operation was aborted.');
-  err.name = 'AbortError';
-  return err;
-}
-
-function checkNotAborted(signal) {
-  if (signal && signal.aborted) throw aborted();
-}
 
 function checkName(name) {
   if (typeof name !== 'string' || !NAME_RE.test(name) || name.includes('..')) {
@@ -276,7 +262,7 @@ export function createDataFiles({
     // is still read a chunk at a time and stopped the moment it passes the cap,
     // so a wrong or hostile answer can never fill the page's memory.
     const declared = Number(res.headers && res.headers.get ? res.headers.get('content-length') : null);
-    if (Number.isFinite(declared) && declared > MAX_FILE_BYTES) {
+    if (Number.isFinite(declared) && declared > maxFileBytes) {
       fail(ERROR_CODES.VALIDATION, 'A data file is larger than the page allows.');
     }
     // The size the index names, when the index holds this name: the pieces of

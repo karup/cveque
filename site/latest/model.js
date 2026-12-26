@@ -4,7 +4,12 @@
 // model.test.js); site/latest/page.js only puts the results on the page.
 // Priority always comes from the answer; nothing here invents one.
 
-import { fmtInt } from '../logic.js';
+import { fmtInt, capFirst } from '../logic.js';
+import { fmtDay } from '../env-page/dom.js';
+
+// The one short day formatter of the page (env-page/dom.js), re-exported for
+// the row words and their tests.
+export { fmtDay };
 
 export const PERIODS = ['week', 'month', 'year'];
 export const PERIOD_WORDS = {
@@ -157,19 +162,13 @@ export function pct(value) {
   return Math.round(e * 100) + '%';
 }
 
-// The date of a KEV listing, as a person would read it.
-export function fmtDay(iso) {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return String(iso);
-  return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(date);
-}
-
-// The day as above, with the year added when it is not the data's year, so
-// "since 22 Dec 2025" is told apart from "since 22 Dec".
+// The day as the page reads it (the one fmtDay, env-page/dom.js), with the
+// year added when it is not the data's year, so "since 22 Dec 2025" is told
+// apart from "since 22 Dec".
 export function fmtDayYear(iso, year) {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return String(iso);
-  const base = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(date);
+  const base = fmtDay(iso);
   if (Number.isFinite(year) && date.getUTCFullYear() !== year) return base + ' ' + date.getUTCFullYear();
   return base;
 }
@@ -190,13 +189,6 @@ function whyText(t) {
   // the chance opens its own sentence, so a word like "over" stands capital
   const chance = capFirst(pct(t.epss)) + ' chance of attacks in the next 30 days, severity ' + severity + '.';
   return seen + ' ' + chance;
-}
-
-// The first letter of a sentence capitalised, so a chance like "over 99%"
-// reads as a sentence when it opens one.
-function capFirst(text) {
-  const s = String(text ?? '');
-  return s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
 }
 
 // A description of the data can be cut in the middle of a word, without an
@@ -300,11 +292,6 @@ export function legendEntries(counts, unscored) {
   return out;
 }
 
-export function shownRows(rows, shown) {
-  const n = Math.max(0, Number(shown) || 0);
-  return rows.slice(0, n);
-}
-
 // The quiet line of the list when it holds nothing: a filter that found
 // nothing says what it looked for, so nothing disappears silently.
 export function emptyText(query) {
@@ -333,25 +320,12 @@ export function pictureRows(layout, rows) {
   return (rows || []).filter((t) => held.has(t));
 }
 
-// What a layout does not show: the rows no place holds, the ones with no
-// kind (or no way) included. The count now lives at the "Show all" button of
-// the list; the function stays for the tests and the old sentences.
-export function unseenCount(layout, rows) {
-  const shown = new Set();
-  for (const line of (layout && layout.rows) || []) {
-    for (const place of line) {
-      for (const t of placeItems(layout, rows, place)) shown.add(t);
-    }
-  }
-  return (rows || []).length - shown.size;
-}
-
 // The libraries the Dependencies view shows: all of them, each with up to
 // two of its packages in the middle column. The list beside the flow holds
 // exactly these rows.
 export function depsSplit(rows) {
   const libs = (rows || []).filter((t) => typeof t.kind === 'string' && t.kind.startsWith('lib-'));
-  return { libs, shown: libs, hidden: 0 };
+  return { libs };
 }
 
 // The name of a package in the flow: the short name, or the whole name with

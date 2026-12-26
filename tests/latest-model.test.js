@@ -12,10 +12,8 @@ import {
   parseHash,
   pct,
   rowModel,
-  shownRows,
   placeItems,
   pictureRows,
-  unseenCount,
   depsSplit,
   pkgLabel,
   tabName,
@@ -77,7 +75,7 @@ test('the hash carries the view and the period, and falls back quietly', () => {
   assert.equal(PERIODS.length, 3);
 });
 
-test('a place holds its accepts, and what is not shown is counted', () => {
+test('a place holds its accepts, and the picture holds what they hold', () => {
   const layout = { id: 'saas', by: 'kind', rows: [[{ name: 'Firewall and VPN', accepts: ['edge'], size: 2 }]] };
   const rows = [
     { cve: 'a', kind: 'edge', kev_added: '2026-12-16' },
@@ -86,7 +84,7 @@ test('a place holds its accepts, and what is not shown is counted', () => {
     { cve: 'd', kind: null, kev_added: null },
   ];
   assert.deepEqual(placeItems(layout, rows, layout.rows[0][0]).map((t) => t.cve), ['a', 'b']);
-  assert.equal(unseenCount(layout, rows), 2, 'the web and the no-kind are counted');
+  assert.equal(pictureRows(layout, rows).length, 2, 'the web and the no-kind are not held');
   const way = { id: 'way', by: 'way', rows: [[{ name: 'Straight in', accepts: ['direct'] }]] };
   const ways = [
     { cve: 'x', way: 'direct' },
@@ -103,9 +101,7 @@ test('the dependencies view shows every library, and the list follows it', () =>
   rows.push({ cve: 'N', kind: 'web', packages: [] });
   rows.push({ cve: 'Q', kind: 'lib-log', packages: [] });
   const split = depsSplit(rows);
-  assert.equal(split.libs.length, 14);
-  assert.equal(split.shown.length, 14, 'the picture shows every library');
-  assert.equal(split.hidden, 0);
+  assert.equal(split.libs.length, 14, 'the picture shows every library');
 });
 
 test('the line under the headline names the period and the order', () => {
@@ -283,18 +279,4 @@ test('a logo is matched by product name or CPE name, and only with a logo', () =
   assert.equal(logoForName(products, 'made up'), null, 'a product without a logo has no icon');
   assert.equal(logoForName(products, 'not there'), null);
   assert.equal(logoForName(null, 'nginx'), null);
-});
-
-test('a thousand CVEs slice to eight and show all, in order', () => {
-  const many = [];
-  for (let i = 0; i < 1000; i++) {
-    many.push(row({ cve: 'CVE-2024-' + String(i).padStart(6, '0'), name: 'Product ' + i, epss: (1000 - i) / 2000 }));
-  }
-  const models = many.map(rowModel);
-  assert.equal(models.length, 1000);
-  assert.equal(shownRows(models, 8).length, 8);
-  assert.equal(shownRows(models, 8)[0].cve, 'CVE-2024-000000');
-  assert.equal(shownRows(models, 1e6).length, 1000);
-  assert.equal(shownRows(models, 0).length, 0);
-  assert.equal(shownRows(models, -3).length, 0);
 });

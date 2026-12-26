@@ -57,3 +57,20 @@ export const ERROR_CODES = Object.freeze({
 export function isLocalError(err) {
   return err instanceof LocalError && Object.values(ERROR_CODES).includes(err.code);
 }
+
+/** Throw a LocalError with the code and the plain sentence. */
+export function fail(code, message) {
+  throw new LocalError(code, message);
+}
+
+/** The error an aborted ask carries, under the name the DOM gives it. */
+export function abortError() {
+  const err = new Error('The operation was aborted.');
+  err.name = 'AbortError';
+  return err;
+}
+
+/** Throw the abort error when the signal is already aborted. */
+export function checkNotAborted(signal) {
+  if (signal && signal.aborted) throw abortError();
+}

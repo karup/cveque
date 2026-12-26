@@ -12,6 +12,13 @@ const VALUE_INDEX = { low: 0, medium: 1, high: 2, 'very high': 3 };
 // A kind the page does not know is judged as an ordinary system.
 const UNKNOWN_IMPACT = 1;
 
+// The plain name of a kind, for sentences: the name the knowledge gives it,
+// or the kind itself when it names none. The detail of env-page reads it too.
+export function kindName(knowledge, kind) {
+  const entry = knowledge && knowledge.get(kind);
+  return entry && entry.name ? entry.name : kind;
+}
+
 // The traits of the entities file, in the order the page uses them.
 const TRAITS = [
   ['in_front', 'inFront'],

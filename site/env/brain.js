@@ -23,7 +23,7 @@ import {
   putInFront,
   removeSystem,
 } from './graph.js';
-import { leadsP2 } from '../logic.js';
+import { leadsP2, capFirst } from '../logic.js';
 
 // A kind the page does not know is judged as an ordinary system.
 const UNKNOWN_IMPACT = 1;
@@ -32,7 +32,9 @@ const UNKNOWN_IMPACT = 1;
 // then severity and likelihood from the lookup. Unscored is last.
 const PRIORITY_RANK = { 'P1+': 0, P1: 1, P2: 2, P3: 3, P4: 4, Unscored: 5 };
 
-function prioRank(value) {
+// The priority as a number to compare, most urgent first. The store reads it
+// too (store.js imports it from here).
+export function prioRank(value) {
   const rank = PRIORITY_RANK[value];
   return rank === undefined ? 5 : rank;
 }
@@ -187,23 +189,30 @@ export function whatWouldHelp(drawing, id, findings, knowledge) {
       }
     });
     if (!later && !moved && !lowered) continue;
-    // the most common drop, so the sentence says "from P1 to P2"
-    let lowFrom = null;
-    let lowTo = null;
-    let best = 0;
-    for (const [k, n] of drops) {
-      if (n > best) {
-        best = n;
-        const pair = k.split('>');
-        lowFrom = pair[0];
-        lowTo = pair[1];
-      }
-    }
+    const { lowFrom, lowTo } = mostCommonDrop(drops);
     out.push({ kind, later, moved, lowered, lowFrom, lowTo });
   }
   return out
     .sort((a, b) => b.lowered - a.lowered || b.later - a.later || b.moved - a.moved)
     .slice(0, 2);
+}
+
+// The most common priority drop of a "from>to" -> count map, so a sentence
+// can say "from P1 to P2": {lowFrom, lowTo}, both null when nothing dropped.
+// The store's effect reads it too (store.js imports it from here).
+export function mostCommonDrop(drops) {
+  let lowFrom = null;
+  let lowTo = null;
+  let best = 0;
+  for (const [k, n] of drops) {
+    if (n > best) {
+      best = n;
+      const pair = k.split('>');
+      lowFrom = pair[0];
+      lowTo = pair[1];
+    }
+  }
+  return { lowFrom, lowTo };
 }
 
 // The guards to try, taken from the data, not a fixed list: every role (not
@@ -223,8 +232,9 @@ function helpKinds(system, flags, knowledge) {
 }
 
 // A deadline as a number to compare: null ("at the next upgrade") is the
-// longest of all, so it sorts after every fixed number of days.
-function dayRank(days) {
+// longest of all, so it sorts after every fixed number of days. The store
+// reads it too (store.js imports it from here).
+export function dayRank(days) {
   return days === null || days === undefined ? Infinity : days;
 }
 
@@ -697,12 +707,6 @@ function reasonsOf(finding, facts, exp, held, own, base, priority) {
 // "Firewall" as "firewall", to fit a sentence that starts with "the".
 function lowerFirst(name) {
   return name.charAt(0).toLowerCase() + name.slice(1);
-}
-
-// The first letter of a sentence, so a reason can follow "was P1. ".
-function capFirst(text) {
-  const s = String(text ?? '');
-  return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
 function nameOf(system) {

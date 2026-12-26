@@ -3,10 +3,9 @@
 // part; opening one CVE loads its part. The part names carry their hash and
 // come from index.json, so nothing is hard-coded.
 
-import { LocalError, ERROR_CODES } from './errors.js';
-import { prioritize, severityOf } from './rules.js';
-
-const CVE_ID_RE = /^CVE-\d{4}-\d{4,19}$/;
+import { ERROR_CODES, fail } from './errors.js';
+import { prioritize, severityOf, limitsOf } from './rules.js';
+import { CVE_ID_RE, factsOf } from './scores.js';
 
 // The export writes about 1,000 CVEs per c/ part; the real set uses exactly
 // 1000 (the last part is short). The candidate part is guessed from the row
@@ -20,10 +19,6 @@ const PART_SIZE = 1000;
  * field of the answer no file holds is modified, so it is null.
  */
 export const MISSING_IN_DETAILS = Object.freeze(['modified']);
-
-function fail(code, message) {
-  throw new LocalError(code, message);
-}
 
 function partNumber(name) {
   const m = name.match(/^c\/(\d+)\./);
@@ -114,20 +109,7 @@ export async function getDetails(dataFiles, index, table, cve, options = {}) {
   if (found === null) return null;
   const entry = found.entry;
 
-  let limits = { cvss_threshold: 6.0, epss_threshold: 0.2 };
-  if (thresholds) {
-    const cvss = thresholds.cvss_threshold;
-    const epss = thresholds.epss_threshold;
-    if (
-      typeof cvss !== 'number' ||
-      !Number.isFinite(cvss) ||
-      typeof epss !== 'number' ||
-      !Number.isFinite(epss)
-    ) {
-      fail(ERROR_CODES.VALIDATION, 'The thresholds are wrong.');
-    }
-    limits = { cvss_threshold: cvss, epss_threshold: epss };
-  }
+  const limits = limitsOf(thresholds, { cvss_threshold: 6.0, epss_threshold: 0.2 });
   const named = prioritize(
     row.kev,
     false,
@@ -160,22 +142,7 @@ export async function getDetails(dataFiles, index, table, cve, options = {}) {
     modified: null, // the files do not hold it
   };
   if (facts) {
-    const estimated = [];
-    if (row.estimatedAutomatable) estimated.push('automatable');
-    if (row.estimatedImpact) estimated.push('impact');
-    const cwe = weakness && Number.isInteger(row.index) ? weakness[row.index] : 0;
-    detail.facts = row.rejected
-      ? null
-      : {
-          kev: row.kev,
-          automatable: row.automatable,
-          impact: row.impactTotal ? 'total' : 'partial',
-          estimated,
-          network: row.network,
-          weakness: cwe ? 'CWE-' + cwe : null,
-          // the last key, as in scores.js (task 69): true or null, never false
-          exploit: row.exploit ? true : null,
-        };
+    detail.facts = row.rejected ? null : factsOf(row, weakness);
   }
   return detail;
 }

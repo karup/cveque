@@ -4,6 +4,7 @@
 // never a stack.
 
 import { INTERNET, addSystem, connect, emptyDrawing } from './graph.js';
+import { kindName } from './knowledge.js';
 
 // The limits of a saved file, as the task sets them.
 export const MAX_FILE_LENGTH = 1024 * 1024; // 1 MiB of text
@@ -40,7 +41,7 @@ export function readCompose(text, knowledge) {
     return { drawing: emptyDrawing(), notes };
   }
   if (services.length > MAX_SYSTEMS) throw new Error('That file has too many systems');
-  let drawing = addSystem(emptyDrawing(), INTERNET, { name: nameOf(knowledge, INTERNET) });
+  let drawing = addSystem(emptyDrawing(), INTERNET, { name: kindName(knowledge, INTERNET) });
   const netId = drawing.systems[0].id;
   const made = new Map(); // service name -> {id, kind}
   let connections = 0;
@@ -66,7 +67,7 @@ export function readCompose(text, knowledge) {
     const { product } = knowledge.kindOfImage(image);
     const kind = product || 'box';
     const added = addSystem(drawing, kind, {
-      name: product ? nameOf(knowledge, kind) : cutName(service.name),
+      name: product ? kindName(knowledge, kind) : cutName(service.name),
       version: versionOf(image),
     });
     drawing = added;
@@ -85,7 +86,7 @@ export function readCompose(text, knowledge) {
     const key = `${distribution} ${distributionVersion || ''}`;
     if (!distributions.has(key)) {
       const added = addSystem(drawing, distribution, {
-        name: nameOf(knowledge, distribution),
+        name: kindName(knowledge, distribution),
         version: distributionVersion,
       });
       drawing = added;
@@ -340,11 +341,6 @@ function seqOf(systems) {
     if (match) seq = Math.max(seq, Number(match[1]));
   }
   return seq;
-}
-
-function nameOf(knowledge, kind) {
-  const entry = knowledge.get(kind);
-  return entry && entry.name ? entry.name : kind;
 }
 
 // The tag of an image is its version; a digest names the build, not a

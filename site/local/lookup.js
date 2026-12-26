@@ -16,7 +16,7 @@
 // length); when the cap passes, the least recently used product file is
 // dropped. The default cap is 64 MB.
 
-import { LocalError, ERROR_CODES } from './errors.js';
+import { ERROR_CODES, fail, checkNotAborted } from './errors.js';
 import {
   normalizeVersion,
   answerVersion,
@@ -26,8 +26,8 @@ import {
   fixedInLine,
 } from './versions.js';
 import { repairFromRows, namedVersionTexts } from './repairs.js';
-import { scoreList } from './scores.js';
-import { prioritize } from './rules.js';
+import { scoreList, metaOf, CVE_ID_RE } from './scores.js';
+import { prioritize, limitsOf } from './rules.js';
 
 // The bounds of one request. The description bounds the work: at most 30,000
 // named CVEs and 2,000,000 judged rows. docs/api-contract.md names the request shape:
@@ -42,19 +42,6 @@ const MAX_JUDGED_ROWS = 2000000;
 // largest bucket file today is the linux kernel one at 24 MB; 64 MB keeps
 // several of them and bounds the page.
 const MAX_CACHE_BYTES = 64 * 1024 * 1024;
-
-// The CVE id shape, the same one scores.js reads out of text.
-const CVE_ID_RE = /^CVE-\d{4}-\d{4,19}$/;
-
-function fail(code, message) {
-  throw new LocalError(code, message);
-}
-
-function aborted() {
-  const err = new Error('The operation was aborted.');
-  err.name = 'AbortError';
-  return err;
-}
 
 /**
  * parseJoined(environment) reads the joined groups of the environment file
@@ -186,13 +173,14 @@ export function widenProducts(productIds, sameOf, membersOf, seeOf) {
 }
 
 // The update or near answer as the answer shows it: a copy with its version
-// cleaned of the CPE writing (versions.answerVersion), so the stored rows and
-// the repair counts are not touched (service.py, _advice_for_answer). None
-// stays none.
-function advice(plan) {
+// run through cleanVersion, so the stored rows and the repair counts are not
+// touched (service.py, _advice_for_answer). None stays none. The lookup
+// cleans the version with answerVersion; updateNearFromRows names no cleaner
+// and keeps the text the rows store, as the export cases show.
+function publicPartOf(plan, cleanVersion = (version) => version) {
   if (plan === null || plan === undefined) return null;
   return {
-    version: answerVersion(plan.version),
+    version: cleanVersion(plan.version),
     later_than: plan.later_than,
     repairs: plan.repairs,
     maybe: plan.maybe,
@@ -218,10 +206,6 @@ function addExacts(exacts, rows) {
 // kernel names hundreds of thousands of rows).
 function* rowsOfMap(rowsByCve) {
   for (const rows of rowsByCve.values()) yield* rows;
-}
-
-function checkNotAborted(signal) {
-  if (signal && signal.aborted) throw aborted();
 }
 
 async function sha1Prefix(text) {
@@ -459,19 +443,7 @@ export function createLookup(options = {}) {
       rowsByCve.get(row.cve).push(row);
     }
     const { update, near } = repairFromRows(rowsByCve, rowsByCve.size, version, null, null, null);
-    const publicPart = (plan) =>
-      plan === null
-        ? null
-        : {
-            version: plan.version,
-            later_than: plan.later_than,
-            repairs: plan.repairs,
-            maybe: plan.maybe,
-            of: plan.of,
-            own: plan.own,
-            own_urgent: plan.own_urgent,
-          };
-    return { update: publicPart(update), near: publicPart(near) };
+    return { update: publicPartOf(update), near: publicPartOf(near) };
   }
 
   async function lookup(systems, { facts = false, thresholds = null, signal = null } = {}) {
@@ -490,20 +462,7 @@ export function createLookup(options = {}) {
         epss_threshold: index.defaults.epss_threshold,
       };
     }
-    let limits = defaults;
-    if (thresholds) {
-      const cvss = thresholds.cvss_threshold;
-      const epss = thresholds.epss_threshold;
-      if (
-        typeof cvss !== 'number' ||
-        !Number.isFinite(cvss) ||
-        typeof epss !== 'number' ||
-        !Number.isFinite(epss)
-      ) {
-        fail(ERROR_CODES.VALIDATION, 'The thresholds are wrong.');
-      }
-      limits = { cvss_threshold: cvss, epss_threshold: epss };
-    }
+    const limits = limitsOf(thresholds, defaults);
 
     const answers = [];
     let judgedRowsTotal = 0;
@@ -783,8 +742,8 @@ export function createLookup(options = {}) {
         version_example: answerVersion(example),
         version_where: where,
         version_used: completed,
-        update: advice(update),
-        near: advice(nearAnswer),
+        update: publicPartOf(update, answerVersion),
+        near: publicPartOf(nearAnswer, answerVersion),
         affected: affectedList,
         maybe: maybeList,
       });
@@ -824,19 +783,10 @@ export function createLookup(options = {}) {
       results = scoreList(table, ranked, { names, kev, weakness, facts, thresholds: limits }).results;
     }
 
-    const meta = {
-      built_at: index && index.built_at != null ? index.built_at : null,
-      epss_date: index && index.epss_date != null ? index.epss_date : null,
-      cvss_threshold: limits.cvss_threshold,
-      epss_threshold: limits.epss_threshold,
-      cvss_version:
-        index && index.defaults && typeof index.defaults.cvss_version === 'number'
-          ? index.defaults.cvss_version
-          : 3,
-      // The count of CVEs with no product row needs every product file read;
-      // a page that needs it counts them (the description, "without_products").
-      without_products: null,
-    };
+    const meta = metaOf(index, limits);
+    // The count of CVEs with no product row needs every product file read;
+    // a page that needs it counts them (the description, "without_products").
+    meta.without_products = null;
     return { meta, systems: answers, results };
   }
 

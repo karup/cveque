@@ -8,10 +8,11 @@
 // here invents a rule; the cases and the recorded library answers are the
 // proof.
 
-import { LocalError, ERROR_CODES } from './errors.js';
+import { ERROR_CODES, fail } from './errors.js';
 import {
   prioritize,
   severityOf,
+  limitsOf,
   PRIORITY_BY_CODE,
   CODE_BY_PRIORITY,
   VERSION_BY_CODE,
@@ -42,11 +43,8 @@ export const FLAGS = Object.freeze({
 });
 
 // The id the contract accepts, the same shape site/logic.js reads out of text.
-const CVE_ID_RE = /^CVE-\d{4}-\d{4,19}$/;
-
-function fail(code, message) {
-  throw new LocalError(code, message);
-}
+// The one definition: lookup.js and details.js import it from here.
+export const CVE_ID_RE = /^CVE-\d{4}-\d{4,19}$/;
 
 function badFile(message) {
   fail(ERROR_CODES.VALIDATION, message);
@@ -432,7 +430,9 @@ export function normalizeIds(ids) {
 /** The default thresholds: the files always hold them, whatever the settings. */
 const DEFAULT_THRESHOLDS = Object.freeze({ cvss_threshold: 6.0, epss_threshold: 0.2 });
 
-const EMPTY_SUMMARY = Object.freeze({
+// The summary a score answer starts from; the one shape scoreList answers
+// with, and site/local.js merges its chunks into.
+export const EMPTY_SUMMARY = Object.freeze({
   submitted: 0,
   'P1+': 0,
   P1: 0,
@@ -448,8 +448,9 @@ const EMPTY_SUMMARY = Object.freeze({
  * the weakness file was not read or the CVE names none. The last key, exploit
  * (task 69), is true when the public-exploit bit stands and null when it does
  * not: never false, and never a rule. estimated never names it.
+ * The detail of one CVE reads the same shape from here (details.js).
  */
-function factsOf(row, weakness) {
+export function factsOf(row, weakness) {
   const estimated = [];
   if (row.estimatedAutomatable) estimated.push('automatable');
   if (row.estimatedImpact) estimated.push('impact');
@@ -526,6 +527,24 @@ function unknownResult(id, facts) {
 }
 
 /**
+ * The answer meta of one list or lookup: what the index says of the build and
+ * the EPSS date, the thresholds the answer worked with, and the CVSS version
+ * the files hold (3 when the index does not say).
+ */
+export function metaOf(index, limits) {
+  return {
+    built_at: index && index.built_at != null ? index.built_at : null,
+    epss_date: index && index.epss_date != null ? index.epss_date : null,
+    cvss_threshold: limits.cvss_threshold,
+    epss_threshold: limits.epss_threshold,
+    cvss_version:
+      index && index.defaults && typeof index.defaults.cvss_version === 'number'
+        ? index.defaults.cvss_version
+        : 3,
+  };
+}
+
+/**
  * scoreList(table, ids, options) answers for every CVE that was asked for, in
  * the exact form of POST /score: {meta, summary, invalid, results}.
  *
@@ -564,30 +583,8 @@ export function scoreList(table, ids, options = {}) {
       fail(ERROR_CODES.TOO_MANY_CVES, 'That is more CVEs than one answer may name.');
     }
   }
-  let limits = DEFAULT_THRESHOLDS;
-  if (thresholds) {
-    const cvss = thresholds.cvss_threshold;
-    const epss = thresholds.epss_threshold;
-    if (
-      typeof cvss !== 'number' ||
-      !Number.isFinite(cvss) ||
-      typeof epss !== 'number' ||
-      !Number.isFinite(epss)
-    ) {
-      badFile('The thresholds are wrong.');
-    }
-    limits = { cvss_threshold: cvss, epss_threshold: epss };
-  }
-  const meta = {
-    built_at: index && index.built_at != null ? index.built_at : null,
-    epss_date: index && index.epss_date != null ? index.epss_date : null,
-    cvss_threshold: limits.cvss_threshold,
-    epss_threshold: limits.epss_threshold,
-    cvss_version:
-      index && index.defaults && typeof index.defaults.cvss_version === 'number'
-        ? index.defaults.cvss_version
-        : 3,
-  };
+  const limits = limitsOf(thresholds, DEFAULT_THRESHOLDS);
+  const meta = metaOf(index, limits);
   const results = [];
   const summary = { ...EMPTY_SUMMARY };
   const context = { names, kev, weakness, facts, limits };
