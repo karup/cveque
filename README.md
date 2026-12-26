@@ -215,7 +215,20 @@ releases). Older browsers still get the page and the table.
 
 ## Licence and credit
 
-BSD 3-Clause, see `LICENSE`. Built on CVE_Prioritizer by Mario Rojas Chinchilla
+Copyright (C) 2026 CVEQue contributors. CVEQue is free software under the GNU
+Affero General Public License, version 3 or later (`AGPL-3.0-or-later`), see
+`LICENSE`. You may use, change and share it, at work too. Who passes on a
+changed copy, or lets others use one over a network, must offer them its source
+under the same license; the footer of the page has a link for that, so point it
+at your copy. Copies that were published under BSD 3-Clause before this
+change stay under it.
+
+**No AI training.** We do not want this code used to train AI models. Using AI
+tools with it is welcome: they may read, run, explain and change it. The full
+notice is in `NOTICE`, and every copy and every changed version must keep it
+(section 7(b) of the AGPL).
+
+Built on CVE_Prioritizer by Mario Rojas Chinchilla
 (BSD 3-Clause): <https://github.com/TURROKS/CVE_Prioritizer>. CVE is a
 trademark of The MITRE Corporation. CVEQue is not affiliated with MITRE or the
 CVE Program. The page font is Hanken Grotesk, licensed under the SIL Open Font

@@ -63,7 +63,8 @@ Reports, screenshots and examples must not hold a real company's CVE list or
 its systems. Use the sample data of the repo or made-up names.
 
 By sending a pull request you agree that your contribution is licensed under
-the BSD 3-Clause License, see `LICENSE`.
+the license of this repo, `AGPL-3.0-or-later`, see `LICENSE`. You keep the
+copyright of what you wrote.
 
 ## Security problems
 
