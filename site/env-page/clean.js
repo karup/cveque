@@ -4,11 +4,20 @@
 // version is understood, and nothing is affected and nothing is left to check
 // by hand. A system without a version, without products, or with any affected
 // or check-by-hand CVE gets no tick, only its rings and numbers.
+//
+// A repo system gets the tick only by the rule of isClean in
+// site/repos/results.js, read on the fields of the drawing: the check was
+// read in full (status "ok"), every package has a version, no note, no flaw
+// of any kind, with or without a CVE number. An unchecked or partial repo is
+// never clean anywhere.
 
 // True when this system earns the tick. `info` is the store's systemInfo entry
-// (state, version_form, products), `counts` the countsOf result (total, unsure).
+// (state, version_form, products; for a repo system repo, status, reason,
+// noVersion, without, harmful, more, notes), `counts` the countsOf result (total, unsure).
 export function isClean(info, counts) {
   if (!info || !counts) return false;
+  // a repo system: the rule of the repo check, then the same counts rule
+  if (info.repo) return repoIsClean(info, counts);
   // the products were looked up and answered
   if (info.state !== 'ok') return false;
   // there are products to look up
@@ -16,9 +25,27 @@ export function isClean(info, counts) {
   // the version is understood: present and not the form the data does not know
   if (!info.version) return false;
   if (info.version_form === 'unknown') return false;
-  // nothing affected and nothing to check by hand. The total is the count of
-  // every affected CVE; when a caller gives no total, it is worked out from the
-  // priority counts, so the tick is never wrong on an old-shaped counts.
+  return noFlaws(counts);
+}
+
+// The rule of isClean in site/repos/results.js on the drawing's own fields:
+// read in full, a version for every package, no note, no flaw of any kind.
+// The counts rule is the same as for every system.
+function repoIsClean(info, counts) {
+  if (info.state !== 'ok') return false;
+  if (info.status !== 'ok') return false; // partial, not-found, limit, failed …
+  if ((info.noVersion || 0) > 0) return false;
+  if ((info.without || 0) > 0) return false;
+  if ((info.harmful || 0) > 0) return false;
+  if ((info.more || 0) > 0) return false;
+  if ((info.notes || []).length > 0) return false;
+  return noFlaws(counts);
+}
+
+// Nothing affected and nothing to check by hand. The total is the count of
+// every affected CVE; when a caller gives no total, it is worked out from the
+// priority counts, so the tick is never wrong on an old-shaped counts.
+function noFlaws(counts) {
   const total =
     typeof counts.total === 'number'
       ? counts.total
@@ -38,6 +65,9 @@ export const CLEAN_TEXT = 'No known CVE';
 export function tileStateText(info, counts) {
   const c = counts || {};
   if (!info) return 'being looked up';
+  // a repo system: its own words, and never the clean text unless the check
+  // was read in full and holds no flaw of any kind
+  if (info.repo) return repoTileText(info, c);
   const state = info.state;
   if (state === 'waiting') return 'being looked up';
   if (state === 'no_product') return 'choose the product';
@@ -57,8 +87,25 @@ export function tileStateText(info, counts) {
   return CLEAN_TEXT;
 }
 
+// The tile text of a repo system: the check, the score, the reason of an
+// unchecked repo, then the counts; a repo that was checked but is not read in
+// full and holds no flaw says that it could not be checked, never "no CVE".
+function repoTileText(info, c) {
+  const state = info.state;
+  if (state === 'checking') return 'being checked';
+  if (state === 'waiting') return 'being looked up';
+  if (state === 'unchecked') return info.reason || 'not checked yet';
+  if (isClean(info, c)) return CLEAN_TEXT;
+  const urgent = (c.p1plus || 0) + (c.p1 || 0);
+  if (urgent) return urgent + ' to fix first';
+  if (c.total) return c.total + ' to look at';
+  if (c.unsure) return c.unsure + ' to check by hand';
+  return 'could not be checked';
+}
+
 // True when the system has not been checked, so the tile shows the "?" sign:
-// no product, a product NVD does not know, a failed or waiting lookup.
+// no product, a product NVD does not know, a failed or waiting lookup, or a
+// repo whose check runs, failed or was never made.
 export function isUnknownState(info) {
   if (!info) return true;
   const state = info.state;
@@ -67,6 +114,8 @@ export function isUnknownState(info) {
     state === 'no_product' ||
     state === 'unknown_product' ||
     state === 'too_many' ||
-    state === 'failed'
+    state === 'failed' ||
+    state === 'checking' ||
+    state === 'unchecked'
   );
 }

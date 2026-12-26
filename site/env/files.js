@@ -3,11 +3,23 @@
 // compose; fromFile trusts nothing: every limit gives a short sentence and
 // never a stack.
 
-import { INTERNET, addSystem, connect, emptyDrawing } from './graph.js';
+import {
+  INTERNET,
+  addSystem,
+  connect,
+  emptyDrawing,
+  emptyRepo,
+  MAX_REPO_SYSTEMS,
+  MAX_REPO_CVES,
+  MAX_HARMFUL,
+  REPO_STATUSES,
+} from './graph.js';
 import { kindName } from './knowledge.js';
+import { readRepoLines, repoKey } from '../repos/address.js';
+import { CVE_ID_RE } from '../local/scores.js';
 
 // The limits of a saved file.
-export const MAX_FILE_LENGTH = 1024 * 1024; // 1 MiB of text
+export const MAX_FILE_LENGTH = 4 * 1024 * 1024; // 4 MiB of text: a drawing of repo systems can be large
 export const MAX_SYSTEMS = 200;
 export const MAX_CONNECTIONS = 2000;
 export const MAX_NAME = 80;
@@ -27,7 +39,7 @@ const MAX_FIELD = 64;
  * the tag goes underneath, depends_on and ports become connections, and the
  * tag becomes the version. Gives {drawing, notes}.
  *
- * The limits of fromFile are used here too: over 1 MiB of text or over 200
+ * The limits of fromFile are used here too: over 4 MiB of text or over 200
  * services is a short error, a long service name is cut to 80, and over
  * 2,000 connections is a note with the rest left out. No loop over the text
  * is quadratic.
@@ -126,17 +138,62 @@ export function toFile(drawing) {
   const file = {
     format: FORMAT,
     version: VERSION,
-    systems: drawing.systems.map((s) => ({
-      id: s.id,
-      kind: s.kind,
-      name: s.name,
-      version: s.version,
-      products: s.products === undefined ? null : s.products,
-      tags: s.tags && s.tags.length ? [...s.tags] : null,
-      uses: [...s.uses],
-    })),
+    systems: drawing.systems.map((s) => {
+      const row = {
+        id: s.id,
+        kind: s.kind,
+        name: s.name,
+        version: s.version,
+        products: s.products === undefined ? null : s.products,
+        tags: s.tags && s.tags.length ? [...s.tags] : null,
+        uses: [...s.uses],
+      };
+      // a system without a repo has no repo key, and writes as it always did
+      if (s.repo) row.repo = repoToFile(s.repo);
+      return row;
+    }),
   };
   return JSON.stringify(file, null, 2) + '\n';
+}
+
+// The repo of one row, every list copied, in the shape of emptyRepo.
+function repoToFile(repo) {
+  return {
+    owner: repo.owner,
+    name: repo.name,
+    ref: repo.ref === undefined ? null : repo.ref,
+    checked: repo.checked === undefined ? null : repo.checked,
+    status: repo.status === undefined ? null : repo.status,
+    notes: Array.isArray(repo.notes) ? repo.notes.slice() : [],
+    limitUntil: repo.limitUntil === undefined ? null : repo.limitUntil,
+    packages: repo.packages || 0,
+    noVersion: repo.noVersion || 0,
+    without: repo.without || 0,
+    harmful: Array.isArray(repo.harmful)
+      ? repo.harmful.map((h) => ({
+          name: h && h.name,
+          version: h && h.version === undefined ? null : h && h.version,
+        }))
+      : [],
+    step:
+      repo.step && typeof repo.step === 'object'
+        ? {
+            name: repo.step.name,
+            version: repo.step.version === undefined ? null : repo.step.version,
+            to: repo.step.to,
+            clears: repo.step.clears,
+          }
+        : null,
+    cves: Array.isArray(repo.cves)
+      ? repo.cves.map((r) => [
+          r[0],
+          r[1],
+          r[2] === undefined ? null : r[2],
+          r[3] === undefined ? null : r[3],
+        ])
+      : [],
+    more: repo.more || 0,
+  };
 }
 
 // The file name a drawing saves under, with the local day:
@@ -152,7 +209,9 @@ export function environmentFileName(date = new Date()) {
 /**
  * Read a saved drawing back. Nothing is trusted: the limits give a short
  * Error, unknown fields are ignored, unknown kinds are kept, and loops and
- * dangling connections are removed and mentioned in notes. Gives
+ * dangling connections are removed and mentioned in notes. A repo rides along
+ * with its address checked by the one reader of GitHub addresses; a check
+ * that looks odd leaves a note and the repo "not checked yet". Gives
  * {drawing, notes}. The sequence number of the drawing is not saved; it is
  * counted from the ids, so a drawing built with addSystem comes back whole.
  *
@@ -178,11 +237,23 @@ export function fromFile(text, knowledge = null) {
   if (!Array.isArray(rows)) throw new Error('That file has no systems');
   if (rows.length > MAX_SYSTEMS) throw new Error('That file has too many systems');
   const ids = new Set();
-  const systems = rows.map((row, at) => readSystem(row, at, ids));
+  const notes = [];
+  const systems = rows.map((row, at) => readSystem(row, at, ids, notes));
+  // The repo systems: at most MAX_REPO_SYSTEMS of them, and no two with the
+  // same repo (owner and name aside case, the ref as it was written).
+  const repoKeys = new Set();
+  let repoCount = 0;
+  for (const system of systems) {
+    if (!system.repo) continue;
+    repoCount += 1;
+    const key = repoKey(system.repo.owner, system.repo.name, system.repo.ref);
+    if (repoKeys.has(key)) throw new Error('Two systems in that file share a repo');
+    repoKeys.add(key);
+  }
+  if (repoCount > MAX_REPO_SYSTEMS) throw new Error('That file has too many repos');
   // The connection limit counts what the file holds, before the cleanup.
   const connections = systems.reduce((sum, s) => sum + s.uses.length, 0);
   if (connections > MAX_CONNECTIONS) throw new Error('That file has too many connections');
-  const notes = [];
   const kept = new Map(); // system id -> the connections kept so far
   for (const system of systems) {
     const uses = [];
@@ -221,7 +292,7 @@ export function fromFile(text, knowledge = null) {
 // as an id, as it always was.
 const SAFE_NAME_RE = /^[A-Za-z0-9_.:-]+$/;
 
-function readSystem(row, at, ids) {
+function readSystem(row, at, ids, notes) {
   if (!row || typeof row !== 'object' || Array.isArray(row)) {
     throw new Error(`System ${at + 1} in that file is not valid`);
   }
@@ -254,7 +325,7 @@ function readSystem(row, at, ids) {
   if (version !== null && version.length > MAX_FIELD) {
     throw new Error(`The version of ${row.id} is too long`);
   }
-  return {
+  const system = {
     id: row.id,
     kind: row.kind,
     name: row.name,
@@ -263,6 +334,142 @@ function readSystem(row, at, ids) {
     tags: readTags(row, row.id),
     uses: row.uses.filter((target) => typeof target === 'string'),
   };
+  // a row without a repo has no repo key, as before
+  if (row.repo !== undefined && row.repo !== null) {
+    system.repo = readRepo(row.repo, row.id, notes);
+  }
+  return system;
+}
+
+// The repo of one row. The address is trusted like nothing else: owner, name
+// and ref must give exactly that repo back through readRepoLines, the one
+// reader of GitHub addresses ("owner/name" or "owner/name@ref"). Everything
+// else about the check is read with the limits below; anything odd gives a
+// note and the repo stays "not checked yet", so a file from someone else
+// never breaks the page and never invents a CVE.
+const MAX_REPO_TEXT = 200; // texts at most 200 characters
+
+function readRepo(raw, id, notes) {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+    throw new Error(`The repo of ${id} is not valid`);
+  }
+  const owner = raw.owner;
+  const name = raw.name;
+  const ref = raw.ref === undefined ? null : raw.ref;
+  if (
+    typeof owner !== 'string' ||
+    !owner ||
+    typeof name !== 'string' ||
+    !name ||
+    (ref !== null && typeof ref !== 'string')
+  ) {
+    throw new Error(`The repo of ${id} has no valid address`);
+  }
+  const line = owner + '/' + name + (ref === null ? '' : '@' + ref);
+  const { repos } = readRepoLines(line);
+  const hit = repos.length === 1 ? repos[0] : null;
+  if (!hit || hit.owner !== owner || hit.name !== name || hit.ref !== ref) {
+    throw new Error(`The repo of ${id} has no valid address`);
+  }
+  const bad = () => {
+    notes.push(`The repo check of ${owner}/${name} is not valid: it stays not checked yet`);
+    return emptyRepo(owner, name, ref);
+  };
+  const repo = emptyRepo(owner, name, ref);
+  // status: one of the statuses of checkRepos, or nothing yet
+  if (raw.status !== undefined && raw.status !== null) {
+    if (typeof raw.status !== 'string' || !REPO_STATUSES.includes(raw.status)) return bad();
+    repo.status = raw.status;
+  }
+  // checked: an ISO time or nothing yet
+  if (raw.checked !== undefined && raw.checked !== null) {
+    if (typeof raw.checked !== 'string' || !Number.isFinite(Date.parse(raw.checked))) return bad();
+    repo.checked = raw.checked;
+  }
+  // notes: texts
+  if (raw.notes !== undefined && raw.notes !== null) {
+    if (!Array.isArray(raw.notes)) return bad();
+    const texts = [];
+    for (const note of raw.notes) {
+      if (typeof note !== 'string' || note.length > MAX_REPO_TEXT) return bad();
+      texts.push(note);
+    }
+    repo.notes = texts;
+  }
+  // limitUntil: an ISO time or none
+  if (raw.limitUntil !== undefined && raw.limitUntil !== null) {
+    if (typeof raw.limitUntil !== 'string' || !Number.isFinite(Date.parse(raw.limitUntil))) {
+      return bad();
+    }
+    repo.limitUntil = raw.limitUntil;
+  }
+  // packages, noVersion, without, more: whole numbers from 0
+  for (const key of ['packages', 'noVersion', 'without', 'more']) {
+    const value = raw[key];
+    if (value === undefined || value === null) continue;
+    if (!Number.isInteger(value) || value < 0) return bad();
+    repo[key] = value;
+  }
+  // harmful: at most MAX_HARMFUL packages of {name, version}
+  if (raw.harmful !== undefined && raw.harmful !== null) {
+    if (!Array.isArray(raw.harmful) || raw.harmful.length > MAX_HARMFUL) return bad();
+    const list = [];
+    for (const entry of raw.harmful) {
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return bad();
+      if (typeof entry.name !== 'string' || entry.name.length > MAX_REPO_TEXT) return bad();
+      const version = entry.version === undefined ? null : entry.version;
+      if (version !== null && (typeof version !== 'string' || version.length > MAX_REPO_TEXT)) {
+        return bad();
+      }
+      list.push({ name: entry.name, version });
+    }
+    repo.harmful = list;
+  }
+  // step: {name, version, to, clears} or nothing
+  if (raw.step !== undefined && raw.step !== null) {
+    const step = raw.step;
+    if (!step || typeof step !== 'object' || Array.isArray(step)) return bad();
+    if (typeof step.name !== 'string' || step.name.length > MAX_REPO_TEXT) return bad();
+    if (typeof step.to !== 'string' || step.to.length > MAX_REPO_TEXT) return bad();
+    const version = step.version === undefined ? null : step.version;
+    if (version !== null && (typeof version !== 'string' || version.length > MAX_REPO_TEXT)) {
+      return bad();
+    }
+    if (!Number.isInteger(step.clears) || step.clears < 0) return bad();
+    repo.step = { name: step.name, version, to: step.to, clears: step.clears };
+  }
+  // cves: rows [cve, package, version, fixed]; own flaws have package ''.
+  // Over the limit the rest is counted in "more", as in the drawing.
+  if (raw.cves !== undefined && raw.cves !== null) {
+    if (!Array.isArray(raw.cves)) return bad();
+    const rows = [];
+    for (const row of raw.cves) {
+      if (!Array.isArray(row) || row.length !== 4) return bad();
+      const [cve, pkg, version, fixed] = row;
+      if (typeof cve !== 'string' || !CVE_ID_RE.test(cve)) return bad();
+      // a package name is plain text, whatever it holds; the page never reads
+      // it as markup
+      if (typeof pkg !== 'string' || pkg.length > MAX_REPO_TEXT) return bad();
+      if (version !== null && version !== undefined && typeof version !== 'string') return bad();
+      if (version !== null && version !== undefined && version.length > MAX_REPO_TEXT) return bad();
+      if (fixed !== null && fixed !== undefined && typeof fixed !== 'string') return bad();
+      if (fixed !== null && fixed !== undefined && fixed.length > MAX_REPO_TEXT) return bad();
+      rows.push([cve, pkg, version === undefined ? null : version, fixed === undefined ? null : fixed]);
+    }
+    if (rows.length > MAX_REPO_CVES) {
+      repo.more = rows.length - MAX_REPO_CVES;
+      rows.length = MAX_REPO_CVES;
+      notes.push(`The repo check of ${owner}/${name} holds more CVE rows than the page reads`);
+    }
+    repo.cves = rows;
+  }
+  // a check has a status and a time; one without the other, or CVEs without a
+  // check, is no result to trust
+  if ((repo.status === null) !== (repo.checked === null)) return bad();
+  if (repo.status === null && (repo.cves.length || repo.without || repo.harmful.length || repo.more)) {
+    return bad();
+  }
+  return repo;
 }
 
 // The reader's own tags of one row: null when the file has none (older files

@@ -198,7 +198,9 @@ function parseLine(line) {
 }
 
 // The key of a repo: owner and name in lower case, the ref as it was written.
-function repoKey(owner, name, ref) {
+// The environment holds it beside every repo of a drawing (env/graph.js and
+// env/store.js read it from here), so the one definition stays here.
+export function repoKey(owner, name, ref) {
   const base = owner.toLowerCase() + '/' + name.toLowerCase();
   return ref === null ? base : base + '@' + ref;
 }

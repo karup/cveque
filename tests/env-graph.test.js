@@ -2,11 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   addSystem,
+  addRepoSystem,
   changeKind,
   connect,
   dependents,
   depths,
   disconnect,
+  emptyRepo,
   entry,
   emptyDrawing,
   hostOf,
@@ -18,9 +20,12 @@ import {
   rename,
   restoreSystem,
   setProducts,
+  setRepoCheck,
+  setRepoRef,
   setVersion,
   settle,
   usersOf,
+  MAX_REPO_SYSTEMS,
 } from '../site/env/graph.js';
 import { makeKnowledge } from '../site/env/knowledge.js';
 import {
@@ -469,4 +474,152 @@ test('restoreSystem: later changes stay, the version and the place come back', (
   assert.ok(back.systems.some((s) => s.name === 'New')); // the later add stays
   assert.equal(back.systems.find((s) => s.name === 'Renamed').id, gone.systems[2].id);
   assert.equal(usersOf(back, g.id).length, 1); // the link back
+});
+
+// --- the repo systems ------------------------------------------------------
+
+test('addRepoSystem adds a webapp system whose repo is not checked yet', () => {
+  const net = add(emptyDrawing(), 'internet');
+  const added = addRepoSystem(net.drawing, { owner: 'pallets', name: 'flask', ref: null });
+  assert.ok(added);
+  const system = added.systems[added.systems.length - 1];
+  assert.equal(system.id, 't2');
+  assert.equal(system.kind, 'webapp'); // the ordinary default kind
+  assert.equal(system.name, 'flask');
+  assert.equal(system.version, null);
+  assert.equal(system.products, null);
+  assert.deepEqual(system.uses, []);
+  assert.deepEqual(system.repo, {
+    owner: 'pallets',
+    name: 'flask',
+    ref: null,
+    checked: null,
+    status: null,
+    notes: [],
+    limitUntil: null,
+    packages: 0,
+    noVersion: 0,
+    without: 0,
+    harmful: [],
+    step: null,
+    cves: [],
+    more: 0,
+  });
+  // the internet has no repo key, as every system without one
+  assert.equal('repo' in net.drawing.systems[0], false);
+  // the drawing it got is not changed
+  assert.equal(net.drawing.systems.length, 1);
+});
+
+test('addRepoSystem refuses the same repo with the same ref', () => {
+  // the same repo with the same ref: null, owner and name aside case
+  const d = addRepoSystem(emptyDrawing(), { owner: 'x', name: 'y', ref: 'v1' });
+  assert.ok(d);
+  assert.equal(addRepoSystem(d, { owner: 'X', name: 'Y', ref: 'v1' }), null);
+  // the same repo with another ref is a different repo
+  assert.ok(addRepoSystem(d, { owner: 'x', name: 'y', ref: 'v2' }));
+  assert.ok(addRepoSystem(d, { owner: 'x', name: 'y', ref: null }));
+});
+
+test('addRepoSystem refuses the 31st', () => {
+  let d = emptyDrawing();
+  for (let i = 0; i < MAX_REPO_SYSTEMS; i += 1) {
+    const added = addRepoSystem(d, { owner: 'o' + i, name: 'repo', ref: null });
+    assert.ok(added, 'repo ' + i);
+    d = added;
+  }
+  // the 31st: null, and the drawing stands
+  assert.equal(addRepoSystem(d, { owner: 'one-too-many', name: 'repo', ref: null }), null);
+  assert.equal(d.systems.filter((s) => s.repo).length, MAX_REPO_SYSTEMS);
+});
+
+test('addRepoSystem refuses what is not an address', () => {
+  const d = emptyDrawing();
+  assert.equal(addRepoSystem(d, null), null);
+  assert.equal(addRepoSystem(d, {}), null);
+  assert.equal(addRepoSystem(d, { owner: 'o', name: null, ref: null }), null);
+  assert.equal(addRepoSystem(d, { owner: 'o', name: 'n', ref: 7 }), null);
+});
+
+test('setRepoRef empties the result of the old check', () => {
+  let d = addRepoSystem(emptyDrawing(), { owner: 'o', name: 'n', ref: null });
+  const id = d.systems[d.systems.length - 1].id;
+  const checked = {
+    ...emptyRepo('o', 'n', null),
+    checked: '2026-12-26T10:00:00.000Z',
+    status: 'ok',
+    notes: ['a note'],
+    packages: 3,
+    noVersion: 1,
+    without: 2,
+    harmful: [{ name: 'virus', version: '1.0.0' }],
+    step: { name: 'left-pad', version: '1.0.0', to: '2.0.0', clears: 3 },
+    cves: [['CVE-2021-44228', 'left-pad', '1.0.0', '2.0.0']],
+    more: 0,
+  };
+  d = setRepoCheck(d, id, checked);
+  const next = setRepoRef(d, id, 'v2');
+  const system = next.systems.find((s) => s.id === id);
+  assert.equal(system.repo.ref, 'v2');
+  // no CVE of the old version may stay
+  assert.deepEqual(system.repo.cves, []);
+  assert.equal(system.repo.checked, null);
+  assert.equal(system.repo.status, null);
+  assert.deepEqual(system.repo.notes, []);
+  assert.equal(system.repo.packages, 0);
+  assert.deepEqual(system.repo.harmful, []);
+  assert.equal(system.repo.step, null);
+  // the address stays, and the old drawing is not changed
+  assert.equal(system.repo.owner, 'o');
+  assert.equal(system.repo.name, 'n');
+  assert.equal(d.systems.find((s) => s.id === id).repo.cves.length, 1);
+  // the same ref changes nothing, so the result stays
+  assert.equal(setRepoRef(next, id, 'v2'), next);
+  // a ref that is not text or null is refused, as setVersion does
+  assert.throws(() => setRepoRef(next, id, 7), TypeError);
+  // a system without a repo is left as it is
+  const plain = addSystem(emptyDrawing(), 'nginx');
+  assert.equal(setRepoRef(plain, plain.systems[0].id, 'v1'), plain);
+});
+
+test('setRepoCheck puts a result in and copies its lists', () => {
+  let d = addRepoSystem(emptyDrawing(), { owner: 'o', name: 'n', ref: null });
+  const id = d.systems[d.systems.length - 1].id;
+  const check = {
+    ...emptyRepo('o', 'n', null),
+    checked: '2026-12-26T10:00:00.000Z',
+    status: 'ok',
+    notes: ['a note'],
+    cves: [['CVE-2021-44228', 'left-pad', '1.0.0', '2.0.0']],
+  };
+  const next = setRepoCheck(d, id, check);
+  const system = next.systems.find((s) => s.id === id);
+  assert.equal(system.repo.status, 'ok');
+  assert.deepEqual(system.repo.cves, check.cves);
+  // the lists are copies: changing the caller's array changes nothing there
+  check.cves.push(['CVE-2020-1', 'x', '1', null]);
+  check.notes.push('another');
+  assert.equal(system.repo.cves.length, 1);
+  assert.deepEqual(system.repo.notes, ['a note']);
+  // a system without a repo is left as it is
+  const plain = addSystem(emptyDrawing(), 'nginx');
+  assert.equal(setRepoCheck(plain, plain.systems[0].id, check), plain);
+});
+
+test('restoreSystem brings a repo system back with its check', () => {
+  // internet uses the repo system
+  const net = add(emptyDrawing(), 'internet');
+  const added = addRepoSystem(net.drawing, { owner: 'o', name: 'n', ref: null });
+  const id = added.systems[added.systems.length - 1].id;
+  const before = connect(added, net.id, id).drawing;
+  const gone = removeSystem(before, id, null);
+  const back = restoreSystem(gone, before.systems.find((s) => s.id === id), before);
+  const system = back.systems.find((s) => s.id === id);
+  assert.ok(system, 'the system comes back');
+  assert.equal(system.kind, 'webapp');
+  assert.deepEqual(system.repo, before.systems.find((s) => s.id === id).repo);
+  // the link back comes: the internet uses it again, and the system itself
+  // uses nothing
+  assert.deepEqual(usersOf(back, id).map((s) => s.id), [net.drawing.systems[0].id]);
+  assert.deepEqual(system.uses, []);
 });

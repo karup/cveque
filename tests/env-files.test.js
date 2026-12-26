@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
   MAX_CONNECTIONS,
   MAX_FILE_LENGTH,
@@ -11,7 +12,18 @@ import {
   toFile,
 } from '../site/env/files.js';
 import { makeKnowledge } from '../site/env/knowledge.js';
-import { setProducts, setTags } from '../site/env/graph.js';
+import {
+  addSystem,
+  addRepoSystem,
+  connect,
+  emptyDrawing,
+  emptyRepo,
+  setProducts,
+  setRepoCheck,
+  setTags,
+  MAX_REPO_SYSTEMS,
+  MAX_REPO_CVES,
+} from '../site/env/graph.js';
 import {
   buildSample,
   loadEnvironment,
@@ -571,4 +583,265 @@ test('a drawing with an unknown kind opens with a note', () => {
   );
   assert.equal(builtins.drawing.systems[0].kind, 'constructor');
   assert.ok(builtins.notes.some((n) => n.includes('constructor')));
+});
+
+// --- the repo systems in files ---------------------------------------------
+
+// A row with a repo, the shape a saved file holds.
+function repoRow(id, repo) {
+  return { ...row(id), repo };
+}
+
+// One checked repo, every field filled.
+function checkedRepo(over = {}) {
+  return {
+    owner: 'pallets',
+    name: 'flask',
+    ref: null,
+    checked: '2026-12-26T10:00:00.000Z',
+    status: 'ok',
+    notes: [],
+    limitUntil: null,
+    packages: 2,
+    noVersion: 0,
+    without: 0,
+    harmful: [],
+    step: null,
+    cves: [['CVE-2021-44228', 'left-pad', '1.0.0', '2.0.0']],
+    more: 0,
+    ...over,
+  };
+}
+
+test('a repo rides along in a saved file, and round-trips', () => {
+  let d = addSystem(emptyDrawing(), 'internet', { name: 'Internet' });
+  const added = addRepoSystem(d, { owner: 'pallets', name: 'flask', ref: null });
+  const id = added.systems[added.systems.length - 1].id;
+  d = connect(added, d.systems[0].id, id).drawing;
+  const full = {
+    ...emptyRepo('pallets', 'flask', null),
+    checked: '2026-12-26T10:00:00.000Z',
+    status: 'ok',
+    notes: ['2 packages could not be checked'],
+    packages: 5,
+    noVersion: 1,
+    without: 2,
+    harmful: [{ name: 'virus', version: '1.2.3' }],
+    step: { name: 'left-pad', version: '1.0.0', to: '2.0.0', clears: 3 },
+    cves: [
+      ['CVE-2021-44228', 'left-pad', '1.0.0', '2.0.0'],
+      ['CVE-2024-54036', '', null, null], // a flaw of the project itself
+    ],
+  };
+  d = setRepoCheck(d, id, full);
+  const { drawing: back, notes } = fromFile(toFile(d));
+  assert.deepEqual(back, d);
+  assert.deepEqual(notes, []);
+  // the repo stands after uses, in its own order
+  const saved = JSON.parse(toFile(d));
+  assert.deepEqual(Object.keys(saved.systems[1]), [
+    'id',
+    'kind',
+    'name',
+    'version',
+    'products',
+    'tags',
+    'uses',
+    'repo',
+  ]);
+  assert.deepEqual(Object.keys(saved.systems[1].repo), [
+    'owner',
+    'name',
+    'ref',
+    'checked',
+    'status',
+    'notes',
+    'limitUntil',
+    'packages',
+    'noVersion',
+    'without',
+    'harmful',
+    'step',
+    'cves',
+    'more',
+  ]);
+  // and a plain row reads back as a row without a repo key
+  assert.equal('repo' in fromFile(toFile(d)).drawing.systems[0], false);
+});
+
+test('a drawing without repos writes as it always did, beside the example file', () => {
+  const text = readFileSync(new URL('../site/env-page/example.json', import.meta.url), 'utf8');
+  const { drawing } = fromFile(text);
+  const saved = JSON.parse(toFile(drawing));
+  const example = JSON.parse(text);
+  assert.equal(saved.systems.length, example.systems.length);
+  for (let i = 0; i < example.systems.length; i += 1) {
+    const want = example.systems[i];
+    const got = saved.systems[i];
+    // no repo key, and the keys of a row as they have always been
+    assert.equal('repo' in got, false);
+    assert.deepEqual(Object.keys(got), ['id', 'kind', 'name', 'version', 'products', 'tags', 'uses']);
+    assert.equal(got.id, want.id);
+    assert.equal(got.kind, want.kind);
+    assert.equal(got.name, want.name);
+    assert.equal(got.version, want.version);
+    assert.equal(got.products, want.products);
+    assert.deepEqual(got.uses, want.uses);
+    assert.equal(got.tags, null); // the example holds no tags
+  }
+});
+
+test('an odd repo check leaves a note and the repo stays not checked yet', () => {
+  const odd = [
+    { status: 'finished' }, // a status checkRepos does not give
+    { checked: 'yesterday' }, // not an ISO time
+    { checked: 7 },
+    { cves: [['CVE-21-44228', 'left-pad', '1.0.0', '2.0.0']] }, // a wrong CVE id
+    { cves: [['cve-2021-44228', 'left-pad', '1.0.0', '2.0.0']] }, // lower case
+    { cves: [['CVE-2021-44228', 'left-pad', '1.0.0']] }, // a row of three
+    { packages: -1 }, // counts whole numbers from 0
+    { packages: 1.5 },
+    { without: null, more: 'x' },
+    { notes: ['x'.repeat(201)] }, // texts at most 200 characters
+    { notes: 'not a list' },
+    { cves: [['CVE-2021-44228', 'p'.repeat(201), '1.0.0', null]] },
+    { harmful: [{ name: 'v', version: 7 }] },
+    { harmful: Array.from({ length: 101 }, () => ({ name: 'v', version: null })) },
+    { step: { name: 'a', version: '1', to: '2', clears: -2 } },
+    { limitUntil: 'soon' },
+  ];
+  for (const over of odd) {
+    const { drawing, notes } = fromFile(file([repoRow('t1', checkedRepo(over))]));
+    assert.deepEqual(
+      drawing.systems[0].repo,
+      emptyRepo('pallets', 'flask', null),
+      JSON.stringify(over).slice(0, 60)
+    );
+    assert.equal(notes.length, 1, JSON.stringify(over).slice(0, 60));
+    assert.ok(notes[0].includes('not valid'), notes[0]);
+  }
+  // the drawing still opens with the system in it
+  const { drawing } = fromFile(file([repoRow('t1', checkedRepo({ status: 'finished' }))]));
+  assert.equal(drawing.systems.length, 1);
+  assert.equal(drawing.systems[0].kind, 'server');
+});
+
+test('fromFile refuses a repo with no valid address', () => {
+  const bad = [
+    { owner: 'pallet s' }, // a space
+    { name: '..' },
+    { name: 'flask.git' }, // the reader cuts the .git, so it gives another repo back
+    { ref: 'v 1' }, // a space in the ref
+    { ref: 'x'.repeat(201) }, // over 200
+    { owner: '12', name: '2024' }, // digits on both sides are no repo
+    { owner: 7 },
+    { ref: 7 },
+    { owner: '' },
+  ];
+  for (const over of bad) {
+    assert.throws(
+      () => fromFile(file([repoRow('t1', checkedRepo(over))])),
+      /address/,
+      JSON.stringify(over).slice(0, 60)
+    );
+  }
+  // the repo itself must be an object
+  assert.throws(() => fromFile(file([repoRow('t1', 'pallets/flask')])), /not valid/);
+  assert.throws(() => fromFile(file([repoRow('t1', [])])), /not valid/);
+  // a ref of text stands, and gives exactly that repo back
+  const withRef = fromFile(file([repoRow('t1', checkedRepo({ ref: 'v1.2' }))]));
+  assert.equal(withRef.drawing.systems[0].repo.ref, 'v1.2');
+  assert.deepEqual(withRef.notes, []);
+});
+
+test('fromFile limits the repo systems', () => {
+  const rows = [];
+  for (let i = 0; i < MAX_REPO_SYSTEMS; i += 1) {
+    rows.push(repoRow('t' + (i + 1), checkedRepo({ owner: 'o' + i })));
+  }
+  assert.doesNotThrow(() => fromFile(file(rows)));
+  rows.push(repoRow('t' + (MAX_REPO_SYSTEMS + 1), checkedRepo({ owner: 'one-too-many' })));
+  assert.throws(() => fromFile(file(rows)), /too many repos/);
+  // two systems with the same repo, owner and name aside case
+  const twice = file([
+    repoRow('t1', checkedRepo()),
+    repoRow('t2', checkedRepo({ owner: 'Pallets' })),
+  ]);
+  assert.throws(() => fromFile(twice), /share a repo/);
+});
+
+test('a package name with HTML stays text', () => {
+  const repo = checkedRepo({
+    cves: [['CVE-2021-44228', '<img src=x onerror=alert(1)>', '1.0.0', null]],
+  });
+  const { drawing, notes } = fromFile(file([repoRow('t1', repo)]));
+  assert.deepEqual(notes, []);
+  assert.deepEqual(drawing.systems[0].repo.cves, [
+    ['CVE-2021-44228', '<img src=x onerror=alert(1)>', '1.0.0', null],
+  ]);
+});
+
+test('names such as constructor stay plain text', () => {
+  const repo = checkedRepo({
+    owner: 'constructor',
+    name: 'constructor',
+    harmful: [{ name: 'constructor', version: 'constructor' }],
+    cves: [['CVE-2021-44228', 'constructor', 'constructor', 'constructor']],
+  });
+  const { drawing, notes } = fromFile(file([repoRow('t1', repo)]));
+  assert.deepEqual(notes, []);
+  const system = drawing.systems[0];
+  assert.equal(system.repo.owner, 'constructor');
+  assert.equal(system.repo.name, 'constructor');
+  assert.equal(system.repo.harmful[0].name, 'constructor');
+  assert.equal(system.repo.cves[0][1], 'constructor');
+  assert.equal({}.polluted, undefined);
+  // a __proto__ key inside the repo is an unknown field: ignored
+  const evil =
+    '{"format":"cve-prioritizer-environment","version":1,"systems":[{"id":"t1",' +
+    '"kind":"webapp","name":"x","version":null,"uses":[],' +
+    '"repo":{"owner":"o","name":"n","ref":null,"status":"ok","checked":"2026-12-26T10:00:00Z","__proto__":{"polluted":true}}}]}';
+  const read = fromFile(evil);
+  assert.equal(read.drawing.systems[0].repo.owner, 'o');
+  assert.equal(read.drawing.systems[0].repo.status, 'ok');
+  assert.equal({}.polluted, undefined);
+});
+
+test('more than 5,000 CVE rows: the rest is counted in more', () => {
+  const rows = [];
+  for (let i = 0; i < MAX_REPO_CVES + 1; i += 1) {
+    rows.push(['CVE-2024-' + String(i).padStart(4, '0'), 'p', '1.0.0', null]);
+  }
+  const { drawing, notes } = fromFile(file([repoRow('t1', checkedRepo({ cves: rows }))]));
+  const repo = drawing.systems[0].repo;
+  assert.equal(repo.cves.length, MAX_REPO_CVES);
+  assert.equal(repo.more, 1);
+  assert.ok(notes.some((n) => n.includes('more CVE rows')), notes.join('|'));
+});
+
+test('a file over the old 1 MiB limit still opens, up to 4 MiB', () => {
+  // the limit moved: a file of over 1 MiB with an unknown field opens, and
+  // over 4 MiB is still refused
+  const padding = 'x'.repeat(1024 * 1024 + 1000);
+  const text = file([{ ...row('t1'), extra: padding }]);
+  assert.ok(text.length > 1024 * 1024);
+  const { drawing } = fromFile(text);
+  assert.equal(drawing.systems.length, 1);
+  assert.throws(() => fromFile('x'.repeat(MAX_FILE_LENGTH + 1)), /too large/);
+});
+
+test('a repo with half a check stays "not checked yet", so it never looks clean', () => {
+  const halves = [
+    { checked: null }, // a status without a time
+    { status: null }, // a time without a status
+    { status: null, checked: null, cves: [['CVE-2021-44228', 'log4j', '2.14.0', null]] },
+    { status: null, checked: null, cves: [], without: 2 },
+  ];
+  for (const half of halves) {
+    const { drawing, notes } = fromFile(file([repoRow('t1', checkedRepo(half))]));
+    assert.equal(notes.length, 1, JSON.stringify(half));
+    assert.equal(drawing.systems[0].repo.status, null);
+    assert.equal(drawing.systems[0].repo.checked, null);
+    assert.deepEqual(drawing.systems[0].repo.cves, []);
+  }
 });

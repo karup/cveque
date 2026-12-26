@@ -3,6 +3,21 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: repos as systems of "Your environment", the model, 2026-12-26
+
+Maintainer review from the three seats of `site/env/` and `site/env-page/clean.js`. Nothing of it is on the page yet; the page
+is the next part, with its own review and a check with real repos.
+
+| Seat | Severity | Finding | Result |
+|---|---|---|---|
+| Product | High | The first update of a repo was chosen without the priorities, so the drawing could name another one than "Your list" | Fixed: chosen by priority in both; a test compares them |
+| Product | High | Undo of another change took a checked repo back to "not checked yet", with its CVEs | Fixed: the answer of a check is kept in the undo steps too |
+| Product | High | GitHub's hourly limit during a new check replaced a good result by nothing | Fixed: the older result stays and the reason is told |
+| Product | Medium | "Not affected by the CVEs we know." could stand beside a repo that was never checked | Fixed |
+| Code | Medium | When the data gave no answer the repo said "being looked up" for ever | Fixed: "could not be checked", and retry asks again |
+| Security | Medium | A file from someone else with half a check (a status without a time, CVEs without a status) could make a repo look clean | Fixed: such a repo stays "not checked yet", with a note |
+| Security | Low | Harmful packages, or CVEs beyond the limit, that stand only in a file did not withhold the green tick | Fixed |
+
 ## Unreleased: the package of each CVE in the table and the exports, 2026-12-26
 
 Maintainer review from the three seats, tried with four real repos (Juice Shop, WebGoat, Flask 2.2.0, Rails 6.0.0) and five typed

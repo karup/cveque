@@ -97,4 +97,67 @@ test('the "?" sign is for the systems that have not been checked', () => {
   // a system that answered is not "unknown", even with CVEs or an odd version
   assert.equal(isUnknownState(okInfo), false);
   assert.equal(isUnknownState({ ...okInfo, version_form: 'unknown' }), false);
+  // a repo whose check runs, failed or was never made is unknown too
+  assert.equal(isUnknownState({ state: 'checking', repo: true }), true);
+  assert.equal(isUnknownState({ state: 'unchecked', repo: true }), true);
+  assert.equal(isUnknownState({ state: 'ok', repo: true }), false);
+});
+
+// --- the repo systems ------------------------------------------------------
+
+// A repo system info of the store: read in full, nothing to say.
+const repoInfo = {
+  state: 'ok',
+  repo: true,
+  reason: null,
+  status: 'ok',
+  noVersion: 0,
+  without: 0,
+  notes: [],
+};
+
+test('a repo earns the tick only by the rule of isClean: read in full, nothing of any kind', () => {
+  assert.equal(isClean(repoInfo, okCounts), true);
+  // a partial repo is never clean
+  assert.equal(isClean({ ...repoInfo, status: 'partial' }, okCounts), false);
+  // every state that is not answered is never clean
+  assert.equal(isClean({ ...repoInfo, state: 'waiting' }, okCounts), false);
+  assert.equal(isClean({ ...repoInfo, state: 'checking' }, okCounts), false);
+  assert.equal(isClean({ ...repoInfo, state: 'unchecked', status: null }, okCounts), false);
+  assert.equal(isClean({ ...repoInfo, state: 'unchecked', status: 'failed' }, okCounts), false);
+  // a package without an exact version, a flaw without a CVE number, a note:
+  // no tick
+  assert.equal(isClean({ ...repoInfo, noVersion: 1 }, okCounts), false);
+  assert.equal(isClean({ ...repoInfo, without: 2 }, okCounts), false);
+  assert.equal(isClean({ ...repoInfo, harmful: 1 }, okCounts), false);
+  assert.equal(isClean({ ...repoInfo, more: 3 }, okCounts), false);
+  assert.equal(isClean({ ...repoInfo, notes: ['2 packages could not be checked'] }, okCounts), false);
+  // the same counts rule as every system: nothing affected, nothing to check
+  assert.equal(isClean(repoInfo, { ...okCounts, total: 3, p2: 3 }), false);
+  assert.equal(isClean(repoInfo, { ...okCounts, unsure: 1 }), false);
+  // the states of the results screen that are not "ok" stand for themselves
+  for (const status of ['not-found', 'no-ref', 'no-packages', 'limit', 'too-many', 'failed']) {
+    assert.equal(isClean({ ...repoInfo, state: 'ok', status }, okCounts), false, status);
+  }
+});
+
+test('a repo tile says its own true text, and never the clean text when it is not clean', () => {
+  assert.equal(tileStateText({ state: 'checking', repo: true }, okCounts), 'being checked');
+  assert.equal(tileStateText({ state: 'waiting', repo: true }, okCounts), 'being looked up');
+  assert.equal(
+    tileStateText({ state: 'unchecked', repo: true, reason: 'It has not been checked yet' }, okCounts),
+    'It has not been checked yet'
+  );
+  assert.equal(tileStateText({ state: 'unchecked', repo: true }, okCounts), 'not checked yet');
+  // read in full and nothing of any kind: the clean text
+  assert.equal(tileStateText(repoInfo, okCounts), CLEAN_TEXT);
+  // flaws: the counts, as every system
+  assert.equal(tileStateText(repoInfo, { ...okCounts, p1plus: 2, total: 2 }), '2 to fix first');
+  assert.equal(tileStateText(repoInfo, { ...okCounts, total: 220, p2: 220 }), '220 to look at');
+  // checked but not read in full, and no flaw: never the clean text
+  assert.equal(tileStateText({ ...repoInfo, status: 'partial' }, okCounts), 'could not be checked');
+  assert.equal(tileStateText({ ...repoInfo, status: 'not-found' }, okCounts), 'could not be checked');
+  assert.equal(tileStateText({ ...repoInfo, noVersion: 1 }, okCounts), 'could not be checked');
+  assert.equal(tileStateText({ ...repoInfo, without: 1 }, okCounts), 'could not be checked');
+  assert.equal(tileStateText({ ...repoInfo, notes: ['a note'] }, okCounts), 'could not be checked');
 });

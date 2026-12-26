@@ -8,13 +8,32 @@
 // for tests), storage reads and writes the saved drawing, onChange is called
 // after every change, and delay is how long a change waits before the lookup
 // goes out, so a few quick changes make one lookup.
+//
+// A system that carries a GitHub repo never goes to api.lookup: its CVE ids
+// go to api.score, so every CVE carries the priority, the facts and the EPSS
+// of the data of the day. Only the checkRepos action asks GitHub and OSV
+// (through site/repos/ask.js), with the fetch given to createStore as
+// fetchOutside; adding, starting, opening a file, undo and a changed ref ask
+// nobody. The thresholds, when given, go to both the lookup and the score.
 
-import { INTERNET, emptyDrawing } from './graph.js';
+import {
+  INTERNET,
+  emptyDrawing,
+  emptyRepo,
+  addRepoSystem,
+  setRepoCheck,
+  MAX_REPO_CVES,
+  MAX_HARMFUL,
+} from './graph.js';
 import { fromFile, toFile } from './files.js';
 import { makeKnowledge } from './knowledge.js';
 import { judge, inOrder, dayRank, prioRank, mostCommonDrop } from './brain.js';
 import { readStored, writeStored } from '../keys.js';
 import { LOAD_FAILED_LINE } from '../local/errors.js';
+import { cvesOf, bestStep } from '../repos/fix.js';
+import { malwareOf, notCheckedText } from '../repos/results.js';
+import { repoKey } from '../repos/address.js';
+import { checkRepos as askRepos } from '../repos/ask.js';
 
 // The key of the saved drawing, and the key a broken one is kept under.
 export const STORAGE_KEY = 'cveque-environment';
@@ -159,6 +178,8 @@ export function createStore({
   storage,
   onChange,
   delay = 300,
+  thresholds = null,
+  fetchOutside = null,
   setTimeout: setTimer = (fn, ms) => globalThis.setTimeout(fn, ms),
   clearTimeout: clearTimer = (id) => globalThis.clearTimeout(id),
 } = {}) {
@@ -181,6 +202,8 @@ export function createStore({
     repairedBy: new Map(), // system+cve -> {update, near}, as the library says
     meta: null, // the lookup meta: built_at, epss_date, without_products
     lastEffect: null, // what the last change did
+    repoCheck: null, // {step, done, total} while a repo check runs, else null
+    repoFailed: null, // the reason of a repo check that failed, else null
     canUndo: false,
     canRedo: false,
   };
@@ -194,6 +217,8 @@ export function createStore({
   let lookupRunning = false;
   let lookupAgain = false;
   let withoutProducts = null;
+  let repoRun = null; // the running repo check: {controller, ids}
+  let scoreFailed = false; // the last api.score of the repo CVEs gave no answer
 
   function emit() {
     state.canUndo = history.length > 0;
@@ -264,6 +289,14 @@ export function createStore({
     let notAffected = 0;
     for (const system of state.drawing.systems) {
       if (system.kind === INTERNET) continue;
+      if (system.repo) {
+        // A repo system: its CVEs come from the check of the repo and go to
+        // api.score, never to the lookup; the findings wait until every id
+        // has its result, as the lookup systems wait for their answer.
+        info.set(system.id, repoInfoOf(system));
+        addRepoFindings(system, sure, fixedIn);
+        continue;
+      }
       const products = resolveProducts(system);
       if (!products.length) {
         systemState.set(system.id, 'no_product');
@@ -380,7 +413,18 @@ export function createStore({
       estimated: 0,
       not_affected: notAffected,
       without_products: withoutProducts === null ? 0 : withoutProducts,
-      systems: { waiting: 0, ok: 0, no_product: 0, unknown_product: 0, too_many: 0, failed: 0 },
+      systems: {
+        waiting: 0,
+        ok: 0,
+        no_product: 0,
+        unknown_product: 0,
+        too_many: 0,
+        failed: 0,
+        // the states of a repo system: the check runs, or the repo was never
+        // checked or the check failed
+        checking: 0,
+        unchecked: 0,
+      },
       // The count of the line and of the counters: a CVE on two systems stands
       // once here, as the counters count it, so the number in the line and the
       // sum of the counters are the same. The triage and estimated
@@ -413,6 +457,188 @@ export function createStore({
     return out;
   }
 
+  // --- the repo systems --------------------------------------------------
+
+  // The repo object of one check result, built with the rules of
+  // site/repos (cvesOf, bestStep, malwareOf), so no second set of rules
+  // stands here. The texts are ask.js's own; the limits of a file are for
+  // files from anyone else (files.js). The step is chosen with the priorities
+  // of the CVEs (priorityOf), as the results of "Your list" choose it, so
+  // both name the same first update; it keeps {name, version, to, clears}.
+  function repoFromResult(result, advisories, priorityOf) {
+    const per = cvesOf(result, advisories);
+    const rows = [];
+    for (const [cve, list] of per) {
+      for (const row of list) {
+        rows.push([
+          cve,
+          row.own ? '' : String(row.name),
+          row.version == null ? null : String(row.version),
+          row.fixed == null ? null : String(row.fixed),
+        ]);
+      }
+    }
+    const cves = rows.length > MAX_REPO_CVES ? rows.slice(0, MAX_REPO_CVES) : rows;
+    const step = bestStep(result, advisories, priorityOf);
+    const harmful = malwareOf(result, advisories);
+    return {
+      ...emptyRepo(
+        String(result.owner),
+        String(result.name),
+        result.ref == null ? null : String(result.ref)
+      ),
+      checked: new Date().toISOString(),
+      status: result.status,
+      notes: Array.isArray(result.notes) ? result.notes.map((n) => String(n)) : [],
+      limitUntil: result.limitUntil == null ? null : String(result.limitUntil),
+      packages: Array.isArray(result.packages) ? result.packages.length : 0,
+      noVersion: Number.isInteger(result.noVersion) ? result.noVersion : 0,
+      without: per.withoutCve.length,
+      harmful: harmful.length > MAX_HARMFUL ? harmful.slice(0, MAX_HARMFUL) : harmful,
+      step: step
+        ? { name: step.name, version: step.version, to: step.to, clears: step.clears }
+        : null,
+      cves,
+      more: rows.length - cves.length,
+    };
+  }
+
+  // True when every CVE id of the repo has its result in the store.
+  function repoReady(system) {
+    for (const row of system.repo.cves || []) {
+      if (!state.byCve.has(row[0])) return false;
+    }
+    return true;
+  }
+
+  // A repo stands for checked when its check was read, or holds flaws of any
+  // kind, as isChecked in site/repos/results.js reads it.
+  function repoWasChecked(repo) {
+    return (
+      repo.status === 'ok' ||
+      repo.status === 'partial' ||
+      repo.cves.length > 0 ||
+      repo.without > 0 ||
+      repo.harmful.length > 0
+    );
+  }
+
+  // The priority the data gives a CVE, for the choice of the first update.
+  function priorityOfCve(cve) {
+    const result = state.byCve.get(cve);
+    return result ? result.priority : null;
+  }
+
+  // The systemInfo entry of a repo system: ok, waiting (the score is
+  // running), failed (the score gave no answer), checking (the check is
+  // running) or unchecked (never checked or the check failed), with the
+  // reason of the unchecked in its words.
+  function repoInfoOf(system) {
+    const repo = system.repo;
+    let name;
+    let reason = null;
+    if (repoRun && repoRun.ids.has(system.id)) {
+      name = 'checking';
+    } else if (!repoWasChecked(repo)) {
+      name = 'unchecked';
+      reason = repo.status === null ? 'It has not been checked yet' : notCheckedText(repo);
+    } else if (!repoReady(system)) {
+      name = scoreFailed ? 'failed' : 'waiting';
+    } else {
+      name = 'ok';
+    }
+    return {
+      state: name,
+      repo: true,
+      reason,
+      status: repo.status,
+      noVersion: repo.noVersion,
+      without: repo.without,
+      harmful: repo.harmful.length,
+      more: repo.more,
+      notes: Array.isArray(repo.notes) ? repo.notes.slice() : [],
+    };
+  }
+
+  // The findings of one repo system: one finding per CVE, the first package
+  // by name and how many more packages hold it; a CVE the data does not know
+  // stays "Unscored" and is never dropped. The fixed version of that first
+  // package rides in fixedIn, so the lists show it.
+  function addRepoFindings(system, sure, fixedIn) {
+    if (!repoReady(system)) return;
+    const rows = new Map(); // cve -> its rows
+    for (const row of system.repo.cves || []) {
+      let list = rows.get(row[0]);
+      if (!list) {
+        list = [];
+        rows.set(row[0], list);
+      }
+      list.push(row);
+    }
+    for (const [cve, list] of rows) {
+      const sorted = [...list].sort((a, b) => (a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0));
+      const first = sorted[0];
+      const finding = findingOf(system.id, cve, state.byCve.get(cve));
+      finding.pkg = first[1];
+      finding.also = sorted.length - 1;
+      sure.push(finding);
+      fixedIn.set(system.id + '\u0000' + cve, first[3] === undefined ? null : first[3]);
+    }
+  }
+
+  // The CVE ids of the repo systems that have no result yet.
+  function repoIdsNeeded() {
+    const ids = [];
+    const seen = new Set();
+    for (const system of state.drawing.systems) {
+      if (!system.repo) continue;
+      for (const row of system.repo.cves || []) {
+        const cve = row[0];
+        if (seen.has(cve) || state.byCve.has(cve)) continue;
+        seen.add(cve);
+        ids.push(cve);
+      }
+    }
+    return ids;
+  }
+
+  // The ids go to api.score, one call; a CVE the data does not know comes
+  // back "Unscored" and is kept. After a failed call the systems stand as
+  // "failed", as after a failed lookup, and the next run asks again.
+  async function runRepoScores() {
+    await scoreIds(repoIdsNeeded());
+  }
+
+  async function scoreIds(ids) {
+    if (!ids.length) {
+      scoreFailed = false;
+      return;
+    }
+    try {
+      const answer = await api.score(ids, thresholds);
+      for (const result of (answer && answer.results) || []) {
+        if (result && typeof result.cve === 'string') state.byCve.set(result.cve, result);
+      }
+      scoreFailed = false;
+    } catch {
+      scoreFailed = true;
+    }
+  }
+
+  // Put the answer of a check into the kept drawings too: an undo of another
+  // change must not take a repo back to "not checked yet". Only where the
+  // same system asks for the same ref.
+  function keepCheckInHistory(id, key, check) {
+    for (const drawings of [history, future]) {
+      for (let i = 0; i < drawings.length; i += 1) {
+        const system = drawings[i].systems.find((s) => s.id === id);
+        if (!system || !system.repo) continue;
+        if (repoKey(system.repo.owner, system.repo.name, system.repo.ref) !== key) continue;
+        drawings[i] = setRepoCheck(drawings[i], id, check);
+      }
+    }
+  }
+
   // --- the lookup -----------------------------------------------------
 
   function scheduleLookup(ms = delay) {
@@ -443,33 +669,33 @@ export function createStore({
     const needed = [];
     for (const system of state.drawing.systems) {
       if (system.kind === INTERNET) continue;
+      if (system.repo) continue; // a repo system never goes to the lookup
       const products = resolveProducts(system);
       if (!products.length) continue; // no_product: the page asks, no lookup
       const key = answerKey(products, system.version);
       if (answerCache.has(key)) continue;
       needed.push({ ref: system.id, products, version: system.version, key });
     }
-    if (!needed.length) {
+    if (needed.length) {
+      for (const n of needed) {
+        const held = systemState.get(n.ref);
+        if (held !== 'failed' && held !== 'too_many') systemState.set(n.ref, 'waiting');
+      }
       recompute();
       emit();
-      return;
+      for (let i = 0; i < needed.length; i += MAX_PER_REQUEST) {
+        // eslint-disable-next-line no-await-in-loop
+        await lookupChunk(needed.slice(i, i + MAX_PER_REQUEST));
+      }
     }
-    for (const n of needed) {
-      const held = systemState.get(n.ref);
-      if (held !== 'failed' && held !== 'too_many') systemState.set(n.ref, 'waiting');
-    }
-    recompute();
-    emit();
-    for (let i = 0; i < needed.length; i += MAX_PER_REQUEST) {
-      // eslint-disable-next-line no-await-in-loop
-      await lookupChunk(needed.slice(i, i + MAX_PER_REQUEST));
-    }
+    // the CVE ids of the repo systems go to api.score, after the lookup
+    await runRepoScores();
     recompute();
     emit();
   }
 
   function lookupOptions() {
-    return { facts: true };
+    return { facts: true, thresholds };
   }
 
   async function lookupChunk(chunk) {
@@ -632,13 +858,220 @@ export function createStore({
 
     /** Look again at the systems whose lookup failed; one by id, or all. */
     retry(id) {
+      scoreFailed = false; // the CVEs of the repos are asked again too
       for (const [sysId, st] of systemState) {
         if (st === 'failed' && (id === undefined || sysId === id)) systemState.set(sysId, 'waiting');
       }
       scheduleLookup(0);
       emit();
     },
+
+    /**
+     * Add repo systems from addresses {owner, name, ref}: they stand as
+     * "not checked yet" and nobody is asked. Beyond the limit of repo systems
+     * or with the same repo and ref twice, the one is left out. One step of
+     * undo for all of them.
+     */
+    addRepos(repos) {
+      const list = Array.isArray(repos) ? repos : [];
+      if (!list.length) return;
+      store.change((drawing) => {
+        let next = drawing;
+        for (const repo of list) {
+          if (!repo || typeof repo !== 'object') continue;
+          const added = addRepoSystem(next, {
+            owner: repo.owner,
+            name: repo.name,
+            ref: repo.ref === undefined ? null : repo.ref,
+          });
+          if (added) next = added;
+        }
+        return next;
+      });
+    },
+
+    /**
+     * Check the repos of some systems, one call for all of them, through
+     * site/repos/ask.js with the fetch given to createStore (fetchOutside,
+     * default globalThis.fetch). While one runs, state.repoCheck is
+     * {step, done, total}; a failed check keeps the old CVEs and says
+     * state.repoFailed. The answer is no step of its own in the undo
+     * history: it belongs to the repo it was asked for.
+     */
+    checkRepos(ids) {
+      if (repoRun) return; // one check at a time
+      const wanted = new Set(
+        (Array.isArray(ids) ? ids : []).filter((id) => typeof id === 'string')
+      );
+      const list = [];
+      for (const system of state.drawing.systems) {
+        if (!system.repo || !wanted.has(system.id)) continue;
+        const repo = system.repo;
+        list.push({
+          id: system.id,
+          owner: repo.owner,
+          name: repo.name,
+          ref: repo.ref,
+          key: repoKey(repo.owner, repo.name, repo.ref),
+        });
+      }
+      if (!list.length) return;
+      const controller = new AbortController();
+      repoRun = { controller, ids: new Set(list.map((item) => item.id)) };
+      state.repoCheck = { step: 'github', done: 0, total: list.length };
+      state.repoFailed = null;
+      emit();
+      runCheck(list, controller);
+    },
+
+    /** Stop the running check; the answers of it are dropped. */
+    stopCheck() {
+      if (repoRun) repoRun.controller.abort();
+    },
+
+    /**
+     * Put the results of a check that already ran into the drawing, without
+     * asking anybody: the results screen uses it. Repos that are there
+     * already are renewed; the others become repo systems, within the limit.
+     * One step of undo for all of them. priorityOf gives the priority of a
+     * CVE as the results screen shows it, so the first update is the same.
+     */
+    addChecked(results, advisories, priorityOf = priorityOfCve) {
+      const list = Array.isArray(results) ? results : [];
+      if (!list.length) return;
+      const adv = advisories instanceof Map ? advisories : new Map();
+      store.change((drawing) => {
+        let next = drawing;
+        for (const result of list) {
+          if (!result || typeof result !== 'object') continue;
+          if (typeof result.owner !== 'string' || typeof result.name !== 'string') continue;
+          const ref = result.ref == null ? null : String(result.ref);
+          const key = repoKey(result.owner, result.name, ref);
+          const at = next.systems.findIndex(
+            (s) => s.repo && repoKey(s.repo.owner, s.repo.name, s.repo.ref) === key
+          );
+          if (at !== -1) {
+            // there already: renewed; no answer keeps the old result
+            const old = next.systems[at];
+            if (gaveNoAnswer(result) && repoWasChecked(old.repo)) continue;
+            const updated = setRepoCheck(next, old.id, repoFromResult(result, adv, priorityOf));
+            if (updated !== next) next = updated;
+            continue;
+          }
+          const added = addRepoSystem(next, { owner: result.owner, name: result.name, ref });
+          if (!added) continue; // the limit or a twin: left out
+          const id = added.systems[added.systems.length - 1].id;
+          next = setRepoCheck(added, id, repoFromResult(result, adv, priorityOf));
+        }
+        return next;
+      });
+    },
   };
+
+  // GitHub or OSV did not answer, or the hourly limit was reached: nothing is
+  // known about the repo now, so an older result is worth more.
+  function gaveNoAnswer(result) {
+    return (
+      (result.status === 'failed' || result.status === 'limit') &&
+      !(Array.isArray(result.findings) && result.findings.length)
+    );
+  }
+
+  // The work of checkRepos: one ask for all the repos, then the answers into
+  // the drawing. An answer of a system that has gone or has changed its ref
+  // since is dropped; a failed answer keeps a good result and says why.
+  async function runCheck(list, controller) {
+    const fetchFn =
+      typeof fetchOutside === 'function'
+        ? fetchOutside
+        : (url, init) => globalThis.fetch(url, init);
+    let out = null;
+    try {
+      out = await askRepos(
+        list.map((item) => ({ owner: item.owner, name: item.name, ref: item.ref, key: item.key })),
+        {
+          fetch: fetchFn,
+          signal: controller.signal,
+          onProgress: (p) => {
+            if (!repoRun) return;
+            state.repoCheck = {
+              step: p && p.step ? p.step : null,
+              done: (p && p.done) || 0,
+              total: (p && p.total) || 0,
+            };
+            emit();
+          },
+        }
+      );
+    } catch (err) {
+      repoRun = null;
+      state.repoCheck = null;
+      // a stop is no failure; anything else is told
+      if (!err || err.name !== 'AbortError') {
+        state.repoFailed = err && err.message ? err.message : 'The check failed.';
+      }
+      emit();
+      return;
+    }
+    const results = (out && out.repos) || [];
+    const advisories = (out && out.advisories) || new Map();
+    // the priorities first: the first update of a repo is chosen with them
+    const ids = new Set();
+    for (const result of results) {
+      if (!result) continue;
+      for (const cve of cvesOf(result, advisories).keys()) if (!state.byCve.has(cve)) ids.add(cve);
+    }
+    await scoreIds([...ids]);
+    // stopped meanwhile: the answers are dropped, as before the score
+    if (controller.signal.aborted) {
+      repoRun = null;
+      state.repoCheck = null;
+      recompute();
+      emit();
+      return;
+    }
+    const failed = [];
+    let drawing = state.drawing;
+    for (let i = 0; i < list.length; i += 1) {
+      const asked = list[i];
+      const result = results[i];
+      if (!result) continue;
+      const silent = gaveNoAnswer(result);
+      const check = silent ? null : repoFromResult(result, advisories, priorityOfCve);
+      if (check) keepCheckInHistory(asked.id, asked.key, check);
+      const system = drawing.systems.find((s) => s.id === asked.id);
+      // a system removed meanwhile: its answer is dropped
+      if (!system || !system.repo) continue;
+      // a changed ref meanwhile: the answer is for the old ref, dropped
+      if (repoKey(system.repo.owner, system.repo.name, system.repo.ref) !== asked.key) continue;
+      if (silent) {
+        failed.push(result);
+        // no answer never replaces a good result by nothing
+        if (repoWasChecked(system.repo)) continue;
+      }
+      const updated = setRepoCheck(
+        drawing,
+        asked.id,
+        check || repoFromResult(result, advisories, priorityOfCve)
+      );
+      if (updated !== drawing) drawing = updated;
+    }
+    repoRun = null;
+    state.repoCheck = null;
+    if (failed.length) {
+      const note = failed[0].notes;
+      state.repoFailed =
+        Array.isArray(note) && note.length ? String(note[0]) : notCheckedText(failed[0]);
+    }
+    // the answer is no step of its own in the undo history
+    if (drawing !== state.drawing) {
+      state.drawing = drawing;
+      save();
+    }
+    recompute();
+    scheduleLookup(); // the new CVE ids go to api.score
+    emit();
+  }
 
   return store;
 }

@@ -426,6 +426,26 @@ test('score answers the table, in request order, with invalid and summary', asyn
   assert.equal(second.epss, null);
 });
 
+test('score answers the facts the findings read, like the lookup does', async () => {
+  // the environment sends the CVE ids of a repo to /score: its findings need
+  // the priority, the facts and the epss of every result, so the score
+  // carries the same facts the lookup gives for this CVE
+  const { server } = await makeSet();
+  const worker = workerOn(server);
+  const answer = await worker.dispatch('score', [['CVE-2024-0001'], null]);
+  assert.equal(answer.results[0].priority, 'P1+');
+  assert.deepEqual(answer.results[0].epss, { score: 0.9, percentile: 0.99 });
+  assert.deepEqual(answer.results[0].facts, {
+    kev: true,
+    automatable: false,
+    impact: 'partial',
+    estimated: [],
+    network: false,
+    weakness: 'CWE-89',
+    exploit: null,
+  });
+});
+
 test('score works the priority out at the thresholds asked', async () => {
   const { server } = await makeSet();
   const worker = workerOn(server);

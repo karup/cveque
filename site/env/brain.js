@@ -5,13 +5,14 @@
 // directive BOD 26-04. Pure: it reads the drawing and changes nothing.
 //
 // A finding: {system, cve, kev, sighted, automatable, impact, estimated,
-// network, weakness, account, exploit, epss}. Null is unknown: automatable
-// counts as no and impact as total (what CISA does), and the name goes into
-// the result's estimated. EPSS never changes a deadline. The account plays no
-// part in the rules: whoever has to sign in first cannot be reached without
-// it, whatever the flaw needs. The exploit plays no part either:
-// it is carried through to the row and the label is the only thing that reads
-// it; estimated never names it.
+// network, weakness, account, exploit, epss}, and for the findings of a repo
+// system beside it pkg and also. Null is unknown: automatable counts as no
+// and impact as total (what CISA does), and the name goes into the result's
+// estimated. EPSS never changes a deadline. The account plays no part in the
+// rules: whoever has to sign in first cannot be reached without it, whatever
+// the flaw needs. The exploit plays no part either: it is carried through to
+// the row and the label is the only thing that reads it; estimated never
+// names it. pkg and also are carried through to the row and never used.
 
 import {
   INTERNET,
@@ -353,6 +354,11 @@ function judgeOne(systems, ways, info, exposure, finding, knowledge) {
     // carried through, never used: true or null, and estimated
     // never names it
     exploit: finding.exploit === true ? true : null,
+    // carried through for the repo rows: the package of the flaw ("" for a
+    // flaw of the project itself) and how many more packages hold it; null
+    // and 0 for every other finding
+    pkg: finding.pkg === undefined ? null : finding.pkg,
+    also: finding.also === undefined || finding.also === null ? 0 : finding.also,
     epss: finding.epss === undefined ? null : finding.epss,
     reasons: reasonsOf(finding, facts, exp, held, own, base, priority),
   };

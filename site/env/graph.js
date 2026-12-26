@@ -1,6 +1,7 @@
 // The drawing, as immutable data. A drawing is:
 //
-//   { systems: [{ id, kind, name, version, products, tags, uses: [id, ...] }], seq }
+//   { systems: [{ id, kind, name, version, products, tags, uses: [id, ...],
+//                 repo? }], seq }
 //
 // "products" is a list of NVD product names a system runs, or null to take
 // the cpe list of its kind from the knowledge.
@@ -8,6 +9,9 @@
 // "tags" are the reader's own words for a system ("production", "team blue"),
 // at most 8. They stay in the browser: they never leave it, and they have
 // no influence on the priority.
+//
+// "repo" stands only on a system that carries a GitHub repo (see
+// addRepoSystem and emptyRepo below); systems without one have no such key.
 //
 // "uses" points from a system to what it uses or hands traffic to: a web
 // server uses the apps behind it, a guard uses what it protects, a part (a
@@ -17,6 +21,8 @@
 // Functions that need to know what a kind is (a guard, a part, a system
 // that holds data) take the knowledge from knowledge.js as their last
 // argument. Without it they do the plain thing: no trait is known.
+
+import { repoKey } from '../repos/address.js';
 
 // The kind that stands for the internet.
 export const INTERNET = 'internet';
@@ -222,6 +228,146 @@ export function setProducts(drawing, id, products) {
     systems: drawing.systems.map((s) => (s.id === id ? { ...s, products: value } : s)),
     seq: drawing.seq,
   };
+}
+
+// --- the repo systems ------------------------------------------------------
+
+// The limits of a repo: at most 30 repo systems in a drawing, at most 5,000
+// CVE rows and at most 100 harmful packages in one repo. The rest of the rows
+// is counted in the repo's "more", and the system says so.
+export const MAX_REPO_SYSTEMS = 30;
+export const MAX_REPO_CVES = 5000;
+export const MAX_HARMFUL = 100;
+
+// The statuses of a repo check, as site/repos/ask.js gives them.
+export const REPO_STATUSES = Object.freeze([
+  'ok',
+  'partial',
+  'not-found',
+  'no-ref',
+  'no-packages',
+  'limit',
+  'too-many',
+  'failed',
+]);
+
+/**
+ * The repo of a system that has not been checked yet. The fields are:
+ *
+ *   owner, name, ref     the address (ref text or null)
+ *   checked              ISO time or null (not checked yet)
+ *   status               one of REPO_STATUSES, or null before a check
+ *   notes, limitUntil    as checkRepos gives them
+ *   packages, noVersion  counts
+ *   without              the number of flaws without a CVE number
+ *   harmful              [{name, version}] of packages known as malware
+ *   step                 {name, version, to, clears} or null
+ *   cves                 rows [cve, package, version, fixed]; own flaws have
+ *                        package '' and fixed text or null
+ *   more                 the rows left out over the limit
+ */
+export function emptyRepo(owner, name, ref) {
+  return {
+    owner,
+    name,
+    ref: ref === undefined ? null : ref,
+    checked: null,
+    status: null,
+    notes: [],
+    limitUntil: null,
+    packages: 0,
+    noVersion: 0,
+    without: 0,
+    harmful: [],
+    step: null,
+    cves: [],
+    more: 0,
+  };
+}
+
+/**
+ * Add a system that carries a GitHub repo: an ordinary system of the kind
+ * "webapp", with products and version null and the repo "not checked yet".
+ * Gives null when the drawing already holds MAX_REPO_SYSTEMS repo systems, or
+ * the same repo with the same ref (owner and name aside case) is there
+ * already. Pure.
+ */
+export function addRepoSystem(drawing, repo) {
+  if (!repo || typeof repo !== 'object') return null;
+  const owner = repo.owner;
+  const name = repo.name;
+  const ref = repo.ref === undefined ? null : repo.ref;
+  if (typeof owner !== 'string' || !owner) return null;
+  if (typeof name !== 'string' || !name) return null;
+  if (ref !== null && typeof ref !== 'string') return null;
+  const key = repoKey(owner, name, ref);
+  let repos = 0;
+  for (const s of drawing.systems) {
+    if (!s.repo) continue;
+    repos += 1;
+    if (repoKey(s.repo.owner, s.repo.name, s.repo.ref) === key) return null;
+  }
+  if (repos >= MAX_REPO_SYSTEMS) return null;
+  const system = {
+    id: 't' + (drawing.seq + 1),
+    kind: 'webapp',
+    name,
+    version: null,
+    products: null,
+    tags: null,
+    uses: [],
+    repo: emptyRepo(owner, name, ref),
+  };
+  return { systems: [...drawing.systems, system], seq: drawing.seq + 1 };
+}
+
+/**
+ * Change the ref a repo system asks for. The result of the old check is
+ * emptied: the repo is "not checked yet" again, so no CVE of the old version
+ * stays. The ref must be text or null (anything else throws, as setVersion
+ * does). A system without a repo is left as it is.
+ */
+export function setRepoRef(drawing, id, ref) {
+  if (ref !== null && typeof ref !== 'string') {
+    throw new TypeError('The ref must be text or null');
+  }
+  let changed = false;
+  const systems = drawing.systems.map((s) => {
+    if (s.id !== id || !s.repo) return s;
+    if (s.repo.ref === ref) return s;
+    changed = true;
+    return { ...s, repo: emptyRepo(s.repo.owner, s.repo.name, ref) };
+  });
+  return changed ? { systems, seq: drawing.seq } : drawing;
+}
+
+/**
+ * Put a check result into a repo system: the repo object of the shape of
+ * emptyRepo, with its lists copied, so the drawing never shares them with
+ * the caller. A system without a repo is left as it is.
+ */
+export function setRepoCheck(drawing, id, check) {
+  if (!check || typeof check !== 'object') return drawing;
+  let changed = false;
+  const systems = drawing.systems.map((s) => {
+    if (s.id !== id || !s.repo) return s;
+    changed = true;
+    return { ...s, repo: copyRepo(check) };
+  });
+  return changed ? { systems, seq: drawing.seq } : drawing;
+}
+
+function copyRepo(check) {
+  const out = { ...check };
+  out.notes = Array.isArray(check.notes) ? check.notes.slice() : [];
+  out.harmful = Array.isArray(check.harmful)
+    ? check.harmful.map((h) => (h && typeof h === 'object' ? { ...h } : h))
+    : [];
+  out.cves = Array.isArray(check.cves)
+    ? check.cves.map((r) => (Array.isArray(r) ? r.slice() : r))
+    : [];
+  out.step = check.step && typeof check.step === 'object' ? { ...check.step } : null;
+  return out;
 }
 
 /**

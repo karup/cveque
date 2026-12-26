@@ -163,6 +163,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   the view, not the results; "Open a file" or dropping it brings it back, asks
   first when something is there, and is judged with the data of the day. No
   request carries the file's content.
+- A system of "Your environment" can carry a GitHub repo (the model in `site/env/`, not on the page yet): its CVEs
+  come from a check of the repo and get their priority from the data of the day, like every other CVE.
 
 ### Changed
 

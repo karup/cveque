@@ -62,7 +62,9 @@ export function numbersHeadline(sum) {
     (systems.failed || 0) +
     (systems.too_many || 0) +
     (systems.unknown_product || 0) +
-    (systems.no_product || 0);
+    (systems.no_product || 0) +
+    (systems.checking || 0) +
+    (systems.unchecked || 0);
   if (systems.waiting) return 'Checking your systems…';
   if (s.not_affected && !unchecked) return 'Not affected by the CVEs we know.';
   return 'Nothing to fix yet.';
