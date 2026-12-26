@@ -10,6 +10,7 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 ### Added
 
 - The readers of pasted GitHub addresses and package lists, in `site/repos/`: pure functions that read the text and nothing else, with no page and no network.
+- The asking of GitHub and OSV about repos and the sorting of the answers, in `site/repos/`: `ask.js` asks with the fetch it is given and gives every repo a state that never looks clean when it could not be read, and `fix.js` picks the version that repairs a flaw and the one update that helps most; no page yet, and the tests ask through a fake fetch.
 - On a phone, below 700 px or held sideways, the drawing stands in the page too: under the counters, above the lists, in the
   layers arrangement, for looking and tapping. It fits the width (few tiles per line, tiles at least 44 px,
   no floor labels lying on the tiles), the page scrolls from it and nothing drags; a tap opens the card with

@@ -3,6 +3,20 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: asking GitHub and OSV about repos, 2026-12-26
+
+Maintainer review from the three seats of `site/repos/ask.js` and `site/repos/fix.js`, tried with ten public repos, some at old
+tags. Nothing on the page uses it yet.
+
+| Seat | Severity | Finding | Result |
+|---|---|---|---|
+| Product | High | With a tag or commit every flaw counted as one of the project itself, and OSV refused the whole question for all repos | Fixed: the commit is a question of its own; ten repos come back complete |
+| Product | High | An update could be said to clear a flaw when the versions cannot be ordered | Fixed: it then "may still apply", held by a test |
+| Code | High | An answer of another length, endless pages or a run that breaks halfway left packages unasked without a word | Fixed: a package counts as checked only when its last page and its advisories were read; the repo says how many were not |
+| Code | Medium | One question OSV does not like spoiled 499 others | Fixed: the batch is split until only that one is left |
+| Code | Medium | GitHub's hourly limit was only seen at the first question | Fixed: one place sees it, and the rest of the run stops asking |
+| Security | Low | Names and ids from outside go into addresses | Every part is encoded, advisory ids must match a pattern, three fixed hosts, no cookies, no referrer |
+
 ## Unreleased: reading GitHub addresses and package lists, 2026-12-26
 
 Maintainer review from the three seats of `site/repos/`, checked with the files of 18 public repos against the lists GitHub
