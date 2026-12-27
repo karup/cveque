@@ -13,12 +13,18 @@ import { open as cdpOpen, sleep, findChrome } from './cdp.mjs';
 export const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 export { sleep, findChrome };
 
+// page.ev gives an expression that throws back as a text "ERR ...": never a
+// "yes", neither for a check nor for a wait.
+const threw = (got) => typeof got === 'string' && got.startsWith('ERR ');
+
 // The check line of the run, as the old run.mjs wrote it, with an ASCII
 // separator: "PASS name - detail" or "FAIL name - detail".
 export function makeCheck() {
   let failures = 0;
   const failed = [];
-  const check = (name, ok, detail = '') => {
+  const check = (name, got, detail = '') => {
+    const ok = got && !threw(got);
+    if (threw(got)) detail = got + ' ' + detail;
     console.log((ok ? 'PASS ' : 'FAIL ') + name + (detail ? ' - ' + detail : ''));
     if (!ok) {
       failures += 1;
@@ -75,10 +81,9 @@ export async function startServer(mode, port, builtAt) {
 export async function waitFor(page, expression, timeoutMs = 6000) {
   const began = Date.now();
   for (;;) {
-    // an expression that throws (an element that is not there yet, right after
-    // a reload) comes back as a text "ERR ...": that is "not yet", not "yes"
+    // an element that is not there yet, right after a reload, is "not yet"
     const got = await page.ev(expression);
-    if (got && !(typeof got === 'string' && got.startsWith('ERR '))) return true;
+    if (got && !threw(got)) return true;
     if (Date.now() - began > timeoutMs) return false;
     await sleep(120);
   }

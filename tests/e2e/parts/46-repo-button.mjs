@@ -184,7 +184,7 @@ export default async function ({ open, check, servers }) {
       check(
         'a line that is no repo is told and the text stays',
         await pg.ev(
-          `document.querySelector('#git-repos-pop .git-notice').textContent === 'This is no GitHub repo: not a repo' && document.getElementById('git-field').value === 'not a repo'`
+          `document.querySelector('#git-repos-pop .git-notice').textContent === 'This is no GitHub repo: not a repo' && document.querySelector('[data-focus-key="git-field"]').value === 'not a repo'`
         )
       );
       // an account page: the sentence names the account and offers one of its
@@ -195,7 +195,7 @@ export default async function ({ open, check, servers }) {
         'an account page says the account and offers one of its repos',
         await waitFor(
           pg,
-          `document.querySelector('#git-repos-pop .git-notice').textContent === 'php is an account, not one repo. Add one of its repos: php/name.' && document.getElementById('git-field').value === 'https://github.com/php' && document.querySelectorAll('#git-repos-pop .git-row').length === 0`,
+          `document.querySelector('#git-repos-pop .git-notice').textContent === 'php is an account, not one repo. Add one of its repos: php/name.' && document.querySelector('[data-focus-key="git-field"]').value === 'https://github.com/php' && document.querySelectorAll('#git-repos-pop .git-row').length === 0`,
           10000
         )
       );

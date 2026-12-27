@@ -125,7 +125,9 @@ await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
 const base = 'http://127.0.0.1:' + server.address().port;
 
 let failures = 0;
-function check(name, ok, detail = '') {
+function check(name, got, detail = '') {
+  // an expression that threw comes back as a text "ERR ...": no "yes"
+  const ok = got && !(typeof got === 'string' && got.startsWith('ERR '));
   console.log((ok ? 'PASS ' : 'FAIL ') + name + (detail ? ' - ' + detail : ''));
   if (!ok) failures += 1;
 }

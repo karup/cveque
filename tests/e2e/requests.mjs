@@ -23,7 +23,9 @@ const REPO_HOSTS = ['api.github.com', 'raw.githubusercontent.com', 'api.osv.dev'
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 let failures = 0;
-function check(name, ok, detail = '') {
+function check(name, got, detail = '') {
+  // an expression that threw comes back as a text "ERR ...": no "yes"
+  const ok = got && !(typeof got === 'string' && got.startsWith('ERR '));
   console.log((ok ? 'PASS ' : 'FAIL ') + name + (detail ? ' - ' + detail : ''));
   if (!ok) failures += 1;
 }
