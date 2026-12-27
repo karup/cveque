@@ -176,4 +176,13 @@ test('the tail of the line says what the action did', () => {
   assert.equal(effectTail('Undone', ['4 CVEs are gone'], { kind: 'undo' }), ' Undone: 4 CVEs are gone.');
   // everything there is came with the change: the number stands in the first line already
   assert.equal(effectTail('Example company loaded', ['866 CVEs are new'], { allNew: true }), ' Example company loaded.');
+  // an added repo asks for its tag, in the words the page uses for a version
+  assert.equal(
+    effectTail('php-src added', [], { addClause: 776, repository: true }),
+    ' php-src added. Give its tag to see which of 776 CVEs apply.'
+  );
+  assert.equal(
+    effectTail('php-src added', ['1 CVE is new'], { addClause: 1, repository: true }),
+    ' php-src added. Give its tag to see if its 1 CVE applies.'
+  );
 });

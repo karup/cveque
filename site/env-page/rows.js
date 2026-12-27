@@ -47,8 +47,9 @@ export function counterRows(state, filter) {
  * the list to its CVEs. Otherwise the drawing's own choice: certain P1+ or P1
  * first ("Fix first"); else the P1+ and P1 to check by hand ("Check by
  * hand"), the CVEs the certain findings already hold left out, as the
- * counters count them, and the systems of those rows that have no version and
- * are no repo, at most three, to ask for it; else the rest ("Nothing urgent,
+ * counters count them, and the systems of those rows that wait for their
+ * version - a system without one, and a repo that is a product whose tag names
+ * no version - at most three, to ask for it; else the rest ("Nothing urgent,
  * the rest").
  */
 export function firstChoice(state, { filter = null, worldRows = null } = {}) {
@@ -89,7 +90,16 @@ export function firstChoice(state, { filter = null, worldRows = null } = {}) {
     const ask = [];
     for (const row of hand) {
       const system = byId.get(row.system);
-      if (!system || system.repo || system.version) continue;
+      if (!system) continue;
+      if (system.repo) {
+        // a repo waits for its tag: it joins when it is a product and its tag
+        // names no version; a repo that is no product never joins
+        const info = state.systemInfo && state.systemInfo.get(system.id);
+        const product = info && info.product;
+        if (!product || product.version) continue;
+      } else if (system.version) {
+        continue;
+      }
       if (ask.includes(system)) continue;
       ask.push(system);
       if (ask.length === 3) break;

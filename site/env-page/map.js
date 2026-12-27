@@ -140,24 +140,27 @@ export function createMap(ctx) {
   // the one "phone" say, for the drag: nothing drags on a phone
   ctx.onPhone = onPhone;
 
-  ctx.select = (id) => {
+  ctx.select = (id, opts) => {
     selected = id;
     // the selection changes the box (the card shrinks it), so the layout is
     // recomputed; the tiles glide to their new places
     refresh();
     // opening a card puts the focus in it, so the keyboard never drops to the
-    // page: its Version field, or its heading when there is none
-    if (id) focusCard(id);
+    // page: its Version field, or its heading when there is none; a press that
+    // asks for a tag (focusRef) goes into the tag field of a repo
+    if (id) focusCard(id, opts && opts.focusRef);
   };
 
-  function focusCard(id) {
+  function focusCard(id, focusRef) {
     const card = document.getElementById('map-card');
     if (!card || card.hidden) return;
     // on a phone the focus goes to the heading, not into the version field:
     // a focused field would open the keyboard over the picture
     const target = onPhone()
       ? card.querySelector('h2')
-      : card.querySelector('[data-focus-key="card-ver-' + id + '"]') || card.querySelector('h2');
+      : (focusRef ? card.querySelector('[data-focus-key="card-ref-' + id + '"]') : null) ||
+        card.querySelector('[data-focus-key="card-ver-' + id + '"]') ||
+        card.querySelector('h2');
     if (target) target.focus({ preventScroll: true });
   }
 
@@ -717,11 +720,17 @@ export function createMap(ctx) {
     if (asks && asks.length) {
       const wrap = el('p', 'map-first-asks');
       for (const system of asks) {
-        const btn = el('button', 'btn', 'Give ' + system.name + ' its version');
+        // a repo waits for its tag, the others for their version
+        const btn = el(
+          'button',
+          'btn',
+          system.repo ? 'Give ' + system.repo.name + ' a tag' : 'Give ' + system.name + ' its version'
+        );
         btn.type = 'button';
         btn.dataset.focusKey = 'first-ver-' + system.id;
-        // a press selects the system, and the focus goes to its Version field
-        btn.addEventListener('click', () => ctx.select(system.id));
+        // a press selects the system, and the focus goes to its Version field,
+        // into the tag field of a repo that waits for its tag
+        btn.addEventListener('click', () => ctx.select(system.id, { focusRef: !!system.repo }));
         wrap.append(btn);
       }
       box.append(wrap);

@@ -181,9 +181,10 @@ export function uncheckedLine(summary) {
  * A change that brings a starting drawing (opts.guide) says what to do next
  * instead. The clause of an added system without a version leads when the lookup has
  * already named CVEs for it ("Tomcat added. Give its version to see which of
- * 274 CVEs apply."); a change with a movement keeps the colon list; a change
- * that moved nothing says so ("Firewall added. No CVE moved."); the undo says
- * only what it undid ("Undone.", or the list when the undo moved CVEs).
+ * 274 CVEs apply."; an added repo asks for its tag, when opts.repository):
+ * a change with a movement keeps the colon list; a change that moved nothing
+ * says so ("Firewall added. No CVE moved."); the undo says only what it undid
+ * ("Undone.", or the list when the undo moved CVEs).
  */
 export function effectTail(text, parts, opts = {}) {
   if (!text) return '';
@@ -195,8 +196,10 @@ export function effectTail(text, parts, opts = {}) {
   // no second period, and the tail stands as a sentence after
   const stop = text.endsWith('.') ? '' : '.';
   if (opts.addClause > 0) {
-    if (opts.addClause === 1) return ' ' + text + stop + ' Give its version to see if its 1 CVE applies.';
-    return ' ' + text + stop + ' Give its version to see which of ' + fmtInt(opts.addClause) + ' CVEs apply.';
+    // a repo waits for its tag, the others for their version
+    const ask = opts.repository ? 'Give its tag' : 'Give its version';
+    if (opts.addClause === 1) return ' ' + text + stop + ' ' + ask + ' to see if its 1 CVE applies.';
+    return ' ' + text + stop + ' ' + ask + ' to see which of ' + fmtInt(opts.addClause) + ' CVEs apply.';
   }
   // everything there is came with this change: the first line has the number
   if (opts.allNew) return ' ' + text + stop;

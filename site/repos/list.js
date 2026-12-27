@@ -17,6 +17,7 @@ import {
 } from '../env-page/repo.js';
 import { readRepoLines, repoKey, accountOfLine } from './address.js';
 import { refText, notCheckedText, isClean, nothingChecked, repoListOf, packageText } from './results.js';
+import { tagExampleOf } from './product.js';
 import { checkLabel, unreadLines, progressText } from './page.js';
 import { keptCheck } from './ask.js';
 import { removeSystem, restoreSystem, MAX_REPO_SYSTEMS } from '../env/graph.js';
@@ -35,11 +36,16 @@ export function rowQuietText(repo) {
 // the check was read in full and holds no flaw of any kind (the rule of isClean,
 // read on the drawing's own repo), the reason of a check that did not read, and
 // "not all checked" for a check that was not complete. A harmful package comes
-// before every number. Pure.
+// before every number. A repo that is a product reads its own row: the CVEs of
+// the product and of the check together. Pure.
 export function rowStateText(st, system) {
   const info = st.systemInfo && st.systemInfo.get(system.id);
   if (info && info.state === 'checking') return 'Being checked…';
   const entry = entryFor(st, system);
+  const product = info && info.product;
+  // a product whose lookup has not answered yet says nothing of its own: the
+  // words of the check stand
+  if (product && product.state !== 'waiting') return productRowText(st, system, entry, product);
   const repo = entry.repo;
   const total = entry.counts.total;
   if (!entry.checked) {
@@ -55,7 +61,9 @@ export function rowStateText(st, system) {
     return 'Harmful package: ' + [...names][0] + (more ? ' and ' + fmtInt(more) + ' more' : '') + (total ? ', ' + cveText : '');
   }
   if (total === 0) {
-    if (isClean(entry)) return 'No known CVEs';
+    // a product never reads as clean until the lookup answered with a version
+    // and holds nothing to check
+    if (isClean(entry) && !product) return 'No known CVEs';
     // a repo whose packages all lack an exact version was read, but nothing
     // in it could be checked: that is no good news
     return nothingChecked(entry)
@@ -63,6 +71,60 @@ export function rowStateText(st, system) {
       : 'No CVE found in what could be checked';
   }
   return repo.status === 'ok' ? cveText : cveText + ', not all checked';
+}
+
+// The row of a repo that is a product: the CVEs of the product and of the
+// check, each once, the attacked ones among the ones to check by hand, the tag
+// the version waits for, and the reason of a lookup that gave no answer. Pure.
+function productRowText(st, system, entry, product) {
+  // the harmful package comes before everything, as in every row
+  if (entry.malware.length) {
+    // two versions of one package are one name
+    const names = new Set(entry.malware.map((m) => packageText(m.name)));
+    const more = names.size - 1;
+    const total = entry.counts.total;
+    const cveText = fmtInt(total) + (total === 1 ? ' CVE' : ' CVEs');
+    return 'Harmful package: ' + [...names][0] + (more ? ' and ' + fmtInt(more) + ' more' : '') + (total ? ', ' + cveText : '');
+  }
+  if (product.state === 'failed' || product.state === 'too_many') {
+    return product.name + ' itself: could not be checked.';
+  }
+  // the numbers: the findings and the unsure of the system, each CVE once
+  const sure = new Set();
+  for (const row of st.findings || []) {
+    if (row.system === system.id) sure.add(row.cve);
+  }
+  const hand = new Set();
+  let attacked = 0;
+  for (const row of st.unsure || []) {
+    if (row.system !== system.id || sure.has(row.cve) || hand.has(row.cve)) continue;
+    hand.add(row.cve);
+    if (row.priority === 'P1+') attacked += 1;
+  }
+  const parts = [];
+  if (sure.size) parts.push(fmtInt(sure.size) + (sure.size === 1 ? ' CVE' : ' CVEs'));
+  if (hand.size) parts.push(fmtInt(hand.size) + ' to check by hand');
+  if (attacked) parts.push(fmtInt(attacked) + ' of them attacked');
+  // the packages of the repo were not checked: the row says so
+  if (!entry.checked) parts.push('packages not checked');
+  const example = tagExampleOf(st.environment && st.environment.products, product);
+  if (!parts.length) {
+    if (!entry.checked) {
+      const nothing = product.name + ' itself: packages not checked.';
+      return product.version ? nothing : nothing + ' Give a tag, like ' + example + '.';
+    }
+    // "No known CVEs" only when the check was clean and the product answered
+    // with a version and holds no CVE and nothing to check
+    if (product.state === 'ok' && product.version && isClean(entry)) return 'No known CVEs';
+    return nothingChecked(entry)
+      ? 'Nothing could be checked: no package has an exact version'
+      : 'No CVE found in what could be checked';
+  }
+  let text = product.name + ' itself: ' + parts.join(', ') + '.';
+  // a repo without a version waits for its tag, as every row of a product
+  // without one does
+  if (!product.version) text += ' Give a tag, like ' + example + '.';
+  return text;
 }
 
 // True when a repo is asked again: never checked, or checked more than a week
@@ -139,10 +201,11 @@ export function endWords(failed, stopped, count) {
 /**
  * startRepoList(ctx) builds the button of the top bar and the list below it,
  * and returns {open, close, onStore}. ctx holds: store (the environment's
- * store), say (the announcer of #status), showCves(text, kept) and
- * openCard(systemId). The button stands before "Export" in every view; the
- * list is a native popover over the open page, and the page, its scroll place
- * and its address do not change while it is open.
+ * store), say (the announcer of #status), showCves(text, kept),
+ * openCard(systemId) and noteAdded(systems) - the page is told of every add,
+ * so its line under the headline can say what joined. The button stands before
+ * "Export" in every view; the list is a native popover over the open page, and
+ * the page, its scroll place and its address do not change while it is open.
  */
 export function startRepoList(ctx) {
   const store = ctx.store;
@@ -362,9 +425,10 @@ export function startRepoList(ctx) {
     );
     const fresh = read.repos.filter((r) => !byKey.has(r.key));
     const twins = read.repos.filter((r) => byKey.has(r.key));
-    const before = repoSystems(st).length;
+    const had = new Set(repoSystems(st).map((s) => s.id));
     if (fresh.length) store.addRepos(fresh);
-    const added = repoSystems(st).length - before;
+    const addedList = repoSystems(st).filter((s) => !had.has(s.id));
+    const added = addedList.length;
     const leftOut = fresh.length - added;
     const words = addWords(twins.length, repoListOf(twins.map((t) => t.key), byKey), leftOut);
     // the lines that were read go; a mistyped one stays, to be put right
@@ -373,6 +437,9 @@ export function startRepoList(ctx) {
     showNotice(words.join(' '));
     if (added > 0) {
       ctx.say(fmtInt(added) + (added === 1 ? ' repo added.' : ' repos added.'));
+      // the page hears of the add: its line under the headline says what was
+      // added, and a repo that is a product waits for its tag
+      if (ctx.noteAdded) ctx.noteAdded(addedList);
     }
     sync();
   }

@@ -9,7 +9,10 @@
 // site/repos/results.js, read on the fields of the drawing: the check was
 // read in full (status "ok"), every package has a version, no note, no flaw
 // of any kind, with or without a CVE number. An unchecked or partial repo is
-// never clean anywhere.
+// never clean anywhere. A repo that is a product gets it only when the lookup
+// answered with a version: without a version, or when the lookup failed, ran
+// out of room or has not answered, its CVEs are not known and the tick would
+// promise them.
 
 // True when this system earns the tick. `info` is the store's systemInfo entry
 // (state, version_form, products; for a repo system repo, status, reason,
@@ -30,7 +33,8 @@ export function isClean(info, counts) {
 
 // The rule of isClean in site/repos/results.js on the drawing's own fields:
 // read in full, a version for every package, no note, no flaw of any kind.
-// The counts rule is the same as for every system.
+// The counts rule is the same as for every system. A repo that is a product
+// also needs the product's answer: a version, and a lookup that answered.
 function repoIsClean(info, counts) {
   if (info.state !== 'ok') return false;
   if (info.status !== 'ok') return false; // partial, not-found, limit, failed …
@@ -39,6 +43,8 @@ function repoIsClean(info, counts) {
   if ((info.harmful || 0) > 0) return false;
   if ((info.more || 0) > 0) return false;
   if ((info.notes || []).length > 0) return false;
+  const product = info.product;
+  if (product && (!product.version || product.state !== 'ok')) return false;
   return noFlaws(counts);
 }
 
@@ -94,10 +100,16 @@ function repoTileText(info, c) {
   const state = info.state;
   if (state === 'checking') return 'being checked';
   if (state === 'waiting') return 'being looked up';
-  if (state === 'unchecked') return info.reason || 'not checked yet';
+  // a repo that is a product has the product's CVEs before anybody checked its
+  // packages: they are said, "not checked yet" would hide them
+  const known = !!info.product && ((c.total || 0) > 0 || (c.unsure || 0) > 0);
+  if (state === 'unchecked' && !known) return info.reason || 'not checked yet';
   if (isClean(info, c)) return CLEAN_TEXT;
   const urgent = (c.p1plus || 0) + (c.p1 || 0);
   if (urgent) return urgent + ' to fix first';
+  if (c.handP1plus) {
+    return c.handP1plus + ' attacked CVE' + (c.handP1plus === 1 ? '' : 's') + ' to check by hand';
+  }
   if (c.total) return c.total + ' to look at';
   if (c.unsure) return c.unsure + ' to check by hand';
   return 'could not be checked';

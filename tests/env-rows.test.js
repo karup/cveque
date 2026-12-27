@@ -144,6 +144,37 @@ test('the systems that wait for a version get the buttons, at most three', () =>
   assert.equal(choice.ask[0].name, 'T1');
 });
 
+test('a repo that is a product without a version joins the ask for its tag', () => {
+  const st = stateWith(
+    [
+      system('t1', { repo: { owner: 'php', name: 'php-src', ref: null } }),
+      system('t2', { repo: { owner: 'php', name: 'php-src', ref: 'php-8.1.10' } }),
+      system('t3', { repo: { owner: 'me', name: 'php-src', ref: null } }),
+      system('t4'),
+    ],
+    [],
+    [
+      hand('t1', 'CVE-2026-00001', 'P1+'),
+      hand('t2', 'CVE-2026-00002', 'P1+'),
+      hand('t3', 'CVE-2026-00003', 'P1+'),
+      hand('t4', 'CVE-2026-00004', 'P1'),
+    ]
+  );
+  // the store's info: t1 is the product without a version, t2 the same product
+  // with one, t3 is a fork and carries no product at all
+  st.systemInfo = new Map([
+    ['t1', { state: 'unchecked', repo: true, product: { id: 'php', name: 'PHP', version: null, state: 'ok' } }],
+    ['t2', { state: 'unchecked', repo: true, product: { id: 'php', name: 'PHP', version: '8.1.10', state: 'ok' } }],
+  ]);
+  const choice = firstChoice(st);
+  assert.equal(choice.title, 'Check by hand');
+  assert.deepEqual(
+    choice.ask.map((s) => s.id),
+    ['t1', 't4'],
+    'the product without a version joins the system without one, in row order; the product with a version and the fork stay out'
+  );
+});
+
 // --- the rest ----------------------------------------------------------------
 
 test('when no version is missing the line of why does not ask for one', () => {

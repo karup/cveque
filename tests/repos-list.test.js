@@ -229,3 +229,155 @@ test('a harmful package comes before every number, and a running check is said',
   st.systemInfo = new Map([['t1', { state: 'checking' }]]);
   assert.equal(rowStateText(st, st.drawing.systems[0]), 'Being checked…');
 });
+
+// --- the rows of a repo that is a product -------------------------------------
+
+// A state of a product repo: the drawing's own shape, the store's info with
+// its product, and the environment data that names the repo and its tags.
+const productSt = (repo, info, rows) => ({
+  drawing: { systems: [{ id: 't1', kind: 'webapp', name: repo.name, repo }] },
+  findings: (rows && rows.findings) || [],
+  unsure: (rows && rows.unsure) || [],
+  systemInfo: new Map([['t1', info]]),
+  environment: { products: [{ id: 'php', name: 'PHP', repos: ['php/php-src'], repo_tags: ['php-'] }] },
+});
+const phpInfo = (product) => ({ state: 'unchecked', repo: true, reason: 'It has not been checked yet', product });
+const phpProduct = (extra) => ({ id: 'php', name: 'PHP', version: null, state: 'ok', ...extra });
+// the rows of the task's sentence: 1 CVE of the check, 775 to check by hand,
+// the first 5 of them attacked
+function taskRows() {
+  const findings = [{ system: 't1', cve: 'CVE-S-1', priority: 'P4', pkg: 'one' }];
+  const unsure = [];
+  for (let i = 0; i < 775; i += 1) {
+    unsure.push({ system: 't1', cve: 'CVE-H-' + i, priority: i < 5 ? 'P1+' : 'P2', sure: false, pkg: '' });
+  }
+  return { findings, unsure };
+}
+
+test('a product repo without a version says its CVEs and asks for a tag', () => {
+  const repo = repoOf('php', 'php-src', null, {
+    status: 'ok',
+    cves: [['CVE-S-1', 'one', '1.0.0', null]],
+  });
+  const st = productSt(repo, phpInfo(phpProduct()), taskRows());
+  assert.equal(
+    rowStateText(st, st.drawing.systems[0]),
+    'PHP itself: 1 CVE, 775 to check by hand, 5 of them attacked. Give a tag, like php-1.2.3.'
+  );
+  // the same, while the repo was not checked: the row says so
+  const unchecked = productSt(repoOf('php', 'php-src', null), phpInfo(phpProduct()), taskRows());
+  assert.equal(
+    rowStateText(unchecked, unchecked.drawing.systems[0]),
+    'PHP itself: 1 CVE, 775 to check by hand, 5 of them attacked, packages not checked. Give a tag, like php-1.2.3.'
+  );
+});
+
+test('a product repo with a version says its CVEs, and the attacked part only when there is one', () => {
+  const findings = [];
+  const unsure = [];
+  for (let i = 0; i < 63; i += 1) findings.push({ system: 't1', cve: 'CVE-F-' + i, priority: 'P2', pkg: 'one' });
+  for (let i = 0; i < 7; i += 1) unsure.push({ system: 't1', cve: 'CVE-H-' + i, priority: 'P2', sure: false, pkg: '' });
+  const repo = repoOf('php', 'php-src', 'php-8.1.10', { status: 'ok', cves: [] });
+  const st = productSt(repo, phpInfo(phpProduct({ version: '8.1.10' })), { findings, unsure });
+  assert.equal(rowStateText(st, st.drawing.systems[0]), 'PHP itself: 63 CVEs, 7 to check by hand.');
+  // two of the seven are attacked: the row says so
+  unsure[0].priority = 'P1+';
+  unsure[1].priority = 'P1+';
+  const withAttack = productSt(repo, phpInfo(phpProduct({ version: '8.1.10' })), { findings, unsure });
+  assert.equal(
+    rowStateText(withAttack, withAttack.drawing.systems[0]),
+    'PHP itself: 63 CVEs, 7 to check by hand, 2 of them attacked.'
+  );
+  // while the repo was not checked, the row adds it
+  const unchecked = productSt(
+    repoOf('php', 'php-src', 'php-8.1.10'),
+    phpInfo(phpProduct({ version: '8.1.10' })),
+    { findings, unsure }
+  );
+  assert.equal(
+    rowStateText(unchecked, unchecked.drawing.systems[0]),
+    'PHP itself: 63 CVEs, 7 to check by hand, 2 of them attacked, packages not checked.'
+  );
+});
+
+test('a product whose lookup failed says it could not be checked', () => {
+  for (const state of ['failed', 'too_many']) {
+    const st = productSt(
+      repoOf('php', 'php-src', null, { status: 'ok', cves: [] }),
+      phpInfo(phpProduct({ version: '8.1.10', state })),
+      {}
+    );
+    assert.equal(rowStateText(st, st.drawing.systems[0]), 'PHP itself: could not be checked.');
+  }
+  // the harmful package stays before it
+  const harmful = productSt(
+    repoOf('php', 'php-src', null, { status: 'ok', harmful: [{ name: 'virus', version: '1.0.0' }] }),
+    phpInfo(phpProduct({ state: 'failed' })),
+    {}
+  );
+  assert.equal(rowStateText(harmful, harmful.drawing.systems[0]), 'Harmful package: virus');
+});
+
+test('"No known CVEs" stands on a product repo only when it answered with a version and holds nothing', () => {
+  const clean = repoOf('php', 'php-src', 'php-8.1.10', { status: 'ok', cves: [] });
+  // the product answered with a version and holds no CVE: the clean sentence
+  const st = productSt(clean, phpInfo(phpProduct({ version: '8.1.10' })), {});
+  assert.equal(rowStateText(st, st.drawing.systems[0]), 'No known CVEs');
+  // without a version the product's CVEs are not known: never the clean sentence
+  const noVersion = productSt(
+    repoOf('php', 'php-src', null, { status: 'ok', cves: [] }),
+    phpInfo(phpProduct()),
+    {}
+  );
+  assert.notEqual(rowStateText(noVersion, noVersion.drawing.systems[0]), 'No known CVEs');
+  assert.equal(rowStateText(noVersion, noVersion.drawing.systems[0]), 'No CVE found in what could be checked');
+  // with a version, but a check that was not read in full: the words of the check
+  const partial = productSt(
+    repoOf('php', 'php-src', 'php-8.1.10', { status: 'partial', packages: 4, noVersion: 4, notes: ['one package was not read'] }),
+    phpInfo(phpProduct({ version: '8.1.10' })),
+    {}
+  );
+  assert.equal(rowStateText(partial, partial.drawing.systems[0]), 'Nothing could be checked: no package has an exact version');
+});
+
+test('a product row counts each CVE once, and the lookup that has not answered says nothing yet', () => {
+  // a CVE the findings hold is not counted again in the unsure rows
+  const st = productSt(
+    repoOf('php', 'php-src', null),
+    phpInfo(phpProduct()),
+    {
+      findings: [{ system: 't1', cve: 'CVE-1', priority: 'P1+', pkg: 'one' }],
+      unsure: [
+        { system: 't1', cve: 'CVE-1', priority: 'P1+', sure: false, pkg: '' },
+        { system: 't1', cve: 'CVE-2', priority: 'P2', sure: false, pkg: '' },
+      ],
+    }
+  );
+  assert.equal(
+    rowStateText(st, st.drawing.systems[0]),
+    'PHP itself: 1 CVE, 1 to check by hand, packages not checked. Give a tag, like php-1.2.3.',
+    'the CVE of the findings is not a second one in the hand, the attacked part belongs to the hand, and the repo was not checked'
+  );
+  // the waiting product: the words of the check stand, as today
+  const waiting = productSt(
+    repoOf('php', 'php-src', null),
+    phpInfo(phpProduct({ state: 'waiting' })),
+    {}
+  );
+  assert.equal(rowStateText(waiting, waiting.drawing.systems[0]), 'Not checked yet');
+});
+
+test('a repo that is no product, and older data without repos, read as today', () => {
+  // no product at all: the words of the check, even with CVE rows of its own
+  const none = productSt(
+    repoOf('me', 'php-src', null, { status: 'ok', cves: [['CVE-1', 'one', '1.0.0', '2.0.0']] }),
+    { state: 'ok', repo: true, product: null },
+    {}
+  );
+  assert.equal(rowStateText(none, none.drawing.systems[0]), '1 CVE');
+  const unchecked = productSt(repoOf('me', 'php-src', null), { state: 'unchecked', repo: true, product: null }, {});
+  assert.equal(rowStateText(unchecked, unchecked.drawing.systems[0]), 'Not checked yet');
+  // older data: the store gives no product, and the row never asks for one
+  const older = stWith(repoOf('p', 'php-src', null, { status: 'ok', cves: [] }));
+  assert.equal(rowStateText(older, older.drawing.systems[0]), 'No known CVEs');
+});

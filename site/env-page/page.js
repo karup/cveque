@@ -426,6 +426,26 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld, 
     if (openRepoList) openRepoList();
   }
 
+  // The repos the list of the top bar added: the store has already changed,
+  // and the words of the change are the page's, so the line under the headline
+  // says what joined. A repo that is a product without a version waits for its
+  // tag, as every add without a version waits for its version.
+  function noteReposAdded(systems) {
+    const list = (Array.isArray(systems) ? systems : []).filter((s) => s && s.repo);
+    if (!list.length) return;
+    lastChange = {
+      text: list.length === 1 ? list[0].name + ' added' : fmtInt(list.length) + ' repos added',
+      kind: 'add',
+      systemId: list.length === 1 ? list[0].id : null,
+      guide: false,
+    };
+    // a note belongs to the change it came with: this change is a new one
+    noteBanner = null;
+    pendingFocusVersion = false;
+    pendingFocusSystem = null;
+    render();
+  }
+
   // Add a common stack, in one step with one Undo: the internet
   // first when it is not there, then the systems of the stack the data knows,
   // in the order of the table, and the links through connect(), so a link the
@@ -877,21 +897,30 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld, 
       // tests); a CVE that moved to "check by hand" is told as what it is
       const parts = effectParts(eff);
       // an added system without a version: once the lookup names CVEs for it,
-      // the line says they await the version
+      // the line says they await the version; a repo awaits its tag
       let addClause = 0;
+      let addRepo = false;
+      let addWaiting = false;
       if (lastChange.kind === 'add' && lastChange.systemId) {
         const sys = st.drawing.systems.find((s) => s.id === lastChange.systemId);
         if (sys && !sys.version) {
           addClause =
             st.findings.filter((r) => r.system === sys.id).length +
             (st.unsure || []).filter((r) => r.system === sys.id).length;
+          addRepo = !!sys.repo;
+          // a product repo whose lookup has not answered yet: nothing has
+          // moved, and its CVEs are on the way
+          const info = st.systemInfo && st.systemInfo.get(sys.id);
+          const product = info && info.product;
+          addWaiting = !!(addRepo && product && product.state === 'waiting' && !addClause);
         }
       }
       sentence += effectTail(lastChange.text, parts, {
         kind: lastChange.kind,
         allNew: !!eff.new && eff.new === sum.cves && parts.length === 1,
         addClause,
-        nothingYet: !lookedUp(st).length && maybe > 0,
+        repository: addRepo,
+        nothingYet: (!lookedUp(st).length && maybe > 0) || addWaiting,
         guide: !!lastChange.guide,
       });
     }
@@ -1058,5 +1087,5 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld, 
   store.start();
   render();
 
-  return { store, ctx, render };
+  return { store, ctx, render, noteReposAdded };
 }

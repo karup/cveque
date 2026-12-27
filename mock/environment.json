@@ -1086,6 +1086,12 @@
       "cpe": [
         "f5:nginx",
         "f5:nginx_open_source"
+      ],
+      "repos": [
+        "nginx/nginx"
+      ],
+      "repo_tags": [
+        "release-"
       ]
     },
     {
@@ -1143,6 +1149,12 @@
       "role": "runtime",
       "cpe": [
         "php:php"
+      ],
+      "repos": [
+        "php/php-src"
+      ],
+      "repo_tags": [
+        "php-"
       ]
     },
     {

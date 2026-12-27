@@ -16,7 +16,10 @@ import {
   cardRowWhere,
   listRowWhere,
   panelRepoText,
+  productLineText,
+  packagesLineText,
 } from '../site/env-page/repo.js';
+import { tagExampleOf } from '../site/repos/product.js';
 import { findingsTable } from '../site/export.js';
 import { clock } from '../site/repos/results.js';
 
@@ -118,6 +121,8 @@ test('the rows name the package, the fixed version and the repo', () => {
   assert.equal(rowPkgText(system, finding), 'tar 6.2.1');
   assert.equal(cardRowWhere(st, system, finding), 'tar 6.2.1, fixed in 8.0.2, and 1 more');
   assert.equal(cardRowWhere(st, system, own), 'the project itself, fixed in 8.0.2');
+  assert.equal(cardRowWhere(st, system, { ...own, sure: false }), 'check by hand');
+  assert.equal(cardRowWhere(st, system, { ...finding, sure: false }), 'tar 6.2.1, check by hand');
   assert.equal(listRowWhere(st, system, finding), 'juice-shop · tar 6.2.1');
   assert.equal(listRowWhere(st, system, own), 'juice-shop itself');
   assert.equal(
@@ -161,4 +166,90 @@ test('the export names the package of a repo CVE in its version cell', () => {
   assert.equal(body[0][header.indexOf('System')], 'juice-shop');
   const plain = findingsTable({ drawing: { systems: [{ id: 't9', version: '1.0' }] }, findings: [] }, [], []);
   assert.equal(plain.body.length, 0);
+});
+
+// --- the product a repo is -----------------------------------------------------
+
+test('the product line says what the repo is, in every state', () => {
+  const php = { id: 'php', name: 'PHP', version: null, state: 'ok' };
+  // no tag: the version decides, and a tag is asked for
+  assert.equal(
+    productLineText(php, null, 'php-1.2.3'),
+    'This repo is PHP itself. Which of its CVEs apply depends on the version: give a tag, like php-1.2.3.'
+  );
+  // a tag that names no version: a branch and a commit both
+  assert.equal(
+    productLineText(php, 'main', 'php-1.2.3'),
+    'This repo is PHP itself, but "main" names no version. Give a release tag, like php-1.2.3.'
+  );
+  assert.equal(
+    productLineText(php, 'a1b2c3d4e5f6', 'php-1.2.3'),
+    'This repo is PHP itself, but "a1b2c3d4e5f6" names no version. Give a release tag, like php-1.2.3.'
+  );
+  // a version: the CVEs of the product stand in the list too
+  assert.equal(
+    productLineText({ ...php, version: '8.1.10' }, 'php-8.1.10', 'php-1.2.3'),
+    "This repo is PHP itself, version 8.1.10. PHP's own CVEs are in this list too."
+  );
+  // waiting: the CVEs are being read
+  assert.equal(
+    productLineText({ ...php, state: 'waiting' }, null, 'php-1.2.3'),
+    'This repo is PHP itself. Reading its CVEs.'
+  );
+  // failed and too_many: the data gave no answer for its CVEs
+  for (const state of ['failed', 'too_many']) {
+    assert.equal(
+      productLineText({ ...php, state }, 'main', 'php-1.2.3'),
+      'This repo is PHP itself, but our own data gave no answer for its CVEs.'
+    );
+  }
+  // another product, another name and another example
+  assert.equal(
+    productLineText(
+      { id: 'nginx', name: 'nginx', version: '1.27.4', state: 'ok' },
+      'release-1.27.4',
+      'release-1.2.3'
+    ),
+    "This repo is nginx itself, version 1.27.4. nginx's own CVEs are in this list too."
+  );
+});
+
+test('the tag example comes from the data entry of the product', () => {
+  const products = [
+    { id: 'php', repos: ['php/php-src'], repo_tags: ['php-'] },
+    { id: 'nginx', repos: ['nginx/nginx'], repo_tags: ['release-'] },
+  ];
+  assert.equal(tagExampleOf(products, { id: 'php' }), 'php-1.2.3');
+  assert.equal(tagExampleOf(products, { id: 'nginx' }), 'release-1.2.3');
+  // a product the data does not hold, and no data at all: the plain example
+  assert.equal(tagExampleOf(products, { id: 'openssl' }), '1.2.3');
+  assert.equal(tagExampleOf(null, { id: 'php' }), '1.2.3');
+});
+
+test('the packages line of a product repo is scoped to its packages', () => {
+  // the entry of the words reads on the repo of the drawing, as always
+  const sys = (extra) => ({
+    id: 't1',
+    repo: Object.assign({ owner: 'php', name: 'php-src', ref: null }, extra),
+  });
+  // not checked yet, whatever the product's CVEs may be
+  assert.equal(
+    packagesLineText(entryFor({}, sys({ cves: [] }))),
+    'Its packages: not checked yet.'
+  );
+  // read in full and nothing found: the packages hold no known CVE
+  assert.equal(
+    packagesLineText(entryFor({}, sys({ status: 'ok', cves: [], packages: 4 }))),
+    'Its packages: no known CVEs.'
+  );
+  // every package lacks an exact version: nothing could be checked
+  assert.equal(
+    packagesLineText(entryFor({}, sys({ status: 'ok', cves: [], packages: 4, noVersion: 4 }))),
+    'Its packages: nothing could be checked, no package has an exact version.'
+  );
+  // a flaw without a CVE number: the check read, but is not clean
+  assert.equal(
+    packagesLineText(entryFor({}, sys({ status: 'ok', cves: [], packages: 4, without: 1 }))),
+    'Its packages: no CVE found in what could be checked.'
+  );
 });

@@ -2848,6 +2848,9 @@ function init() {
     say: announce,
     showCves: showRepoCves,
     openCard: openRepoCard,
+    // the page hears of every add, so its line under the headline says what
+    // joined and what it waits for
+    noteAdded: (systems) => envPage.noteReposAdded(systems),
   });
   envPage.ctx.repo.onStoreChange((st, only) => repoList.onStore(st, only));
   wireValidation();

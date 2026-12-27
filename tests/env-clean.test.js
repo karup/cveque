@@ -149,6 +149,11 @@ test('a repo tile says its own true text, and never the clean text when it is no
     'It has not been checked yet'
   );
   assert.equal(tileStateText({ state: 'unchecked', repo: true }, okCounts), 'not checked yet');
+  // a repo that is a product: its CVEs are known before its packages are checked
+  const isPhp = { state: 'unchecked', repo: true, product: { id: 'php', version: '8.1.10', state: 'ok' } };
+  assert.equal(tileStateText(isPhp, { ...okCounts, p1plus: 4, total: 30 }), '4 to fix first');
+  assert.equal(tileStateText(isPhp, { ...okCounts, total: 1, unsure: 34, handP1plus: 3 }), '3 attacked CVEs to check by hand');
+  assert.equal(tileStateText(isPhp, okCounts), 'not checked yet');
   // read in full and nothing of any kind: the clean text
   assert.equal(tileStateText(repoInfo, okCounts), CLEAN_TEXT);
   // flaws: the counts, as every system
@@ -160,4 +165,24 @@ test('a repo tile says its own true text, and never the clean text when it is no
   assert.equal(tileStateText({ ...repoInfo, noVersion: 1 }, okCounts), 'could not be checked');
   assert.equal(tileStateText({ ...repoInfo, without: 1 }, okCounts), 'could not be checked');
   assert.equal(tileStateText({ ...repoInfo, notes: ['a note'] }, okCounts), 'could not be checked');
+});
+
+// --- the repos that are a product --------------------------------------------
+
+test('the tick never stands on a product repo without a version or with one that failed', () => {
+  const answered = { id: 'php', name: 'PHP', version: '8.1.10', state: 'ok' };
+  // the product answered with a version: the tick stands, as for every repo
+  assert.equal(isClean({ ...repoInfo, product: answered }, okCounts), true);
+  // without a version the CVEs of the product are not known: no tick
+  assert.equal(isClean({ ...repoInfo, product: { ...answered, version: null } }, okCounts), false);
+  // a lookup that failed, ran out of room or has not answered: no tick
+  assert.equal(isClean({ ...repoInfo, product: { ...answered, state: 'failed' } }, okCounts), false);
+  assert.equal(isClean({ ...repoInfo, product: { ...answered, state: 'too_many' } }, okCounts), false);
+  assert.equal(isClean({ ...repoInfo, product: { ...answered, state: 'waiting' } }, okCounts), false);
+  assert.equal(isClean({ ...repoInfo, product: { id: 'php', name: 'PHP', version: null, state: 'waiting' } }, okCounts), false);
+  // and the tile says the true text, never the clean one
+  assert.equal(
+    tileStateText({ ...repoInfo, product: { ...answered, version: null } }, { ...okCounts, unsure: 35 }),
+    '35 to check by hand'
+  );
 });

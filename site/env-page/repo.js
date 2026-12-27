@@ -11,8 +11,11 @@ import {
   quietLines,
   notCheckedText,
   packageText,
+  isClean,
+  nothingChecked,
   clock,
 } from '../repos/results.js';
+import { tagExampleOf } from '../repos/product.js';
 import { setRepoRef } from '../env/graph.js';
 import { repoKey, isRepoAddress } from '../repos/address.js';
 import { tileStateText } from './clean.js';
@@ -149,8 +152,11 @@ export function rowFixedText(st, system, finding) {
 }
 
 // The quiet line of a CVE row on the card: "tar 6.2.1, fixed in 8.0.0", and
-// how many more packages hold it. Pure.
+// how many more packages hold it; one that is not certain says "check by
+// hand". Pure.
 export function cardRowWhere(st, system, finding) {
+  // nobody knows yet whether it applies, so no word about a fixed version
+  if (finding.sure === false) return (finding.pkg ? rowPkgText(system, finding) + ', ' : '') + 'check by hand';
   if (!finding.pkg) return 'the project itself, ' + rowFixedText(st, system, finding);
   const also = finding.also ? ', and ' + fmtInt(finding.also) + ' more' : '';
   return rowPkgText(system, finding) + ', ' + rowFixedText(st, system, finding) + also;
@@ -171,6 +177,36 @@ export function panelRepoText(st, system, finding) {
   const where = repo.owner + '/' + repo.name;
   if (!finding.pkg) return 'a flaw of the project itself, in ' + where + '.';
   return rowPkgText(system, finding) + ', ' + rowFixedText(st, system, finding) + ', in ' + where + '.';
+}
+
+// The line of the card that says the repo is a product, right under the tag
+// field: what the repo is, what its CVEs wait for, or why the data gave no
+// answer for them. `product` is the store's {id, name, version, state}, `ref`
+// the tag of the repo and `example` a tag to show a person. Pure, so a test
+// reads every state of it.
+export function productLineText(product, ref, example) {
+  const who = 'This repo is ' + product.name + ' itself';
+  if (product.state === 'waiting') return who + '. Reading its CVEs.';
+  if (product.state === 'failed' || product.state === 'too_many') {
+    return who + ', but our own data gave no answer for its CVEs.';
+  }
+  if (product.version) {
+    return who + ', version ' + product.version + '. ' + product.name + "'s own CVEs are in this list too.";
+  }
+  if (ref) return who + ', but "' + ref + '" names no version. Give a release tag, like ' + example + '.';
+  return who + '. Which of its CVEs apply depends on the version: give a tag, like ' + example + '.';
+}
+
+// The one line about the packages of a repo that is a product, so it never
+// contradicts the list of CVEs below it: its packages, and their own state,
+// and never a word for the whole repo. `entry` is the entry of entryFor. Pure.
+export function packagesLineText(entry) {
+  if (!entry.checked) return 'Its packages: not checked yet.';
+  if (isClean(entry)) return 'Its packages: no known CVEs.';
+  if (nothingChecked(entry)) {
+    return 'Its packages: nothing could be checked, no package has an exact version.';
+  }
+  return 'Its packages: no CVE found in what could be checked.';
 }
 
 // The state of a repo system in words, with the first letter raised as the
@@ -260,7 +296,12 @@ export function headLines(ctx, st, system) {
   if (stateOf(st, system) === 'checking') line = 'Being checked…';
   else if (entry.checked) line = checkedLine(repo);
   else if (repo.status) line = notCheckedText(repo);
-  else line = 'Not checked yet';
+  else {
+    // a repo that is a product: its CVEs are known, only its packages wait,
+    // and the line under the tag field says that
+    const info = st.systemInfo && st.systemInfo.get(system.id);
+    line = info && info.product ? '' : 'Not checked yet';
+  }
   if (line) out.push(el('p', 'map-card-line', line));
   return out;
 }
@@ -273,6 +314,27 @@ export function bodyNodes(ctx, st, system, opts = {}) {
   const out = [];
   const repo = system.repo || {};
   out.push(refField(ctx, st, system, { label: true, key: opts.key || 'card-' }));
+  // a repo that is a product says so right under the tag field, with the
+  // reason its CVEs wait, and "Try again" when the data gave no answer
+  const info = st.systemInfo && st.systemInfo.get(system.id);
+  const product = info && info.product;
+  if (product) {
+    const p = el('p', 'map-card-line');
+    p.append(
+      document.createTextNode(
+        productLineText(product, repo.ref, tagExampleOf(st.environment && st.environment.products, product))
+      )
+    );
+    if (product.state === 'failed' || product.state === 'too_many') {
+      p.append(document.createTextNode(' '));
+      const retry = el('button', 'link', 'Try again');
+      retry.type = 'button';
+      retry.dataset.focusKey = (opts.key || 'card-') + 'product-retry-' + system.id;
+      retry.addEventListener('click', () => ctx.store.retry(system.id));
+      p.append(retry);
+    }
+    out.push(p);
+  }
   for (const h of repo.harmful || []) {
     out.push(
       el(
@@ -284,7 +346,14 @@ export function bodyNodes(ctx, st, system, opts = {}) {
   }
   const entry = entryFor(st, system);
   const first = firstLineText(entry);
-  if (first) {
+  if (product && !entry.checked) {
+    // the packages were not checked and the CVEs of the product may stand in
+    // the list below: the packages say their own state, never a word for the
+    // whole repo
+    out.push(el('p', 'map-card-line', packagesLineText(entry)));
+  } else if (product && first && entry.counts.total === 0) {
+    out.push(el('p', 'map-card-line', packagesLineText(entry)));
+  } else if (first) {
     const p = el('p', 'map-card-line');
     if (first.lead) p.append(el('b', null, first.lead));
     p.append(document.createTextNode(first.rest || first.plain || ''));

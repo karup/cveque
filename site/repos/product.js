@@ -81,6 +81,19 @@ export function tagExample(starts) {
   return first + (first.endsWith('_') ? '1_2_3' : '1.2.3');
 }
 
+/**
+ * tagExampleOf(products, product) gives the tag example to show a person for a
+ * product the page holds: the tagExample of the "repo_tags" of the entry of the
+ * data with the same id. A product the data does not hold gives "1.2.3". Pure.
+ */
+export function tagExampleOf(products, product) {
+  const id = product && product.id;
+  for (const entry of Array.isArray(products) ? products : []) {
+    if (entry && entry.id === id) return tagExample(entry.repo_tags);
+  }
+  return tagExample(null);
+}
+
 // The ref of a lookup entry: the key of the repo, so the answer of the lookup
 // maps back to the result it came from. Pure.
 function refOf(repo) {

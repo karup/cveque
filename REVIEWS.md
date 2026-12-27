@@ -3,6 +3,19 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: the environment page says that a repo is a product, 2026-12-27
+
+Tried with real data: `php/php-src` without a tag names 5 attacked CVEs to check by hand and asks for a tag, `php-8.1.10` gives
+63 CVEs, 9 of them to fix first; ten repos equal the same product, a fork says nothing about PHP.
+
+| Seat | Severity | Finding | Result |
+|---|---|---|---|
+| Product | High | The tile and the list of systems said "not checked yet" for a repo whose own CVEs were known, also with 9 to fix first | Fixed: the CVEs are said, "not checked yet" is only for the packages |
+| Product | Medium | On the card a CVE to check by hand read "the project itself, no fixed version known" | Fixed: "check by hand" |
+| Product | Low | The list on a phone wrote "Php-src" | Fixed: a name keeps its own spelling |
+| Security | None | All texts are set as text; adding a repo and giving a tag ask nobody outside, checked in the browser | Checked |
+| Code | Low | Opening the card of any repo moved the focus into its tag field | Fixed: only the button that asks for a tag does |
+
 ## Unreleased: every added system stands on the internet, 2026-12-26
 
 | Seat | Severity | Finding | Result |
