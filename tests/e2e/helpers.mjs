@@ -75,7 +75,10 @@ export async function startServer(mode, port, builtAt) {
 export async function waitFor(page, expression, timeoutMs = 6000) {
   const began = Date.now();
   for (;;) {
-    if (await page.ev(expression)) return true;
+    // an expression that throws (an element that is not there yet, right after
+    // a reload) comes back as a text "ERR ...": that is "not yet", not "yes"
+    const got = await page.ev(expression);
+    if (got && !(typeof got === 'string' && got.startsWith('ERR '))) return true;
     if (Date.now() - began > timeoutMs) return false;
     await sleep(120);
   }
