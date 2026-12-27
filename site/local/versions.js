@@ -1,12 +1,14 @@
-// The version rules of the data files, exactly as tasks/data-63/data-files.md
-// describes them ("Version comparison", "The version the user gave", "Another
-// numbering", "The verdict of one row", "Merging the rows of one CVE", the
-// version form and the version line), proven with the version cases of
-// cases.json. The reference is the library code itself (versions.py): where
-// the description and the code differ, the code is right. Pure functions: no
-// data, no DOM, no network. Nothing here invents a rule; where the description
-// is silent the cases and the recorded answers are the authority and the tests
-// say so.
+// The version rules of the data files, exactly as docs/data-files.md of the
+// library (cveque-lib) describes them ("Version
+// comparison" with the marked token "nm", "The patch mark: a version that is
+// base and patch", "The version the user gave", "Another numbering", "The
+// verdict of one row", "Merging the rows of one CVE", the version form and the
+// version line), proven with the version cases of cases.json and the recorded
+// answers of the library. The reference is the library code itself
+// (versions.py): where the description and the code differ, the code is right.
+// Pure functions: no data, no DOM, no network. Nothing here invents a rule;
+// where the description is silent the cases and the recorded answers are the
+// authority and the tests say so.
 
 // A version text an answer gives out is cleaned of the CPE writing: every
 // backslash and a separator run the text ends in. The parentheses of the
@@ -23,13 +25,20 @@ const LEADING_WORD_RE = /^(?:build|version)\s*(?=\d)/i;
 // expression can backtrack however odd the version is.
 const SEPARATORS = /[._+\-~()\\]+/;
 
+// The separators the patch mark allows between the base and the p: the same
+// class as the version separators, without the stray backslash (the library's
+// _BASE_PATCH_RE). A backslash in the base stays part of the base.
+const PATCH_SEPARATORS = /[._+\-~()]/;
+
 // A digit token longer than this is not a number the page reads (the limit of
 // Python's int(), which the library compares with), so it is "anything else".
 const MAX_DIGITS = 4300;
 
-// The token kinds: n digits only, nl digits then letters, ln letters then
+// The token kinds: n digits only, nm digits then 1 to 6 letters then digits
+// (a mark: "7p1", "4rc1", "0u3"), nl digits then letters, ln letters then
 // digits, l letters only, x anything else.
 const KIND_N = 'n';
+const KIND_NM = 'nm';
 const KIND_NL = 'nl';
 const KIND_LN = 'ln';
 const KIND_L = 'l';
@@ -117,10 +126,13 @@ export function tokenize(text) {
 }
 
 /**
- * The kind of a token text and its parts: {kind, digits, letters}. digits is
- * the canonical ASCII digit string (for n, nl, ln), letters the letter part
- * (for nl, ln, l). A digit run longer than MAX_DIGITS is x, as the description
- * says. Never raises.
+ * The kind of a token text and its parts: {kind, digits, letters}, and for a
+ * marked token (nm) also {last}: digits is the canonical ASCII digit string
+ * (for n, nl, ln the number; for nm the leading number), letters the letter
+ * part (for nl, ln, l, nm), last the trailing number of an nm token. A digit
+ * run longer than MAX_DIGITS is x, as the description says; the numbers of a
+ * marked token are read by the digits themselves, of any length, so a very
+ * long run neither raises nor turns such a token x. Never raises.
  */
 export function tokenInfo(token) {
   const hit = infoCache.get(token);
@@ -132,8 +144,9 @@ export function tokenInfo(token) {
   } else if (allLetters(token)) {
     out = { kind: KIND_L, digits: null, letters: token.toLowerCase() };
   } else {
-    // nl: a digit prefix then a letter suffix; ln: a letter prefix then a
-    // digit suffix. Both are found by walking the token once.
+    // nm: a digit prefix, 1 to 6 letters and a digit suffix ("7p1"); nl: a
+    // digit prefix then a letter suffix; ln: a letter prefix then a digit
+    // suffix. All are found by walking the token once.
     let i = 0;
     while (i < token.length && digitValue(token[i]) >= 0) i++;
     let j = token.length;
@@ -141,7 +154,13 @@ export function tokenInfo(token) {
     let kind = KIND_X;
     let digits = null;
     let letters = null;
-    if (i > 0 && j === token.length && ASCII_LETTERS.test(token.slice(i))) {
+    let last = null;
+    if (i > 0 && j > i && j < token.length && j - i <= 6 && ASCII_LETTERS.test(token.slice(i, j))) {
+      kind = KIND_NM;
+      digits = canonicalDigits(token.slice(0, i));
+      letters = token.slice(i, j).toLowerCase();
+      last = canonicalDigits(token.slice(j));
+    } else if (i > 0 && j === token.length && ASCII_LETTERS.test(token.slice(i))) {
       kind = KIND_NL;
       digits = canonicalDigits(token.slice(0, i));
       letters = token.slice(i).toLowerCase();
@@ -160,7 +179,7 @@ export function tokenInfo(token) {
         letters = null;
       }
     }
-    out = { kind, digits, letters };
+    out = last === null ? { kind, digits, letters } : { kind, digits, letters, last };
   }
   return cachePut(infoCache, token, out);
 }
@@ -180,8 +199,11 @@ function compareDigits(a, b) {
  * The rules, in order, are the ones the description gives: not text null;
  * trim; ""/"*"/"-" null; equal texts 0; split on the separators, lower case
  * every token, and pad the shorter token list with "0"; walk the tokens,
- * equal texts go on, n/nl compare numbers then letter parts (an empty letter
- * part is smaller), ln/ln need equal letter parts then compare numbers,
+ * equal texts go on, a marked token (nm, "7p1") compares by its leading number
+ * only after an earlier equal pair and only against a mark, a plain number or
+ * a number with letters (equal leading numbers and the same letters: the last
+ * numbers decide, else null), n/nl compare numbers then letter parts (an empty
+ * letter part is smaller), ln/ln need equal letter parts then compare numbers,
  * anything else null.
  */
 export function compareVersions(a, b) {
@@ -202,6 +224,29 @@ export function compareVersions(a, b) {
     if (x === y) continue;
     const ix = tokenInfo(x);
     const iy = tokenInfo(y);
+    // A token with a mark ("7p1") compares by its leading number, and only
+    // after an earlier token pair was compared and equal: reaching this pair
+    // at i > 0 means every pair before it went on as equal, and as the first
+    // token the mark is null (another numbering, a Windows "22h2" against
+    // "10.0.19045"). The other token must be a mark, a plain number or a
+    // number with letters; anything else is null. The leading numbers decide
+    // when they differ; equal and both marks with the same letters: the last
+    // numbers decide; everything else is null, nobody knows here whether the
+    // mark means before or after.
+    if (ix.kind === KIND_NM || iy.kind === KIND_NM) {
+      const whole = (k) => k === KIND_N || k === KIND_NL;
+      if (i === 0 || !(whole(ix.kind) || ix.kind === KIND_NM) || !(whole(iy.kind) || iy.kind === KIND_NM)) {
+        return null;
+      }
+      const byLead = compareDigits(ix.digits, iy.digits);
+      if (byLead !== 0) return byLead;
+      if (ix.kind === KIND_NM && iy.kind === KIND_NM && ix.letters === iy.letters) {
+        const byLast = compareDigits(ix.last, iy.last);
+        if (byLast !== 0) return byLast;
+        continue; // the pair is equal: the walk goes on
+      }
+      return null;
+    }
     const xNum = ix.kind === KIND_N || ix.kind === KIND_NL;
     const yNum = iy.kind === KIND_N || iy.kind === KIND_NL;
     if (xNum && yNum) {
@@ -242,6 +287,73 @@ export function normalizeVersion(value) {
   const word = LEADING_WORD_RE.exec(text);
   if (word !== null) text = text.slice(word[0].length);
   return text === '' ? null : text;
+}
+
+// The patch mark of a version: "base p<n>", the letter p in any case and at
+// most 9 digits after it, with the base ending in a digit and any run of the
+// separators [._+-~()] between the two ("9.7p1", "4.2.8-p15", "2.4.6-P1").
+// The part before the p is the base and the number after it is the patch. A
+// base that ends in no digit is no mark of this form ("jakarta-p6" is a word
+// and a number, not a version and a patch), and so is a mark whose letters are
+// not p ("sp21"). Not text is null; never raises.
+export function patchSplit(text) {
+  if (typeof text !== 'string') return null;
+  const t = text.trim();
+  if (t === '') return null;
+  // the digit run at the end, as Python's \d reads it; more than 9 digits is
+  // no patch (the run is walked at most 10 steps to tell the two apart)
+  let end = t.length;
+  let count = 0;
+  while (end > 0 && count < 10 && digitValue(t[end - 1]) >= 0) {
+    end--;
+    count++;
+  }
+  if (count === 0 || count > 9) return null;
+  if (end === 0) return null; // the whole text is digits: no mark
+  const at = end - 1;
+  if (t[at] !== 'p' && t[at] !== 'P') return null;
+  // the separators between the base and the p, then the base must end in a
+  // digit (the library's ^.*\d before the separator run)
+  let i = at - 1;
+  while (i >= 0 && PATCH_SEPARATORS.test(t[i])) i--;
+  if (i < 0 || digitValue(t[i]) < 0) return null;
+  return { base: t.slice(0, i + 1), patch: Number(canonicalDigits(t.slice(end))) };
+}
+
+// The patch an update names, or null for any other update: "p3", "P02" or
+// "patch3" (any case, at most 9 digits, leading zeros ignored) is the plain
+// form; "p2-rc1" or "patch1-4" is the form with a mark after the number. The
+// same limit of 9 digits holds for the update.
+export function patchUpdate(update) {
+  if (typeof update !== 'string') return null;
+  let m = /^(?:patch|p)(\p{Nd}{1,9})$/iu.exec(update);
+  if (m !== null) return { kind: 'p', n: Number(canonicalDigits(m[1])) };
+  m = /^(?:patch|p)(\p{Nd}{1,9})-.+$/iu.exec(update);
+  if (m !== null) return { kind: 'p-suffix', n: Number(canonicalDigits(m[1])) };
+  return null;
+}
+
+// The bases the exact rows of one CVE name a patch of: an exact row (no
+// range, a real version) whose update is "p<n>" or "patch<n>" (any case, at
+// most 9 digits) names a patch of that version, and the row's version text is
+// the base it names. The rows with a range and the rows whose update carries
+// a mark after the number ("p2-rc1") name none. The lookup and the update
+// advice gather these as patched_bases, the sets the judge reads for the row
+// without an update. rows are the affects rows of one CVE.
+export function patchedBases(rows) {
+  const out = new Set();
+  for (const row of rows) {
+    if (!row || typeof row !== 'object') continue;
+    const start = typeof row.start === 'string' ? row.start.trim() : '';
+    const end = typeof row.end === 'string' ? row.end.trim() : '';
+    if (start !== '' || end !== '') continue;
+    const field = typeof row.version === 'string' ? row.version.trim() : '';
+    if (field === '') continue;
+    const update = typeof row.version_update === 'string' ? row.version_update.trim() : '';
+    const upd = patchUpdate(update);
+    if (upd !== null && upd.kind === 'p') out.add(field);
+  }
+  return out;
 }
 
 /**
@@ -378,8 +490,31 @@ function boundState(version, bound, lower, above) {
 const VERDICT_RANK = Object.freeze({ affected: 2, maybe: 1, no: 0 });
 const WHY_ORDER = Object.freeze({ platform: 0, update: 1, version: 2 });
 
+// What an exact row (no range) says of a version, the rules above: equal is
+// inside, incomparable inside unknown, different outside unless one of the
+// two is only the beginning of the other (the precise exception) or the two
+// are in another numbering.
+function exactRowInside(text, field, precise, update) {
+  const c = compareVersions(text, field);
+  if (c === 0) return 'in';
+  if (c === null) return 'unknown';
+  if (isBeginning(text, field) || isBeginning(field, text)) {
+    // one of the two is only the beginning of the other, unless the CVE
+    // lists more precise exact versions in the same line, when it has
+    // said precisely which versions it means and this is outside.
+    return morePreciseListed(precise, field) ? 'out' : 'unknown';
+  }
+  if (otherNumbering(text, field)) {
+    // a version in another numbering is a maybe, never a wrong "no";
+    // unless this row's update is exactly the text typed, which names
+    // the version and fits the update: affected
+    return update !== null && text === update ? 'in' : 'unknown';
+  }
+  return 'out';
+}
+
 /**
- * judge(row, version, precise, above) answers what one affects row says about
+ * judge(row, version, precise, above, patched) answers what one affects row says about
  * one version: {verdict, why, fixed_in, last_affected}. verdict is affected,
  * maybe (with why: platform, update or version) or no; why is null except for
  * a maybe. version is the text the user gave, already normalised, or null; it
@@ -389,9 +524,11 @@ const WHY_ORDER = Object.freeze({ platform: 0, update: 1, version: 2 });
  * after" its text: a range limit the candidate text lands exactly on reads as
  * above it, so an inclusive end is outside; the exact version field and the
  * two bounds of the answer (fixed_in, last_affected) read the candidate as it
- * is, as the library's judge does. Never raises.
+ * is, as the library's judge does. patched is the optional set of the bases
+ * the exact rows of the same CVE name a patch of (patched_bases), read only
+ * by a "base p<n>" version against an exact row without an update. Never raises.
  */
-export function judge(row, version, precise = null, above = false) {
+export function judge(row, version, precise = null, above = false, patched = null) {
   if (!row || typeof row !== 'object') {
     return { verdict: 'no', why: null, fixed_in: null, last_affected: null };
   }
@@ -403,8 +540,78 @@ export function judge(row, version, precise = null, above = false) {
   const start = boundOf(row.start, row.start_incl);
   const end = boundOf(row.end, row.end_incl);
 
+  // The patch mark: a "base p<n>" version is read against a row that names
+  // the base before the rules above, and only for the letter p. A row whose
+  // exact version is not the base (or carries no version) and any other
+  // update: the rules above answer, unchanged.
+  const mark = hasVersion ? patchSplit(text) : null;
+  const field = typeof row.version === 'string' ? row.version.trim() : '';
+
   let inside; // "in", "unknown" or "out"
-  if (start || end) {
+  let updateMet = false;
+  if (
+    mark !== null &&
+    start === null &&
+    end === null &&
+    field !== '' &&
+    field !== '*' &&
+    field !== '-'
+  ) {
+    // The patch rule of an exact row whose version is the base: the same
+    // number is inside (and the update is the patch the version carries), a
+    // number above the row's is outside, a number below it or no gathered
+    // patch of the base leaves the row to the rules below, and any other
+    // update or a version that is not the base leaves it to them too.
+    let answer = null; // [inside, updateMet], or null for the rules below
+    if (compareVersions(mark.base, field) === 0) {
+      if (update === null) {
+        // no update: outside when the same CVE names a patch of this base
+        // in an exact row of its own (the gathered bases, by their text)
+        if (patched !== null && patched.has(field)) answer = ['out', false];
+      } else {
+        const upd = patchUpdate(update);
+        if (upd !== null) {
+          if (upd.kind === 'p') {
+            if (upd.n === mark.patch) answer = ['in', true];
+            else if (mark.patch > upd.n) answer = ['out', false];
+            // below: the row can mean "before p<n+1>" and a lower patch is
+            // then affected: the rules below answer, never a wrong "no"
+          } else if (mark.patch > upd.n) {
+            // "p<n>-<something>" (p2-rc1, p1-beta1): above is outside
+            answer = ['out', false];
+          }
+        }
+      }
+    }
+    if (answer !== null) {
+      inside = answer[0];
+      updateMet = answer[1];
+    } else {
+      inside = exactRowInside(text, field, precise, update);
+    }
+  } else if (mark !== null && (start !== null || end !== null)) {
+    // a range at the base: an end equal to the base and excluded puts the
+    // version outside (base+patch comes after the base), an included one is
+    // inside unknown; a start equal to the base, inclusive or excluded, is
+    // met (base+patch is above the base). The other limit reads as usual.
+    const lo =
+      start !== null && compareVersions(start.text, mark.base) === 0
+        ? 'in'
+        : start !== null
+          ? boundState(text, start, true, above)
+          : 'in';
+    const hi =
+      end !== null && compareVersions(end.text, mark.base) === 0
+        ? end.incl
+          ? 'unknown'
+          : 'out'
+        : end !== null
+          ? boundState(text, end, false, above)
+          : 'in';
+    if (lo === 'out' || hi === 'out') inside = 'out';
+    else if (lo === 'unknown' || hi === 'unknown') inside = 'unknown';
+    else inside = 'in';
+  } else if (start || end) {
     if (!hasVersion) {
       inside = 'unknown';
     } else {
@@ -415,7 +622,6 @@ export function judge(row, version, precise = null, above = false) {
       else inside = 'in';
     }
   } else {
-    const field = typeof row.version === 'string' ? row.version.trim() : '';
     if (field === '' || field === '*') {
       inside = 'in';
     } else if (field === '-') {
@@ -423,24 +629,7 @@ export function judge(row, version, precise = null, above = false) {
     } else if (!hasVersion) {
       inside = 'unknown';
     } else {
-      const c = compareVersions(text, field);
-      if (c === 0) {
-        inside = 'in';
-      } else if (c === null) {
-        inside = 'unknown';
-      } else if (isBeginning(text, field) || isBeginning(field, text)) {
-        // one of the two is only the beginning of the other, unless the CVE
-        // lists more precise exact versions in the same line, when it has
-        // said precisely which versions it means and this is outside.
-        inside = morePreciseListed(precise, field) ? 'out' : 'unknown';
-      } else if (otherNumbering(text, field)) {
-        // a version in another numbering is a maybe, never a wrong "no";
-        // unless this row's update is exactly the text typed, which names
-        // the version and fits the update: affected
-        inside = update !== null && text === update ? 'in' : 'unknown';
-      } else {
-        inside = 'out';
-      }
+      inside = exactRowInside(text, field, precise, update);
     }
   }
 
@@ -459,7 +648,8 @@ export function judge(row, version, precise = null, above = false) {
 
   // The verdict, in the order the description gives: outside is no with no
   // reason and no fix; then platform; then an update the version does not end
-  // with; then inside unknown; else affected.
+  // with (the patch mark carries the same number as the update: it ends with
+  // it by the rule above); then inside unknown; else affected.
   let verdict;
   let why = null;
   if (inside === 'out') {
@@ -469,7 +659,7 @@ export function judge(row, version, precise = null, above = false) {
   } else if (platform) {
     verdict = 'maybe';
     why = 'platform';
-  } else if (update !== null && !text.endsWith(update)) {
+  } else if (update !== null && !updateMet && !text.endsWith(update)) {
     verdict = 'maybe';
     why = 'update';
   } else if (inside === 'unknown') {

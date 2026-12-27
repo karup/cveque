@@ -25,6 +25,9 @@ import {
   sameWalkLine,
   fixedInLine,
   answerVersion,
+  patchSplit,
+  patchUpdate,
+  patchedBases,
 } from '../site/local/versions.js';
 
 const fixture = JSON.parse(
@@ -66,7 +69,21 @@ test('tokenInfo tells the kinds', () => {
   assert.deepEqual(tokenInfo('12a'), { kind: 'nl', digits: '12', letters: 'a' });
   assert.deepEqual(tokenInfo('a12'), { kind: 'ln', digits: '12', letters: 'a' });
   assert.deepEqual(tokenInfo('abc'), { kind: 'l', digits: null, letters: 'abc' });
-  assert.deepEqual(tokenInfo('1a2'), { kind: 'x', digits: null, letters: null });
+  // A number with a mark (nm): digits, 1 to 6 letters, digits. "7p1", "4rc1"
+  // and "0u3" are the marks the description names; "1a2" is of the same form
+  // (the library's mark regex reads any letters), so it is nm, not x.
+  assert.deepEqual(tokenInfo('7p1'), { kind: 'nm', digits: '7', letters: 'p', last: '1' });
+  assert.deepEqual(tokenInfo('4rc1'), { kind: 'nm', digits: '4', letters: 'rc', last: '1' });
+  assert.deepEqual(tokenInfo('0u3'), { kind: 'nm', digits: '0', letters: 'u', last: '3' });
+  assert.deepEqual(tokenInfo('1a2'), { kind: 'nm', digits: '1', letters: 'a', last: '2' });
+  // A token with more parts (3f2a1b, a commit) is not nm, and neither is a
+  // number with a letter only (nl carries no last number).
+  assert.deepEqual(tokenInfo('3f2a1b'), { kind: 'x', digits: null, letters: null });
+  // The numbers of a mark are read by the digits themselves, of any length: a
+  // very long run neither raises nor turns the token x (only a plain number is
+  // held to the int() limit).
+  assert.equal(tokenInfo('7p' + '1'.repeat(5000)).kind, 'nm');
+  assert.equal(tokenInfo('7p' + '1'.repeat(5000)).last.length, 5000);
   // A digit run longer than Python's int() is "anything else".
   assert.equal(tokenInfo('1'.repeat(4301)).kind, 'x');
   assert.equal(tokenInfo('1'.repeat(4300)).kind, 'n');
@@ -101,6 +118,35 @@ test('compareVersions is total and linear', () => {
   assert.equal(compareVersions('', '1.2'), null);
   // Equal texts are equal before anything else.
   assert.equal(compareVersions('...---', '...---'), 0);
+});
+
+test('compareVersions reads a marked token (nm) by its leading number', () => {
+  // A mark compares by its leading number, and only after an earlier equal
+  // pair: the leading numbers decide when they differ.
+  assert.equal(compareVersions('9.7p1', '9.6'), 1);
+  assert.equal(compareVersions('9.7p1', '9.8'), -1);
+  assert.equal(compareVersions('3.4rc1', '3.3'), 1);
+  assert.equal(compareVersions('6.0u3', '6.5'), -1);
+  // Equal leading numbers and the same letters: the last numbers decide.
+  assert.equal(compareVersions('9.7p1', '9.7p2'), -1);
+  assert.equal(compareVersions('9.7p2', '9.7p1'), 1);
+  // The last numbers read as whole numbers, so leading zeros are one number.
+  assert.equal(compareVersions('9.7p1', '9.7p01'), 0);
+  // A mark against a whole number or a number with letters, with equal leading
+  // numbers, is null: nobody knows whether the mark means before or after.
+  assert.equal(compareVersions('9.7p1', '9.7'), null);
+  assert.equal(compareVersions('3.4rc1', '3.4'), null);
+  // Different marks are null too ("3.4rc1" against "3.4p1").
+  assert.equal(compareVersions('3.4rc1', '3.4p1'), null);
+  // As the first token a mark is null: another numbering (a Windows "22h2"
+  // against "10.0.19045"), no earlier pair was compared and equal.
+  assert.equal(compareVersions('22h2', '10.0.19045'), null);
+  assert.equal(compareVersions('7p1', '7'), null);
+  assert.equal(compareVersions('1.7p1', '1.7'), null);
+  // The exact row "9.3, update p1" must keep fitting "9.3p1": the mark against
+  // the whole number with equal leading numbers is null, so the judge's other
+  // rules answer, not a wrong order.
+  assert.equal(compareVersions('9.3p1', '9.3'), null);
 });
 
 test('a version of 64 characters of any kind never hangs', () => {
@@ -474,4 +520,154 @@ test('the two bounds of the answer read the candidate as it is', () => {
   // An exact version field still reads equal at the candidate.
   const exact = { version: '1.0', version_update: '', start: '', start_incl: false, end: '', end_incl: false, platform: false };
   assert.equal(judge(exact, '1.0', null, true).verdict, 'affected');
+});
+
+// Affects rows of the NTP product, the shape the data files hold for 4.2.8
+// (CVE-2016-7427 names the patches p6, p7 and p8; CVE-2023-26551 names p15).
+const ntpRow = (update) => ({
+  version: '4.2.8',
+  version_update: update,
+  start: '',
+  start_incl: false,
+  end: '',
+  end_incl: false,
+  platform: false,
+});
+
+test('patchSplit reads the base and the patch of a version', () => {
+  // "base p<n>": the letter p in any case, any or no separator, at most 9
+  // digits; the base ends in a number.
+  assert.deepEqual(patchSplit('9.7p1'), { base: '9.7', patch: 1 });
+  assert.deepEqual(patchSplit('4.2.8p15'), { base: '4.2.8', patch: 15 });
+  assert.deepEqual(patchSplit('2.4.7-p3'), { base: '2.4.7', patch: 3 });
+  assert.deepEqual(patchSplit('13.2-P4'), { base: '13.2', patch: 4 });
+  assert.deepEqual(patchSplit('2.4.6_p2'), { base: '2.4.6', patch: 2 });
+  assert.deepEqual(patchSplit('21.1.1P1'), { base: '21.1.1', patch: 1 });
+  // Leading zeros in the patch read as the number they name.
+  assert.deepEqual(patchSplit('9.7p01'), { base: '9.7', patch: 1 });
+  // Nine digits is the limit; ten is no patch.
+  assert.deepEqual(patchSplit('1p123456789'), { base: '1', patch: 123456789 });
+  assert.equal(patchSplit('1p1234567890'), null);
+  // A base that ends in no digit is no mark of this form: "jakarta-p6" is a
+  // word and a number, not a version and a patch.
+  assert.equal(patchSplit('jakarta-p6'), null);
+  assert.equal(patchSplit('jakarta.p1'), null);
+  // A mark whose letters are not p is not of this form ("sp21" is its own).
+  assert.equal(patchSplit('sp21'), null);
+  assert.equal(patchSplit('patch21'), null);
+  assert.equal(patchSplit('4rc1'), null);
+  // Not text, empty, or only a number: no mark.
+  assert.equal(patchSplit(null), null);
+  assert.equal(patchSplit(5), null);
+  assert.equal(patchSplit(''), null);
+  assert.equal(patchSplit('   '), null);
+  assert.equal(patchSplit('123'), null);
+  assert.equal(patchSplit('p1'), null); // nothing before the p: no base
+});
+
+test('patchUpdate reads the patch an update names', () => {
+  // "p<n>" or "patch<n>", any case, at most 9 digits, leading zeros ignored.
+  assert.deepEqual(patchUpdate('p3'), { kind: 'p', n: 3 });
+  assert.deepEqual(patchUpdate('P02'), { kind: 'p', n: 2 });
+  assert.deepEqual(patchUpdate('patch3'), { kind: 'p', n: 3 });
+  assert.deepEqual(patchUpdate('patch007'), { kind: 'p', n: 7 });
+  // "p<n>-<something>" is the form with a mark after the number.
+  assert.deepEqual(patchUpdate('p2-rc1'), { kind: 'p-suffix', n: 2 });
+  assert.deepEqual(patchUpdate('p1-beta1'), { kind: 'p-suffix', n: 1 });
+  assert.deepEqual(patchUpdate('patch1-4'), { kind: 'p-suffix', n: 1 });
+  // Any other update names no patch, and ten digits is past the limit.
+  assert.equal(patchUpdate('rc1'), null);
+  assert.equal(patchUpdate('sp1'), null);
+  assert.equal(patchUpdate('u2'), null);
+  assert.equal(patchUpdate('p1234567890'), null);
+  assert.equal(patchUpdate('p2-'), null); // nothing after the mark
+  assert.equal(patchUpdate(''), null);
+  assert.equal(patchUpdate(null), null);
+  assert.equal(patchUpdate(5), null);
+});
+
+test('patchedBases gathers the bases one CVE names a patch of', () => {
+  // An exact row whose update is "p<n>" or "patch<n>" names a patch of its
+  // version: the version text is the gathered base.
+  assert.deepEqual(
+    [...patchedBases([ntpRow('p6'), ntpRow('p7'), ntpRow('p8')])],
+    ['4.2.8']
+  );
+  assert.deepEqual([...patchedBases([ntpRow('patch3')])], ['4.2.8']);
+  assert.deepEqual([...patchedBases([ntpRow('P02')])], ['4.2.8']);
+  // A row without an update, and a row whose update carries a mark after the
+  // number, name no patch.
+  assert.deepEqual([...patchedBases([ntpRow('')])], []);
+  assert.deepEqual([...patchedBases([ntpRow('p2-rc1')])], []);
+  assert.deepEqual([...patchedBases([ntpRow('rc1')])], []);
+  // A row with a range names none, even with a p update.
+  const ranged = { version: '4.2.8', version_update: 'p6', start: '', start_incl: false, end: '4.3', end_incl: false, platform: false };
+  assert.deepEqual([...patchedBases([ranged])], []);
+  // An empty version field names none.
+  assert.deepEqual([...patchedBases([{ version: '', version_update: 'p6', start: '', start_incl: false, end: '', end_incl: false, platform: false }])], []);
+});
+
+test('judge reads a version with a patch against the rows', () => {
+  // The NTP named rows: 4.2.8p1 is below the patches p6, p7 and p8, so it is a
+  // maybe (reason update), never a wrong "no"; 4.2.8p15 is above them, a "no".
+  const below = judge(ntpRow('p6'), '4.2.8p1');
+  assert.equal(below.verdict, 'maybe');
+  assert.equal(below.why, 'update');
+  assert.equal(judge(ntpRow('p7'), '4.2.8p1').why, 'update');
+  assert.equal(judge(ntpRow('p8'), '4.2.8p1').why, 'update');
+  const above = judge(ntpRow('p6'), '4.2.8p15');
+  assert.equal(above.verdict, 'no');
+  assert.equal(judge(ntpRow('p8'), '4.2.8p15').verdict, 'no');
+  // The same patch number is inside, and the update is the patch it carries.
+  const same = judge(ntpRow('p15'), '4.2.8p15');
+  assert.equal(same.verdict, 'affected');
+  assert.equal(same.why, null);
+  // A lower patch than the row's is still a maybe, reason update.
+  assert.equal(judge(ntpRow('p15'), '4.2.8p1').why, 'update');
+  // Leading zeros in the patch read as the number: p01 is p1.
+  assert.equal(judge(ntpRow('p1'), '4.2.8p01').verdict, 'affected');
+
+  // An update "p<n>-<something>": above is outside, the same or a lower number
+  // is a maybe, reason update.
+  assert.equal(judge(ntpRow('p2-rc1'), '4.2.8p3').verdict, 'no');
+  assert.equal(judge(ntpRow('p2-rc1'), '4.2.8p2').why, 'update');
+  assert.equal(judge(ntpRow('p2-rc1'), '4.2.8p1').why, 'update');
+
+  // No update: outside when the same CVE names a patch of this base in an
+  // exact row of its own (the gathered patched_bases), else a maybe, version.
+  assert.equal(judge(ntpRow(''), '4.2.8p1').verdict, 'maybe');
+  assert.equal(judge(ntpRow(''), '4.2.8p1').why, 'version');
+  const patched = new Set(['4.2.8']);
+  assert.equal(judge(ntpRow(''), '4.2.8p1', null, false, patched).verdict, 'no');
+  // A gathered base that is not this base changes nothing.
+  assert.equal(judge(ntpRow(''), '4.2.8p1', null, false, new Set(['9.9'])).why, 'version');
+
+  // Any other update, or a version that is not the base: the rules above
+  // answer, unchanged.
+  assert.equal(judge(ntpRow('rc1'), '4.2.8p1').why, 'update');
+  // An exact row whose version itself carries the patch: the patch rule does
+  // not reach it, the rules above compare it (4.2.8p1 is below 4.2.8p15).
+  const patchRow = { version: '4.2.8p15', version_update: '', start: '', start_incl: false, end: '', end_incl: false, platform: false };
+  assert.equal(judge(patchRow, '4.2.8p1').verdict, 'no');
+  assert.equal(judge(patchRow, '4.2.8p15').verdict, 'affected');
+
+  // A range whose end equals the base: excluded is outside (base+patch comes
+  // after the base), included is inside unknown.
+  const endExcl = { version: '', version_update: '', start: '', start_incl: false, end: '10.6', end_incl: false, platform: false };
+  assert.equal(judge(endExcl, '10.6p2').verdict, 'no');
+  const endIncl = { version: '', version_update: '', start: '', start_incl: false, end: '10.6', end_incl: true, platform: false };
+  assert.equal(judge(endIncl, '10.6p2').verdict, 'maybe');
+  assert.equal(judge(endIncl, '10.6p2').why, 'version');
+  // A range whose start equals the base, inclusive or excluded, is met.
+  const startIncl = { version: '', version_update: '', start: '10.6', start_incl: true, end: '', end_incl: false, platform: false };
+  assert.equal(judge(startIncl, '10.6p2').verdict, 'affected');
+  const startExcl = { version: '', version_update: '', start: '10.6', start_incl: false, end: '', end_incl: false, platform: false };
+  assert.equal(judge(startExcl, '10.6p2').verdict, 'affected');
+
+  // A platform row stays a maybe unless the patch rule puts it outside.
+  const platBelow = { version: '4.2.8', version_update: 'p6', start: '', start_incl: false, end: '', end_incl: false, platform: true };
+  assert.equal(judge(platBelow, '4.2.8p1').verdict, 'maybe');
+  assert.equal(judge(platBelow, '4.2.8p1').why, 'platform');
+  const platAbove = { version: '4.2.8', version_update: 'p6', start: '', start_incl: false, end: '', end_incl: false, platform: true };
+  assert.equal(judge(platAbove, '4.2.8p15').verdict, 'no');
 });

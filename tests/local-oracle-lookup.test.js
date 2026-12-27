@@ -5,7 +5,11 @@
 //
 // lookup.json: single products. lookup-custom.json: other thresholds, with
 // the results. lookup-multi.json: several products in one system.
-// fuzz-judge.json: 150,000 real rows against real and altered versions.
+// lookup-patch.json: the systems of a version with a patch, "9.7p1" and
+// friends; left out quietly when the folder has no such file.
+// fuzz-judge.json: real rows against real and altered versions; every entry
+// carries the patched bases or null, and the older files hold four values,
+// both read.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -50,16 +54,20 @@ async function realLookup(seen) {
 // The recorded lookups and the systems they hold at least: lookup.json is a
 // few hundred single products, lookup-multi several products in one system,
 // the review ones the systems of the independent review (80 of them, one per
-// part), and the walk one the versions of long lines.
-for (const [name, minSystems] of [
-  ['lookup.json', 100],
-  ['lookup-custom.json', 100],
-  ['lookup-multi.json', 100],
-  ['lookup-review.json', 50],
-  ['lookup-review-custom.json', 40],
-  ['lookup-walk.json', 400],
+// part), the walk one the versions of long lines, and the patch one the
+// systems of a version with a patch (optional: a folder without it skips it
+// quietly).
+for (const [name, minSystems, optional] of [
+  ['lookup.json', 100, false],
+  ['lookup-custom.json', 100, false],
+  ['lookup-multi.json', 100, false],
+  ['lookup-review.json', 50, false],
+  ['lookup-review-custom.json', 40, false],
+  ['lookup-walk.json', 400, false],
+  ['lookup-patch.json', 200, true],
 ]) {
-  test('the browser answers as the library recorded it: ' + name, SKIP, async () => {
+  test('the browser answers as the library recorded it: ' + name, SKIP, async (t) => {
+    if (optional && !existsSync(path.join(ORACLE, name))) return t.skip(name + ' is not there');
     const seen = [];
     const { lookup, index } = await realLookup(seen);
     let systems = 0;
@@ -90,8 +98,12 @@ for (const [name, minSystems] of [
 
 test('every real row is judged as the library judges it', SKIP, (t) => {
   if (!existsSync(path.join(ORACLE, 'fuzz-judge.json'))) return t.skip('fuzz-judge.json is not there');
-  for (const [row, version, exacts, want] of recorded('fuzz-judge.json')) {
-    const got = judge(row, version, exacts ? new Set(exacts) : null);
+  // Every entry carries the patched bases or null as its fifth value; the
+  // older files hold four values, and both read.
+  for (const entry of recorded('fuzz-judge.json')) {
+    const [row, version, exacts, want] = entry;
+    const patched = entry.length > 4 ? entry[4] : null;
+    const got = judge(row, version, exacts ? new Set(exacts) : null, false, patched ? new Set(patched) : null);
     assert.deepEqual([got.verdict, got.why, got.fixed_in, got.last_affected], want, JSON.stringify([row, version, exacts]));
   }
 });

@@ -24,6 +24,8 @@ import {
   bestOf,
   versionFormFit,
   fixedInLine,
+  patchSplit,
+  patchedBases,
 } from './versions.js';
 import { repairFromRows, namedVersionTexts } from './repairs.js';
 import { scoreList, metaOf, CVE_ID_RE } from './scores.js';
@@ -565,6 +567,20 @@ export function createLookup(options = {}) {
         if (!known.has(p) && !(joined && joined.names.has(p))) unknownProducts.push(p);
       }
 
+      // The versions this system judges: the one given and the completions of
+      // the version forms. The patched bases are gathered only when one of
+      // them is "base p<n>", the judge reads them for such a version alone,
+      // and a lookup of a plain version never pays for the pass.
+      let needPatched = patchSplit(given) !== null;
+      if (!needPatched) {
+        for (const fit of usedBy.values()) {
+          if (fit && fit.ok && fit.used !== null && patchSplit(fit.used) !== null) {
+            needPatched = true;
+            break;
+          }
+        }
+      }
+
       // The rows of every known normal product, grouped by CVE; the exact
       // versions one CVE names for the products of this system are the context
       // of the precise-versions exception. The rows of every CVE of these
@@ -591,6 +607,14 @@ export function createLookup(options = {}) {
       }
       for (const [cve, names] of exacts) for (const entry of rowsOf.get(cve)) entry.exacts = names;
 
+      // The patched bases of every CVE, gathered from its exact rows like the
+      // exact versions, for the judge of a "base p<n>" version.
+      let patchedOf = null;
+      if (needPatched) {
+        patchedOf = new Map();
+        for (const [cve, rows] of allRows) patchedOf.set(cve, patchedBases(rows));
+      }
+
       // The verdict of every CVE the rows name, the rejected ones left out.
       const judgmentOf = new Map();
       for (const [cve, entries] of rowsOf) {
@@ -601,7 +625,9 @@ export function createLookup(options = {}) {
           if (fit && !fit.ok) {
             judged.push({ verdict: 'maybe', why: 'version', fixed_in: null, last_affected: null });
           } else {
-            judged.push(judge(entry.row, fit ? fit.used : given, entry.exacts));
+            judged.push(
+              judge(entry.row, fit ? fit.used : given, entry.exacts, false, patchedOf === null ? null : patchedOf.get(cve) || null)
+            );
           }
         }
         judgmentOf.set(cve, bestOf(judged));
@@ -631,6 +657,14 @@ export function createLookup(options = {}) {
         for (const entries of seeEntries.values()) {
           addExacts(seeExacts, entries.map((entry) => entry.row));
         }
+        // The patched bases of the see rows, gathered like their exact versions.
+        let patchedSee = null;
+        if (needPatched) {
+          patchedSee = new Map();
+          for (const [cve, entries] of seeEntries) {
+            patchedSee.set(cve, patchedBases(entries.map((entry) => entry.row)));
+          }
+        }
         const repaired = new Set();
         for (const [cve, entries] of seeEntries) {
           for (const { row } of entries) {
@@ -650,7 +684,9 @@ export function createLookup(options = {}) {
             if (fit && !fit.ok) {
               judged.push({ verdict: 'maybe', why: 'version', fixed_in: null, last_affected: null });
             } else {
-              judged.push(judge(row, fit ? fit.used : given, seeExacts.get(cve) || null));
+              judged.push(
+                judge(row, fit ? fit.used : given, seeExacts.get(cve) || null, false, patchedSee === null ? null : patchedSee.get(cve) || null)
+              );
             }
           }
           const best = bestOf(judged);

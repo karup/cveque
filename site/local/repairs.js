@@ -13,6 +13,8 @@ import {
   foreignNumbering,
   inVersionLine,
   sameWalkLine,
+  patchSplit,
+  patchedBases,
 } from './versions.js';
 
 // ---------------------------------------------------------------------------
@@ -268,11 +270,17 @@ export function rejudge(rowsByCve, candVersion, laterThan) {
   let repairs = 0;
   let maybe = 0;
   const ids = new Set();
+  // The patched bases are gathered from the rows of every CVE like the exact
+  // versions, and only when the candidate is "base p<n>": the judge reads
+  // them for such a version alone, so the walk of a plain version never pays
+  // for the pass.
+  const marked = patchSplit(candVersion) !== null;
   for (const [cve, rows] of rowsByCve) {
     const precise = exactVersions(rows);
+    const patched = marked ? patchedBases(rows) : null;
     let best = null;
     for (const row of rows) {
-      const judged = judge(row, candVersion, precise, laterThan);
+      const judged = judge(row, candVersion, precise, laterThan, patched);
       best = best === null ? judged : better(best, judged);
     }
     const verdict = best === null ? 'no' : best.verdict;
