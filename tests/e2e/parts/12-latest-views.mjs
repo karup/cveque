@@ -155,7 +155,8 @@ export default async function ({ open, check, servers, ports }) {
       // P1+, so the place carries the label on no row, and the page holds its
       // width
       await lvPhone.ev(`window.location.hash = '#latest/saas/week'`);
-      await waitFor(lvPhone, `document.querySelectorAll('#latest-layout .lt-place').length > 0`);
+      // the rows of the period before stand until the week has come
+      await waitFor(lvPhone, `document.getElementById('latest-when').value === 'week' && document.querySelectorAll('#latest-layout .lt-place').length > 0`, 15000);
       await lvPhone.ev(`(() => {
         const p = [...document.querySelectorAll('#latest-layout .lt-place')].find((n) => /Firewall and VPN/.test(n.textContent));
         if (p) p.click();

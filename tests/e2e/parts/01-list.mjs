@@ -303,6 +303,8 @@ export default async function ({ open, check, servers, ports }) {
   await sleep(400);
   await page.file('#file-input', file);
   check('file ranks without another click', await waitFor(page, `!document.querySelector('#results-screen').hidden`));
+  // the screen opens before the ranking is done: the rows are the end
+  await waitFor(page, `document.querySelectorAll('#table-body tr.row').length === 2`);
   s = await page.ev(state);
   check('UTF-16 file found its two CVEs', s.note.startsWith('Found 2 CVEs in scan.txt.'), s.note);
   check('the broken ID is listed with the count', s.note.includes('1 not recognised: CVE-21-1234.'), s.note);

@@ -226,6 +226,7 @@ async function serveData(req, res, ctx, rel) {
     sendJson(res, 500, { error: { code: 'internal', message: 'mock error mode: the data failed' } });
     return;
   }
+  if (E2E_DELAY) await sleep(E2E_DELAY);
   if (mockMode === 'slow') {
     await sleep(SLOW_MS);
   }
@@ -299,6 +300,9 @@ function sendJson(res, status, value) {
   res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
   res.end(body);
 }
+
+// E2E_SLOW=3, as in tests/e2e/cdp.mjs: every data file comes later too
+const E2E_DELAY = Math.min(2000, Math.max(0, (Number(process.env.E2E_SLOW) || 1) - 1) * 100);
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));

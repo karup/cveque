@@ -27,6 +27,7 @@ first. To run only the parts whose name holds a word, pass the word:
 
     node tests/e2e/run.mjs stacks        # only the parts named *stacks*
     E2E_JOBS=2 node tests/e2e/run.mjs    # two parts at once
+    E2E_SLOW=4 node tests/e2e/run.mjs    # a slow page and slow data, as on a small machine
 
 `node tests/e2e/requests.mjs` runs the request proof alone: it records every
 ask the page and its worker make and holds that nothing else leaves the

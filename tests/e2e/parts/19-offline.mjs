@@ -131,7 +131,7 @@ export default async function ({ open, check, servers, ports }) {
       }))`);
       await off46.send('Page.reload');
       await waitFor(off46, `!document.getElementById('env-banner').hidden`, 9000);
-      await sleep(500);
+      await waitFor(off46, `document.getElementById('env-title').textContent === 'Your systems are here, the data is not.'`, 9000);
       const offHead = await off46.ev(`document.getElementById('env-title').textContent`);
       check('the headline says the data is not here', offHead === 'Your systems are here, the data is not.', offHead);
       await off46.ev(`document.querySelector('.env-head-acts [data-env-action="again"]').click()`);

@@ -160,6 +160,10 @@ export async function open(url, { w = 1360, h = 1000, dark = false } = {}) {
   // or the keyboard and the touch tests cannot run headless
   await send('Emulation.setFocusEmulationEnabled', { enabled: true });
   await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  // E2E_SLOW=3 makes the page three times slower, as a small machine does: it
+  // shows the checks that read the page before it is ready
+  const slow = Number(process.env.E2E_SLOW) || 1;
+  if (slow > 1) await send('Emulation.setCPUThrottlingRate', { rate: slow });
   await send('Page.navigate', { url });
   await sleep(1200);
   // The page's asks of the data are now messages to its worker, not calls to a

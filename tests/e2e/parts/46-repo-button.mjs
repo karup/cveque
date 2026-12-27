@@ -176,6 +176,8 @@ export default async function ({ open, check, servers }) {
       // not a repo: the sentence below the field, and the text stays
       await type(pg, '[data-focus-key="git-field"]', 'not a repo');
       await add(pg);
+      // the first add waits for the saved drawing and its data
+      await waitFor(pg, `!document.querySelector('#git-repos-pop .git-notice').hidden`, 15000);
       check(
         'a line that is no repo is told and the text stays',
         await pg.ev(
@@ -691,7 +693,13 @@ export default async function ({ open, check, servers }) {
       await answerRepos(pg);
       await pg.ev(`document.getElementById('empty-example').click()`);
       await waitFor(pg, `document.querySelectorAll('#fix-list .fix-cve-row').length > 0`, 20000);
-      await sleep(2500); // the lookups of the example draw the page once
+      // every system of the example has its answer, and the page is drawn
+      await waitFor(
+        pg,
+        `(() => { const all = [...window.__cpv.store.state.systemInfo.values()]; return all.length > 0 && all.every((i) => !['waiting', 'checking'].includes(i.state)); })()`,
+        30000
+      );
+      await sleep(1000);
       const before = await counters(pg);
       const groups0 = await fixGroups(pg);
       const first5 = groups0
