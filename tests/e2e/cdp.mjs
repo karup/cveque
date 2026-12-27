@@ -266,9 +266,17 @@ export async function open(url, { w = 1360, h = 1000, dark = false } = {}) {
       await send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code: k.length === 1 ? 'Digit' + k : k, windowsVirtualKeyCode: VK[k] ?? k.toUpperCase().charCodeAt(0) });
     },
     file: async (selector, filePath) => {
-      const doc = await send('DOM.getDocument');
-      const node = await send('DOM.querySelector', { nodeId: doc.result.root.nodeId, selector });
-      return send('DOM.setFileInputFiles', { nodeId: node.result.nodeId, files: [filePath] });
+      // by the object of the field: the node ids of a document go stale when
+      // another document answer lands in between
+      const end = Date.now() + 15000;
+      let field;
+      while (!(field = (await send('Runtime.evaluate', { expression: `document.querySelector(${JSON.stringify(selector)})` })).result?.result?.objectId)) {
+        if (Date.now() > end) throw new Error('no field ' + selector);
+        await sleep(100);
+      }
+      const set = await send('DOM.setFileInputFiles', { objectId: field, files: [filePath] });
+      if (set.error) throw new Error('the file did not reach ' + selector + ': ' + set.error.message);
+      return set;
     },
     close: () => cleanup(),
   };
