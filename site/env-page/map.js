@@ -877,6 +877,8 @@ export function createMap(ctx) {
     );
     const headName = el('h2', null, system.repo ? repoName(state, system) : system.name);
     headName.tabIndex = -1;
+    // it keeps the focus when the card is drawn again, as the fields do
+    headName.dataset.focusKey = 'card-name-' + system.id;
     head.append(headName);
     const close = el('button', 'map-card-close', '×');
     close.type = 'button';

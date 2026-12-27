@@ -322,6 +322,9 @@ export default async function ({ open, check, servers }) {
       await pg.ev(`document.querySelector('.tile[data-id="t1"]').focus()`);
       await enter();
       check('Enter on the tile opens the card', await waitFor(pg, `!document.getElementById('map-card').hidden && document.getElementById('map-card').contains(document.activeElement)`));
+      // an answer that lands now draws the card again: the keyboard stays in it
+      const again = await pg.ev(`(() => { const old = document.querySelector('#map-card h2'); const s = window.__cpv.store; s.change((d) => ({ ...d, seq: d.seq + 1 })); const now = document.querySelector('#map-card h2'); return { redrawn: old !== now, kept: document.activeElement === now }; })()`);
+      check('the card drawn again keeps the focus on its name', again.redrawn && again.kept, JSON.stringify(again));
       await pg.ev(`document.querySelector('[data-focus-key="check-t1"]').focus()`);
       await enter();
       check('Enter on the button checks', await waitFor(pg, `document.getElementById('map-card').textContent.includes('Checked today,')`, 15000));
