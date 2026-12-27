@@ -309,13 +309,21 @@ dd{margin:0;overflow-wrap:anywhere}
 .repo-flaws:hover{color:var(--ink)}
 .repo-flaw-list{margin:.2rem 0 .3rem;padding-inline-start:1.2rem;display:grid;gap:.2rem;overflow-wrap:anywhere}
 .repo-flaw-list a{color:var(--ink);text-underline-offset:3px;text-decoration-color:var(--edge)}
-.repo-unchecked .repo-line,.repo-unchecked .repo-quiet,.repo-flaws,.repo-flaw-list,.repo-rest{margin-inline:.5rem}
+.repo-unchecked .repo-line,.repo-unchecked .repo-quiet,.repo-flaws,.repo-flaw-list,.repo-rest,.repo-unchecked .repo-first{margin-inline:.5rem}
 .repo-unchecked{padding-block:1.2rem}
 .repo-state{gap:.4rem}
 .repo-state .g{width:18px;height:18px}
 /* the counts keep their height beside a long list of repos */
 .with-repos{align-items:start}
 .repo-rest{margin-top:.5rem}
+/* the CVEs a product waits for: the urgent ones as underlined buttons that
+   open the panel, and the count of the rest beside them; the product line
+   above them says what the repo is and what the CVEs wait for */
+.repo-hand{display:flex;flex-wrap:wrap;gap:.2rem .8rem;align-items:center;margin-top:.35rem;margin-inline:.5rem}
+.repo-hand-cve{display:inline-flex;align-items:center;gap:.35rem;border:0;background:none;padding:.3rem 0;min-height:40px;color:var(--ink-2);font-size:.9375rem;text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--line);cursor:pointer}
+.repo-hand-cve:hover{color:var(--ink)}
+.repo-hand-cve .g{width:14px;height:14px;flex:none}
+.repo-hand-label,.repo-hand-more{color:var(--ink-2);font-size:.9375rem}
 
 /* the repo systems on the environment page: the check line, the acts of the
    card, the harmful packages in red and the repo link in the card lines */
@@ -331,7 +339,7 @@ dd{margin:0;overflow-wrap:anywhere}
   .repo-counts{margin-inline-start:0;flex-basis:100%;gap:.5rem}
   .repo-line{gap:.3rem .6rem}
   .repo-open{padding:.5rem .25rem}
-  .repo-unchecked .repo-line,.repo-unchecked .repo-quiet,.repo-flaws,.repo-flaw-list,.repo-rest{margin-inline:.25rem}
+  .repo-unchecked .repo-line,.repo-unchecked .repo-quiet,.repo-flaws,.repo-flaw-list,.repo-rest,.repo-unchecked .repo-first,.repo-hand{margin-inline:.25rem}
 }
 .file-note{color:var(--ink-2);font-size:.9375rem}
 .file-note:empty{display:none}

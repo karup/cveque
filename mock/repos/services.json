@@ -29,6 +29,12 @@
     "v/virus": { "sbom": ["pkg:npm/virus@1.2.3"] },
     "w/wide": { "sbom": ["pkg:npm/wide@2.0.0"] },
     "j/juice": { "sbom": ["pkg:npm/vite@8.3.0"] },
+    "vitejs/vite": {
+      "sha": "9f8e7d6c5b4a39281706f5e4d3c2b1a098765432",
+      "tree": ["package.json"],
+      "files": { "package.json": "{\"dependencies\":{\"vite\":\"8.3.0\"}}" },
+      "sbom": ["pkg:npm/vite@8.3.0"]
+    },
     "s/shop": { "sbom": ["pkg:npm/vite@8.3.0"] },
     "b/babel": { "sbom": ["pkg:npm/@babel/core@7.0.0"] },
     "d/deep": { "sbom": ["pkg:npm/lodash@4.17.20"] },

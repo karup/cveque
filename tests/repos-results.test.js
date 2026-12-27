@@ -294,7 +294,9 @@ test('a repo without a package list still shows the flaws of the project itself'
   const entry = model.entries[0];
   assert.equal(entry.checked, true);
   assert.equal(entry.counts.P1, 1);
-  assert.deepEqual(entry.quiet, ['No package list found, so nothing could be checked.']);
+  // the row is known (it holds flaws), so its package state is the one quiet
+  // line of packagesLine, never the words "nothing could be checked"
+  assert.deepEqual(entry.quiet, ['Its packages: no package list found.']);
   assert.match(entry.first.plain, /flaws of the project itself: look for a newer release/);
   assert.match(summaryLine(model.entries, 1, 0, 0), /^1 repo: 1 checked, 0 not/);
 });

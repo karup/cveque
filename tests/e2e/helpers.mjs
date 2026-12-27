@@ -98,7 +98,10 @@ export const state = `({
 // Answer the three repo hosts inside the test, from mock/repos/, so no browser
 // check ever touches the network. Fetch.requestPaused is answered with the
 // bodies the page expects; a small delay keeps the progress lines visible.
-export async function answerRepos(page, { delayMs = 40 } = {}) {
+// `failUrls` names whole data addresses that must fail (500), for a check of
+// what the page does when a file of the set does not answer; they are paused
+// too, and nothing else changes.
+export async function answerRepos(page, { delayMs = 40, failUrls = [] } = {}) {
   const services = JSON.parse(
     readFileSync(path.join(REPO, 'mock', 'repos', 'services.json'), 'utf8')
   );
@@ -137,6 +140,7 @@ export async function answerRepos(page, { delayMs = 40 } = {}) {
       { urlPattern: '*://api.github.com/*' },
       { urlPattern: '*://raw.githubusercontent.com/*' },
       { urlPattern: '*://api.osv.dev/*' },
+      ...failUrls.map((url) => ({ urlPattern: url })),
     ],
   });
   page.on('Fetch.requestPaused', async (params) => {
@@ -144,6 +148,10 @@ export async function answerRepos(page, { delayMs = 40 } = {}) {
     const url = new URL(req.url);
     const host = url.hostname;
     try {
+      // a blocked data file: the page must see a failure, never an answer
+      if (failUrls.includes(req.url)) {
+        return fulfill(params.requestId, 500, { message: 'the file did not answer' });
+      }
       // a preflight (the OSV POST is not a simple request): answer it, or the
       // real ask never goes out
       if (req.method === 'OPTIONS') {

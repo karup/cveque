@@ -6,6 +6,7 @@
 // the lookup of the env store and the check of "Your list" read it.
 
 import { repoKey } from './address.js';
+import { fmtInt } from '../logic.js';
 
 // The version a tag names, in full: at least two numbers, an optional letter
 // and an optional p part, and nothing else. A pre-release, a branch, a commit
@@ -128,7 +129,8 @@ export function productAsks(repos, products) {
 /**
  * withProducts(check, products, answer) gives a copy of the check in which
  * every result that is a product carries `product`: {id, name, version,
- * sure: [{cve, fixed}], maybe: [cve, ...]} from the answer of the lookup. An
+ * sure: [{cve, fixed}], maybe: [cve, ...]} and, when the answer names one,
+ * the library's `update`, from the answer of the lookup. An
  * answer that failed or refused (no answer at all, or no system for the repo)
  * gives `product: {id, name, version, failed: true}`, and so does an answer
  * whose products the data does not know: an empty list would read as clean.
@@ -163,8 +165,157 @@ export function withProducts(check, products, answer) {
         if (!m || typeof m !== 'object' || typeof m.cve !== 'string') continue;
         if (maybe.indexOf(m.cve) === -1) maybe.push(m.cve);
       }
-      return { ...result, product: { ...info, sure, maybe } };
+      const out = { ...info, sure, maybe };
+      // the update the library names for this version, never one worked out here
+      if (entry.update && entry.update.version) out.update = entry.update;
+      return { ...result, product: out };
     }),
   };
+  return out;
+}
+
+// The words of the CVEs a product waits for: "34 CVEs depend on the version".
+// Pure.
+function waitWords(n) {
+  return fmtInt(n) + (n === 1 ? ' CVE depends' : ' CVEs depend') + ' on the version';
+}
+
+/**
+ * productRowText(product, repo, example) gives the line of the repo row of
+ * "Your list" for a repo that is a product: what it is, what its CVEs wait
+ * for, or why the data gave no answer for them. `repo` is the result of the
+ * check (owner, name and ref) and `example` a tag to show a person, from
+ * tagExampleOf. The words are the ones of the environment page's product line
+ * in short, with the tag as a full repo line, which is what the box of "Your
+ * list" reads. Pure, so a test reads every state of it.
+ */
+export function productRowText(product, repo, example) {
+  const who = product.name + ' itself';
+  if (product.failed === true) return who + ' could not be checked.';
+  const owner = repo && typeof repo.owner === 'string' ? repo.owner : '';
+  const name = repo && typeof repo.name === 'string' ? repo.name : '';
+  const tag = owner + '/' + name + '@' + example;
+  const n = Array.isArray(product.maybe) ? product.maybe.length : 0;
+  if (product.version) {
+    if (n === 0) return who + ', version ' + product.version + '.';
+    return (
+      who + ', version ' + product.version + '. ' + fmtInt(n) + (n === 1 ? ' CVE needs' : ' CVEs need') + ' a check by hand.'
+    );
+  }
+  const ref = repo && typeof repo.ref === 'string' ? repo.ref : '';
+  if (ref !== '') {
+    const wait = n > 0 ? ' ' + waitWords(n) + '.' : '';
+    return who + ', but "' + ref + '" names no version.' + wait + ' Give a release tag, like ' + tag + '.';
+  }
+  if (n > 0) return who + ': ' + waitWords(n) + '. Give a tag, like ' + tag + '.';
+  return who + '. Which of its CVEs apply depends on the version: give a tag, like ' + tag + '.';
+}
+
+/**
+ * handOf(product, results) gives the CVEs a product waits for, each with the
+ * priority and the EPSS the answer of the lookup gave it: one entry per CVE
+ * of product.maybe, in its order. A CVE the answer does not rate carries null
+ * for both. A product that failed, or one without a maybe list, gives none.
+ * Pure.
+ */
+export function handOf(product, results) {
+  const out = [];
+  if (!product || product.failed === true || !Array.isArray(product.maybe)) return out;
+  const byCve = new Map();
+  for (const row of Array.isArray(results) ? results : []) {
+    if (row && typeof row.cve === 'string' && !byCve.has(row.cve)) byCve.set(row.cve, row);
+  }
+  for (const cve of product.maybe) {
+    const row = byCve.get(cve);
+    out.push({
+      cve,
+      priority: row && typeof row.priority === 'string' ? row.priority : null,
+      epss: row && row.epss && typeof row.epss.score === 'number' ? row.epss.score : null,
+    });
+  }
+  return out;
+}
+
+/**
+ * urgentHand(hand, max) gives the most urgent CVEs a product waits for: the
+ * P1+ first, then the P1, each by EPSS from the high to the low and then by
+ * id. `shown` holds at most `max` of them, `more` counts the urgent ones that
+ * do not stand, and `attacked` counts the P1+ among all of them. Pure.
+ */
+export function urgentHand(hand, max = 5) {
+  const all = Array.isArray(hand) ? hand : [];
+  const urgent = all.filter((x) => x && (x.priority === 'P1+' || x.priority === 'P1'));
+  urgent.sort((a, b) => {
+    if (a.priority !== b.priority) return a.priority === 'P1+' ? -1 : 1;
+    const ea = a.epss === null ? -1 : a.epss;
+    const eb = b.epss === null ? -1 : b.epss;
+    if (ea !== eb) return eb - ea;
+    return a.cve < b.cve ? -1 : a.cve > b.cve ? 1 : 0;
+  });
+  const shown = urgent.slice(0, max);
+  return {
+    shown,
+    more: urgent.length - shown.length,
+    attacked: all.filter((x) => x && x.priority === 'P1+').length,
+  };
+}
+
+/**
+ * handParts gives the headline sentence for a product repo whose CVEs wait
+ * for a tag while attacked ones stand among them, in the pieces the page's
+ * two tones wear: the quiet lead with the count, the repo in red, and the
+ * quiet tail. Pure.
+ */
+export function handParts(owner, name, attacked) {
+  return [
+    fmtInt(attacked) + (attacked === 1 ? ' attacked CVE may hit ' : ' attacked CVEs may hit '),
+    owner + '/' + name,
+    ': check by hand.',
+  ];
+}
+
+/**
+ * handSentence gives the whole headline sentence: "5 attacked CVEs may hit
+ * php/php-src: check by hand." Pure.
+ */
+export function handSentence(owner, name, attacked) {
+  return handParts(owner, name, attacked).join('');
+}
+
+/**
+ * waitingText gives the clause of the subline for the CVEs the products of a
+ * check wait for: "34 CVEs to check by hand.", or with the attacked ones among
+ * them: "34 CVEs to check by hand, 3 of them attacked."; nothing about the attacked when there is none. Pure.
+ */
+export function waitingText(total, attacked = 0) {
+  const lead = fmtInt(total) + (total === 1 ? ' CVE to check by hand' : ' CVEs to check by hand');
+  return attacked > 0 ? lead + ', ' + fmtInt(attacked) + ' of them attacked.' : lead + '.';
+}
+
+/**
+ * moreText gives the words after the shown CVE buttons: "and 12 more urgent
+ * ones". Pure.
+ */
+export function moreText(more) {
+  return 'and ' + fmtInt(more) + (more === 1 ? ' more urgent one' : ' more urgent ones');
+}
+
+/**
+ * productExportLines(check, products) gives the lines the text export carries
+ * for the products of a check: one line per repo that is a product and holds
+ * CVEs to check by hand or a lookup that gave no answer, in the order of the
+ * repos. A product with a version and nothing waiting stands as its rows do.
+ * Pure.
+ */
+export function productExportLines(check, products) {
+  const out = [];
+  for (const repo of check && Array.isArray(check.repos) ? check.repos : []) {
+    if (!repo || typeof repo !== 'object') continue;
+    const product = repo.product;
+    if (!product || typeof product !== 'object') continue;
+    const n = Array.isArray(product.maybe) ? product.maybe.length : 0;
+    if (product.failed !== true && n === 0) continue;
+    out.push(productRowText(product, repo, tagExampleOf(products, product)));
+  }
   return out;
 }

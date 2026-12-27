@@ -4,6 +4,7 @@
 // headline, the table and the counts.
 
 import { cvesOf, bestStep } from './fix.js';
+import { versionName, repairsText, ownText } from '../version-text.js';
 import { fmtInt } from '../logic.js';
 
 // Whether a repo has an answer to show: it was read, or, without a package
@@ -12,6 +13,22 @@ export function isChecked(repo) {
   if (!repo) return false;
   if (repo.status === 'ok' || repo.status === 'partial') return true;
   return Array.isArray(repo.findings) && repo.findings.length > 0;
+}
+
+// Whether our own data answered for the product of a repo: the product field
+// stands and the lookup did not fail. A repo that is a product this way is a
+// known row whatever happened to its packages. Pure.
+export function productAnswered(repo) {
+  const product = repo && repo.product;
+  if (!product || typeof product !== 'object') return false;
+  return product.failed !== true;
+}
+
+// The one rule of "known": the packages were read, or our own data answered
+// for the product of the repo. The row, the order, the summary, the headline
+// and the clean rule all read this one function. Pure.
+export function isKnown(repo) {
+  return isChecked(repo) || productAnswered(repo);
 }
 
 // The only repo that may be called clean: read in full, a version for every
@@ -30,12 +47,14 @@ export function isClean(entry) {
   );
 }
 
-// True when the product a repo is could not be checked or holds a CVE to
-// check by hand. Pure.
+// True when the product a repo is could not be checked, has no version to
+// judge the CVEs with, or holds a CVE to check by hand. Pure.
 function productUnsure(repo) {
   const product = repo && repo.product;
   if (!product || typeof product !== 'object') return false;
   if (product.failed === true) return true;
+  // a product without a version leaves its CVEs to the version: never clean
+  if (!product.version) return true;
   return Array.isArray(product.maybe) && product.maybe.length > 0;
 }
 
@@ -115,11 +134,28 @@ export function malwareOf(repo, advisories) {
   return out;
 }
 
+const moreUrgent = (a, b) => (a['P1+'] - b['P1+'] || a.P1 - b.P1) > 0;
+
+// The first line of a project whose own CVEs stand in the list: the update the
+// library names, its repairs and the CVEs it still has, in the words of the
+// environment page. Nothing here works a version out from the CVEs. Pure.
+function ownLine(own) {
+  const repairs = repairsText(own.update);
+  const still = ownText(own.update);
+  return {
+    lead: 'First: update ' + own.name + ' itself to ' + versionName(own.update) + '.',
+    rest: (repairs ? ' ' + repairs.charAt(0).toUpperCase() + repairs.slice(1) + '.' : '') + (still ? ' ' + still : ''),
+  };
+}
+
 // The first line of a checked row: the update that helps most, in the words of
 // the task, as { lead, rest } with the lead in bold; or { plain } when there is
 // no step; or null when the row has nothing to say here. Pure.
 export function firstLineText(entry) {
   const step = entry.step;
+  // a project whose own CVEs are more urgent than the ones the package's
+  // update clears comes first
+  if (step && entry.ownStep && moreUrgent(entry.ownStep.counts, step.counts)) return ownLine(entry.ownStep);
   if (step) {
     const among = [];
     if (step.counts['P1+'] > 0) among.push(fmtInt(step.counts['P1+']) + ' P1+');
@@ -134,13 +170,18 @@ export function firstLineText(entry) {
         '.',
     };
   }
+  if (entry.ownStep) return ownLine(entry.ownStep);
   if (entry.counts.total > 0) {
+    // a product without a version waits for its tag: the line above says so,
+    // and nobody knows yet whether a newer release exists
+    if (entry.ownOnly && entry.repo.product && !entry.repo.product.version) return null;
     // for flaws of the project itself the data names no version that repairs
     return { plain: entry.ownOnly ? 'These are flaws of the project itself: look for a newer release.' : 'No fixed version is known yet.' };
   }
   if (isClean(entry)) return { plain: 'No known CVEs.' };
-  // beside "Harmful package" a line about CVEs would only calm
-  if (entry.checked && entry.malware.length === 0) {
+  // beside "Harmful package" a line about CVEs would only calm; and the words
+  // "nothing could be checked" never stand on a row with a product
+  if (entry.known && entry.malware.length === 0 && !productAnswered(entry.repo)) {
     return {
       plain: nothingChecked(entry)
         ? 'Nothing could be checked: no package has an exact version.'
@@ -150,14 +191,24 @@ export function firstLineText(entry) {
   return null;
 }
 
+// What happened to the packages of a repo, in one quiet line: the two shapes
+// of a list that was not read, and the same shape for every other state. The
+// words "nothing could be checked" never stand here. Pure.
+export function packagesLine(repo) {
+  if (repo && repo.status === 'no-packages') return 'Its packages: no package list found.';
+  return 'Its packages were not checked: ' + notCheckedText(repo);
+}
+
 // The quiet lines of a checked row: the packages and the ones without an exact
 // version, and the notes of a repo that was not checked in full. The flaws
 // without a CVE number stand as their own opener beside the row. Pure.
 export function quietLines(entry) {
   const out = [];
   const repo = entry.repo;
+  // a row whose product our data answered for keeps its package state as one
+  // quiet line, in the words of packagesLine, whatever the repo check did
   if (repo.status !== 'ok' && repo.status !== 'partial') {
-    return [notCheckedText(repo)];
+    return [packagesLine(repo)];
   }
   // a drawing keeps the number of the packages, a check their list
   const packages = Array.isArray(repo.packages) ? repo.packages.length : repo.packages || 0;
@@ -206,6 +257,20 @@ export function canRest(repo) {
   return !!repo && (repo.status === 'limit' || repo.status === 'failed');
 }
 
+// The update of the project itself, as the library names it for the version of
+// the tag, with the P1+ and P1 among its certain CVEs: { name, update, counts }
+// or null when the library names none. Pure.
+function ownStepOf(repo, priorityOf) {
+  const product = repo && repo.product;
+  if (!product || product.failed === true || !product.update || !product.update.version) return null;
+  const counts = { 'P1+': 0, P1: 0 };
+  for (const entry of product.sure || []) {
+    const priority = priorityOf(entry.cve);
+    if (priority in counts) counts[priority] += 1;
+  }
+  return { name: String(repo.name || ''), update: product.update, counts };
+}
+
 // One entry per asked repo: what the row shows. Pure.
 function entryOf(repo, check, priorityOf) {
   const advisories = check.advisories;
@@ -214,23 +279,25 @@ function entryOf(repo, check, priorityOf) {
     repo,
     key: repo.key,
     checked: isChecked(repo),
+    known: isKnown(repo),
     counts: countsOf(repo, advisories, priorityOf),
     malware: malwareOf(repo, advisories),
     without,
     notes: Array.isArray(repo.notes) ? repo.notes : [],
     step: null,
     first: null,
+    ownStep: ownStepOf(repo, priorityOf),
   };
   entry.ownOnly = [...cvesOf(repo, advisories).values()].every((rows) => rows.every((row) => row.own));
   entry.step = bestStep(repo, advisories, priorityOf);
   entry.first = firstLineText(entry);
-  entry.quiet = entry.checked ? quietLines(entry) : [];
+  entry.quiet = entry.known ? quietLines(entry) : [];
   return entry;
 }
 
-// The order of the rows: the harmful packages first of all, then the checked
-// repos by most P1+, then P1, then P2, then the name, and the repos that were
-// not checked last by their name. Pure, so a test holds the order.
+// The order of the rows: the harmful packages first of all, then the known
+// repos by most P1+, then P1, then P2, then the name, and the repos that are
+// neither known last by their name. Pure, so a test holds the order.
 export function orderEntries(entries) {
   const byName = (a, b) =>
     String(a.repo.name).toLowerCase() < String(b.repo.name).toLowerCase()
@@ -242,7 +309,7 @@ export function orderEntries(entries) {
           : 1;
   const harmful = entries.filter((e) => e.malware.length > 0).sort(byName);
   const checked = entries
-    .filter((e) => e.checked && e.malware.length === 0)
+    .filter((e) => e.known && e.malware.length === 0)
     .sort(
       (a, b) =>
         b.counts['P1+'] - a.counts['P1+'] ||
@@ -250,7 +317,7 @@ export function orderEntries(entries) {
         b.counts.P2 - a.counts.P2 ||
         byName(a, b)
     );
-  const unchecked = entries.filter((e) => !e.checked).sort(byName);
+  const unchecked = entries.filter((e) => !e.known).sort(byName);
   return harmful.concat(checked, unchecked);
 }
 
@@ -303,9 +370,10 @@ export function ownNameOf(row, byKey) {
 
 // The line under a package: the fixed version and the repos that hold it;
 // "No fixed version known" when the data names no version; and the advice of
-// the project itself, for a flaw of its own, which no version repairs. Pure.
+// the project itself, for a flaw of its own which no version repairs, unless
+// the answer of the lookup names a fixed version for it, in which case it stands the way a package's fixed version stands. Pure.
 export function fixedLine(row, byKey, max) {
-  if (row.own) return 'Look for a newer release';
+  if (row.own && row.fixed == null) return 'Look for a newer release';
   const fix = row.fixed == null ? 'No fixed version known' : 'Fixed in ' + row.fixed;
   return fix + ', in ' + repoListOf(row.repos, byKey, max);
 }
@@ -382,22 +450,22 @@ export function repoExportCells(rows, byKey) {
   return { packages, versions, fixed, repos };
 }
 
-// The name of the headline: the worst repo that has a P1+ or a P1, in the
-// order of the rows; its name, with the ref when another asked repo shares the
-// name. null when no repo has either. Pure.
+// The name of the headline: the worst known repo that has a P1+ or a P1, in
+// the order of the rows; its name, with the ref when another asked repo shares
+// the name. null when no repo has either. Pure.
 export function headlineRepo(entries) {
-  const worst = entries.find((e) => e.checked && (e.counts['P1+'] > 0 || e.counts.P1 > 0));
+  const worst = entries.find((e) => e.known && (e.counts['P1+'] > 0 || e.counts.P1 > 0));
   if (!worst) return null;
   return { name: repoNameText(worst.repo, entries.map((e) => e.repo)) };
 }
 
-// The sentence under the headline: the repos, the checked and the not, the
+// The sentence under the headline: the repos, the known and the not, the
 // CVEs and the attacked ones, and the ids of the box that are not in the repos.
 // Pure, so a test reads every form of it.
 export function summaryLine(entries, submitted, attacked, extra) {
   const n = entries.length;
   let checked = 0;
-  for (const e of entries) if (e.checked) checked += 1;
+  for (const e of entries) if (e.known) checked += 1;
   return (
     fmtInt(n) +
     (n === 1 ? ' repo: ' : ' repos: ') +

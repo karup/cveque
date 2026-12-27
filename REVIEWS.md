@@ -3,6 +3,18 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: "Your list" says that a repo is a product, 2026-12-27
+
+Tried with real data and the real answers of GitHub and OSV: `php/php-src` without a tag, `php-8.1.10`, nginx 1.24.0 and Juice Shop together, at 1440 and 390 px.
+
+| Seat | Severity | Finding | Result |
+|---|---|---|---|
+| Product | High | A repo with 30 known CVEs, 2 of them attacked, read "Not checked" and "0 checked, 1 not", without counts and without the filter | Fixed: one rule says when a repo is known; what happened to its packages is one quiet line |
+| Product | High | "First: update nginx to 1.30.7, it clears 23" was worked out on the page from the fixed versions, while the library names 1.30.9 with 30 of 36 | Fixed: only the library's update, in the words of the environment page |
+| Product | Medium | The CVEs to check by hand did not say which are attacked; the table said "Look for a newer release" where the repair is known | Fixed |
+| Security | None | Our own data only, no new request; the names are set as text; Stop and a new text drop a late answer | Checked |
+| Code | Low | The Linux kernel has 12,000 CVEs | Measured: 0.2 s for the whole way |
+
 ## Unreleased: repairs from two independent reviews, 2026-12-27
 
 Two reviewers read the code and used the live page with different questions. Eleven sentences or counts misled and are repaired. Trying

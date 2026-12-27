@@ -43,6 +43,17 @@ import {
 } from './repos/results.js';
 import { cvesOf, mergeRepos } from './repos/fix.js';
 import { readRepoLines } from './repos/address.js';
+import {
+  productAsks,
+  withProducts,
+  tagExampleOf,
+  productRowText,
+  handOf,
+  urgentHand,
+  handParts,
+  waitingText,
+  productExportLines,
+} from './repos/product.js';
 import { keysOf, resultKey } from './env-page/repo.js';
 import {
   extractCves,
@@ -87,6 +98,12 @@ let repoList = null;
 // the results panel of the repo check and the model of the last answer
 let repoResults = null;
 let repoModelNow = null;
+// the product lookup of the last answer: the controller while it runs, the
+// run token (a late answer only stands when it is the newest), and whether
+// the page is held for it
+let productLookup = null;
+let productSeq = 0;
+let productHeld = false;
 // what a CVE is, in one panel for every view
 const cvePanel = createCvePanel({ api });
 // The list of the products a person does not have: its own key in
@@ -189,9 +206,46 @@ const state = {
 // Another text in the box (a sample, a file, an opened view) ends the last repo
 // check and a running one: their CVEs do not belong to the new text.
 function clearRepoCheck() {
+  dropProductLookup();
   state.repoCheck = null;
   endRepoPanel();
   if (repoPage) repoPage.reset();
+}
+
+// The products the environment data names, for the repos that are products.
+// null while the environment is not there: then no repo is read as a product.
+function dataProducts() {
+  const st = envPage && envPage.store ? envPage.store.state : null;
+  const env = st && st.environment;
+  return env && Array.isArray(env.products) ? env.products : null;
+}
+
+// The page is let go after a product lookup ended or was dropped.
+function releaseProductHold() {
+  if (!productHeld) return;
+  productHeld = false;
+  if (repoPage) repoPage.release();
+}
+
+// Drop a running product lookup: its answer belongs to the old text, and the
+// page is let go. The run token makes a late answer say nothing.
+function dropProductLookup() {
+  productSeq += 1;
+  if (productLookup) {
+    const controller = productLookup;
+    productLookup = null;
+    controller.abort();
+  }
+  releaseProductHold();
+}
+
+// The words of the progress while the product lookup runs: "Reading our own
+// data for php/php-src…", as the check line names the repos it asks for.
+function lookupText(check, asks) {
+  const keys = new Set(asks.map((a) => a.ref));
+  const names = check.repos.filter((r) => keys.has(r.key)).map((r) => r.owner + '/' + r.name);
+  const who = names.length === 1 ? names[0] : fmtInt(names.length) + ' repos';
+  return 'Reading our own data for ' + who + '…';
 }
 
 // The panel of the repos ends with its answer: the rows go and the chart of
@@ -607,6 +661,7 @@ function wireStartScreen() {
     state.malformed = [];
     state.sourceLabel = null;
     state.repoCheck = null;
+    dropProductLookup();
     endRepoPanel();
     renderNote();
   });
@@ -717,6 +772,8 @@ function runScore(options = {}) {
 // The results screen with no CVE at all: the clean sentence when every repo is
 // ok, else "Not everything could be checked" with the reasons below. Never a
 // clean word for a repo that is not ok or that has packages without a version.
+// And never a calm headline while a product holds attacked CVEs to check by
+// hand: the sentence of handParts stands instead.
 function showNoCve(check) {
   const repos = check.repos;
   dropScoring();
@@ -732,30 +789,38 @@ function showNoCve(check) {
   drawPlots();
   // the panel of the repos stands beside the no-CVE sentence: its rows say
   // what was checked and what was not
-  repoModelNow = repoModel(check, []);
+  repoModelNow = modelOf(check, []);
   syncRepoPanel();
   const n = repos.length;
   const clean = repoModelNow.entries.every(isClean);
+  const waiting = handWaiting();
   const h = $('headline');
   h.replaceChildren();
-  if (clean) {
+  if (waiting.length > 0) {
+    for (const node of handHeadline(waiting[0])) h.append(node);
+  } else if (clean) {
     h.append(el('span', 'h-quiet', 'No known CVEs in '));
     h.append(el('span', 'h-answer', fmtInt(n) + (n === 1 ? ' repo' : ' repos')));
   } else {
     h.append(el('span', 'h-answer', 'Not everything could be checked'));
   }
-  $('subline').textContent = clean
+  let sub = clean
     ? fmtInt(n) + (n === 1 ? ' repo' : ' repos') + ' checked, no CVE found.'
     : 'No CVE was found in the part that could be checked.';
+  const waitingTotal = waitingMaybeTotal();
+  if (waitingTotal > 0) sub += ' ' + waitingText(waitingTotal, waitingAttacked());
+  $('subline').textContent = sub;
   $('invalid-line').hidden = true; // the rows of the panel give the reasons
   announce($('headline').textContent);
 }
 
-// The answer of the ask: keep it, then rank the CVEs of the repos and the box
-// together, or stand the results screen with the no-CVE sentence.
+// The answer of the ask: keep it, then the product lookup of the repos that
+// are products, then the ranking of the CVEs of the repos and the box
+// together, or the results screen with the no-CVE sentence.
 function onRepoChecked(result) {
   const text = $('cve-text').value;
-  state.repoCheck = { repos: result.repos, advisories: result.advisories };
+  const check = { repos: result.repos, advisories: result.advisories };
+  state.repoCheck = check;
   state.repoKey = null;
   state.sourceLabel = null;
   state.fileNote = '';
@@ -763,8 +828,125 @@ function onRepoChecked(result) {
   state.malformed = findMalformed(text);
   renderNote();
   if (repoResults) repoResults.setView('repos');
-  if (rankCves(state.repoCheck, text).length > 0) runScore({ first: true });
-  else showNoCve(state.repoCheck);
+  rankAfterProducts(check);
+}
+
+// The product lookup after an answer: the repos that are products go to
+// api.lookup, our own data, nobody outside, and the ranking runs with the
+// check that carries the product. While it runs the progress stays; the Stop
+// or another text drops it. A lookup that fails must not lose the answer of
+// the repos: it ranks with product.failed, and so does a lookup that was
+// stopped.
+async function rankAfterProducts(check) {
+  let products = dataProducts();
+  const store = envPage && envPage.store;
+  if (!products && store && !store.state.ready) {
+    // the environment is still loading: wait for it, then read the products
+    try {
+      await store.start();
+    } catch {
+      // the data failed: the repos rank as they are
+    }
+    // a different text came while the environment loaded: the answer is gone
+    if (state.repoCheck !== check) return;
+    products = dataProducts();
+  }
+  const asks = products ? productAsks(check.repos, products) : [];
+  if (!asks.length) {
+    rankCheck(check);
+    return;
+  }
+  const mine = ++productSeq;
+  const controller = new AbortController();
+  productLookup = controller;
+  productHeld = true;
+  repoPage.hold(lookupText(check, asks), () => controller.abort());
+  try {
+    const answer = await api.lookup(asks, {
+      facts: false,
+      thresholds: { ...state.thresholds },
+      signal: controller.signal,
+    });
+    if (mine !== productSeq || state.repoCheck !== check) return;
+    productLookup = null;
+    releaseProductHold();
+    const enriched = withProducts(check, products, answer);
+    enriched.productResults = answer && Array.isArray(answer.results) ? answer.results : null;
+    state.repoCheck = enriched;
+    rankCheck(enriched);
+  } catch (err) {
+    if (mine !== productSeq || state.repoCheck !== check) return;
+    productLookup = null;
+    releaseProductHold();
+    if (err && err.name === 'AbortError') announce('Stopped.');
+    // a failed or stopped lookup keeps the answer of the repos, with
+    // product.failed on every product of it
+    const failed = withProducts(check, products, null);
+    state.repoCheck = failed;
+    rankCheck(failed);
+  }
+}
+
+// The ranking of a check: the CVEs of the repos and the ids of the box, or
+// the results screen with the no-CVE sentence.
+function rankCheck(check) {
+  if (rankCves(check, $('cve-text').value).length > 0) runScore({ first: true });
+  else showNoCve(check);
+}
+
+// The model of the last check: the rows of site/repos/results.js, with the
+// product line and the urgent CVEs to check by hand of every repo that is a
+// product. The priorities of the waiting CVEs come from the answer of the
+// lookup, which the check keeps as productResults.
+function modelOf(check, rows) {
+  const model = repoModel(check, rows);
+  const products = dataProducts();
+  const results = check && Array.isArray(check.productResults) ? check.productResults : null;
+  for (const entry of model.entries) {
+    const product = entry.repo && entry.repo.product;
+    if (!product || typeof product !== 'object') continue;
+    entry.productText = productRowText(product, entry.repo, tagExampleOf(products, product));
+    if (product.failed !== true) entry.hand = urgentHand(handOf(product, results), 5);
+  }
+  return model;
+}
+
+// The entries whose product waits for a tag with attacked CVEs among them, in
+// the order of the rows.
+function handWaiting() {
+  if (!repoModelNow) return [];
+  return repoModelNow.entries.filter((entry) => entry.hand && entry.hand.attacked > 0);
+}
+
+// The CVEs all the products of the check wait for, one over all repos.
+function waitingMaybeTotal() {
+  if (!repoModelNow) return 0;
+  let total = 0;
+  for (const entry of repoModelNow.entries) {
+    const product = entry.repo && entry.repo.product;
+    if (!product || product.failed === true) continue;
+    if (Array.isArray(product.maybe)) total += product.maybe.length;
+  }
+  return total;
+}
+
+// The attacked CVEs among the ones the products wait for (the P1+ of the
+// lookup's answer), so the subline names them among the waiters.
+function waitingAttacked() {
+  if (!repoModelNow) return 0;
+  let total = 0;
+  for (const entry of repoModelNow.entries) {
+    if (entry.hand) total += entry.hand.attacked;
+  }
+  return total;
+}
+
+// The headline for a product whose attacked CVEs wait, in the pieces of the
+// two tones: the words of handParts, one per span.
+function handHeadline(entry) {
+  return handParts(entry.repo.owner, entry.repo.name, entry.hand.attacked).map((text, i) =>
+    el('span', i === 1 ? 'h-answer' : 'h-quiet', text)
+  );
 }
 
 // The panel of the repos follows the answer: the rows of the model, or gone.
@@ -799,6 +981,17 @@ function pickRepo(entry) {
   );
 }
 
+// A CVE that waits for the version, from a row of a product: the panel opens
+// with the priority the lookup gave it, and the note says why it stands here.
+function openHandCve(entry, item) {
+  cvePanel.open(item.cve, {
+    priority: item.priority,
+    note: 'to check by hand',
+    name: entry.repo.owner + '/' + entry.repo.name,
+    from: 'hand-' + entry.repo.key + '-' + item.cve,
+  });
+}
+
 // "Check the rest": ask only the repos that a limit or a failure left out,
 // after a press, and join the answer to the last one.
 let restBusy = false;
@@ -828,8 +1021,9 @@ async function checkRest(panel, title) {
   state.repoKey = null;
   state.malformed = findMalformed($('cve-text').value);
   renderNote();
-  if (rankCves(check, $('cve-text').value).length > 0) runScore({ first: true });
-  else showNoCve(check);
+  // the product lookup of the joined answer runs before the ranking, as after
+  // every other answer
+  rankAfterProducts(check);
 }
 
 // The repos of a drawing, counted, for the sentence of "Add to your repos".
@@ -915,6 +1109,7 @@ function renderHeadline() {
   // with a repo check the headline names the worst repo that has a P1+ or a
   // P1; without one it is the headline of today
   const worst = repoModelNow ? headlineRepo(repoModelNow.entries) : null;
+  const waiting = handWaiting();
   if (worst) {
     h.append(el('span', 'h-quiet', 'Start with '));
     h.append(el('span', 'h-answer', worst.name));
@@ -922,13 +1117,17 @@ function renderHeadline() {
     // the two tones of every view: the quiet verb, the claim in red
     h.append(el('span', 'h-quiet', 'Attackers use '));
     h.append(el('span', 'h-answer', fmtInt(s['P1+']) + ' of the ' + fmtInt(s.submitted) + ' CVEs'));
+  } else if (waiting.length > 0) {
+    // the headline may not be calm while attacked CVEs wait for a tag: the
+    // sentence of handParts stands, in the two tones of the page
+    for (const node of handHeadline(waiting[0])) h.append(node);
   } else {
     h.append(el('span', 'h-quiet', headlineText()));
   }
   if (repoModelNow && s) {
     // the sentence of the repos: the checked and the not, the CVEs of the
     // repos and the attacked ones among them, and the ids of the box that are
-    // not in the repos
+    // not in the repos; and the CVEs the products wait for, when they stand
     const seen = new Set(typedCves($('cve-text').value));
     let extra = 0;
     for (const id of seen) if (!repoModelNow.repoCves.has(id)) extra += 1;
@@ -936,7 +1135,10 @@ function renderHeadline() {
     for (const row of state.rows) {
       if (row.priority === 'P1+' && repoModelNow.repoCves.has(row.cve)) attacked += 1;
     }
-    $('subline').textContent = summaryLine(repoModelNow.entries, repoModelNow.repoCves.size, attacked, extra);
+    let sub = summaryLine(repoModelNow.entries, repoModelNow.repoCves.size, attacked, extra);
+    const waitingTotal = waitingMaybeTotal();
+    if (waitingTotal > 0) sub += ' ' + waitingText(waitingTotal, waitingAttacked());
+    $('subline').textContent = sub;
   } else {
     const ranked = s ? fmtInt(s.submitted - s.Unscored) : '';
     let sub = fmtInt(s ? s.submitted : 0) + ' submitted, ' + ranked + ' ranked, ' + fmtInt(s ? s.Unscored : 0) + ' without a score.';
@@ -1908,7 +2110,11 @@ function exportData() {
       const base = listRow(r);
       return extra ? base.concat(extra.cellsOf(r)) : base;
     });
-    return { view, csv: toCsv(rows, extra), text: tableText(header, body), count: rows.length, noun: 'CVEs' };
+    // the text carries one line for the products whose CVEs wait for a check
+    // by hand, or whose lookup gave no answer; the CSV carries the rows alone
+    const hand = state.repoCheck ? productExportLines(state.repoCheck, dataProducts()) : [];
+    const text = tableText(header, body) + (hand.length ? '\n' + hand.join('\n') : '');
+    return { view, csv: toCsv(rows, extra), text, count: rows.length, noun: 'CVEs' };
   }
   if (view === 'latest' && latestPage) {
     const rows = latestPage.exportRows();
@@ -2303,7 +2509,7 @@ function download(name, text, type) {
 // --- wiring -----------------------------------------------------------
 
 function renderAll() {
-  repoModelNow = state.repoCheck ? repoModel(state.repoCheck, state.rows) : null;
+  repoModelNow = state.repoCheck ? modelOf(state.repoCheck, state.rows) : null;
   renderHeadline();
   renderGroups();
   renderTable();
@@ -2879,6 +3085,7 @@ function init() {
     onPick: pickRepo,
     onRest: checkRest,
     onAdd: addCheckedToEnv,
+    onHand: openHandCve,
   });
   // the list of the top bar: one place for the repos of the drawing, and the
   // page tells it about every change of the store, also the progress

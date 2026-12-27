@@ -105,14 +105,18 @@ export function checkLineText(names, step, done, total) {
 export function entryFor(st, system) {
   const repo = (system && system.repo) || {};
   const rows = Array.isArray(repo.cves) ? repo.cves : [];
+  const checked =
+    repo.status === 'ok' ||
+    repo.status === 'partial' ||
+    rows.length > 0 ||
+    (repo.without || 0) > 0 ||
+    ((repo.harmful || []).length > 0);
   return {
     repo,
-    checked:
-      repo.status === 'ok' ||
-      repo.status === 'partial' ||
-      rows.length > 0 ||
-      (repo.without || 0) > 0 ||
-      ((repo.harmful || []).length > 0),
+    checked,
+    // the drawing's repo system holds no product: the words of site/repos/
+    // results.js read one rule of "known", and here it is checked
+    known: checked,
     // the rows of the check, not the judged findings: while our own data has
     // not answered yet there are none, and the card must not say "No known CVEs"
     // (a CVE of two packages has two rows and counts once)

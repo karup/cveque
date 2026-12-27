@@ -6,9 +6,10 @@
 import { readRepoLines, accountOfLine } from './address.js';
 import { checkRepos } from './ask.js';
 import { mergeRepos } from './fix.js';
-import { ADVISORY_ID_RE, canRest, notCheckedText, packageText, refText } from './results.js';
+import { ADVISORY_ID_RE, canRest, notCheckedText, packageText, packagesLine, refText } from './results.js';
+import { moreText } from './product.js';
 import { el, glyph } from '../env-page/dom.js';
-import { extractCves, fmtInt, PRIORITY_ORDER } from '../logic.js';
+import { extractCves, fmtInt, priorityText, PRIORITY_ORDER } from '../logic.js';
 
 // The one key of the last repos, in this browser only.
 export const REPO_STORAGE_KEY = 'cveque-repos';
@@ -177,6 +178,9 @@ export function startRepoPage(ctx) {
   let controller = null;
   let timer = null;
   let run = 0; // the running check; a check that is not it any more says nothing
+  // the abort of a step that follows the check (the product lookup of the
+  // answer): the Stop and a new text end it too
+  let extraStop = null;
 
   const buttons = () => [...panel.querySelectorAll('.acts button')];
 
@@ -190,6 +194,28 @@ export function startRepoPage(ctx) {
       bar.value = 0;
       ptext.textContent = 'Asking GitHub…';
     }
+  }
+
+  // The product lookup of an answer: the progress block stays with its words
+  // while the lookup runs, and the Stop ends it (`onAbort`). The buttons and
+  // the box rest meanwhile, as during the check. The page holds the pace only;
+  // the rules of the lookup stay in site/app.js.
+  function hold(text, onAbort) {
+    extraStop = typeof onAbort === 'function' ? onAbort : null;
+    busy = true;
+    for (const b of buttons()) b.disabled = true;
+    box.readOnly = true;
+    progress.hidden = false;
+    ptext.textContent = text;
+    stopBtn.focus();
+  }
+
+  // The lookup ended or was dropped: the page goes free again.
+  function release() {
+    extraStop = null;
+    if (!busy) return;
+    setBusy(false);
+    sync();
   }
 
   function sync() {
@@ -276,9 +302,13 @@ export function startRepoPage(ctx) {
   }
 
   // Another text stands in the box: a running check ends without a word, and
-  // the button and the lines follow the new text.
+  // the button and the lines follow the new text. A product lookup that runs
+  // ends too: its answer belongs to the old text.
   function reset() {
     run++;
+    const extra = extraStop;
+    extraStop = null;
+    if (extra) extra();
     if (busy) {
       controller.abort();
       setBusy(false);
@@ -295,6 +325,10 @@ export function startRepoPage(ctx) {
 
   stopBtn.addEventListener('click', () => {
     if (controller) controller.abort();
+    // a step that follows the check (the product lookup) ends too
+    const extra = extraStop;
+    extraStop = null;
+    if (extra) extra();
   });
 
   box.addEventListener('input', () => {
@@ -337,7 +371,7 @@ export function startRepoPage(ctx) {
   }
 
   sync();
-  return { sync, reset, askRest };
+  return { sync, reset, askRest, hold, release };
 }
 
 // --- the results panel: "Your repos" beside the chart ----------------------
@@ -416,26 +450,66 @@ export function startRepoResults(ctx) {
     applyView();
   });
 
-  // One row of the panel. A checked repo is a button that filters the table,
-  // the counts and the chart; a repo that was not checked is no button, and
-  // says why beside a dashed circle.
+  // The nodes of a row that is a product: its line (what it is, what its CVEs
+  // wait for, or why the data gave no answer) and, under it, the urgent CVEs
+  // that wait for the version as buttons that open the panel, with the count
+  // of the rest. Every button carries the sign of its priority (the P1+
+  // diamond or the P1 dot) and the priority in its
+  // accessible name. entry.productText and entry.hand come from site/app.js.
+  function productNodes(entry) {
+    const out = [];
+    if (!entry.productText) return out;
+    out.push(el('span', 'repo-first', entry.productText));
+    if (entry.hand && entry.hand.shown.length > 0) {
+      const hand = el('div', 'repo-hand');
+      hand.append(el('span', 'repo-hand-label', 'Check by hand:'));
+      for (const item of entry.hand.shown) {
+        const b = el('button', 'repo-hand-cve');
+        b.type = 'button';
+        b.append(glyph(item.priority === 'P1+' ? 'p1x' : item.priority === 'Unscored' ? 'none' : String(item.priority || '').toLowerCase()));
+        b.append(document.createTextNode(item.cve));
+        b.setAttribute(
+          'aria-label',
+          'Details for ' + item.cve + (item.priority ? ', ' + priorityText(item.priority) : '') + ', to check by hand'
+        );
+        b.dataset.focusKey = 'hand-' + entry.repo.key + '-' + item.cve;
+        b.addEventListener('click', () => ctx.onHand(entry, item));
+        hand.append(b);
+      }
+      if (entry.hand.more > 0) hand.append(el('span', 'repo-hand-more', moreText(entry.hand.more)));
+      out.push(hand);
+    }
+    return out;
+  }
+
+  // One row of the panel. A known repo (its packages were read, or our own
+  // data answered for its product) is a button that filters the table, the
+  // counts and the chart; a repo that is neither is no button, and says why
+  // beside a dashed circle. A row with a product never says "nothing could be
+  // checked": its packages stand as one quiet line.
   function rowNode(entry) {
     const box = el('div', 'repo-row');
-    if (!entry.checked) {
+    const product = entry.repo && entry.repo.product && typeof entry.repo.product === 'object' ? entry.repo.product : null;
+    if (!entry.known) {
       box.classList.add('repo-unchecked');
       const line = el('div', 'repo-line');
       line.append(el('b', 'repo-name', entry.repo.owner + '/' + entry.repo.name));
       line.append(el('span', 'repo-ref', refText(entry.repo)));
       // a repo without a package list was checked: the row says that, never
-      // "Not checked" (uncheckedWords, pure for the tests)
-      const words = uncheckedWords(entry.repo);
-      const state = el('span', 'repo-counts repo-state');
-      state.append(glyph('none'));
-      state.append(el('b', null, words.state));
-      line.append(state);
+      // "Not checked" (uncheckedWords, pure for the tests); a row with a
+      // product keeps its package state as the quiet line of packagesLine
+      const words = product ? { state: null, quiet: packagesLine(entry.repo) } : uncheckedWords(entry.repo);
+      if (words.state) {
+        const state = el('span', 'repo-counts repo-state');
+        state.append(glyph('none'));
+        state.append(el('b', null, words.state));
+        line.append(state);
+      }
       box.append(line);
       // the quiet line would say the same sentence twice
       if (words.quiet) box.append(el('p', 'repo-quiet', words.quiet));
+      // a repo that is a product says so even when its packages were not read
+      for (const node of productNodes(entry)) box.append(node);
       if (canRest(entry.repo)) {
         const again = el('button', 'btn repo-rest', 'Check the rest');
         again.type = 'button';
@@ -468,6 +542,12 @@ export function startRepoResults(ctx) {
       bad.append(el('b', null, 'Harmful package: ' + packageText(pkg.name) + ' ' + pkg.version + '. Remove it.'));
       button.append(bad);
     }
+    // the product line stands above the first update: what the repo is and
+    // what its CVEs wait for, before what to do with the CVEs it holds
+    const productNodesHere = productNodes(entry);
+    for (const node of productNodesHere) {
+      if (!node.classList || !node.classList.contains('repo-hand')) button.append(node);
+    }
     if (entry.first) {
       const first = el('span', 'repo-first');
       if (entry.first.lead) first.append(el('b', null, entry.first.lead));
@@ -477,6 +557,11 @@ export function startRepoResults(ctx) {
     for (const text of entry.quiet) button.append(el('span', 'repo-quiet', text));
     button.addEventListener('click', () => ctx.onPick(entry));
     box.append(button);
+    // the buttons of the CVEs that wait open the panel; they stand beside the
+    // row button, never inside it (a button may not hold a button)
+    for (const node of productNodesHere) {
+      if (node.classList && node.classList.contains('repo-hand')) box.append(node);
+    }
     // the flaws without a CVE number open in a list of links to OSV; the
     // opener stands beside the row button, never inside it
     if (entry.without.length > 0) {
@@ -507,6 +592,14 @@ export function startRepoResults(ctx) {
         open.setAttribute('aria-expanded', String(!list.hidden));
       });
       box.append(open, list);
+    }
+    // the ask of the repos that were not checked, as today, even on a known
+    // row whose packages were not read
+    if (canRest(entry.repo)) {
+      const again = el('button', 'btn repo-rest', 'Check the rest');
+      again.type = 'button';
+      again.addEventListener('click', () => ctx.onRest(section, title));
+      box.append(again);
     }
     return box;
   }
