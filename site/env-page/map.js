@@ -22,7 +22,7 @@ import {
   connect,
   putInFront,
   removeSystem,
-  settle,
+  place,
   setVersion,
   usersOf,
 } from '../env/graph.js';
@@ -177,7 +177,7 @@ export function createMap(ctx) {
     const addedId = 't' + (ctx.store.state.drawing.seq + 1);
     ctx.setDrawing((drawing) => {
       const added = addSystem(drawing, data.kind, { name, products: data.products || null });
-      return settle(added, added.systems[added.systems.length - 1].id, knowledge);
+      return place(added, added.systems[added.systems.length - 1].id, knowledge);
     }, name + ' added', { kind: 'add', systemId: addedId });
   };
 

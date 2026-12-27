@@ -254,7 +254,7 @@ export function createDock(ctx) {
   // --- the adding -------------------------------------------------------------
 
   // The one way the dock adds: with a system selected the new one is linked
-  // to it, as before; on the picture it stands alone. After the add the field
+  // to it, as before; else it stands on the internet, as every add. After the add the field
   // is empty again and holds the focus, so the next name can be typed.
   function addChip(source) {
     clearField();

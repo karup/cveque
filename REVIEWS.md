@@ -3,6 +3,14 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: every added system stands on the internet, 2026-12-26
+
+| Seat | Severity | Finding | Result |
+|---|---|---|---|
+| Product | High | A system pressed in the bar at the bottom had no line and counted as not reachable: 19 P1 of WordPress read P2, while "Show mine" gave P1 | Fixed: it stands on the internet until the person takes the line away; a browser check compares both ways |
+| Security | None | No input, no request | Checked |
+| Code | Low | The browser check of "PHP added from the bar" used the field, so it could not see this | Fixed: it presses the bar |
+
 ## Unreleased: a repo that is a product, the model, 2026-12-26
 
 A tester added `php/php-src` and read "No CVE found". Tried with real data: ten repos (PHP with and without a tag, nginx, OpenSSL,

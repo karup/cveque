@@ -422,6 +422,7 @@ The nine corrections of 22 December, after the checkpoint commit:
 
 ### Fixed
 
+- A system pressed in the bar at the bottom of the drawing stands on the internet, as every other add; it counted as not reachable and lost one level of priority.
 - Task 72, the second review of "I don't have PHP": the line counts the hidden CVEs and the attacked among them, not
   the products ("2 CVEs hidden: PHP. 2 of them attacked.", with the short form for the environment and the compare
   and the none-in-list form); the toast with Undo goes after twelve seconds and stays while the pointer or the focus

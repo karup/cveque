@@ -424,6 +424,21 @@ export function settle(drawing, id, knowledge) {
 }
 
 /**
+ * Where a new system goes that was put on nothing in particular: where settle
+ * puts it, and on the internet when it then stands alone. Nobody said that it
+ * cannot be reached, and a system nothing reaches gets lower priorities; the
+ * person takes the line away when it is not true. Every other way to add a
+ * system does the same.
+ */
+export function place(drawing, id, knowledge) {
+  const settled = settle(drawing, id, knowledge);
+  const system = systemOf(settled, id);
+  const net = settled.systems.find((s) => s.kind === INTERNET);
+  if (!system || !net || system.uses.length || usersOf(settled, id).length) return settled;
+  return connect(settled, net.id, id).drawing || settled;
+}
+
+/**
  * The systems that use this one directly, in drawing order.
  */
 export function usersOf(drawing, id) {

@@ -152,4 +152,35 @@ export default async function ({ open, check, servers }) {
   } finally {
     pg.close();
   }
+
+  // the same system, added in the bar at the bottom and through the field:
+  // one drawing, one set of priorities
+  const settledNow = `(() => { const st = window.__cpv.store.state; const all = [...st.systemInfo.values()]; return st.drawing.systems.length === 2 && all.length > 0 && all.every((i) => !['waiting', 'checking'].includes(i.state)); })()`;
+  const seen = `(() => { const st = window.__cpv.store.state; const net = st.drawing.systems.find((s) => s.kind === 'internet'); const rows = (l) => l.map((r) => r.cve + ' ' + r.priority + ' ' + r.exposed).sort(); return JSON.stringify({ uses: net.uses, sure: rows(st.findings), hand: rows(st.unsure) }); })()`;
+  const answers = [];
+  for (const way of ['field', 'bar']) {
+    const two = await open(servers.main + '/?debug#environment', { w: 1440, h: 1000 });
+    try {
+      await waitFor(two, `!document.getElementById('env-empty').hidden`, 15000);
+      if (way === 'field') {
+        await two.ev(`(() => { const i = document.getElementById('empty-q'); i.focus(); i.value = 'php'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+        await waitFor(
+          two,
+          `(() => { const o = document.querySelector('#empty-listbox [role=option]'); return !!o && o.textContent.startsWith('PHP'); })()`,
+          15000
+        );
+        await two.key('Enter');
+      } else {
+        await two.ev(`[...document.querySelectorAll('#env-empty button')].find((b) => /empty/i.test(b.textContent)).click()`);
+        await waitFor(two, `[...document.querySelectorAll('.dock-chip')].some((c) => c.textContent.trim() === 'PHP')`, 15000);
+        await two.ev(`[...document.querySelectorAll('.dock-chip')].find((c) => c.textContent.trim() === 'PHP').click()`);
+      }
+      await waitFor(two, settledNow, 30000);
+      answers.push(await two.ev(seen));
+    } finally {
+      two.close();
+    }
+  }
+  check('PHP pressed in the bar stands on the internet', JSON.parse(answers[1]).uses.length === 1, answers[1].slice(0, 80));
+  check('the bar and the field give the same CVEs with the same priorities', answers[0] === answers[1]);
 }

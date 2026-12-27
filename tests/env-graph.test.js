@@ -14,6 +14,7 @@ import {
   hostOf,
   hops,
   inside,
+  place,
   putInFront,
   reaches,
   removeSystem,
@@ -622,4 +623,26 @@ test('restoreSystem brings a repo system back with its check', () => {
   // uses nothing
   assert.deepEqual(usersOf(back, id).map((s) => s.id), [net.drawing.systems[0].id]);
   assert.deepEqual(system.uses, []);
+});
+
+test('a system put on nothing in particular stands on the internet, whatever it is', () => {
+  for (const kind of ['webapp', 'runtime', 'database', 'windows', 'linux', 'firewall', 'backup']) {
+    const start = add(emptyDrawing(), 'internet');
+    const one = add(start.drawing, kind);
+    const placed = place(one.drawing, one.id, knowledge);
+    assert.deepEqual(usersOf(placed, one.id).map((s) => s.kind), ['internet'], kind);
+  }
+});
+
+test('place keeps what settle decides: a guard in front, a backup behind the data', () => {
+  const { drawing, ids } = buildSample();
+  for (const kind of ['firewall', 'signin', 'backup']) {
+    const one = add(drawing, kind);
+    assert.deepEqual(
+      place(one.drawing, one.id, knowledge),
+      settle(one.drawing, one.id, knowledge),
+      kind + ' has its place already'
+    );
+  }
+  assert.ok(ids.postgres);
 });
