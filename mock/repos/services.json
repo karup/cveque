@@ -29,6 +29,18 @@
     "v/virus": { "sbom": ["pkg:npm/virus@1.2.3"] },
     "w/wide": { "sbom": ["pkg:npm/wide@2.0.0"] },
     "j/juice": { "sbom": ["pkg:npm/vite@8.3.0"] },
+    "p/phoenix": {
+      "sbom": ["pkg:npm/phoenix_html@2.13.3", "pkg:npm/esbuild@0.19.0"],
+      "tree": ["package-lock.json", "mix.lock", "lib/phoenix/version.ex", "README.md"]
+    },
+    "z/zero": {
+      "sbom": ["pkg:npm/clean@1.0.0"],
+      "tree": ["package-lock.json", "mix.lock"]
+    },
+    "y/yolo": {
+      "sbom": [],
+      "tree": ["Package.resolved", "README.md"]
+    },
     "vitejs/vite": {
       "sha": "9f8e7d6c5b4a39281706f5e4d3c2b1a098765432",
       "tree": ["package.json"],
@@ -49,6 +61,7 @@
     "npm|virus|1.2.3": ["MAL-2026-0001"],
     "npm|wide|2.0.0": ["GHSA-wide"],
     "npm|vite|8.3.0": ["GHSA-vite"],
+    "npm|phoenix_html|2.13.3": ["GHSA-phx-1"],
     "npm|@babel/core|7.0.0": ["GHSA-babel"],
     "npm|lodash|4.17.20": ["GHSA-lodash"],
     "commit|d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4": ["GHSA-own"]
@@ -138,6 +151,17 @@
           "package": { "ecosystem": "npm", "name": "vite" },
           "ranges": [
             { "type": "SEMVER", "events": [ { "introduced": "0" }, { "fixed": "8.3.7" } ] }
+          ]
+        }
+      ]
+    },
+    "GHSA-phx-1": {
+      "aliases": ["CVE-2026-108001"],
+      "affected": [
+        {
+          "package": { "ecosystem": "npm", "name": "phoenix_html" },
+          "ranges": [
+            { "type": "SEMVER", "events": [ { "introduced": "0" }, { "fixed": "2.14.0" } ] }
           ]
         }
       ]

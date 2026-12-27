@@ -95,7 +95,9 @@ export default async function ({ open, check, servers }) {
       check('a name with HTML in it stays text', first.taint.includes('<img src=x onerror=alert(1)>'), first.taint);
       const taintImg = await pg.ev(`(() => { const row = [...document.querySelectorAll('.repo-row')].find((r) => r.querySelector('.repo-name').textContent.startsWith('t/')); return row.querySelector('img') !== null; })()`);
       check('the HTML of a name makes no element', taintImg === false);
-      check('an ok repo without CVEs says so', first.delta === 'No known CVEs.', first.delta);
+      // p/press met GitHub's limit in this run, so nobody could look for other
+      // package lists in d/delta: part 54 has the clean sentence without a limit
+      check('a repo without CVEs is not called clean after the limit', first.delta === 'No CVE found in what could be checked.', first.delta);
       const signs = await pg.ev(`(() => { const rows = [...document.querySelectorAll('.repo-row')]; const of = (key) => { const row = rows.find((r) => r.querySelector('.repo-name').textContent.startsWith(key)); return row ? [...row.querySelectorAll('.repo-sign')].map((s) => s.textContent.trim()) : []; }; return { lib: of('l/'), wide: of('w/') }; })()`);
       check(
         'the counts carry their signs, only above zero, and "Not rated yet"',

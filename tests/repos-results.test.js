@@ -18,6 +18,8 @@ import {
   isChecked,
   isClean,
   clock,
+  packagesLine,
+  unreadNoteText,
 } from '../site/repos/results.js';
 
 // One advisory: its CVEs, its package and the version that repairs it.
@@ -357,4 +359,34 @@ test('the first line of such a repo says nothing could be checked, with a full s
     []
   );
   assert.deepEqual(mixed.entries[0].first, { plain: 'No CVE found in what could be checked.' });
+});
+
+// --- the note of the package lists a repo cannot read (task 108) -------------
+
+test('a repo that holds unread lists and no packages names them, never "No package list found"', () => {
+  const sentence = 'Not read: Package.resolved (Swift), so nothing could be checked.';
+  const unread = repo('y/yolo', 'y', 'yolo', null, 'no-packages', { notes: [sentence] });
+  // the sentence stands where "No package list found" stood today
+  assert.equal(notCheckedText(unread), sentence);
+  assert.equal(packagesLine(unread), sentence);
+  // a repo without a package list keeps the words of today
+  const plain = repo('q/quiet', 'q', 'quiet', null, 'no-packages');
+  assert.equal(notCheckedText(plain), 'No package list found, so nothing could be checked.');
+  assert.equal(packagesLine(plain), 'Its packages: no package list found.');
+  // the note is told from the other notes by its mark
+  assert.equal(unreadNoteText(unread), sentence);
+  assert.equal(unreadNoteText(repo('o/other', 'o', 'other', null, 'partial', { notes: ['One file was not read.'] })), '');
+  assert.equal(unreadNoteText(null), '');
+});
+
+test('the quiet line of a partial repo with unread lists carries the note', () => {
+  const entry = {
+    repo: repo('p/phoenix', 'p', 'phoenix', null, 'partial', {
+      packages: [{ ecosystem: 'npm', name: 'phoenix_html', version: '2.13.3', files: [] }],
+      notes: ['Not read: mix.lock (Elixir).'],
+    }),
+    notes: ['Not read: mix.lock (Elixir).'],
+    without: [],
+  };
+  assert.deepEqual(quietLines(entry), ['1 package', 'Not read: mix.lock (Elixir).']);
 });

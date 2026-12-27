@@ -93,7 +93,7 @@ export default async function ({ open, check, servers }) {
         Array.isArray(repoHow) &&
           repoHow.length === 3 &&
           repoHow[0] ===
-            'The page asks GitHub for the list of packages in a public repo. For a tag, a release or a commit it reads the package files as they were then. It then asks OSV, a public database, which known flaws those versions have, and ranks the CVEs like all others.' &&
+            'The page asks GitHub for the list of packages in a public repo. It names the package lists it cannot read. For a tag, a release or a commit it reads the package files as they were then. It then asks OSV, a public database, which known flaws those versions have, and ranks the CVEs like all others.' &&
           repoHow[1] ===
             'GitHub sees which repos you check. OSV sees the names and versions of the packages. Nothing is asked before you press the button.' &&
           repoHow[2] ===
@@ -280,7 +280,11 @@ export default async function ({ open, check, servers }) {
   for (const [w, theme] of [[320, 'light'], [320, 'dark'], [390, 'light'], [390, 'dark'], [1440, 'light'], [1440, 'dark']]) {
     const pg = await open(servers.main + '/?theme=' + theme + '#how', { w, h: 900 });
     try {
-      await waitFor(pg, `document.body.dataset.view === 'how'`, 8000);
+      await waitFor(
+        pg,
+        `document.body.dataset.view === 'how' && document.getElementById('how-title').getBoundingClientRect().width > 0`,
+        15000
+      );
       await sleep(300);
       const geo = await pg.ev(`(() => ({
         scroll: ${noScroll},

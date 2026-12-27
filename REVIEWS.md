@@ -3,6 +3,18 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: a repo check names what it cannot read, 2026-12-27
+
+An independent review checked `phoenixframework/phoenix`: 10 CVEs from npm, and not a word about its Elixir packages.
+
+| Seat | Severity | Finding | Result |
+|---|---|---|---|
+| Product | High | A repo looked checked in full while one of its package lists was never read | Fixed: "Not read: mix.lock (Elixir)." in the row and on the card, for 13 languages |
+| Product | High | The first version stayed silent when GitHub's hourly limit or a file list cut short stopped the look at the names | Fixed before the commit: the repo then says that other package lists may exist |
+| Product | Low | Example and test folders do not count | On purpose, they are not what the repo runs |
+| Security | Low | One more question to GitHub for each repo | The same host, only after the press, and after the packages of all repos are read, so the hourly limit never costs a repo its packages |
+| Code | None | Ten real repos tried: phoenix, Signal-iOS and flutter/samples name their lists; express, juice-shop, jellyfin, spring-petclinic and Alamofire stay complete | Checked |
+
 ## Unreleased: saved views and systems nobody could check, 2026-12-27
 
 Found by the last review before 1.0. Tried on the page with real data: a view with five attacked CVEs over a list of two harmless ones, and docker-compose files with services of one's own, at 1440 and 390 px.

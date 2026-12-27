@@ -3,7 +3,7 @@
 // version is the exact one or null for a range or nothing.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fromSbom, isPackageFile, readPackageFile, mergePackages } from '../site/repos/packages.js';
+import { fromSbom, isPackageFile, readPackageFile, mergePackages, unreadLists, unreadNote, unreadSentence } from '../site/repos/packages.js';
 
 // readOk reads a good file and hands back the list of packages.
 function readOk(path, text) {
@@ -640,4 +640,165 @@ test('pom: a version after the exclusions counts, spaces do not, and a half know
   const dep = (id, more) => `<dependency><groupId> g </groupId><artifactId>${id}</artifactId>${more}</dependency>`;
   const text = `<project><dependencies>${dep('a', '<exclusions><exclusion><groupId>q</groupId></exclusion></exclusions><version>1.2</version>')}${dep('b', '<version>1.${x}</version>')}</dependencies></project>`;
   assert.deepEqual(read('pom.xml', text), ['g:a 1.2', 'g:b null']);
+});
+
+// ---------------------------------------------------------------------------
+// the package lists a repo holds but the page cannot read (task 108)
+// ---------------------------------------------------------------------------
+
+test('unreadLists names every list of the table, each label once', () => {
+  const groups = unreadLists(
+    [
+      'mix.lock',
+      'rebar.lock',
+      'pubspec.lock',
+      'pom.xml',
+      'build.gradle',
+      'build.gradle.kts',
+      'gradle.lockfile',
+      'package.resolved',
+      'podfile.lock',
+      'packages.config',
+      'app.csproj',
+      'a.fsproj',
+      'b.vbproj',
+      'directory.packages.props',
+      'bun.lock',
+      'bun.lockb',
+      'deno.lock',
+      'pdm.lock',
+      'environment.yml',
+      'conan.lock',
+      'conanfile.txt',
+      'conanfile.py',
+      'vcpkg.json',
+      'renv.lock',
+      'cabal.project.freeze',
+      'stack.yaml.lock',
+      'cpanfile',
+      'cpanfile.snapshot',
+      'sub/manifest.toml',
+      'sub/project.toml',
+      'gems.locked',
+    ],
+    []
+  );
+  const byLabel = new Map(groups.map((g) => [g.label, g]));
+  assert.equal(byLabel.size, groups.length, 'each label once');
+  // the groups and their ecosystems, label by label
+  const shape = {};
+  for (const g of groups) shape[g.label] = { ecosystem: g.ecosystem, files: g.files.slice().sort() };
+  assert.deepEqual(shape, {
+    Elixir: { ecosystem: 'Hex', files: ['mix.lock'] },
+    Erlang: { ecosystem: 'Hex', files: ['rebar.lock'] },
+    Dart: { ecosystem: 'Pub', files: ['pubspec.lock'] },
+    Java: { ecosystem: 'Maven', files: ['build.gradle', 'build.gradle.kts', 'gradle.lockfile', 'pom.xml'] },
+    Swift: { ecosystem: null, files: ['package.resolved'] },
+    CocoaPods: { ecosystem: null, files: ['podfile.lock'] },
+    '.NET': { ecosystem: 'NuGet', files: ['a.fsproj', 'app.csproj', 'b.vbproj', 'directory.packages.props', 'packages.config'] },
+    JavaScript: { ecosystem: 'npm', files: ['bun.lock', 'bun.lockb', 'deno.lock'] },
+    Python: { ecosystem: 'PyPI', files: ['environment.yml', 'pdm.lock'] },
+    'C++': { ecosystem: null, files: ['conan.lock', 'conanfile.py', 'conanfile.txt', 'vcpkg.json'] },
+    R: { ecosystem: null, files: ['renv.lock'] },
+    Haskell: { ecosystem: null, files: ['cabal.project.freeze', 'stack.yaml.lock'] },
+    Perl: { ecosystem: null, files: ['cpanfile', 'cpanfile.snapshot'] },
+    Julia: { ecosystem: null, files: ['sub/manifest.toml'] },
+    Ruby: { ecosystem: 'RubyGems', files: ['gems.locked'] },
+  });
+});
+
+test('a file in an example or test folder does not count', () => {
+  const groups = unreadLists(
+    [
+      'examples/mix.lock',
+      'test/support/mix.lock',
+      'tests/podfile.lock',
+      'example/app/podfile.lock',
+      'docs/gems.locked',
+      'e2e/b/podfile.lock',
+      'benchmark/x.csproj',
+      'benchmarks/y.csproj',
+      'template/z/podfile.lock',
+      'templates/a/mix.lock',
+      'node_modules/mix.lock',
+      'vendor/rebar.lock',
+      'fixtures/podfile.lock',
+      'mix.lock',
+    ],
+    []
+  );
+  assert.deepEqual(groups.map((g) => g.files), [['mix.lock']]);
+});
+
+test('a list GitHub has read is not unread, and a list of no ecosystem always is', () => {
+  // Maven read by GitHub: the pom files say nothing
+  assert.deepEqual(unreadLists(['pom.xml', 'build.gradle', 'mix.lock'], [{ ecosystem: 'Maven', name: 'g:a', version: null }]).map((g) => g.label), ['Elixir']);
+  // npm, PyPI, NuGet, RubyGems, Pub, Hex read: their files say nothing
+  assert.deepEqual(unreadLists(['bun.lock', 'pdm.lock', 'packages.config', 'gems.locked', 'pubspec.lock', 'rebar.lock'], [
+    { ecosystem: 'npm', name: 'a', version: null },
+    { ecosystem: 'PyPI', name: 'b', version: null },
+    { ecosystem: 'NuGet', name: 'C', version: null },
+    { ecosystem: 'RubyGems', name: 'd', version: null },
+    { ecosystem: 'Pub', name: 'e', version: null },
+    { ecosystem: 'Hex', name: 'f', version: null },
+  ]), []);
+  // a list of no ecosystem (null) is unread whatever the repo holds
+  assert.deepEqual(
+    unreadLists(['package.resolved', 'podfile.lock', 'renv.lock'], [{ ecosystem: 'npm', name: 'a', version: '1.0.0' }]).map((g) => g.label),
+    ['Swift', 'CocoaPods', 'R']
+  );
+});
+
+test('manifest.toml counts only with a project.toml in the same folder', () => {
+  assert.deepEqual(unreadLists(['manifest.toml'], []), []);
+  assert.deepEqual(unreadLists(['manifest.toml', 'Project.toml'], []).map((g) => g.label), ['Julia']);
+  assert.deepEqual(unreadLists(['a/manifest.toml', 'Project.toml'], []), []);
+  assert.deepEqual(unreadLists(['a/manifest.toml', 'a/project.toml'], []).map((g) => g.label), ['Julia']);
+  assert.deepEqual(unreadLists(['manifest.toml', 'a/project.toml'], []), []);
+});
+
+test('names in other case are found and named as the repo writes them', () => {
+  const groups = unreadLists(['Podfile.lock', 'MIX.lock', 'App.CSPROJ', 'MANIFEST.TOML', 'PROJECT.TOML'], []);
+  const shape = {};
+  for (const g of groups) shape[g.label] = g.files;
+  assert.deepEqual(shape, {
+    CocoaPods: ['Podfile.lock'],
+    Elixir: ['MIX.lock'],
+    '.NET': ['App.CSPROJ'],
+    Julia: ['MANIFEST.TOML'],
+  });
+});
+
+test('the files are grouped by label, the shallowest path first', () => {
+  const groups = unreadLists(['deep/a/mix.lock', 'mix.lock', 'app/pom.xml', 'app/sub/pom.xml', 'Podfile.lock'], []);
+  assert.deepEqual(groups.map((g) => g.label), ['CocoaPods', 'Elixir', 'Java']);
+  assert.deepEqual(groups[1].files, ['mix.lock', 'deep/a/mix.lock']);
+  assert.deepEqual(groups[2].files, ['app/pom.xml', 'app/sub/pom.xml']);
+});
+
+test('the note names one list, several lists, and more kinds than three', () => {
+  assert.equal(unreadNote(unreadLists(['mix.lock'], [])), 'Not read: mix.lock (Elixir).');
+  assert.equal(unreadNote(unreadLists(['mix.lock', 'podfile.lock'], [])), 'Not read: mix.lock (Elixir), podfile.lock (CocoaPods).');
+  // five labels: the three shallowest by path stand, then the count of the rest
+  assert.equal(
+    unreadNote(unreadLists(['mix.lock', 'podfile.lock', 'package.resolved', 'renv.lock', 'cpanfile'], [])),
+    'Not read: cpanfile (Perl), mix.lock (Elixir), package.resolved (Swift) and 2 more kinds.'
+  );
+  assert.equal(
+    unreadNote(unreadLists(['mix.lock', 'podfile.lock', 'package.resolved', 'renv.lock'], [])),
+    'Not read: mix.lock (Elixir), package.resolved (Swift), podfile.lock (CocoaPods) and 1 more kind.'
+  );
+});
+
+test('several files of one label name the shallowest path and the rest', () => {
+  assert.equal(
+    unreadNote(unreadLists(['app/pom.xml', 'pom.xml', 'b/pom.xml', 'c/pom.xml', 'd/pom.xml'], [])),
+    'Not read: pom.xml + 4 more (Java).'
+  );
+});
+
+test('the sentence of a repo with only unread lists and no packages', () => {
+  assert.equal(unreadSentence(unreadLists(['Package.resolved'], [])), 'Not read: Package.resolved (Swift), so nothing could be checked.');
+  assert.equal(unreadSentence([]), '');
+  assert.equal(unreadNote([]), '');
 });

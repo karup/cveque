@@ -259,10 +259,16 @@ export default async function ({ open, check, servers }) {
       const of = (name) => (states.find((r) => r.name === name) || {}).state || '';
       check(
         'the row of a checked repo says its CVEs',
-        of('alpha') === '2 CVEs' && of('eleven') === '3 CVEs',
+        of('alpha') === '2 CVEs, not all checked' && of('eleven') === '3 CVEs, not all checked',
         JSON.stringify(states)
       );
-      check('a repo without CVEs says the clean sentence', of('delta') === 'No known CVEs', of('delta'));
+      // c/gamma met GitHub's limit in this run, so nobody could look for other
+      // package lists: part 54 has the clean sentence without a limit
+      check(
+        'a repo without CVEs is not called clean after the limit',
+        of('delta') === 'No CVE found in what could be checked',
+        of('delta')
+      );
       check(
         'a repo GitHub does not show says why',
         of('beta') === 'Not checked: GitHub does not show this repo: it is private or the name is wrong.',
@@ -339,7 +345,7 @@ export default async function ({ open, check, servers }) {
       await type(pg, '[data-focus-key="git-field"]', '');
       check(
         'Undo brings the repo and its check back',
-        !!back && back.state === '2 CVEs',
+        !!back && back.state === '2 CVEs, not all checked',
         JSON.stringify(back)
       );
       // let the sleeping answers of the run finish before the page goes

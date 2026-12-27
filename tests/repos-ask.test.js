@@ -78,6 +78,16 @@ function sbomOf(owner, locators) {
   return (url) => (url === 'https://api.github.com/repos/' + owner + '/repo/dependency-graph/sbom' ? answer(200, sbomBody(locators)) : null);
 }
 
+// A rule answering the tree ask of one repo with an empty tree: the repo was
+// read, its file names hold no unread list, and no new question is made
+// (task 108 asks the tree of every repo whose SBOM gave the packages).
+function emptyTreeOf(owner) {
+  return (url) =>
+    url === 'https://api.github.com/repos/' + owner + '/repo/git/trees/HEAD?recursive=1'
+      ? answer(200, { tree: [], truncated: false })
+      : null;
+}
+
 // The OSV answer of empty questions: one row per query, no vulns.
 function osvEmpty() {
   return (url, init) => {
@@ -131,6 +141,7 @@ function treeBlob(path, size) {
 test('an ok repo without a ref: the SBOM gives the packages', async () => {
   const { fetch, calls } = fakeFetch([
     sbomOf('ok0', ['pkg:npm/left-pad@1.0.0', 'pkg:pypi/django']),
+    emptyTreeOf('ok0'),
     osvEmpty(),
   ]);
   const out = await checkRepos([repo('ok0', 'repo')], { fetch, sleep: noWait });
@@ -150,11 +161,13 @@ test('an ok repo without a ref: the SBOM gives the packages', async () => {
   assert.deepEqual(result.notes, []);
   assert.equal(result.limitUntil, null);
   assert.deepEqual(result.findings, []);
-  // one ask: the SBOM, and the OSV question of the one package with a version
-  assert.equal(calls.length, 2);
+  // three asks: the SBOM, the tree of the file names (task 108), and the OSV
+  // question of the one package with a version
+  assert.equal(calls.length, 3);
   assert.equal(calls[0].url, 'https://api.github.com/repos/ok0/repo/dependency-graph/sbom');
-  assert.equal(calls[1].url, OSV_QUERY);
-  const body = JSON.parse(calls[1].init.body);
+  assert.equal(calls[1].url, 'https://api.github.com/repos/ok0/repo/git/trees/HEAD?recursive=1');
+  assert.equal(calls[2].url, OSV_QUERY);
+  const body = JSON.parse(calls[2].init.body);
   assert.deepEqual(body.queries, [{ package: { name: 'left-pad', ecosystem: 'npm' }, version: '1.0.0' }]);
 });
 
@@ -333,9 +346,16 @@ test('the limit in the middle of ten repos stops the asks that were not yet made
   assert.equal(out.repos[9].status, 'limit');
   assert.equal(out.repos[9].limitUntil, reset);
   assert.equal(urls(calls).filter((url) => url.includes('/lm9/')).length, 0);
-  // the repos asked before the limit stand as they are
+  // the repos asked before the limit keep their packages; their file names
+  // could not be asked any more, and they say so
   for (const index of [0, 1, 2, 3, 4]) {
-    assert.equal(out.repos[index].status, 'ok', 'repo ' + index);
+    assert.equal(out.repos[index].status, 'partial', 'repo ' + index);
+    assert.deepEqual(out.repos[index].notes, ["Other package lists may exist: GitHub's file list was not read."]);
+    assert.deepEqual(
+      out.repos[index].packages,
+      [{ ecosystem: 'npm', name: 'left-pad', version: '1.0.0', files: [] }],
+      'repo ' + index
+    );
   }
   // every repo that stands limit was either the one that met the limit or was
   // never asked: GitHub was not asked again in this run
@@ -349,6 +369,7 @@ test('the limit in the middle of ten repos stops the asks that were not yet made
 test('fifty-one repos: the first fifty are asked and the last is too-many', async () => {
   const { fetch, calls } = fakeFetch([
     (url) => (url.includes('/mt') && url.endsWith('/dependency-graph/sbom') ? answer(200, sbomBody(['pkg:npm/shared/lib@1.0.0'])) : null),
+    (url) => (url.includes('/mt') && url.endsWith('/git/trees/HEAD?recursive=1') ? answer(200, { tree: [], truncated: false }) : null),
     osvEmpty(),
   ]);
   const repos = [];
@@ -484,6 +505,7 @@ test('an empty repo answers 409 to the tree as well', async () => {
 test('the OSV questions are paged', async () => {
   const { fetch, calls } = fakeFetch([
     sbomOf('pg0', ['pkg:npm/page/lib@1.0.0']),
+    emptyTreeOf('pg0'),
     (url, init) => {
       if (url !== OSV_QUERY) return null;
       const body = JSON.parse(init.body);
@@ -543,6 +565,7 @@ test('a question OSV does not like splits the batch and does not spoil the rest'
   // three questions, the middle one is the odd one and gets 400 on its own
   const { fetch, calls } = fakeFetch([
     sbomOf('sp0', ['pkg:npm/good/a@1.0.0', 'pkg:npm/odd/b@1.0.0', 'pkg:npm/good/c@1.0.0']),
+    emptyTreeOf('sp0'),
     (url, init) => {
       if (url !== OSV_QUERY) return null;
       const body = JSON.parse(init.body);
@@ -565,6 +588,7 @@ test('a question OSV does not like splits the batch and does not spoil the rest'
 test('an answer with another count of results is a failed answer', async () => {
   const { fetch, calls } = fakeFetch([
     sbomOf('ln0', ['pkg:npm/good/a@1.0.0', 'pkg:npm/good/c@1.0.0']),
+    emptyTreeOf('ln0'),
     (url) => {
       if (url !== OSV_QUERY) return null;
       // two questions, one row: the answer cannot be trusted
@@ -583,6 +607,7 @@ test('an answer with another count of results is a failed answer', async () => {
 test('a question that pages over 20 pages stops and is not checked', async () => {
   const { fetch, calls } = fakeFetch([
     sbomOf('pp0', ['pkg:npm/page/lib@1.0.0']),
+    emptyTreeOf('pp0'),
     (url) => {
       if (url !== OSV_QUERY) return null;
       // every page hands on to the next: the question never ends
@@ -600,6 +625,7 @@ test('a question that pages over 20 pages stops and is not checked', async () =>
 test('an error from somewhere unexpected leaves nothing clean', async () => {
   const { fetch } = fakeFetch([
     sbomOf('ue0', ['pkg:npm/good/a@1.0.0']),
+    emptyTreeOf('ue0'),
     (url) => {
       if (url !== OSV_QUERY) return null;
       throw new Error('a bug of the run'); // no abort: the run still resolves
@@ -639,6 +665,7 @@ test('an odd id is refused and never goes into an address', async () => {
   const long = 'A' + 'b'.repeat(82); // 83 characters: too long
   const { fetch, calls } = fakeFetch([
     sbomOf('id0', ['pkg:npm/odd/lib@1.0.0']),
+    emptyTreeOf('id0'),
     osvVulns(['../../etc/passwd', 'x', long, 'GHSA-id0-ok']),
     (url) => (url.startsWith(OSV_VULNS) ? answer(200, { aliases: [], summary: 'ok' }) : null),
     osvEmpty(),
@@ -655,6 +682,7 @@ test('an odd id is refused and never goes into an address', async () => {
 test('a withdrawn advisory is left out and a MAL- id is kept as malware', async () => {
   const { fetch } = fakeFetch([
     sbomOf('wd0', ['pkg:npm/wd/lib@1.0.0']),
+    emptyTreeOf('wd0'),
     osvVulns(['GHSA-wd0-out', 'MAL-2024-9999', 'GHSA-wd0-in']),
     osvDetails({
       'GHSA-wd0-out': { withdrawn: '2024-05-01T00:00:00Z', aliases: [] },
@@ -675,6 +703,7 @@ test('a withdrawn advisory is left out and a MAL- id is kept as malware', async 
 test('the session keeps an ok repo state and the advisories', async () => {
   const rules = [
     sbomOf('sc0', ['pkg:npm/cache/lib@1.0.0']),
+    emptyTreeOf('sc0'),
     osvVulns(['GHSA-sc0-a']),
     osvDetails({ 'GHSA-sc0-a': { aliases: ['CVE-2024-7777'], summary: 'kept' } }),
     osvEmpty(),
@@ -923,14 +952,17 @@ test('the asks carry the fixed options', async () => {
 test('the progress says the three steps', async () => {
   const { fetch } = fakeFetch([
     sbomOf('pr0', ['pkg:npm/prog/lib@1.0.0']),
+    emptyTreeOf('pr0'),
     osvVulns(['GHSA-pr0-a']),
     osvDetails({ 'GHSA-pr0-a': { aliases: [], summary: 'x' } }),
     osvEmpty(),
   ]);
   const events = [];
   await checkRepos([repo('pr0', 'repo')], { fetch, sleep: noWait, onProgress: (event) => events.push(event) });
-  // the repo has no ref, so it has no question of its own commit
+  // the repo has no ref, so it has no question of its own commit; the second
+  // GitHub step is the tree of the file names of task 108
   assert.deepEqual(events, [
+    { step: 'github', done: 1, total: 1 },
     { step: 'github', done: 1, total: 1 },
     { step: 'osv', done: 1, total: 1 },
     { step: 'details', done: 1, total: 1 },
@@ -994,6 +1026,7 @@ test('a run that breaks while it reads the details leaves no repo clean', async 
   const ids = Array.from({ length: 12 }, (_, i) => 'BROKEN-' + (1000 + i));
   const { fetch } = fakeFetch([
     sbomOf('broken0', ['pkg:npm/left-pad@1.0.0']),
+    emptyTreeOf('broken0'),
     osvVulns(ids),
     osvDetails(Object.fromEntries(ids.map((id) => [id, { id }]))),
   ]);
@@ -1001,4 +1034,118 @@ test('a run that breaks while it reads the details leaves no repo clean', async 
   const out = await checkRepos([repo('broken0', 'repo')], { fetch, sleep: noWait, onProgress });
   assert.equal(out.repos[0].status, 'partial');
   assert.deepEqual(out.repos[0].notes, ['1 package could not be checked']);
+});
+
+// ---------------------------------------------------------------------------
+// the file names of the package lists (task 108)
+// ---------------------------------------------------------------------------
+
+test('the file names come after the lists of all repos, and a limit in the middle leaves the packages', async () => {
+  // ten repos, all read by their SBOM; the tree of repo 4 meets the limit, and
+  // its answer waits until every other tree ask has been made, so the order of
+  // the run is fixed
+  let releaseGate = null;
+  const gate = new Promise((resolve) => {
+    releaseGate = resolve;
+  });
+  let dispatched = 0;
+  const rules = [
+    async (url) => {
+      if (url === 'https://api.github.com/repos/nm4/repo/git/trees/HEAD?recursive=1') {
+        await gate;
+        return answer(403, { message: 'limited' }, { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '1700000000' });
+      }
+      return null;
+    },
+    (url) => {
+      const m = /^https:\/\/api\.github\.com\/repos\/(nm\d)\/repo\/git\/trees\/HEAD\?recursive=1$/.exec(url);
+      if (!m) return null;
+      dispatched++;
+      if (dispatched === 9) releaseGate();
+      // repo 0 holds a list the page cannot read; the others only a file that
+      // GitHub has read
+      const tree = m[1] === 'nm0' ? ['mix.lock'] : ['package-lock.json'];
+      return answer(200, { tree: tree.map((path) => ({ path, type: 'blob', size: 10 })), truncated: false });
+    },
+  ];
+  for (let i = 0; i < 10; i++) rules.push(sbomOf('nm' + i, ['pkg:npm/left-pad@1.0.0']));
+  rules.push(osvEmpty());
+  const { fetch, calls } = fakeFetch(rules);
+  const repos = [];
+  for (let i = 0; i < 10; i++) repos.push(repo('nm' + i, 'repo'));
+  const out = await checkRepos(repos, { fetch, sleep: noWait });
+  // every SBOM ask comes before every tree ask: the lists of all repos of the
+  // run are read before the file names of any of them
+  const order = urls(calls);
+  const firstTree = order.findIndex((url) => url.includes('/git/trees/'));
+  assert.ok(firstTree !== -1, 'a tree was asked');
+  for (let i = 0; i < firstTree; i++) {
+    assert.ok(order[i].endsWith('/dependency-graph/sbom'), 'ask ' + i + ' is no SBOM');
+  }
+  // the packages of every repo are there, whatever the limit did
+  for (let i = 0; i < 10; i++) {
+    assert.deepEqual(
+      out.repos[i].packages,
+      [{ ecosystem: 'npm', name: 'left-pad', version: '1.0.0', files: [] }],
+      'repo ' + i
+    );
+  }
+  // repo 0 names its unread list; the repos with a clean tree stay ok
+  assert.equal(out.repos[0].status, 'partial');
+  assert.deepEqual(out.repos[0].notes, ['Not read: mix.lock (Elixir).']);
+  for (const i of [1, 2, 3, 5, 6, 7, 8, 9]) {
+    assert.equal(out.repos[i].status, 'ok', 'repo ' + i);
+    assert.deepEqual(out.repos[i].notes, [], 'repo ' + i);
+  }
+  // the repo that met the limit keeps its packages and says the file list was
+  // not read; it is partial, and not asked again
+  assert.equal(out.repos[4].status, 'partial');
+  assert.deepEqual(out.repos[4].notes, ["Other package lists may exist: GitHub's file list was not read."]);
+});
+
+test('the tree of a Go repo is asked once, for the go.mod files and the file names', async () => {
+  const { fetch, calls } = fakeFetch([
+    sbomOf('goc', ['pkg:golang/github.com/azure/go-jwks@v1.0.0', 'pkg:npm/left-pad@1.0.0']),
+    (url) =>
+      url === 'https://api.github.com/repos/goc/repo/git/trees/HEAD?recursive=1'
+        ? answer(200, { tree: [treeBlob('go.mod'), treeBlob('mix.lock')], truncated: false })
+        : null,
+    (url) => (url === 'https://raw.githubusercontent.com/goc/repo/HEAD/go.mod' ? answer(200, 'module example\n\nrequire github.com/Azure/go-jwks v1.0.0\n') : null),
+    osvEmpty(),
+  ]);
+  const out = await checkRepos([repo('goc', 'repo')], { fetch, sleep: noWait });
+  const result = out.repos[0];
+  // the one tree serves the go.mod files and the names of task 108: mix.lock
+  // is unread, and GitHub was asked for the tree once only
+  assert.equal(result.status, 'partial');
+  assert.deepEqual(result.notes, ['Not read: mix.lock (Elixir).']);
+  assert.equal(calls.filter((call) => call.url.includes('/git/trees/')).length, 1);
+});
+
+test('a file list that GitHub cut short never leaves the repo "ok", and says so once', async () => {
+  const { fetch } = fakeFetch([
+    sbomOf('ct0', ['pkg:npm/left-pad@1.0.0']),
+    sbomOf('ct1', ['pkg:npm/left-pad@1.0.0', 'pkg:golang/example.com/x@1.0.0']),
+    (url) =>
+      url.includes('/git/trees/HEAD')
+        ? answer(200, { tree: [{ path: 'package-lock.json', type: 'blob', size: 10 }], truncated: true })
+        : null,
+    osvEmpty(),
+  ]);
+  const out = await checkRepos([repo('ct0', 'repo'), repo('ct1', 'repo')], { fetch, sleep: noWait });
+  for (const got of out.repos) {
+    assert.equal(got.status, 'partial');
+    assert.equal(got.notes.filter((note) => note.startsWith('GitHub cut the file list short')).length, 1);
+  }
+});
+
+test('a repo whose file list GitHub does not show says that lists may be missing', async () => {
+  const { fetch } = fakeFetch([
+    sbomOf('nf0', ['pkg:npm/left-pad@1.0.0']),
+    (url) => (url.includes('/git/trees/HEAD') ? answer(404, { message: 'Not Found' }) : null),
+    osvEmpty(),
+  ]);
+  const out = await checkRepos([repo('nf0', 'repo')], { fetch, sleep: noWait });
+  assert.equal(out.repos[0].status, 'partial');
+  assert.deepEqual(out.repos[0].notes, ["Other package lists may exist: GitHub's file list was not read."]);
 });

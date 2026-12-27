@@ -16,7 +16,7 @@ import {
   checkedDaysAgo,
 } from '../env-page/repo.js';
 import { readRepoLines, repoKey } from './address.js';
-import { refText, notCheckedText, isClean, nothingChecked, repoListOf, packageText } from './results.js';
+import { refText, notCheckedText, isClean, nothingChecked, repoListOf, packageText, unreadNoteText } from './results.js';
 import { tagExampleOf } from './product.js';
 import { checkLabel, unreadLines, progressText, notRepoText } from './page.js';
 import { keptCheck } from './ask.js';
@@ -36,8 +36,10 @@ export function rowQuietText(repo) {
 // the check was read in full and holds no flaw of any kind (the rule of isClean,
 // read on the drawing's own repo), the reason of a check that did not read, and
 // "not all checked" for a check that was not complete. A harmful package comes
-// before every number. A repo that is a product reads its own row: the CVEs of
-// the product and of the check together. Pure.
+// before every number. The note of the package lists a repo holds but the page
+// cannot read stands in the row too, so the row never looks finished (task
+// 108). A repo that is a product reads its own row: the CVEs of the product and
+// of the check together. Pure.
 export function rowStateText(st, system) {
   const info = st.systemInfo && st.systemInfo.get(system.id);
   if (info && info.state === 'checking') return 'Being checked…';
@@ -48,6 +50,8 @@ export function rowStateText(st, system) {
   if (product && product.state !== 'waiting') return productRowText(st, system, entry, product);
   const repo = entry.repo;
   const total = entry.counts.total;
+  const unread = unreadNoteText(repo);
+  const withUnread = (text) => (unread ? text + '. ' + unread : text);
   if (!entry.checked) {
     // a repo without a package list was checked: GitHub answered, there was
     // just no list to read, so the sentence stands alone, never "Not checked"
@@ -67,11 +71,13 @@ export function rowStateText(st, system) {
     if (isClean(entry) && !product) return 'No known CVEs';
     // a repo whose packages all lack an exact version was read, but nothing
     // in it could be checked: that is no good news
-    return nothingChecked(entry)
-      ? 'Nothing could be checked: no package has an exact version'
-      : 'No CVE found in what could be checked';
+    return withUnread(
+      nothingChecked(entry)
+        ? 'Nothing could be checked: no package has an exact version'
+        : 'No CVE found in what could be checked'
+    );
   }
-  return repo.status === 'ok' ? cveText : cveText + ', not all checked';
+  return withUnread(repo.status === 'ok' ? cveText : cveText + ', not all checked');
 }
 
 // The row of a repo that is a product: the CVEs of the product and of the

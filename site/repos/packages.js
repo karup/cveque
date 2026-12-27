@@ -174,6 +174,61 @@ const READERS = {
 
 const SKIP_DIRS = ['node_modules', 'vendor', 'bower_components', 'testdata', 'fixtures', '__fixtures__'];
 
+// The package lists a repo can hold that the page does not read, by the file
+// name in lower case: the label the note names, and the ecosystem of OSV the
+// list holds, or null when no ecosystem is read for it. The readers above
+// stay as they are; this table only names what was not read (task 108).
+const UNREAD_LISTS = {
+  'mix.lock': { label: 'Elixir', ecosystem: 'Hex' },
+  'rebar.lock': { label: 'Erlang', ecosystem: 'Hex' },
+  'pubspec.lock': { label: 'Dart', ecosystem: 'Pub' },
+  'pom.xml': { label: 'Java', ecosystem: 'Maven' },
+  'build.gradle': { label: 'Java', ecosystem: 'Maven' },
+  'build.gradle.kts': { label: 'Java', ecosystem: 'Maven' },
+  'gradle.lockfile': { label: 'Java', ecosystem: 'Maven' },
+  'package.resolved': { label: 'Swift', ecosystem: null },
+  'podfile.lock': { label: 'CocoaPods', ecosystem: null },
+  'packages.config': { label: '.NET', ecosystem: 'NuGet' },
+  'directory.packages.props': { label: '.NET', ecosystem: 'NuGet' },
+  'bun.lock': { label: 'JavaScript', ecosystem: 'npm' },
+  'bun.lockb': { label: 'JavaScript', ecosystem: 'npm' },
+  'deno.lock': { label: 'JavaScript', ecosystem: 'npm' },
+  'pdm.lock': { label: 'Python', ecosystem: 'PyPI' },
+  'environment.yml': { label: 'Python', ecosystem: 'PyPI' },
+  'conan.lock': { label: 'C++', ecosystem: null },
+  'conanfile.txt': { label: 'C++', ecosystem: null },
+  'conanfile.py': { label: 'C++', ecosystem: null },
+  'vcpkg.json': { label: 'C++', ecosystem: null },
+  'renv.lock': { label: 'R', ecosystem: null },
+  'cabal.project.freeze': { label: 'Haskell', ecosystem: null },
+  'stack.yaml.lock': { label: 'Haskell', ecosystem: null },
+  'cpanfile': { label: 'Perl', ecosystem: null },
+  'cpanfile.snapshot': { label: 'Perl', ecosystem: null },
+  'manifest.toml': { label: 'Julia', ecosystem: null }, // only with a project.toml in the same folder
+  'gems.locked': { label: 'Ruby', ecosystem: 'RubyGems' },
+};
+
+// The extensions of the .NET project files, next to the table.
+const UNREAD_EXTENSIONS = ['.csproj', '.fsproj', '.vbproj'];
+
+// Folders that never count for the table, on top of SKIP_DIRS: an example
+// project is not what the repo runs. Only for this table; the readers stay.
+const UNREAD_SKIP_DIRS = [
+  'test',
+  'tests',
+  'example',
+  'examples',
+  'docs',
+  'e2e',
+  'benchmark',
+  'benchmarks',
+  'template',
+  'templates',
+];
+
+// The mark of the note, so the page can tell it from the other notes.
+export const UNREAD_NOTE_MARK = 'Not read: ';
+
 function splitPath(path) {
   const norm = String(path).replace(/\\/g, '/');
   const parts = norm.split('/');
@@ -1026,4 +1081,104 @@ export function mergePackages(lists) {
     result.push({ ecosystem: item.ecosystem, name: item.name, version: item.version, files: item.files });
   }
   return result;
+}
+
+// The package lists of a repo that were not read (task 108): the files of the
+// table in the tree, with the folders of SKIP_DIRS and of the example folders
+// left out. A file whose ecosystem the repo has a package of was read by
+// GitHub, so it is not unread; a file of no ecosystem (null) always is. A
+// `manifest.toml` counts only when a `project.toml` stands in the same folder.
+// `paths` are the tree's paths, `packages` the merged packages of the repo.
+// Gives the files grouped by label, the shallowest path first, each group
+// { label, ecosystem, files } with the paths as the repo writes them. Pure.
+export function unreadLists(paths, packages) {
+  const list = Array.isArray(paths) ? paths : [];
+  // the folders that hold a project.toml, in lower case
+  const projectDirs = new Set();
+  for (const path of list) {
+    if (typeof path !== 'string' || path === '') continue;
+    const { file, dirs } = splitPath(path);
+    if (file.toLowerCase() === 'project.toml') projectDirs.add(dirs.join('/').toLowerCase());
+  }
+  const ecosystems = new Set();
+  for (const pkg of Array.isArray(packages) ? packages : []) {
+    if (pkg && typeof pkg.ecosystem === 'string' && pkg.ecosystem !== '') ecosystems.add(pkg.ecosystem);
+  }
+  const rows = [];
+  for (const path of list) {
+    if (typeof path !== 'string' || path === '') continue;
+    const { file, dirs } = splitPath(path);
+    let skipped = false;
+    for (let i = 0; i < dirs.length; i++) {
+      const dir = dirs[i].toLowerCase();
+      if (SKIP_DIRS.indexOf(dir) !== -1 || UNREAD_SKIP_DIRS.indexOf(dir) !== -1) {
+        skipped = true;
+        break;
+      }
+    }
+    if (skipped) continue;
+    const lower = file.toLowerCase();
+    let info = Object.prototype.hasOwnProperty.call(UNREAD_LISTS, lower) ? UNREAD_LISTS[lower] : null;
+    if (!info) {
+      for (let i = 0; i < UNREAD_EXTENSIONS.length; i++) {
+        if (lower.endsWith(UNREAD_EXTENSIONS[i])) {
+          info = { label: '.NET', ecosystem: 'NuGet' };
+          break;
+        }
+      }
+    }
+    if (!info) continue;
+    if (lower === 'manifest.toml' && !projectDirs.has(dirs.join('/').toLowerCase())) continue;
+    if (info.ecosystem !== null && ecosystems.has(info.ecosystem)) continue; // GitHub read it
+    rows.push({ path, label: info.label, ecosystem: info.ecosystem, depth: dirs.length });
+  }
+  rows.sort((a, b) => a.depth - b.depth || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  const groups = [];
+  const byLabel = new Map();
+  for (const row of rows) {
+    let group = byLabel.get(row.label);
+    if (!group) {
+      group = { label: row.label, ecosystem: row.ecosystem, files: [] };
+      byLabel.set(row.label, group);
+      groups.push(group);
+    }
+    group.files.push(row.path);
+  }
+  return groups;
+}
+
+// The head of the note: the items of the groups, each the shallowest path with
+// "+ N more" when the label holds more files, then " (label)". More than three
+// labels: the first three and "and N more kinds". Pure.
+function unreadHead(groups) {
+  const items = [];
+  for (const group of Array.isArray(groups) ? groups : []) {
+    if (!group || !Array.isArray(group.files) || !group.files.length) continue;
+    const more = group.files.length > 1 ? ' + ' + (group.files.length - 1) + ' more' : '';
+    items.push(group.files[0] + more + ' (' + group.label + ')');
+  }
+  if (!items.length) return '';
+  const shown = items.length > 3 ? items.slice(0, 3) : items;
+  const rest = items.length - shown.length;
+  return (
+    UNREAD_NOTE_MARK +
+    shown.join(', ') +
+    (rest > 0 ? ' and ' + rest + (rest === 1 ? ' more kind' : ' more kinds') : '')
+  );
+}
+
+// The note of one repo, one per repo (task 108): "Not read: mix.lock
+// (Elixir).", several labels with commas, and more files of one label as the
+// shallowest path and "+ 4 more". Empty when there is no group. Pure.
+export function unreadNote(groups) {
+  const head = unreadHead(groups);
+  return head === '' ? '' : head + '.';
+}
+
+// The sentence of a repo that holds unread lists and no packages at all
+// (task 108): "Not read: Package.resolved (Swift), so nothing could be
+// checked." Empty when there is no group. Pure.
+export function unreadSentence(groups) {
+  const head = unreadHead(groups);
+  return head === '' ? '' : head + ', so nothing could be checked.';
 }

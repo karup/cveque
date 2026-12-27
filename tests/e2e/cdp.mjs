@@ -142,7 +142,13 @@ export async function open(url, { w = 1360, h = 1000, dark = false } = {}) {
     for (const handler of eventHandlers.get(message.method) || []) handler(message.params);
   };
   const send = (method, params = {}) =>
-    new Promise((resolve) => {
+    new Promise((resolve, reject) => {
+      // a closed page gets no command: the ask is moot, and a throw here would
+      // be an unhandled rejection of a part that only meant to close the page
+      if (!ws) {
+        reject(new Error('the page is closed'));
+        return;
+      }
       wait.set(++id, resolve);
       ws.send(JSON.stringify({ id, method, params }));
     });

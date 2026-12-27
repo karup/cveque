@@ -2,9 +2,18 @@
 // fetch comes in as a parameter; a repo whose ask failed never looks like a
 // repo without CVEs: it says why in notes.
 
-import { fromSbom, isPackageFile, readPackageFile, mergePackages } from './packages.js';
+import {
+  fromSbom,
+  isPackageFile,
+  readPackageFile,
+  mergePackages,
+  unreadLists,
+  unreadNote,
+  unreadSentence,
+} from './packages.js';
 
 const GITHUB_API = 'https://api.github.com';
+const CUT_NOTE = 'GitHub cut the file list short; some package files may be unread.';
 const RAW_BASE = 'https://raw.githubusercontent.com';
 const OSV_API = 'https://api.osv.dev';
 const GITHUB_PARALLEL = 4; // the GitHub asks, at most 4 at a time
@@ -203,17 +212,33 @@ function depthOf(path) {
 }
 
 // The file list of the repo at one ref: { ok, tree, truncated }, or { ok: false }
-// with limited, notFound or empty.
+// with limited, notFound or empty. The tree of every ask is kept in ctx.trees
+// by repo key, so the step of the file names never asks twice: null stands for
+// an ask that was made and gave no tree, an empty tree for a repo with none.
 async function getTree(ctx, repo, ref) {
   let answer;
   try {
     answer = await githubGet(ctx, repoUrl(repo) + '/git/trees/' + enc(ref) + '?recursive=1');
   } catch (err) { rethrowAbort(err); return { ok: false }; }
-  if (!answer) return { ok: false, limited: true };
-  if (answer.status === 404) return { ok: false, notFound: true };
-  if (answer.status === 409) return { ok: false, empty: true };
-  if (answer.status !== 200 || !answer.json || !Array.isArray(answer.json.tree)) return { ok: false };
-  return { ok: true, tree: answer.json.tree, truncated: answer.json.truncated === true };
+  if (!answer) {
+    ctx.trees.set(repo.key, null);
+    return { ok: false, limited: true };
+  }
+  if (answer.status === 404) {
+    ctx.trees.set(repo.key, null);
+    return { ok: false, notFound: true };
+  }
+  if (answer.status === 409) {
+    ctx.trees.set(repo.key, { tree: [], truncated: false });
+    return { ok: false, empty: true };
+  }
+  if (answer.status !== 200 || !answer.json || !Array.isArray(answer.json.tree)) {
+    ctx.trees.set(repo.key, null);
+    return { ok: false };
+  }
+  const tree = { tree: answer.json.tree, truncated: answer.json.truncated === true };
+  ctx.trees.set(repo.key, tree);
+  return { ok: true, tree: tree.tree, truncated: tree.truncated };
 }
 
 // One file of the tree from raw.githubusercontent.com, which does not count
@@ -252,7 +277,7 @@ async function readPackageFiles(ctx, repo, result, ref) {
     else failRepo(result, 'The file list of GitHub could not be read.');
     return;
   }
-  if (tree.truncated) result.notes.push('GitHub cut the file list short; some package files may be unread.');
+  if (tree.truncated) result.notes.push(CUT_NOTE);
   const blobs = tree.tree.filter((entry) => entry && entry.type === 'blob' && isPackageFile(entry.path));
   blobs.sort((a, b) => depthOf(a.path) - depthOf(b.path));
   let chosen = blobs;
@@ -300,6 +325,57 @@ async function readGoMods(ctx, repo) {
     lists.push(read.packages);
   }
   return { ok: true, packages: mergePackages(lists), unsure: tree.truncated || cut };
+}
+
+// The file names of the package lists a repo holds but the page cannot read
+// (task 108). The tree stands in ctx.trees when the first step read it; else
+// one more question, the tree at HEAD, comes here, after the lists of all
+// repos of the run are read, so the limit never costs a repo its packages.
+// When the limit or an error stops that question the packages stay and the
+// repo says the file list was not read. A tree that was asked in the first
+// step and failed stands as null: it is not asked twice, and the repo of it
+// is already partial with a reason of its own. Pure over the tree and the
+// packages it adds the notes and the state.
+async function nameUnreadLists(ctx, repo, result) {
+  // undefined: no tree was asked yet, one more question comes; null: the tree
+  // was asked in the first step and failed; else the tree stands
+  const held = ctx.trees.get(repo.key);
+  let tree = held;
+  if (held === undefined) {
+    const asked = await getTree(ctx, repo, 'HEAD');
+    if (asked.empty) return; // a repo with no files holds no lists
+    // the limit or an error stopped the question, or it was never made: the
+    // page does not know which lists the repo holds, so the repo says so and
+    // never looks finished
+    if (!asked.ok) {
+      result.notes.push("Other package lists may exist: GitHub's file list was not read.");
+      result.status = 'partial';
+      return;
+    }
+    tree = { tree: asked.tree, truncated: asked.truncated };
+  }
+  if (tree === null) return;
+  if (tree.truncated) {
+    if (!result.notes.includes(CUT_NOTE)) result.notes.push(CUT_NOTE);
+    if (result.status === 'ok') result.status = 'partial';
+  }
+  const paths = [];
+  for (const entry of tree.tree) {
+    if (entry && entry.type === 'blob' && typeof entry.path === 'string' && entry.path !== '') paths.push(entry.path);
+  }
+  const groups = unreadLists(paths, result.packages);
+  if (!groups.length) return;
+  if (result.status === 'no-packages') {
+    // the repo holds lists and no packages at all: it names them and stays
+    // the state it is, so the row says the truth, never "No package list found"
+    result.notes.push(unreadSentence(groups));
+    return;
+  }
+  // a repo that is partial only because of these lists is kept in the session
+  // like an ok one; any other note stands beside it and is asked again
+  if (result.status === 'ok' && result.notes.length === 0) result.unreadOnly = true;
+  result.notes.push(unreadNote(groups));
+  result.status = 'partial';
 }
 
 // The Go packages of the go.mod files win, in the place of the SBOM entry they
@@ -538,8 +614,9 @@ async function askOsvDetails(ctx, ids, failedIds) {
   });
 }
 
-// The states already asked stay in the session; only an ok state is kept, and
-// at most 100 of them.
+// The states already asked stay in the session; an ok state is kept, and a
+// partial state that is partial only because of the unread package lists
+// (task 108), and at most 100 of them.
 function cacheGet(key) {
   const hit = repoCache.get(key);
   if (hit === undefined) return null;
@@ -581,6 +658,7 @@ export async function checkRepos(repos, options) {
   if (typeof opts.fetch !== 'function') throw new TypeError('checkRepos needs a fetch.');
   const ctx = {
     fetch: opts.fetch, signal: opts.signal || null, limited: null, results: null,
+    trees: new Map(),
     sleep: typeof opts.sleep === 'function' ? opts.sleep : defaultSleep,
     onProgress: typeof opts.onProgress === 'function' ? opts.onProgress : null,
     guard() { if (ctx.signal && ctx.signal.aborted) throw abortError(); },
@@ -618,12 +696,46 @@ export async function checkRepos(repos, options) {
         if (repo.ref === null || repo.ref === undefined) await askNoRef(ctx, repo, result);
         else await askWithRef(ctx, repo, result);
       } catch (err) { rethrowAbort(err); failRepo(result, 'The ask of GitHub failed.'); }
-      if (result.status === 'ok') cachePut(repo.key, result);
     }
     results[index] = result;
     githubDone++;
     if (ctx.onProgress) ctx.onProgress({ step: 'github', done: githubDone, total: toAsk.length });
   });
+
+  // The file names of the package lists (task 108): after the lists of all
+  // repos of this run are read, so ten repos never lose their packages because
+  // of the file names of the first nine. The step counts as GitHub: the
+  // progress line and the Stop go on working.
+  const toName = [];
+  for (const index of toAsk) {
+    const result = results[index];
+    if (!result) continue;
+    if (result.status !== 'ok' && result.status !== 'partial' && result.status !== 'no-packages') continue;
+    // A no-packages repo that never read a tree (the 409 of the commits ask)
+    // is terminal: it holds no packages and no file list, so there is nothing
+    // to name and nothing to ask. Every other no-packages repo read its tree
+    // in the first step and is named from it.
+    if (result.status === 'no-packages' && !ctx.trees.has(list[index].key)) continue;
+    toName.push({ repo: list[index], result });
+  }
+  let named = 0;
+  await runPool(ctx, toName.length, GITHUB_PARALLEL, async (slot) => {
+    const item = toName[slot];
+    await nameUnreadLists(ctx, item.repo, item.result);
+    named++;
+    if (ctx.onProgress) ctx.onProgress({ step: 'github', done: named, total: toName.length });
+  });
+
+  // The states of this run stay in the session: an ok state, and a partial
+  // state that is partial only because of the unread package lists, so it is
+  // not asked again; a partial state of any other kind is asked again, as today.
+  for (const index of toAsk) {
+    const result = results[index];
+    if (!result) continue;
+    if (result.status === 'ok' || (result.status === 'partial' && result.unreadOnly === true)) {
+      cachePut(result.key, result);
+    }
+  }
 
   // the OSV step: the questions, then the details of the ids. An unexpected
   // error leaves nothing checked, so no repo may then look clean.

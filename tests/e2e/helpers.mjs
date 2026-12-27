@@ -126,22 +126,32 @@ export async function answerRepos(page, { delayMs = 40, failUrls = [] } = {}) {
     if (!list.some((h) => h.name.toLowerCase() === 'content-type')) {
       list.unshift({ name: 'content-type', value: 'application/json; charset=utf-8' });
     }
-    await page.send('Fetch.fulfillRequest', {
-      requestId,
-      responseCode: code,
-      responseHeaders: list,
-      body: Buffer.from(typeof body === 'string' ? body : JSON.stringify(body)).toString('base64'),
-    });
+    // a page that closed in the wait gets no answer: the ask is moot, and the
+    // rejection must not escape as an unhandled one of the part
+    try {
+      await page.send('Fetch.fulfillRequest', {
+        requestId,
+        responseCode: code,
+        responseHeaders: list,
+        body: Buffer.from(typeof body === 'string' ? body : JSON.stringify(body)).toString('base64'),
+      });
+    } catch {
+      // the page is closed: nothing to answer
+    }
   };
   // the plain-text answers of the ask (a sha, a package file): not JSON
   const fulfillText = async (requestId, code, text) => {
     if (delayMs) await sleep(delayMs);
-    await page.send('Fetch.fulfillRequest', {
-      requestId,
-      responseCode: code,
-      responseHeaders: [CORS, { name: 'content-type', value: 'text/plain; charset=utf-8' }],
-      body: Buffer.from(text).toString('base64'),
-    });
+    try {
+      await page.send('Fetch.fulfillRequest', {
+        requestId,
+        responseCode: code,
+        responseHeaders: [CORS, { name: 'content-type', value: 'text/plain; charset=utf-8' }],
+        body: Buffer.from(text).toString('base64'),
+      });
+    } catch {
+      // the page is closed: nothing to answer
+    }
   };
   await page.send('Fetch.enable', {
     patterns: [

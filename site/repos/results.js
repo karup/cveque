@@ -6,6 +6,7 @@
 import { cvesOf, bestStep } from './fix.js';
 import { versionName, repairsText, ownText } from '../version-text.js';
 import { fmtInt } from '../logic.js';
+import { UNREAD_NOTE_MARK } from './packages.js';
 
 // Whether a repo has an answer to show: it was read, or, without a package
 // list, OSV still knows flaws of the project itself (a tag of curl).
@@ -191,11 +192,26 @@ export function firstLineText(entry) {
   return null;
 }
 
+// The note of the package lists a repo holds but the page cannot read, when
+// the repo has one: the notes of the check that name unread lists ("Not
+// read: mix.lock (Elixir)."), or ''. Pure, so a row and a card read the one
+// rule of "which note is it".
+export function unreadNoteText(repo) {
+  const notes = Array.isArray(repo && repo.notes) ? repo.notes : [];
+  for (const note of notes) {
+    if (typeof note === 'string' && note.slice(0, UNREAD_NOTE_MARK.length) === UNREAD_NOTE_MARK) return note;
+  }
+  return '';
+}
+
 // What happened to the packages of a repo, in one quiet line: the two shapes
 // of a list that was not read, and the same shape for every other state. The
-// words "nothing could be checked" never stand here. Pure.
+// words "nothing could be checked" never stand here, save the sentence of a
+// repo that holds unread lists and no packages at all, which names them. Pure.
 export function packagesLine(repo) {
-  if (repo && repo.status === 'no-packages') return 'Its packages: no package list found.';
+  if (repo && repo.status === 'no-packages') {
+    return unreadNoteText(repo) || 'Its packages: no package list found.';
+  }
   return 'Its packages were not checked: ' + notCheckedText(repo);
 }
 
@@ -237,8 +253,10 @@ export function notCheckedText(repo) {
       );
     case 'no-packages':
       // the check ran and GitHub answered: there was no package list to read,
-      // so the row and the card say that, never "Not checked"
-      return 'No package list found, so nothing could be checked.';
+      // so the row and the card say that, never "Not checked"; a repo that
+      // holds lists the page cannot read names them, for "No package list
+      // found" would be false (task 108)
+      return unreadNoteText(repo) || 'No package list found, so nothing could be checked.';
     case 'limit':
       return (
         'GitHub allows 60 questions an hour.' +

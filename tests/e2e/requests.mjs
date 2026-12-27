@@ -254,6 +254,7 @@ async function main() {
     check('after the press only the three hosts are asked', away2.length > 0 && strange.length === 0, strange.join(' | '));
     const expected = [
       'GET https://api.github.com/repos/a/alpha/dependency-graph/sbom ',
+      'GET https://api.github.com/repos/a/alpha/git/trees/HEAD?recursive=1 ',
       'POST https://api.osv.dev/v1/querybatch {"queries":[{"package":{"name":"one","ecosystem":"npm"},"version":"1.0.0"}]}',
       'GET https://api.osv.dev/v1/vulns/GHSA-test-one ',
       'GET https://api.osv.dev/v1/vulns/GHSA-test-two ',

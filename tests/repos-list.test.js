@@ -391,3 +391,44 @@ test('a repo that is no product, and older data without repos, read as today', (
   const older = stWith(repoOf('p', 'php-src', null, { status: 'ok', cves: [] }));
   assert.equal(rowStateText(older, older.drawing.systems[0]), 'No known CVEs');
 });
+
+// --- the note of the package lists a repo cannot read (task 108) -------------
+
+test('the row names the lists it cannot read, and never looks finished', () => {
+  const st = stWith(
+    repoOf('p', 'phoenix', null, {
+      status: 'partial',
+      packages: 2,
+      notes: ['Not read: mix.lock (Elixir).'],
+      cves: [['CVE-2026-108001', 'phoenix_html', '2.13.3', '2.14.0']],
+    }),
+    repoOf('z', 'zero', null, {
+      status: 'partial',
+      packages: 1,
+      notes: ['Not read: mix.lock (Elixir).'],
+    }),
+    repoOf('y', 'yolo', null, {
+      status: 'no-packages',
+      notes: ['Not read: Package.resolved (Swift), so nothing could be checked.'],
+    })
+  );
+  // a CVE and a note: the CVEs stand, then the note, and ", not all checked"
+  assert.equal(
+    rowStateText(st, st.drawing.systems[0]),
+    '1 CVE, not all checked. Not read: mix.lock (Elixir).'
+  );
+  // no CVE: the hedged sentence, never the clean one, and the note beside it
+  assert.equal(
+    rowStateText(st, st.drawing.systems[1]),
+    'No CVE found in what could be checked. Not read: mix.lock (Elixir).'
+  );
+  // a repo that holds only a list the page cannot read: the sentence, not
+  // "No package list found"
+  assert.equal(
+    rowStateText(st, st.drawing.systems[2]),
+    'Not read: Package.resolved (Swift), so nothing could be checked.'
+  );
+  // a repo without the note keeps the words of today
+  const ok = stWith(repoOf('d', 'delta', null, { status: 'ok' }));
+  assert.equal(rowStateText(ok, ok.drawing.systems[0]), 'No known CVEs');
+});

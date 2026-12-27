@@ -286,6 +286,10 @@ function strip(rows) {
 
 // --- the fake fetch, as tests/repos-ask.test.js builds it -------------------
 
+// The file list of a repo: no test here holds a package list that cannot be
+// read, so a repo without a rule of its own has an empty one.
+const isTreeAsk = (url) => String(url).includes('/git/trees/HEAD');
+
 function answer(status, body, headers) {
   const lower = {};
   if (headers) {
@@ -312,6 +316,7 @@ function fakeFetch(rules) {
       const hit = await rule(url, init, calls.length);
       if (hit) return hit;
     }
+    if (isTreeAsk(url)) return answer(200, { tree: [], truncated: false });
     return answer(404, { message: 'Not found' });
   };
   return { fetch: fetchFn, calls };
@@ -327,6 +332,7 @@ function switchableFetch() {
       const hit = await rule(url, init, calls.length);
       if (hit) return hit;
     }
+    if (isTreeAsk(url)) return answer(200, { tree: [], truncated: false });
     return answer(404, { message: 'Not found' });
   };
   return {

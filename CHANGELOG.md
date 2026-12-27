@@ -425,6 +425,7 @@ The nine corrections of 22 December, after the checkpoint commit:
 
 ### Fixed
 
+- A repo with package lists the page cannot read is no longer shown as checked in full: the row and the card name them ("Not read: mix.lock (Elixir)."); one that holds only such lists says "Not read: Package.resolved (Swift), so nothing could be checked."
 - A saved view is ranked as soon as it is opened. Before, the CVEs only went into the box, and an older result stayed on the screen under them. A view with repos clears the old result and still asks nobody; Undo brings the old result back too.
 - Systems that could not be checked are named: "2 systems are not checked: name their products." stands where "Nothing to fix yet." and "0 CVEs in your systems." stood.
 - "2 CVEs move from P1 to P2" is said only when both make that move; when the moves differ it reads "2 CVEs move down a priority".
