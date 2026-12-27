@@ -458,6 +458,10 @@ body[data-view] header.bar{padding-inline:32px;width:100%;max-width:none}
 }
 @media(max-width:345px){.brand{font-size:0;gap:0}}
 @media(max-width:840px){.git-btn,.export-wrap>.quiet{padding-inline:.45rem}}
+/* the branch sign, as in the rows of the list; the tightest bars go without */
+.git-btn .icon{width:20px;height:20px;background:none;box-shadow:none;border-radius:0}
+.git-btn .icon svg{width:20px;height:20px}
+@media(max-width:374px),(min-width:701px) and (max-width:840px){.git-btn .icon{display:none}}
 .git-count{display:inline-flex;align-items:center;justify-content:center;min-width:1.6rem;height:1.6rem;padding:0 .4rem;border-radius:999px;background:var(--sunk);color:var(--ink);font-size:.85rem;font-weight:650;font-variant-numeric:tabular-nums}
 /* The list is a native popover over the open page: fixed in the top layer,
    placed under the button by site/repos/list.js, and it never scrolls the

@@ -109,9 +109,12 @@ export default async function ({ open, check, servers }) {
               height: r.height,
               before: b.nextElementSibling === exportWrap,
               text: b.textContent,
+              // the branch sign: seen, and hidden from a reader
+              sign: !!b.querySelector('.icon[aria-hidden="true"] svg') && b.querySelector('.icon').getBoundingClientRect().width === 20,
             };
           })()`
         );
+        check('the button wears the branch sign on ' + view, btn.sign === true, JSON.stringify(btn));
         check(
           'the button stands before Export on ' + view,
           btn.height >= 40 && btn.before && btn.text.indexOf('+ Git repos') === 0,

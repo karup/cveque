@@ -16,7 +16,7 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - The package column of a repo check: the table, the filter, the "In your repos" part of the detail, the CSV, JSON and "Copy as text" of the list name the package of each CVE with its version, its fixed version and its repos, and a saved view keeps the repo lines in its `repos` field.
 - GitHub repos on "Your environment": a tile with the branch sign, a card with the first update, the packages, the tag or
   commit and "Check again", and "Add to your repos" on the results of "Your list", which asks nobody.
-- The list of the top bar, in `site/repos/list.js`: the button "+ Git repos" before "Export" in every view opens one list
+- The list of the top bar, in `site/repos/list.js`: the button "+ Git repos" with a branch sign before "Export" in every view opens one list
   of the repos of the drawing: add them from a field, check them with the progress and the Stop of the repo check, remove
   them with Undo, and "Show their CVEs" takes them to "Your list", where the answers of the session show the results at
   once; nothing is asked before a press on Check.

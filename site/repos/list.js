@@ -145,7 +145,7 @@ export function startRepoList(ctx) {
   const btnText = document.createTextNode('+ Git repos');
   const badge = el('span', 'git-count');
   badge.hidden = true;
-  btn.append(btnText, badge);
+  btn.append(branchIcon(), btnText, badge);
 
   const pop = el('div', 'git-pop');
   pop.id = 'git-repos-pop';
