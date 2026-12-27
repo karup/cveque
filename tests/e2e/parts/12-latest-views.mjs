@@ -28,9 +28,10 @@ export default async function ({ open, check, servers, ports }) {
         `(() => { const r = document.querySelector('#latest-rows .lt-row'); return r.dataset.cve + ' ' + r.querySelector('.lt-tag').textContent; })()`
       );
       check('the ranked view starts on a row with its priority', rankFirst.length > 0, rankFirst);
-      // the SaaS tab: the hash defaults to the year, the tiers replace the plot
+      // the SaaS tab: the hash carries no period until one is chosen, the view
+      // opens on the year, and the tiers replace the plot
       await lvp.ev(`[...document.querySelectorAll('#latest-lens button')].find((b) => b.textContent === 'SaaS').click()`);
-      await waitFor(lvp, `location.hash === '#latest/saas/year'`);
+      await waitFor(lvp, `location.hash === '#latest/saas'`);
       await waitFor(lvp, `!document.getElementById('latest-layout').hidden`);
       // the year answer lands a moment after the click
       await waitFor(lvp, `document.getElementById('latest-when') && document.getElementById('latest-when').value === 'year'`);
@@ -89,7 +90,7 @@ export default async function ({ open, check, servers, ports }) {
       );
       // the Dependencies view: a flaw, its package, your app, and the curves
       await lvp.ev(`[...document.querySelectorAll('#latest-lens button')].find((b) => b.textContent === 'Dependencies').click()`);
-      await waitFor(lvp, `location.hash === '#latest/deps/year'`);
+      await waitFor(lvp, `location.hash === '#latest/deps'`);
       await waitFor(lvp, `document.querySelectorAll('#latest-layout .lt-flow path').length > 0`);
       const depsFoot = await lvp.ev(`document.querySelector('#latest-layout .layout-foot').textContent`);
       check(
@@ -116,9 +117,11 @@ export default async function ({ open, check, servers, ports }) {
       check('"I run something like this" builds the environment', layoutRan, useName);
       const effect = await lvp.ev(`document.getElementById('env-effect-text').textContent`);
       check('the effect line says what happened', /SaaS added/.test(effect), effect);
-      // a hash without a period starts a layout on the year
-      await lvp.ev(`window.location.hash = '#latest/saas'`);
+      // a hash without a period starts a layout on the year, and the page
+      // knows it chose the period itself (the lede then says why)
+      await lvp.ev(`window.location.hash = '#latest'`);
       await waitFor(lvp, `document.body.dataset.view === 'latest'`);
+      await lvp.ev(`window.location.hash = '#latest/saas'`);
       await waitFor(lvp, `!document.getElementById('latest-layout').hidden`);
       await sleep(250);
       check(

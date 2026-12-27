@@ -17,6 +17,7 @@ import { OFFLINE_LINE } from '../words.js';
 import { versionWord, loneDigitTail } from '../logic.js';
 import { normalizeVersion, versionFormFit } from '../local/versions.js';
 import { checkLine, handLine, uncheckedLine, couldLine, whichHeadline, numbersHeadline, effectParts, effectTail } from './sentences.js';
+import { addedForText } from '../latest/model.js';
 import { captureFocus, restoreFocus, makeAnnouncer, el, glyph, fmtInt, fmtDate, plural, toast } from './dom.js';
 import { hiddenSentence } from '../env/not-mine.js';
 import { createNotMineLine } from '../env/not-mine-line.js';
@@ -380,8 +381,9 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld, 
       return;
     }
     // a repo line: the repo joins the drawing, as every repo of the list
-    // joins, and the list of the top bar opens on it
-    if (data.kind === 'repo') {
+    // joins, and the list of the top bar opens on it. "repo" is also the kind
+    // of a code repository on the drawing (GitLab), which holds no repo line
+    if (data.kind === 'repo' && data.repo) {
       addRepoFromOption(data.repo);
       return;
     }
@@ -394,6 +396,9 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld, 
     if (!store.state.drawing.systems.some((s) => s.kind === INTERNET)) seq += 1;
     const addedId = 't' + (seq + 1);
     let text = name + (opts.firstPage ? ' added to your systems' : ' added');
+    // no suggestion equals the text: the page says what was made of it
+    // ("Added WordPress for "wordpres"."), and the Undo stands beside it
+    if (opts.typed) text = addedForText(name, opts.typed);
     if (refused) text += ', but its version ' + refused + ' does not look like the ones in the data';
     setDrawing(
       (drawing) => {

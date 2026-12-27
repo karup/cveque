@@ -24,13 +24,14 @@ import {
   rowModel,
   exportRow,
   emptyText,
+  exactSuggestionAt,
   placeItems,
   pictureRows,
   depsSplit,
   pkgLabel,
   tabName,
   defaultPeriod,
-  NEXT_UP_LINE,
+  nextUpLine,
   nextUpOf,
   moreLine,
   shownLine,
@@ -61,6 +62,9 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
   let dataYear = null; // the year of the data, so a day outside it is told
   let period = 'week';
   let layoutId = 'levels';
+  // the page chose the period itself: the hash carried no period, so the view
+  // opened on its default, and a layout that opened on the year says why
+  let autoPeriod = false;
   let place = null; // the pressed place: {line, cell}, or null
   let shown = SHORT;
   let nextShown = NEXT_SHORT; // the rows of "Next up" shown, as `shown` above
@@ -71,6 +75,7 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
   let suggestions = [];
   let active = -1;
   let suggestTimer = 0;
+  let suggestedFor = null; // the text the suggestions answer, null for none
   let suggestPromise = null;
   let arrowOpens = false; // the arrow asked for the list: the first option highlights
   let hotEls = new Map(); // cve -> the marks and paths of its row
@@ -394,7 +399,9 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
     layoutId = nextLayout;
     pendingAsk = null;
     // the ranked view starts on the week, the layouts on the year, until
-    // someone chooses a period; the hash carries it once it was chosen
+    // someone chooses a period; the hash carries it once it was chosen, and
+    // when it carries none the page chose the period itself
+    autoPeriod = !r.period;
     const want = r.period || defaultPeriod(layoutId);
     if (want !== period) load(want);
     else if (!data && !loading) load(period);
@@ -406,6 +413,7 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
   // The suggestions of the field, the same search as in the environment view.
   function hideSuggest() {
     suggestions = [];
+    suggestedFor = null;
     active = -1;
     const box = $('latest-listbox');
     const input = $('latest-q');
@@ -460,6 +468,7 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
         // the stacks of an empty field never open under someone who moved on
         if (!query && document.activeElement !== $('latest-q')) return;
         suggestions = found || [];
+        suggestedFor = query;
         if (arrowOpens) {
           arrowOpens = false;
           active = suggestions.length ? 0 : -1;
@@ -481,12 +490,15 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
     return suggestPromise;
   }
 
-  function chooseSuggestion(i) {
+  // `typed` is the text of the field when no suggestion was chosen and the
+  // page made a product of it anyway: the environment then says what was
+  // made of the text (model.js, addedForText)
+  function chooseSuggestion(i, typed) {
     const option = suggestions[i];
     hideSuggest();
     showNote('');
     $('latest-q').value = '';
-    if (option && onChoose) onChoose(option);
+    if (option && onChoose) onChoose(option, typed || null);
   }
 
   function showNote(text) {
@@ -499,6 +511,14 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
   // a list of products joins them all in one step; CVE IDs go to the list;
   // a text that finds nothing says so.
   async function submitField() {
+    // Enter right after the last key: the suggestions still answer an older
+    // text, or none came yet. The text as it stands is asked first, so nobody
+    // gets the product of the words before
+    const now = lastProductPart($('latest-q').value).trim();
+    if (now && suggestedFor !== now) {
+      clearTimeout(suggestTimer);
+      runSuggest();
+    }
     if (suggestPromise) await suggestPromise;
     const text = $('latest-q').value;
     const trimmed = text.trim();
@@ -523,7 +543,12 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
       return;
     }
     if (trimmed && suggestions.length > 0) {
-      chooseSuggestion(0);
+      // a product whose name equals the text (without case) wins over one
+      // that only begins alike; when none equals it the first is added, and
+      // the page says what was made of the text
+      const exact = exactSuggestionAt(suggestions, trimmed);
+      if (exact >= 0) chooseSuggestion(exact);
+      else chooseSuggestion(0, trimmed);
       return;
     }
     if (trimmed) {
@@ -684,8 +709,11 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
       h1.textContent = 'Which CVEs should you fix first?';
       return;
     }
-    // the line under the headline names the period and the order
-    $('latest-lede').textContent = ledeText(data.since, dataYear);
+    // the line under the headline names whose CVEs these are, the period and
+    // the order; a view that opened on the year by the page's own choice says
+    // why (YEAR_WHY in model.js)
+    const autoYear = autoPeriod && (data.period || period) === 'year';
+    $('latest-lede').textContent = ledeText(data.since, dataYear, autoYear);
     h1.replaceChildren();
     const total = data.total || 0;
     const totalNode = document.createElement('span');
@@ -902,7 +930,9 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
     // say how many are left without the hidden products
     const cut = up.total > all.length;
     $('latest-next-count').textContent = fmtInt(cut ? up.total : rows.length);
-    $('latest-next-why').textContent = NEXT_UP_LINE;
+    // the line follows the rows the section holds: one public exploit among
+    // them, and the line says so
+    $('latest-next-why').textContent = nextUpLine(rows);
     const visible = rows.slice(0, nextShown);
     // every number gets the room of the longest one, as in the list above
     rowsBox.style.setProperty('--rank-w', String(visible.length).length + 'ch');
@@ -974,9 +1004,10 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
         place = null;
         shown = SHORT;
         pendingAsk = null;
-        // a view opens on its own default period: the week for Ranked, the
-        // year for the layouts, until someone chooses
-        const target = '#latest/' + id + '/' + defaultPeriod(id);
+        // a view opens on its own default period, and the hash carries no
+        // period until someone chooses one: the page then knows it chose the
+        // period itself, and a layout that opened on the year says why
+        const target = '#latest/' + id;
         if (window.location.hash === target) render();
         else window.location.hash = target;
       });

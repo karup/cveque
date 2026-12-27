@@ -3,7 +3,7 @@
 // page only builds DOM and calls the asks; the ranking of the answer is the
 // caller's (onChecked). Nothing is asked before a press on the main button.
 
-import { readRepoLines } from './address.js';
+import { readRepoLines, accountOfLine } from './address.js';
 import { checkRepos } from './ask.js';
 import { mergeRepos } from './fix.js';
 import { ADVISORY_ID_RE, canRest, notCheckedText, packageText, refText } from './results.js';
@@ -51,6 +51,47 @@ export function rankCves(repoCheck, boxText) {
 // mistyped address must not vanish without a word.
 export function unreadLines(rest) {
   return rest.split('\n').filter((line) => line.trim() !== '' && !/cve/i.test(line));
+}
+
+// The sentence under the field when the text is no repo line: the first line
+// that is not one, cut as the list page cuts it. A github.com address that
+// names an account with many repos says so and offers one of its repos. This
+// is the sentence of the "+ Git repos" list (site/repos/list.js reads it from
+// here); the box of "Your list" uses it for an account too. Pure.
+export function notRepoText(bad) {
+  const line = (bad && bad[0]) || '';
+  const account = accountOfLine(line);
+  if (account) {
+    return account + ' is an account, not one repo. Add one of its repos: ' + account + '/name.';
+  }
+  return 'This is no GitHub repo: ' + (line.length > 80 ? line.slice(0, 80) + '…' : line);
+}
+
+/**
+ * The sentence of the unread lines of the box: the first line that is no repo
+ * and holds no CVE id. A github.com address that names an account with many
+ * repos says so, in the sentence of the "+ Git repos" list; the rest names the
+ * line as today. Pure.
+ */
+export function unreadText(odd) {
+  if (!odd || !odd.length) return '';
+  if (accountOfLine(odd[0])) return notRepoText(odd);
+  return (
+    (odd.length === 1
+      ? 'Not a GitHub repo or a CVE ID: '
+      : fmtInt(odd.length) + ' lines are no GitHub repo or CVE ID, the first: ') +
+    (odd[0].length > 80 ? odd[0].slice(0, 80) + '…' : odd[0])
+  );
+}
+
+/**
+ * The words of an unchecked row of the results: the state and the quiet line.
+ * A repo without a package list was checked: GitHub answered, there was just
+ * no list to read, so the row says that sentence and never "Not checked". Pure.
+ */
+export function uncheckedWords(repo) {
+  if (repo && repo.status === 'no-packages') return { state: notCheckedText(repo), quiet: null };
+  return { state: 'Not checked', quiet: notCheckedText(repo) };
 }
 
 // The lines of the last check as the storage holds them: the repo lines only.
@@ -159,11 +200,7 @@ export function startRepoPage(ctx) {
     const cves = extractCves(read.rest);
     const odd = repos.length > 0 ? unreadLines(read.rest) : [];
     unread.hidden = odd.length === 0;
-    unread.textContent =
-      odd.length === 0
-        ? ''
-        : (odd.length === 1 ? 'Not a GitHub repo or a CVE ID: ' : fmtInt(odd.length) + ' lines are no GitHub repo or CVE ID, the first: ') +
-          (odd[0].length > 80 ? odd[0].slice(0, 80) + '…' : odd[0]);
+    unread.textContent = unreadText(odd);
     if (repos.length > 0) {
       mainBtn.textContent = checkLabel(repos.length, cves.length);
       tip.hidden = false;
@@ -389,12 +426,16 @@ export function startRepoResults(ctx) {
       const line = el('div', 'repo-line');
       line.append(el('b', 'repo-name', entry.repo.owner + '/' + entry.repo.name));
       line.append(el('span', 'repo-ref', refText(entry.repo)));
+      // a repo without a package list was checked: the row says that, never
+      // "Not checked" (uncheckedWords, pure for the tests)
+      const words = uncheckedWords(entry.repo);
       const state = el('span', 'repo-counts repo-state');
       state.append(glyph('none'));
-      state.append(el('b', null, 'Not checked'));
+      state.append(el('b', null, words.state));
       line.append(state);
       box.append(line);
-      box.append(el('p', 'repo-quiet', notCheckedText(entry.repo)));
+      // the quiet line would say the same sentence twice
+      if (words.quiet) box.append(el('p', 'repo-quiet', words.quiet));
       if (canRest(entry.repo)) {
         const again = el('button', 'btn repo-rest', 'Check the rest');
         again.type = 'button';

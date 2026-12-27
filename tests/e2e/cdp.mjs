@@ -255,7 +255,8 @@ export async function open(url, { w = 1360, h = 1000, dark = false } = {}) {
         touchPoints: type === 'touchEnd' ? [] : [{ x, y, radiusX: 1, radiusY: 1, force: 1 }],
       }),
     key: async (k) => {
-      const text = k.length === 1 ? k : undefined;
+      // Enter carries its character, else a form is never submitted by it
+      const text = k === 'Enter' ? '\r' : k.length === 1 ? k : undefined;
       await send('Input.dispatchKeyEvent', {
         type: 'keyDown',
         key: k,

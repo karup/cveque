@@ -110,6 +110,15 @@ export function firstChoice(state, { filter = null, worldRows = null } = {}) {
 }
 
 /**
+ * The number a list head shows beside its title: the CVEs once, as the
+ * counters count them. The rows keep one per system, so a CVE on two systems
+ * stands once here and the head agrees with the number of the menu. Pure.
+ */
+export function headingCount(rows) {
+  return new Set((rows || []).map((r) => r.cve)).size;
+}
+
+/**
  * The rows of one system's card ("Its CVEs"), without a pressed counter: the
  * certain findings and the ones to check by hand, by priority (P1+, P1, P2,
  * P3, P4, then not rated), inside one priority the certain ones first, then

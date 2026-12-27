@@ -62,6 +62,16 @@ test('a check that did not read says why', () => {
   assert.equal(rowStateText(st, st.drawing.systems[2]), 'Not checked: GitHub did not answer.');
 });
 
+test('a repo without a package list was checked, so its row never says "Not checked"', () => {
+  const st = stWith(repoOf('o', 'hello-world', null, { status: 'no-packages' }));
+  assert.equal(
+    rowStateText(st, st.drawing.systems[0]),
+    'No package list found, so nothing could be checked.'
+  );
+  // the clean tick never stands on it
+  assert.ok(!rowStateText(st, st.drawing.systems[0]).includes('No known CVEs'));
+});
+
 test('a checked repo says its CVEs, and one CVE as one', () => {
   const cves = [
     ['CVE-2024-0001', 'one', '1.0.0', '2.0.0'],

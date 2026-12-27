@@ -185,7 +185,9 @@ export function notCheckedText(repo) {
         '.'
       );
     case 'no-packages':
-      return 'No package list found in this repo.';
+      // the check ran and GitHub answered: there was no package list to read,
+      // so the row and the card say that, never "Not checked"
+      return 'No package list found, so nothing could be checked.';
     case 'limit':
       return (
         'GitHub allows 60 questions an hour.' +

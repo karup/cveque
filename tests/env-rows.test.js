@@ -4,7 +4,7 @@
 // its card. Pure functions, no DOM, no page, no network.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { firstChoice, counterRows, cardRows } from '../site/env-page/rows.js';
+import { firstChoice, counterRows, cardRows, headingCount } from '../site/env-page/rows.js';
 
 // One system of a drawing, in the shape the store keeps it.
 function system(id, extra) {
@@ -63,6 +63,23 @@ test('certain P1+ or P1 stand first, and only they', () => {
   assert.equal(choice.title, 'Fix first');
   assert.equal(choice.why, WHY_DRAWING);
   assert.deepEqual(choice.ask, []);
+});
+
+test('the head counts the CVEs once, the rows keep one per system', () => {
+  // a CVE on two systems has two rows; the number beside the title counts the
+  // CVEs once, as the counters and the menu count them
+  const st = stateWith(
+    [system('t1'), system('t2')],
+    [row('t1', 'CVE-2026-00001', 'P1+'), row('t2', 'CVE-2026-00001', 'P1+'), row('t1', 'CVE-2026-00002', 'P1')],
+    []
+  );
+  const choice = firstChoice(st);
+  assert.equal(choice.rows.length, 3, 'the rows stay one per system');
+  assert.equal(headingCount(choice.rows), 2, 'the head counts the CVEs once');
+  // the rule on its own: empty, and rows without a cve field never throw
+  assert.equal(headingCount([]), 0);
+  assert.equal(headingCount(null), 0);
+  assert.equal(headingCount([{ cve: 'a' }, { cve: 'a' }, { cve: 'b' }]), 2);
 });
 
 // --- the ones to check by hand: "Check by hand" ------------------------------

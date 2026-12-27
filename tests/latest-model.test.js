@@ -18,7 +18,12 @@ import {
   pkgLabel,
   tabName,
   defaultPeriod,
+  YEAR_WHY,
+  exactSuggestionAt,
+  addedForText,
   NEXT_UP_LINE,
+  NEXT_UP_LINE_EXPLOIT,
+  nextUpLine,
   nextUpOf,
   moreLine,
   shownLine,
@@ -111,9 +116,9 @@ test('the dependencies view shows every library, and the list follows it', () =>
 test('the line under the headline names the period and the order', () => {
   assert.equal(
     ledeText('2026-12-15'),
-    'New, or newly attacked, since 15 Dec. Attacked ones first, then the most likely.'
+    'Worldwide: new, or newly attacked, since 15 Dec. Attacked ones first, then the most likely.'
   );
-  assert.equal(ledeText(null), 'Attacked ones first, then the most likely.');
+  assert.equal(ledeText(null), 'Worldwide: attacked ones first, then the most likely.');
   // an old CVE that CISA listed inside the period says so; a new one does not
   const old = rowModel({ cve: 'CVE-2022-0342', kev_added: '2026-12-16', can: 'run code' }, '2026-12-15', 2026);
   assert.equal(old.oldText, 'attacked since 16 Dec');
@@ -124,9 +129,46 @@ test('the line under the headline names the period and the order', () => {
   assert.equal(noKev.oldText, '');
   assert.equal(rowModel(row()).oldText, '', 'without a period nothing is old');
   // a day outside the data's year carries the year with it
-  assert.equal(ledeText('2025-12-22', 2026), 'New, or newly attacked, since 22 Dec 2025. Attacked ones first, then the most likely.');
+  assert.equal(
+    ledeText('2025-12-22', 2026),
+    'Worldwide: new, or newly attacked, since 22 Dec 2025. Attacked ones first, then the most likely.'
+  );
   const oldYear = rowModel({ cve: 'CVE-2022-0342', kev_added: '2025-12-20' }, '2025-12-22', 2026);
   assert.equal(oldYear.oldText, 'attacked since 20 Dec 2025');
+});
+
+test('a view that opened on the year by the page\'s own choice says why', () => {
+  const base = 'Worldwide: new, or newly attacked, since 22 Dec 2025. Attacked ones first, then the most likely.';
+  assert.equal(YEAR_WHY, 'A year, because one week is too thin for this picture.');
+  assert.equal(ledeText('2025-12-22', 2026, true), base + ' A year, because one week is too thin for this picture.');
+  assert.equal(ledeText('2025-12-22', 2026, false), base, 'a period that was chosen says nothing');
+  // the sentence follows the line, also when the answer carries no day
+  assert.equal(ledeText(null, null, true), 'Worldwide: attacked ones first, then the most likely. A year, because one week is too thin for this picture.');
+});
+
+test('the submit takes the suggestion that equals the text, and says what was made of it', () => {
+  const suggestions = [{ label: 'Wordpress plugin' }, { label: 'WordPress' }];
+  assert.equal(exactSuggestionAt(suggestions, 'wordpress'), 1, 'the one that equals wins over one that only begins alike');
+  assert.equal(exactSuggestionAt(suggestions, 'Wordpress'), 1, 'without case');
+  assert.equal(exactSuggestionAt(suggestions, 'wordpres'), -1, 'none equals a short text');
+  assert.equal(exactSuggestionAt(suggestions, ''), -1);
+  assert.equal(exactSuggestionAt([], 'x'), -1);
+  assert.equal(exactSuggestionAt(null, 'x'), -1);
+  assert.equal(addedForText('WordPress', 'wordpres'), 'Added WordPress for "wordpres".');
+});
+
+test('the "Next up" line follows the rows: a public exploit is said', () => {
+  assert.equal(nextUpLine([]), NEXT_UP_LINE);
+  assert.equal(nextUpLine([{ exploit: false }, { exploit: null }]), NEXT_UP_LINE);
+  assert.equal(nextUpLine(null), NEXT_UP_LINE);
+  assert.equal(
+    nextUpLine([{ exploit: false }, { exploit: true }]),
+    NEXT_UP_LINE_EXPLOIT
+  );
+  assert.equal(
+    NEXT_UP_LINE_EXPLOIT,
+    'Severe, and CISA calls them easy to automate with full control. Not on CISA’s list of attacked ones, but some have a public exploit.'
+  );
 });
 
 test('the picture holds every row one place holds, in the order of the list', () => {
@@ -194,9 +236,20 @@ test('a row in words: the can null shows nothing in its place', () => {
   // `can` null: nothing stands in its place, and no invented sentence
   const quiet = rowModel(row({ can: null }));
   assert.equal(quiet.doText, '');
-  // no KEV listing: the other first sentence
-  const notSeen = rowModel(row({ kev_added: null }));
-  assert.equal(notSeen.whyText.startsWith('No known attacks yet, but it is both severe and likely.'), true);
+  // no KEV listing: the first sentence follows the priority, one row of each
+  const notSeen = (priority) => rowModel(row({ kev_added: null, priority }));
+  assert.equal(notSeen('P1+').whyText.startsWith('No known attacks yet, but it is both severe and likely.'), true, 'a P1+ is attacked, it keeps the P1 words');
+  assert.equal(notSeen('P1').whyText.startsWith('No known attacks yet, but it is both severe and likely.'), true);
+  assert.equal(notSeen('P2').whyText.startsWith('No known attacks. Severe, but an attack is less likely.'), true);
+  assert.equal(notSeen('P3').whyText.startsWith('No known attacks. Likely, but less severe.'), true);
+  assert.equal(notSeen('P4').whyText.startsWith('No known attacks. Less severe, and an attack is less likely.'), true);
+  assert.equal(notSeen(null).whyText.startsWith('No known attacks. Not rated yet.'), true);
+  // the finding of the task: a P2 with 13% never says "both severe and likely"
+  const mild = rowModel(row({ kev_added: null, priority: 'P2', epss: 0.13, cvss: 9.8 }));
+  assert.equal(
+    mild.whyText,
+    'No known attacks. Severe, but an attack is less likely. 13% chance of attacks in the next 30 days, severity 9.8 of 10.'
+  );
   // no CVSS: "not rated yet", never a zero
   const unscored = rowModel(row({ cvss: null }));
   assert.equal(unscored.whyText.includes('severity not rated yet.'), true);

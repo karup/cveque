@@ -118,15 +118,21 @@ export function headlineFew(firstTotal) {
   return n > 0 ? 'Fix these ' + fmtInt(n) + ' first.' : 'Nothing urgent in this period.';
 }
 
-// The line under the headline: what the period counts and the order of the
-// list. The date is the first day of the period, as the answer gives it. When
-// that day is not in the data's year, the year is written with it.
-export function ledeText(since, year) {
-  if (!since) return 'Attacked ones first, then the most likely.';
-  return (
-    'New, or newly attacked, since ' + fmtDayYear(since, year) + '. ' +
-    'Attacked ones first, then the most likely.'
-  );
+// The sentence that says why a view opened on the year: the page chose the
+// period itself when no period was chosen, and one week is too thin for the
+// layouts. It stands in the line under the headline, only then.
+export const YEAR_WHY = 'A year, because one week is too thin for this picture.';
+
+// The line under the headline: whose CVEs these are, what the period counts
+// and the order of the list. The date is the first day of the period, as the
+// answer gives it. When that day is not in the data's year, the year is
+// written with it. `autoYear` is true when the page chose the year itself,
+// and then the line says why.
+export function ledeText(since, year, autoYear) {
+  const base = since
+    ? 'Worldwide: new, or newly attacked, since ' + fmtDayYear(since, year) + '. Attacked ones first, then the most likely.'
+    : 'Worldwide: attacked ones first, then the most likely.';
+  return autoYear ? base + ' ' + YEAR_WHY : base;
 }
 
 // The year of the data, the newest CVE year in it, so a day outside it is told
@@ -181,10 +187,22 @@ function packagesText(t) {
   return text;
 }
 
+// The first sentence of "Why here" for a row CISA has not listed, in the
+// words of the priority: what the priority is, as the legend and the how page
+// say it. A row the data has not rated says so. A P1+ row is attacked, so it
+// keeps the P1 words; the KEV sentence below takes it in practice.
+const SEEN_BY_PRIORITY = {
+  'P1+': 'No known attacks yet, but it is both severe and likely.',
+  P1: 'No known attacks yet, but it is both severe and likely.',
+  P2: 'No known attacks. Severe, but an attack is less likely.',
+  P3: 'No known attacks. Likely, but less severe.',
+  P4: 'No known attacks. Less severe, and an attack is less likely.',
+};
+
 function whyText(t) {
   const seen = t.kev_added
     ? 'CISA listed it as attacked on ' + fmtDay(t.kev_added) + '.'
-    : 'No known attacks yet, but it is both severe and likely.';
+    : SEEN_BY_PRIORITY[t.priority] || 'No known attacks. Not rated yet.';
   const severity = t.cvss == null ? 'not rated yet' : t.cvss + ' of 10';
   // the chance opens its own sentence, so a word like "over" stands capital
   const chance = capFirst(pct(t.epss)) + ' chance of attacks in the next 30 days, severity ' + severity + '.';
@@ -299,14 +317,40 @@ export function emptyText(query) {
   return q ? 'Nothing new for ' + q + ' yet.' : 'Nothing here needs fixing first.';
 }
 
+// The suggestion a submit takes when none was chosen: the one whose name
+// equals the text (without case) wins over one that only begins alike; -1
+// when none equals it, and then the first suggestion stands and the page
+// says what was made of the text. Pure.
+export function exactSuggestionAt(suggestions, text) {
+  const low = String(text || '').trim().toLowerCase();
+  if (!low) return -1;
+  return (suggestions || []).findIndex((o) => String((o && o.label) || '').trim().toLowerCase() === low);
+}
+
+// What the page says when no suggestion equals the text and it made a
+// product of it anyway: "Added WordPress for "wordpres"." Pure.
+export function addedForText(name, text) {
+  return 'Added ' + name + ' for "' + String(text) + '".';
+}
+
 // The "Next up" section: the P2 CVEs that CISA itself calls easy to automate
 // with full control. The data carries it in `next` and `next_total`; older
 // data has neither key, and the page then shows nothing new and no error.
 // The words never say "urgent" and never say "attacked": these CVEs are
 // neither P1+ nor listed as attacked.
 
-// The quiet line under the "Next up" heading.
+// The quiet line under the "Next up" heading. When a row of the short list
+// has a public exploit, the line says so: these CVEs are not on CISA's list
+// of attacked ones, but some have a public exploit.
 export const NEXT_UP_LINE = 'Severe, and CISA calls them easy to automate with full control. No known attacks.';
+export const NEXT_UP_LINE_EXPLOIT =
+  'Severe, and CISA calls them easy to automate with full control. Not on CISA’s list of attacked ones, but some have a public exploit.';
+
+// The line of the rows the section holds: the exploit sentence when one of
+// them has a public exploit, else the quiet one. Pure.
+export function nextUpLine(rows) {
+  return (rows || []).some((t) => t && t.exploit === true) ? NEXT_UP_LINE_EXPLOIT : NEXT_UP_LINE;
+}
 
 /**
  * The "Next up" part of the answer, or null when the data has no such keys

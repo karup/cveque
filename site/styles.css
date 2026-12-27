@@ -855,8 +855,13 @@ body.no-motion .tile,body.no-motion .tile-sugg{animation:none}
 .lt-when::after{content:"";width:.26em;height:.26em;border-right:2.5px solid currentColor;border-bottom:2.5px solid currentColor;rotate:45deg;margin-left:.32em;translate:0 -.08em;flex:none}
 .lt-when option{font-size:1rem;letter-spacing:0;color:CanvasText;background:Canvas}
 .latest-lede{grid-column:1;grid-row:2;color:var(--ink-2);margin-top:.4rem}
+/* the line under the headline while the environment holds attacked CVEs to
+   check by hand: it says they may hit the reader's systems and links to
+   "Your environment" (site/app.js, updateHandLine) */
+.latest-hand{grid-column:1;grid-row:3;color:var(--ink-2);margin-top:.4rem}
+.latest-hand a{font-weight:650;color:var(--ink);text-underline-offset:3px}
 /* the one line that says what the product ranks, under the line of the period */
-.latest-what{grid-column:1;grid-row:3;color:var(--ink-2);font-size:15px;margin-top:.3rem}
+.latest-what{grid-column:1;grid-row:4;color:var(--ink-2);font-size:15px;margin-top:.3rem}
 .latest-form{grid-column:2;grid-row:1;align-self:end;position:relative;display:flex;align-items:center;background:var(--panel);border-radius:999px;box-shadow:0 0 0 1.5px var(--edge);padding:5px}
 .latest-listbox{top:calc(100% + 6px)}
 .latest-note{grid-column:2;grid-row:2;align-self:start;color:var(--ink-2);margin-top:.5rem}
@@ -879,7 +884,7 @@ body.no-motion .tile,body.no-motion .tile-sugg{animation:none}
 
 /* the tabs of the views, and the layout they arrange: tiers of places, or
    the flow of a library into a package into the app */
-.latest-lens{grid-column:1/-1;grid-row:4;display:flex;gap:6px;margin-top:10px;overflow-x:auto;scrollbar-width:none;padding:3px;margin-inline:-3px}
+.latest-lens{grid-column:1/-1;grid-row:5;display:flex;gap:6px;margin-top:10px;overflow-x:auto;scrollbar-width:none;padding:3px;margin-inline:-3px}
 .latest-lens button{flex:none;border:0;background:none;border-radius:999px;padding:8px 17px;min-height:42px;font-weight:620;color:var(--ink-2);white-space:nowrap;cursor:pointer}
 .latest-lens button:hover{background:var(--sunk);color:var(--ink)}
 .latest-lens button[aria-pressed=true]{background:var(--act);color:var(--act-ink)}
@@ -1034,7 +1039,7 @@ body.no-motion .tile,body.no-motion .tile-sugg{animation:none}
   /* the header keeps the same margin as the page in every view */
   body[data-view] header.bar{padding-inline:16px}
   .latest-hero{grid-template-columns:minmax(0,1fr);row-gap:14px;padding:10px 0 12px}
-  .latest-hero h1,.latest-form,.latest-lede,.latest-what,.latest-note{grid-column:1;grid-row:auto}
+  .latest-hero h1,.latest-form,.latest-lede,.latest-hand,.latest-what,.latest-note{grid-column:1;grid-row:auto}
   .latest-cols{grid-template-columns:minmax(0,1fr);gap:14px}
   .latest-plot{position:static}
   .latest-plot-box{height:270px}

@@ -181,7 +181,7 @@ test('every state that was not checked says its own word', () => {
   assert.equal(notCheckedText(repo('a/a', 'a', 'a', null, 'not-found')), 'GitHub does not show this repo: it is private or the name is wrong.');
   assert.equal(notCheckedText(repo('a/a', 'a', 'a', 'v9', 'no-ref')), 'This repo has no tag or commit "v9".');
   assert.equal(notCheckedText(repo('a/a', 'a', 'a', null, 'no-ref')), 'This repo has no tag or commit.');
-  assert.equal(notCheckedText(repo('a/a', 'a', 'a', null, 'no-packages')), 'No package list found in this repo.');
+  assert.equal(notCheckedText(repo('a/a', 'a', 'a', null, 'no-packages')), 'No package list found, so nothing could be checked.');
   assert.equal(notCheckedText(repo('a/a', 'a', 'a', null, 'limit', { limitUntil: '2026-12-26T14:20:00Z' })), 'GitHub allows 60 questions an hour. Try again after ' + clock('2026-12-26T14:20:00Z') + '.');
   assert.equal(notCheckedText(repo('a/a', 'a', 'a', null, 'limit')), 'GitHub allows 60 questions an hour.');
   assert.equal(notCheckedText(repo('a/a', 'a', 'a', null, 'too-many')), 'Only 50 repos at once.');
@@ -294,7 +294,7 @@ test('a repo without a package list still shows the flaws of the project itself'
   const entry = model.entries[0];
   assert.equal(entry.checked, true);
   assert.equal(entry.counts.P1, 1);
-  assert.deepEqual(entry.quiet, ['No package list found in this repo.']);
+  assert.deepEqual(entry.quiet, ['No package list found, so nothing could be checked.']);
   assert.match(entry.first.plain, /flaws of the project itself: look for a newer release/);
   assert.match(summaryLine(model.entries, 1, 0, 0), /^1 repo: 1 checked, 0 not/);
 });

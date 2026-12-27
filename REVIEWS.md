@@ -3,6 +3,20 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: repairs from two independent reviews, 2026-12-27
+
+Two reviewers read the code and used the live page with different questions. Eleven sentences or counts misled and are repaired. Trying
+the repairs with real data and quick typing showed two older mistakes that no review and no check had found.
+
+| Seat | Severity | Finding | Result |
+|---|---|---|---|
+| Product | High | Enter right after the last key took the suggestion of the words before: "PHP" typed over "wordpres" added WordPress | Fixed on the first page and in the add field: the text as it stands is asked first; browser checks type fast |
+| Product | High | "GitLab" or "git" typed on the first page did nothing: a code repository was taken for the line of a GitHub repo | Fixed, with a browser check |
+| Product | Medium | "Why here" called every CVE severe and likely; "fix within 3 days" stood on CVEs to check by hand; attacked ones to check were silent on the other pages | Fixed |
+| Product | Low | The menu name for screen readers lost "Your environment" beside the new "?5" | Fixed |
+| Security | None | The typed text is shown as text; no new request | Checked |
+| Code | Low | The Enter key of the browser checks never submitted a form, so no check pressed Enter in the first field | Fixed in the helper |
+
 ## Unreleased: the environment page says that a repo is a product, 2026-12-27
 
 Tried with real data: `php/php-src` without a tag names 5 attacked CVEs to check by hand and asks for a tag, `php-8.1.10` gives

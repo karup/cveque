@@ -15,6 +15,19 @@ test('the first line names what is there to check while nothing is judged', () =
   assert.equal(checkLine({ cves: 0, unsure: 0 }, true), '0 CVEs in your systems.');
 });
 
+test('the line says it still counts while a system waits', () => {
+  // while a system waits for its answer the count is not done: the sentence
+  // says "Still counting." and no number that would read as the last one
+  assert.equal(checkLine({ cves: 0, unsure: 0, systems: { waiting: 2 } }, false), 'Still counting.');
+  assert.equal(checkLine({ cves: 865, unsure: 26, systems: { waiting: 1, ok: 2 } }, false), 'Still counting.');
+  assert.equal(checkLine({ cves: 0, unsure: 274, systems: { checking: 1 } }, true), 'Still counting.');
+  assert.equal(checkLine({ cves: 0, unsure: 274, systems: { waiting: 1 } }, true), 'Still counting.');
+  // no system waits: the numbers stand, and the old zero is the old zero
+  assert.equal(checkLine({ cves: 865, unsure: 26, systems: { ok: 3 } }, false), '865 CVEs in your systems.');
+  assert.equal(checkLine({ cves: 0, unsure: 0, systems: { ok: 1 } }, false), '0 CVEs in your systems.');
+  assert.equal(checkLine({ cves: 0, unsure: 5, systems: {} }, false), '5 CVEs to check.');
+});
+
 test('the headline follows the numbers, the hand after the certain', () => {
   // the certain P1+ or P1 first, as today
   assert.equal(numbersHeadline({ p1plus: 14, p1: 25 }), 'Fix 14 first, then 25 more');

@@ -2397,7 +2397,10 @@ function syncNav() {
 }
 
 // The header link of the environment shows its number of urgent CVEs, so a
-// saved environment is visible from the first page.
+// saved environment is visible from the first page. While no certain P1+ or P1
+// stands but attacked CVEs wait to be checked by hand, the number stands as
+// "?" with the count, and the line under the first page's headline says they
+// may hit the reader's systems and links to "Your environment".
 function updateEnvNav(st) {
   const link = $('nav-env-count');
   const label = $('nav-env');
@@ -2408,17 +2411,51 @@ function updateEnvNav(st) {
   // the first page reads the layouts of the environment: when they land, its
   // tabs and its picture follow
   if (latestPage) latestPage.refresh();
-  if (!link || !label) return;
   const real = !!(st && st.drawing && st.drawing.systems.some((s) => s.kind !== INTERNET));
-  const urgent = st && st.summary ? (st.summary.p1plus || 0) + (st.summary.p1 || 0) : 0;
-  if (real && urgent > 0) {
-    link.hidden = false;
-    link.textContent = fmtInt(urgent);
-    label.setAttribute('aria-label', 'Your environment, ' + fmtInt(urgent) + ' urgent CVEs');
-  } else {
-    link.hidden = true;
-    label.removeAttribute('aria-label');
+  const sum = st && st.summary ? st.summary : null;
+  const urgent = sum ? (sum.p1plus || 0) + (sum.p1 || 0) : 0;
+  const handP1plus = sum && sum.hand ? sum.hand.p1plus || 0 : 0;
+  if (link && label) {
+    if (real && urgent > 0) {
+      link.hidden = false;
+      link.textContent = fmtInt(urgent);
+      label.setAttribute('aria-label', 'Your environment, ' + fmtInt(urgent) + ' urgent CVEs');
+    } else if (real && handP1plus > 0) {
+      // no certain P1+ or P1: the attacked ones to check by hand stand as
+      // "?" with the count, and the name says what they are
+      link.hidden = false;
+      link.textContent = '?' + fmtInt(handP1plus);
+      label.setAttribute(
+        'aria-label',
+        'Your environment, ' + fmtInt(handP1plus) + ' attacked CVE' + (handP1plus === 1 ? '' : 's') + ' to check by hand'
+      );
+    } else {
+      link.hidden = true;
+      label.removeAttribute('aria-label');
+    }
   }
+  updateHandLine(real, urgent, handP1plus);
+}
+
+// The line under the first page's headline: while the environment holds
+// attacked CVEs to check by hand and no certain P1+ or P1, it says they may
+// hit the reader's systems, and "check by hand" leads to "Your environment".
+// Nothing when there is no saved environment or the certain ones stand.
+function updateHandLine(real, urgent, handP1plus) {
+  const line = $('latest-hand');
+  if (!line) return;
+  if (!real || urgent > 0 || !handP1plus) {
+    line.hidden = true;
+    line.replaceChildren();
+    return;
+  }
+  const lead =
+    fmtInt(handP1plus) +
+    (handP1plus === 1 ? ' attacked CVE may hit your systems: ' : ' attacked CVEs may hit your systems: ');
+  const link = el('a', null, 'check by hand');
+  link.href = '#environment';
+  line.replaceChildren(document.createTextNode(lead), link, document.createTextNode('.'));
+  line.hidden = false;
 }
 
 // A CVE of the world, opened from any view. A box of the drawing that could be
@@ -2522,10 +2559,12 @@ function runThisInEnv(t) {
 }
 
 // A suggestion of the field: the same way into the environment. From the
-// first page the sentence says "added to your systems.".
-function runOptionInEnv(option) {
+// first page the sentence says "added to your systems."; `typed` is the text
+// of the field when no suggestion equals it, and the sentence then says what
+// was made of the text.
+function runOptionInEnv(option, typed) {
   window.location.hash = '#environment';
-  if (envPage && envPage.ctx) envPage.ctx.addFromOption(option, { firstPage: true });
+  if (envPage && envPage.ctx) envPage.ctx.addFromOption(option, { firstPage: true, typed: typed || null });
 }
 
 // A typed list of products: every first hit in one step, with one

@@ -171,7 +171,17 @@ export function createCombobox({ input, listbox, search, pick, minChars = 0, deb
       // only when a suggestion is highlighted: otherwise the form submits
       if (isOpen && active >= 0) {
         event.preventDefault();
-        pickAt(active);
+        if (shownFor === input.value.trim()) {
+          pickAt(active);
+        } else {
+          // Enter right after the last key: the list still answers an older
+          // text, so the text as it stands is asked first
+          clearTimeout(timer);
+          const text = input.value.trim();
+          update().then(() => {
+            if (isOpen && active >= 0 && shownFor === text && input.value.trim() === text) pickAt(active);
+          });
+        }
       }
     } else if (event.key === 'Escape') {
       if (isOpen) {

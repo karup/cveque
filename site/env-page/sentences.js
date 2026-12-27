@@ -116,10 +116,14 @@ export function effectParts(eff) {
  * nothing there, so the line says the number to check and, when a version is
  * missing, says so: "274 CVEs to check, version missing." The count is of
  * the CVEs, each once, as the counters count it, so the number here
- * and the sum of the counters are the same.
+ * and the sum of the counters are the same. While a system still waits for
+ * its answer, or a repo check runs, the count is not done: the line says it
+ * counts still, and no number that would read as the last one.
  */
 export function checkLine(sum, missingVersion) {
   const s = sum || { cves: 0, unsure: 0 };
+  const systems = s.systems || {};
+  if ((systems.waiting || 0) > 0 || (systems.checking || 0) > 0) return 'Still counting.';
   if (!s.cves && s.unsure) {
     return fmtInt(s.unsure) + (s.unsure === 1 ? ' CVE' : ' CVEs') + ' to check' + (missingVersion ? ', version missing' : '') + '.';
   }

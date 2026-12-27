@@ -32,7 +32,7 @@ import { priorityText } from '../logic.js';
 import { updateText, repairsText } from '../version-text.js';
 import { versionChoice } from '../version-choice.js';
 import { createNotMineLine } from '../env/not-mine-line.js';
-import { firstChoice, counterRows, cardRows } from './rows.js';
+import { firstChoice, counterRows, cardRows, headingCount } from './rows.js';
 
 // The label of each counter, as the counters in page.js name them, for the
 // heading of the card list a pressed counter narrows and the sentence of a
@@ -713,7 +713,9 @@ export function createMap(ctx) {
     const head = el('div', 'map-first-head');
     const h = el('h2', null, title);
     if (id) h.id = id;
-    head.append(h, el('span', 'latest-count', fmtInt(rows.length)));
+    // the head counts the CVEs once, as the counters and the menu count them;
+    // the rows keep one per system (rows.js, headingCount)
+    head.append(h, el('span', 'latest-count', fmtInt(headingCount(rows))));
     box.append(head);
     if (line) box.append(line);
     if (why) box.append(el('p', 'map-first-why', why));

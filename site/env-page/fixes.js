@@ -46,8 +46,16 @@ function deadlineText(days) {
   return days === null || days === undefined ? 'at the next upgrade' : days + ' days';
 }
 
-// The small deadline note on a CVE row.
-function deadlineSmall(days) {
+// The small deadline note on a CVE row. A row to check by hand is no
+// deadline: the version decides it, not the day, so the note says "if it
+// hits you" and never "fix within". Exported so the rule has a test.
+export function deadlineSmall(days, hand) {
+  if (hand) {
+    if (days === 3) return 'if it hits you: 3 days';
+    if (days === 14) return 'if it hits you: 14 days';
+    if (days === 60) return 'if it hits you: 60 days';
+    return 'at the next upgrade';
+  }
   if (days === 3) return 'fix within 3 days';
   if (days === 14) return 'fix within 14 days';
   if (days === 60) return 'fix within two months';
@@ -358,7 +366,7 @@ export function createFixes(ctx) {
       btn.classList.toggle('of-repo', ofRepo);
       btn.append(el('span', 'fix-cve-reason', ofRepo ? cardRowWhere(st, system, row) : specialReason(row)));
     }
-    btn.append(el('span', 'fix-cve-days', deadlineSmall(row.days)));
+    btn.append(el('span', 'fix-cve-days', deadlineSmall(row.days, hand)));
     // the priority as it stands on the screen: "Not rated yet", never the
     // inner "Unscored"; the exports keep the inner value
     const pr = el('span', 'fix-cve-pr', priorityText(row.priority));

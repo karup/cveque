@@ -15,10 +15,10 @@ import {
   entryFor,
   checkedDaysAgo,
 } from '../env-page/repo.js';
-import { readRepoLines, repoKey, accountOfLine } from './address.js';
+import { readRepoLines, repoKey } from './address.js';
 import { refText, notCheckedText, isClean, nothingChecked, repoListOf, packageText } from './results.js';
 import { tagExampleOf } from './product.js';
-import { checkLabel, unreadLines, progressText } from './page.js';
+import { checkLabel, unreadLines, progressText, notRepoText } from './page.js';
 import { keptCheck } from './ask.js';
 import { removeSystem, restoreSystem, MAX_REPO_SYSTEMS } from '../env/graph.js';
 import { fmtInt } from '../logic.js';
@@ -49,9 +49,10 @@ export function rowStateText(st, system) {
   const repo = entry.repo;
   const total = entry.counts.total;
   if (!entry.checked) {
-    return repo.status == null
-      ? 'Not checked yet'
-      : 'Not checked: ' + notCheckedText(repo);
+    // a repo without a package list was checked: GitHub answered, there was
+    // just no list to read, so the sentence stands alone, never "Not checked"
+    if (repo.status === 'no-packages') return notCheckedText(repo);
+    return repo.status == null ? 'Not checked yet' : 'Not checked: ' + notCheckedText(repo);
   }
   const cveText = fmtInt(total) + (total === 1 ? ' CVE' : ' CVEs');
   if (entry.malware.length) {
@@ -156,17 +157,10 @@ export function checkingLabel(run) {
   return 'Checking ' + fmtInt(run.done) + ' of ' + fmtInt(run.total);
 }
 
-// The sentence under the field when the text is no repo line: the first line
-// that is not one, cut as the list page cuts it. A github.com address that
-// names an account with many repos says so and offers one of its repos. Pure.
-export function notRepoText(bad) {
-  const line = (bad && bad[0]) || '';
-  const account = accountOfLine(line);
-  if (account) {
-    return account + ' is an account, not one repo. Add one of its repos: ' + account + '/name.';
-  }
-  return 'This is no GitHub repo: ' + (line.length > 80 ? line.slice(0, 80) + '…' : line);
-}
+// The sentence under the field when the text is no repo line lives in
+// site/repos/page.js, the one place the box of "Your list" and this list read
+// it from; it is exported from here as before.
+export { notRepoText };
 
 // The sentences of an add: the repos that are there already and the ones the
 // limit left out. Pure.
