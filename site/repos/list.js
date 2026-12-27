@@ -15,8 +15,8 @@ import {
   entryFor,
   checkedDaysAgo,
 } from '../env-page/repo.js';
-import { readRepoLines, repoKey } from './address.js';
-import { refText, notCheckedText, isClean, repoListOf, packageText } from './results.js';
+import { readRepoLines, repoKey, accountOfLine } from './address.js';
+import { refText, notCheckedText, isClean, nothingChecked, repoListOf, packageText } from './results.js';
 import { checkLabel, unreadLines, progressText } from './page.js';
 import { keptCheck } from './ask.js';
 import { removeSystem, restoreSystem, MAX_REPO_SYSTEMS } from '../env/graph.js';
@@ -55,7 +55,12 @@ export function rowStateText(st, system) {
     return 'Harmful package: ' + [...names][0] + (more ? ' and ' + fmtInt(more) + ' more' : '') + (total ? ', ' + cveText : '');
   }
   if (total === 0) {
-    return isClean(entry) ? 'No known CVEs' : 'No CVE found in what could be checked';
+    if (isClean(entry)) return 'No known CVEs';
+    // a repo whose packages all lack an exact version was read, but nothing
+    // in it could be checked: that is no good news
+    return nothingChecked(entry)
+      ? 'Nothing could be checked: no package has an exact version'
+      : 'No CVE found in what could be checked';
   }
   return repo.status === 'ok' ? cveText : cveText + ', not all checked';
 }
@@ -90,9 +95,14 @@ export function checkingLabel(run) {
 }
 
 // The sentence under the field when the text is no repo line: the first line
-// that is not one, cut as the list page cuts it. Pure.
+// that is not one, cut as the list page cuts it. A github.com address that
+// names an account with many repos says so and offers one of its repos. Pure.
 export function notRepoText(bad) {
   const line = (bad && bad[0]) || '';
+  const account = accountOfLine(line);
+  if (account) {
+    return account + ' is an account, not one repo. Add one of its repos: ' + account + '/name.';
+  }
   return 'This is no GitHub repo: ' + (line.length > 80 ? line.slice(0, 80) + '…' : line);
 }
 

@@ -14,6 +14,14 @@
     "n/nose": { "sha": "b1b2c3d4e5f60718293a4b5c6d7e8f9012345678" },
     "o/omit": { "notFound": true },
     "p/press": { "limit": true, "sbom": ["pkg:npm/two@1.0.0"] },
+    "p/php-src": {
+      "sbom": [
+        "pkg:composer/php/php-src",
+        "pkg:composer/php/xml",
+        "pkg:composer/php/mbstring",
+        "pkg:composer/php/opcache"
+      ]
+    },
     "q/quiet": {},
     "r/ref": { "noRef": true },
     "s/sad": { "failSbom": true },

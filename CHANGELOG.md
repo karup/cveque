@@ -474,3 +474,14 @@ The nine corrections of 22 December, after the checkpoint commit:
 - The dependencies view says "no package named" in quiet text for a flaw whose
   data names no package, instead of leaving the package column empty.
 - No long dash is left in the page texts of `site/`; a test watches for it.
+
+- The list beside the drawing shows the CVEs to check by hand: title "Check
+  by hand", one line that says the version decides, rows whose quiet part
+  names the system and "check by hand", and a button that asks for the
+  version of the system ("Give PHP its version"). The card of one system puts
+  its rows by priority first, then the certain before the ones to check.
+- A github.com address that names an account (php, php/, www., http, ?query,
+  #hash, orgs) says "php is an account, not one repo. Add one of its repos:
+  php/name." instead of "This is no GitHub repo". A checked repo whose
+  packages all lack an exact version says "Nothing could be checked: no
+  package has an exact version" in the row and the card, not "No CVE found".

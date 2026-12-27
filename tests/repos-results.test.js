@@ -13,6 +13,7 @@ import {
   malwareOf,
   quietLines,
   firstLineText,
+  nothingChecked,
   canRest,
   isChecked,
   isClean,
@@ -279,4 +280,62 @@ test('a repo without a package list still shows the flaws of the project itself'
   assert.deepEqual(entry.quiet, ['No package list found in this repo.']);
   assert.match(entry.first.plain, /flaws of the project itself: look for a newer release/);
   assert.match(summaryLine(model.entries, 1, 0, 0), /^1 repo: 1 checked, 0 not/);
+});
+
+// One entry of the shape the words read: a checked repo without flaws.
+function bareEntry(repo, extra) {
+  return Object.assign(
+    {
+      repo,
+      checked: true,
+      counts: { total: 0 },
+      malware: [],
+      without: [],
+      notes: [],
+      step: null,
+      ownOnly: false,
+    },
+    extra || {}
+  );
+}
+
+test('nothing could be checked only when every package lacks an exact version', () => {
+  // the drawing keeps the number of the packages, a check their list
+  assert.equal(nothingChecked(bareEntry({ status: 'ok', packages: 4, noVersion: 4 })), true);
+  assert.equal(nothingChecked(bareEntry({ status: 'ok', packages: [{}, {}, {}, {}], noVersion: 4 })), true);
+  // one package with a version, or no packages at all: no
+  assert.equal(nothingChecked(bareEntry({ status: 'ok', packages: 4, noVersion: 3 })), false);
+  assert.equal(nothingChecked(bareEntry({ status: 'ok', packages: 0, noVersion: 0 })), false);
+  assert.equal(nothingChecked(bareEntry({ status: 'ok', packages: [], noVersion: 1 })), false);
+  // a CVE, a harmful package, a flaw without a CVE number, or no check: no
+  assert.equal(nothingChecked(bareEntry({ status: 'ok', packages: 4, noVersion: 4 }, { counts: { total: 1 } })), false);
+  assert.equal(nothingChecked(bareEntry({ status: 'ok', packages: 4, noVersion: 4 }, { malware: [{ name: 'v', version: '1' }] })), false);
+  assert.equal(nothingChecked(bareEntry({ status: 'ok', packages: 4, noVersion: 4 }, { without: [{}] })), false);
+  assert.equal(nothingChecked(bareEntry({ status: 'ok', packages: 4, noVersion: 4 }, { checked: false })), false);
+  assert.equal(nothingChecked(null), false);
+});
+
+test('the first line of such a repo says nothing could be checked, with a full stop', () => {
+  const pkgs = Array.from({ length: 4 }, (_, i) => ({ ecosystem: 'Packagist', name: 'php/p' + i, version: null, files: [] }));
+  const model = repoModel(
+    { repos: [repo('p/php-src', 'p', 'php-src', null, 'ok', { packages: pkgs, noVersion: 4 })], advisories: new Map() },
+    []
+  );
+  assert.deepEqual(model.entries[0].first, {
+    plain: 'Nothing could be checked: no package has an exact version.',
+  });
+  // one package with a version keeps the old words
+  const mixed = repoModel(
+    {
+      repos: [
+        repo('m/mixed', 'm', 'mixed', null, 'ok', {
+          packages: [{ ecosystem: 'Packagist', name: 'php/p0', version: null, files: [] }, { ecosystem: 'Packagist', name: 'php/p1', version: '8.1.0', files: [] }],
+          noVersion: 1,
+        }),
+      ],
+      advisories: new Map(),
+    },
+    []
+  );
+  assert.deepEqual(mixed.entries[0].first, { plain: 'No CVE found in what could be checked.' });
 });

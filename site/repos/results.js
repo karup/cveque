@@ -27,6 +27,19 @@ export function isClean(entry) {
   );
 }
 
+// True when a checked repo holds packages but not one of them has an exact
+// version, so nothing could be checked: no CVE, no harmful package and no
+// flaw without a CVE number. The drawing keeps the number of the packages,
+// a check their list. Pure, so the row of the list and the first line of the
+// card read this one rule.
+export function nothingChecked(entry) {
+  if (!entry || !entry.checked) return false;
+  const repo = entry.repo || {};
+  const packages = Array.isArray(repo.packages) ? repo.packages.length : repo.packages || 0;
+  if (!(packages > 0) || !(repo.noVersion >= packages)) return false;
+  return entry.counts.total === 0 && entry.malware.length === 0 && entry.without.length === 0;
+}
+
 // A ref of 7 to 40 hex digits is a commit; any other ref is a tag.
 const COMMIT_REF_RE = /^[0-9a-f]{7,}$/i;
 
@@ -115,7 +128,14 @@ export function firstLineText(entry) {
   }
   if (isClean(entry)) return { plain: 'No known CVEs.' };
   // beside "Harmful package" a line about CVEs would only calm
-  return entry.checked && entry.malware.length === 0 ? { plain: 'No CVE found in what could be checked.' } : null;
+  if (entry.checked && entry.malware.length === 0) {
+    return {
+      plain: nothingChecked(entry)
+        ? 'Nothing could be checked: no package has an exact version.'
+        : 'No CVE found in what could be checked.',
+    };
+  }
+  return null;
 }
 
 // The quiet lines of a checked row: the packages and the ones without an exact

@@ -88,6 +88,16 @@ test('the clean sentence stands only when the check was read in full', () => {
   assert.equal(rowStateText(st, st.drawing.systems[3]), 'No CVE found in what could be checked');
 });
 
+test('a repo whose packages all lack an exact version says nothing could be checked', () => {
+  const st = stWith(repoOf('p', 'php-src', null, { status: 'ok', packages: 4, noVersion: 4 }));
+  assert.equal(rowStateText(st, st.drawing.systems[0]), 'Nothing could be checked: no package has an exact version');
+  // one package with a version, and no packages at all: the old words
+  const mixed = stWith(repoOf('m', 'mixed', null, { status: 'ok', packages: 4, noVersion: 3 }));
+  assert.equal(rowStateText(mixed, mixed.drawing.systems[0]), 'No CVE found in what could be checked');
+  const none = stWith(repoOf('n', 'none', null, { status: 'ok' }));
+  assert.equal(rowStateText(none, none.drawing.systems[0]), 'No known CVEs');
+});
+
 test('a check that was not complete says so beside its CVEs', () => {
   const cves = [];
   for (let i = 0; i < 36; i++) cves.push(['CVE-2024-' + String(i).padStart(4, '0'), 'one', '1.0.0', '2.0.0']);
@@ -144,6 +154,21 @@ test('a line that is no repo is told, and a long line is cut', () => {
   assert.equal(notRepoText([]), 'This is no GitHub repo: ');
   const long = 'x'.repeat(100);
   assert.equal(notRepoText([long]), 'This is no GitHub repo: ' + 'x'.repeat(80) + '…');
+});
+
+test('an account page says the account and offers one of its repos', () => {
+  assert.equal(
+    notRepoText(['https://github.com/php']),
+    'php is an account, not one repo. Add one of its repos: php/name.'
+  );
+  assert.equal(
+    notRepoText(['github.com/orgs/php/repositories']),
+    'php is an account, not one repo. Add one of its repos: php/name.'
+  );
+  // the first bad line decides, as today
+  assert.equal(notRepoText(['not a repo', 'https://github.com/php']), 'This is no GitHub repo: not a repo');
+  // a bare word keeps today's sentence
+  assert.equal(notRepoText(['php']), 'This is no GitHub repo: php');
 });
 
 test('the repos that are there already and the ones over the limit are told', () => {

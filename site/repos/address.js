@@ -17,6 +17,22 @@ const NAME_RE = /^[A-Za-z0-9._-]+$/;
 const DIGITS_RE = /^[0-9]+$/;
 // a ref may not hold a space, "..", a control character, or these characters
 const REF_BAD_RE = /[\s~^:?*[\]\\`]/;
+// The pages of GitHub itself: a single segment that names one of them is a
+// page of GitHub, never an account.
+const GITHUB_PAGES = new Set([
+  'about',
+  'features',
+  'pricing',
+  'login',
+  'settings',
+  'topics',
+  'trending',
+  'marketplace',
+  'explore',
+  'search',
+  'sponsors',
+  'notifications',
+]);
 
 // The whole text, split into lines. \r\n, \n and \r all end a line.
 function toLines(text) {
@@ -154,6 +170,9 @@ function parseHostPath(pathPart) {
   // a trailing slash adds an empty last segment; it does not count
   while (segments.length > 0 && segments[segments.length - 1] === '') segments.pop();
   if (segments.length < 2) return null;
+  // the orgs page (github.com/orgs/php, github.com/orgs/php/repositories)
+  // names an account with many repos, not the repo "orgs/php": no repo line
+  if (segments[0].toLowerCase() === 'orgs') return null;
   const owner = segments[0];
   if (!validOwner(owner)) return null;
   // the name may carry an @ref, as in github.com/owner/name@v1.2
@@ -195,6 +214,36 @@ function parseLine(line) {
   // a scheme or a www. that is not github.com is not a repo
   if (body !== line) return null;
   return parseBare(line);
+}
+
+// The account a line names, or null: a github.com address that holds no repo
+// and names an account with many repos - github.com/php, github.com/php/,
+// www., http://, a ?query, a #hash, and the orgs page github.com/orgs/php.
+// Only when the owner part passes the owner rule; the pages of GitHub itself
+// (about, features, ...) are no accounts; a bare word names no account page.
+// Pure.
+export function accountOfLine(line) {
+  if (typeof line !== 'string') return null;
+  let body = line.trim();
+  const lower = body.toLowerCase();
+  if (lower.startsWith('https://')) body = body.slice(8);
+  else if (lower.startsWith('http://')) body = body.slice(7);
+  if (body.toLowerCase().startsWith('www.')) body = body.slice(4);
+  if (!body.toLowerCase().startsWith('github.com/')) return null;
+  let path = body.slice('github.com/'.length);
+  // a query or a fragment ends the address
+  const cut = path.search(/[?#]/);
+  if (cut !== -1) path = path.slice(0, cut);
+  const segments = path.split('/');
+  while (segments.length > 0 && segments[segments.length - 1] === '') segments.pop();
+  if (segments.length === 0) return null;
+  if (segments.length === 1) {
+    const owner = segments[0];
+    if (GITHUB_PAGES.has(owner.toLowerCase())) return null;
+    return validOwner(owner) ? owner : null;
+  }
+  if (segments[0].toLowerCase() === 'orgs' && validOwner(segments[1])) return segments[1];
+  return null;
 }
 
 // The key of a repo: owner and name in lower case, the ref as it was written.

@@ -32,11 +32,12 @@ import { priorityText } from '../logic.js';
 import { updateText, repairsText } from '../version-text.js';
 import { versionChoice } from '../version-choice.js';
 import { createNotMineLine } from '../env/not-mine-line.js';
+import { firstChoice, counterRows, cardRows } from './rows.js';
 
 // The label of each counter, as the counters in page.js name them, for the
 // heading of the card list a pressed counter narrows and the sentence of a
-// system without any; and the priority each priority counter stands
-// for. The signs of the rows come from signFor (dom.js).
+// system without any. The signs of the rows come from signFor (dom.js). The
+// rows of a pressed counter come from counterRows (rows.js).
 const COUNTER_LABEL = {
   p1plus: 'P1+',
   p1: 'P1',
@@ -46,7 +47,6 @@ const COUNTER_LABEL = {
   unscored: 'not rated yet',
   hand: 'check by hand',
 };
-const COUNTER_PRIORITY = { p1plus: 'P1+', p1: 'P1', p2: 'P2', p3: 'P3', p4: 'P4' };
 // The sentence of a system without any of the counter's CVEs. The
 // priorities follow the counter's own words; "not rated yet" is said the other way round, and "check by hand"
 // is a verb, so its sentence reads "needs a check by hand".
@@ -568,16 +568,6 @@ export function createMap(ctx) {
     return rank;
   }
 
-  // The rows one counter stands for: "check by hand" the unsure rows, "not
-  // rated yet" the ones the data has not rated, a priority counter
-  // the findings of that priority. The counters are the keys of page.js; a
-  // null filter never reaches here, its callers say so before they call.
-  function counterRows(state, filter) {
-    if (filter === 'hand') return state.unsure || [];
-    if (filter === 'unscored') return state.findings.filter((r) => !r.priority || r.priority === 'Unscored');
-    return state.findings.filter((r) => r.priority === COUNTER_PRIORITY[filter]);
-  }
-
   // The tiles the current counter filter hides: those without a finding of the
   // chosen priority (or without a maybe finding for "check by hand").
   function dimmedSet(state) {
@@ -656,23 +646,22 @@ export function createMap(ctx) {
   // most urgent first. The dots of the drawing say where and how many; this
   // says which. A pressed counter narrows it to its CVEs, and a drawing
   // without systems shows the ones of the world. A narrow window has no room
-  // for both, and there the Lists carry the names.
+  // for both, and there the Lists carry the names. The rows, the title, the
+  // why and the systems that wait for a version are the one choice of
+  // rows.js (firstChoice).
   const FIRST_MIN_WIDTH = 940;
   const FIRST_SHORT = 20;
 
+  // The world's rows of a drawing without systems: the ones the short line
+  // shows, with the products the person does not have left out.
+  function worldRows() {
+    const world = ctx.world();
+    const rows = (world && world.first) || [];
+    return ctx.notMine ? ctx.notMine.split(rows).shown : rows;
+  }
+
   function firstRows(state) {
-    const real = state.drawing.systems.some((s) => s.kind !== INTERNET);
-    if (!real) {
-      // the world's rows as they are, with the products the person does not
-      // have left out: the short line of that list says how many
-      const world = ctx.world();
-      const rows = (world && world.first) || [];
-      return ctx.notMine ? ctx.notMine.split(rows).shown : rows;
-    }
-    const filter = ctx.currentFilter ? ctx.currentFilter() : null;
-    if (filter) return counterRows(state, filter);
-    const urgent = state.findings.filter((r) => r.priority === 'P1+' || r.priority === 'P1');
-    return urgent.length ? urgent : state.findings;
+    return firstChoice(state, { filter: ctx.currentFilter ? ctx.currentFilter() : null, worldRows: worldRows() }).rows;
   }
 
   // One CVE of a list on this page: its place, its sign, the id, one quiet line
@@ -715,8 +704,9 @@ export function createMap(ctx) {
   }
 
   // A list with its head, its one line of why, the first 20 and "Show all".
-  // opts.line puts a node (the line) under the head.
-  function cveList(box, { title, id, why, rows, node, key, again, line }) {
+  // opts.line puts a node (the line) under the head; opts.asks puts one button
+  // under the why line per system that waits for its version.
+  function cveList(box, { title, id, why, rows, node, key, again, line, asks }) {
     const head = el('div', 'map-first-head');
     const h = el('h2', null, title);
     if (id) h.id = id;
@@ -724,6 +714,18 @@ export function createMap(ctx) {
     box.append(head);
     if (line) box.append(line);
     if (why) box.append(el('p', 'map-first-why', why));
+    if (asks && asks.length) {
+      const wrap = el('p', 'map-first-asks');
+      for (const system of asks) {
+        const btn = el('button', 'btn', 'Give ' + system.name + ' its version');
+        btn.type = 'button';
+        btn.dataset.focusKey = 'first-ver-' + system.id;
+        // a press selects the system, and the focus goes to its Version field
+        btn.addEventListener('click', () => ctx.select(system.id));
+        wrap.append(btn);
+      }
+      box.append(wrap);
+    }
     // an order of work, so an ordered list; the role keeps it a list in
     // browsers that drop it with the list style
     const list = el('ol', 'map-first-list');
@@ -771,41 +773,32 @@ export function createMap(ctx) {
     const box = document.getElementById('map-first');
     const wide = (document.getElementById('map-area').clientWidth || 0) >= FIRST_MIN_WIDTH;
     const open = !selected && wide;
-    const rows = open ? firstRows(state) : [];
+    const choice = open
+      ? firstChoice(state, { filter: ctx.currentFilter ? ctx.currentFilter() : null, worldRows: worldRows() })
+      : null;
+    const rows = choice ? choice.rows : [];
     const could = open && !(ctx.currentFilter && ctx.currentFilter()) ? ctx.could().rows : [];
     box.replaceChildren();
     box.hidden = !rows.length && !could.length;
     const again = () => renderFirst(state);
     if (rows.length) {
       const byId = new Map(state.drawing.systems.map((s) => [s.id, s]));
-      const world = !state.drawing.systems.some((s) => s.kind !== INTERNET);
+      const world = choice.world;
       // the short line of the world list: the counts of its own rows
       if (world && worldLine) {
         const answer = ctx.world();
         const split = ctx.notMine && answer ? ctx.notMine.split(answer.first || []) : null;
         worldLine.render(split ? { hidden: split.hidden.length, attacked: split.attackedHidden } : { hidden: 0, attacked: 0 });
       }
-      const filter = ctx.currentFilter ? ctx.currentFilter() : null;
-      const urgent = rows[0].priority === 'P1+' || rows[0].priority === 'P1';
       cveList(box, {
-        title: world
-          ? 'Worldwide this week'
-          : filter === 'hand'
-            ? 'Check by hand'
-            : filter === 'unscored'
-              ? 'Not rated yet'
-              : filter
-                ? rows[0].priority
-                : urgent
-                  ? 'Fix first'
-                  : 'Nothing urgent, the rest',
+        title: choice.title,
         id: 'map-first-title',
         // why a row stands where it stands, so a lower chance above a higher
-        // one is no riddle: in a drawing the deadline and the dependents lead
-        why: world
-          ? 'Attacked ones first, then the most likely.'
-          : 'Attacked ones first, then the shortest deadline, then what most systems depend on.',
+        // one is no riddle: in a drawing the deadline and the dependents lead,
+        // and the hand rows say what decides them (rows.js)
+        why: choice.why,
         line: world && worldLine ? worldLine.node : null,
+        asks: choice.ask,
         rows,
         key: 'first',
         again,
@@ -813,11 +806,15 @@ export function createMap(ctx) {
           if (world) return couldNode(null)(row, rank);
           const system = byId.get(row.system);
           const due = { 3: '3 days', 14: '14 days', 60: '60 days' }[row.days] || '';
-          // a repo's CVE reads "juice-shop · tar 6.2.1", as the lists do
+          // a repo's CVE reads "juice-shop · tar 6.2.1", as the lists do; a row
+          // that is not certain says "check by hand", never a deadline: the
+          // version decides it, not the day
           const where =
-            system && system.repo
-              ? listRowWhere(state, system, row) + (due ? ' · ' + due : '')
-              : (system ? system.name : '') + (due ? ' · ' + due : '');
+            row.sure === false
+              ? (system ? system.name : '') + ' · check by hand'
+              : system && system.repo
+                ? listRowWhere(state, system, row) + (due ? ' · ' + due : '')
+                : (system ? system.name : '') + (due ? ' · ' + due : '');
           const li = cveRowNode(row, {
             rank,
             key: 'first-' + row.system + '-' + row.cve,
@@ -934,9 +931,10 @@ export function createMap(ctx) {
     );
     if (help) card.append(help);
 
-    // its CVEs, in order of priority, the certain ones before the ones to check
-    // by hand: the same rows as the list beside the drawing. A pressed counter
-    // narrows this list to that counter's CVEs of this system: the
+    // its CVEs, by priority (P1+, P1, P2, P3, P4, then not rated), inside one
+    // priority the certain ones before the ones to check by hand, and inside
+    // these the order the store gives them (cardRows in rows.js). A pressed
+    // counter narrows this list to that counter's CVEs of this system: the
     // heading names the counter, pressing it again shows all, and a system
     // without any says so in words.
     const rows = state.findings.filter((r) => r.system === selected);
@@ -944,7 +942,7 @@ export function createMap(ctx) {
     const settled = !!system.version || rows.length > 0;
     const listRows = filter
       ? counterRows(state, filter).filter((r) => r.system === selected)
-      : [...rows, ...(state.unsure || []).filter((r) => r.system === selected)];
+      : cardRows(state, selected);
     const title = filter
       ? 'Its CVEs, ' + (COUNTER_LABEL[filter] || filter)
       : settled

@@ -2,7 +2,7 @@
 // network. A pasted line is a GitHub address or it is left in the rest.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readRepoLines } from '../site/repos/address.js';
+import { readRepoLines, accountOfLine } from '../site/repos/address.js';
 
 // A repo entry is {owner, name, ref, key, line}. These helpers keep the cases
 // short.
@@ -211,4 +211,55 @@ test('1 MB of hard text is read in linear time', () => {
   assert.equal(big.repos.length, 0);
   assert.equal(big.rest.split('\n').length, 80000);
   assert.ok(Date.now() - began < budget, 'many lines: ' + (Date.now() - began) + 'ms');
+});
+
+test('a github.com address that names an account is read as one', () => {
+  // the account page of php, in the shapes a person pastes
+  for (const line of [
+    'https://github.com/php',
+    'github.com/php',
+    'github.com/php/',
+    'www.github.com/php',
+    'http://github.com/php',
+    'github.com/php?tab=repositories',
+    'github.com/php#readme',
+  ]) {
+    assert.equal(accountOfLine(line), 'php', line);
+  }
+  // the orgs page names the account too, and is no repo line
+  assert.equal(accountOfLine('github.com/orgs/php'), 'php');
+  assert.equal(accountOfLine('https://github.com/orgs/php/repositories'), 'php');
+  assert.deepEqual(readRepoLines('github.com/orgs/php/repositories'), {
+    repos: [],
+    rest: 'github.com/orgs/php/repositories',
+  });
+  assert.deepEqual(readRepoLines('github.com/orgs/php'), { repos: [], rest: 'github.com/orgs/php' });
+  // an owner that fails the owner rule names no account
+  assert.equal(accountOfLine('github.com/-php'), null);
+  assert.equal(accountOfLine('github.com/' + 'a'.repeat(40)), null);
+  // the pages of GitHub itself are no accounts
+  for (const page of [
+    'about',
+    'features',
+    'pricing',
+    'login',
+    'settings',
+    'topics',
+    'trending',
+    'marketplace',
+    'explore',
+    'search',
+    'sponsors',
+    'notifications',
+  ]) {
+    assert.equal(accountOfLine('github.com/' + page), null, page);
+  }
+  // a bare word, a repo line, another host and a CVE id name no account
+  assert.equal(accountOfLine('php'), null);
+  assert.equal(accountOfLine('github.com/php/x'), null);
+  assert.equal(accountOfLine('gitlab.com/php'), null);
+  assert.equal(accountOfLine('CVE-2021-44228'), null);
+  assert.equal(accountOfLine(''), null);
+  assert.equal(accountOfLine(null), null);
+  assert.equal(accountOfLine(undefined), null);
 });

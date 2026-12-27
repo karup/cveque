@@ -187,6 +187,18 @@ export default async function ({ open, check, servers }) {
           `document.querySelector('#git-repos-pop .git-notice').textContent === 'This is no GitHub repo: not a repo' && document.getElementById('git-field').value === 'not a repo'`
         )
       );
+      // an account page: the sentence names the account and offers one of its
+      // repos, and nobody is asked
+      await type(pg, '[data-focus-key="git-field"]', 'https://github.com/php');
+      await add(pg);
+      check(
+        'an account page says the account and offers one of its repos',
+        await waitFor(
+          pg,
+          `document.querySelector('#git-repos-pop .git-notice').textContent === 'php is an account, not one repo. Add one of its repos: php/name.' && document.getElementById('git-field').value === 'https://github.com/php' && document.querySelectorAll('#git-repos-pop .git-row').length === 0`,
+          10000
+        )
+      );
       // one repo, then the same again
       await type(pg, '[data-focus-key="git-field"]', 'a/alpha');
       await add(pg);
@@ -683,6 +695,50 @@ export default async function ({ open, check, servers }) {
       await waitFor(pg, `document.querySelectorAll('#git-repos-pop .git-row').length === 1`);
       const over = await pg.ev(`document.documentElement.scrollWidth - window.innerWidth`);
       check('the phone still fits with a row', over <= 0, String(over));
+    } finally {
+      pg.close();
+    }
+  }
+
+  // --- a repo of which nothing could be checked --------------------------------
+  {
+    const pg = await openPage('/?debug#environment', { w: 1440, h: 1000 });
+    try {
+      await fresh(pg, '/?debug#environment');
+      await answerRepos(pg);
+      await openList(pg);
+      await type(pg, '[data-focus-key="git-field"]', 'p/php-src');
+      await add(pg);
+      await waitFor(pg, `document.querySelectorAll('#git-repos-pop .git-row').length === 1`);
+      check('adding the repo asks nobody', away(pg).length === 0, away(pg).join('|'));
+      await pg.ev(`document.querySelector('[data-focus-key="git-check"]').click()`);
+      check(
+        'the check of the repo ends',
+        await waitFor(
+          pg,
+          `window.__cpv.store.state.repoCheck === null && window.__cpv.store.state.systemInfo.get('t1').state === 'ok'`,
+          20000
+        )
+      );
+      // four packages, all without an exact version: no CVE could be checked
+      check(
+        'a repo whose packages all lack an exact version says nothing could be checked',
+        await waitFor(
+          pg,
+          `[...document.querySelectorAll('#git-repos-pop .git-row .git-state')].some((n) => n.textContent === 'Nothing could be checked: no package has an exact version')`,
+          10000
+        )
+      );
+      // the card of the repo says the same words with a full stop
+      await pg.ev(`document.querySelector('[data-focus-key="git-open-t1"]').click()`);
+      check(
+        'the card says the same words with a full stop',
+        await waitFor(
+          pg,
+          `!document.getElementById('map-card').hidden && document.getElementById('map-card').textContent.includes('Nothing could be checked: no package has an exact version.')`,
+          10000
+        )
+      );
     } finally {
       pg.close();
     }

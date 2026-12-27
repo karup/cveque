@@ -3,6 +3,21 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: what waits for a version is said first, 2026-12-26
+
+Found by a tester on the live page, not by our reviews: PHP without a version read "Nothing urgent", with one P4, while five
+attacked CVEs waited for a check by hand. Tried again with real data: the list now leads with these five.
+
+| Seat | Severity | Finding | Result |
+|---|---|---|---|
+| Product | High | The list beside the drawing left the attacked CVEs of a system without a version out | Fixed: "Check by hand" with these CVEs and a button that asks for the version |
+| Product | High | The card put a harmless certain CVE above the attacked ones to check by hand | Fixed: the priority comes first |
+| Product | Medium | A repo whose packages have no exact version read "No CVE found in what could be checked" | Fixed: "Nothing could be checked: no package has an exact version" |
+| Product | Medium | "This is no GitHub repo" for the address of an account | Fixed: it says that it is an account and asks for one of its repos |
+| Product | Low | "depends on your version" also stood when the version was there and could not be compared | Fixed in review |
+| Security | None | The account name reaches the page as text and passes the owner rule; no new request | Checked |
+| Code | None | The choice of the rows is one pure module, `site/env-page/rows.js` | Checked |
+
 ## Unreleased: "Next up" on the first page, 2026-12-26
 
 Maintainer review from the three seats, tried with real data in light at 1440 px and dark at 390 px: in week, month and year the
