@@ -3,6 +3,18 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: the product with the typed name comes first, 2026-12-27
+
+An independent review typed "opera" and was offered Linux. 240 common product names were tried on the page before and after.
+
+| Seat | Severity | Finding | Result |
+|---|---|---|---|
+| Product | High | "opera", "systemd", "flash", "git", "go" and "vault" offered something else first, and Enter took it | Fixed: a product with exactly this name and at least 10 CVEs stands before a weak match |
+| Product | High | The first version put another vendor's "Kernel" before the Linux kernel, and plain products before our Java and Cisco IOS | Fixed before the commit: our own product keeps its place when its name holds the typed words, or when it stands for the same product |
+| Product | None | Of the 240 names 21 now start with another product, all of them the better one | Checked by hand |
+| Security | None | No new data and no new question to anybody; names are written as text | Checked |
+| Code | Low | One order for every field, two small pure decisions | Unit tests, the real names, and a real Enter in the browser |
+
 ## Unreleased: a repo check names what it cannot read, 2026-12-27
 
 An independent review checked `phoenixframework/phoenix`: 10 CVEs from npm, and not a word about its Elixir packages.

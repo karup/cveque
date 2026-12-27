@@ -8,8 +8,8 @@
 // here belongs to #environment.
 
 import { createStore, BROKEN_KEY } from '../env/store.js';
-import { knowledgeOptions, freeOption, stackOptions, chipSource, repoAddOption } from './options.js';
-import { prettyName, joinedNamesText, idName, systemProduct } from './names.js';
+import { productAnswer, freeOption, stackOptions, chipSource, repoAddOption } from './options.js';
+import { systemProduct } from './names.js';
 import { stacksFor } from '../env/stacks.js';
 import { INTERNET, addSystem, withInternet, connect, changeKind, setProducts, rename, removeSystem, restoreSystem, putInFront } from '../env/graph.js';
 import { removeStored } from '../keys.js';
@@ -248,15 +248,17 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld, 
 
   // --- the shared pieces the views call ----------------------------------
 
-  // The search behind every "add a system" field, in four groups: "Common
-  // systems" (our own knowledge) first, then "More products" (the rest, with
-  // their number of CVEs), then "Common stacks" (the common stacks,
+  // The search behind every "add a system" field: the knowledge's answers
+  // and the products of the lookup, in the order of the field (options.js,
+  // orderOptions: a product whose own name equals the text and holds enough
+  // CVEs stands before the entries the knowledge found by a tag, an id, a
+  // role or a typing error), then "Common stacks" (the common stacks,
   // when opts.stacks is given), then "Add '…' without a product". An
   // option found by an alias or a tag says so, and a product the library
   // cannot look up says "not looked up". The last group, and the group heads,
   // are for the environment's add fields (opts.addFree); the first page's
   // product search gets the plain list, so a word that finds nothing still
-  // says so. The first group and the last chip come from the same helpers the
+  // says so. Every field builds its answers from the same helpers the
   // dock uses (env-page/options.js), so every field answers the same.
   async function searchProducts(text, opts = {}) {
     // A field somebody clicked before the data came waits for it, so the
@@ -313,44 +315,23 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld, 
     return out;
   }
 
-  // The product and knowledge hits of one text, the first two groups of the
-  // field: the knowledge's own entries, then the NVD products, each named the
-  // way the search names a product known by its id.
+  // The product and knowledge hits of one text, the groups of the field: the
+  // knowledge's own entries, then the NVD products, each named the way the
+  // search names a product known by its id, in the order of the field
+  // (options.js, productAnswer): a product whose own name equals the text
+  // and holds enough CVEs stands before the weak matches of the knowledge.
   async function productOptions(text) {
     const knowledge = store.state.knowledge;
-    const { options: out, labels } = knowledgeOptions(knowledge, text);
-    const seen = new Set(out.map((option) => option.value));
+    let hits = [];
     if (String(text).length >= 2) {
       try {
         const answer = await api.getProducts(text);
-        let firstNvd = true;
-        for (const p of (answer && answer.products) || []) {
-          // the knowledge already names this product: its own entry is better
-          if (seen.has(p.id) || labels.has(String(p.product).toLowerCase())) continue;
-          seen.add(p.id);
-          const n = typeof p.cves === 'number' ? fmtInt(p.cves) : null;
-          out.push({
-            value: p.id,
-            // the name as people write it, the vendor in brackets when the
-            // product does not carry it, and the number of CVEs at the right:
-            // "Tomcat Native (Apache)  8 CVEs"
-            label: idName(p.vendor, p.product),
-            detail: n ? n + (n === '1' ? ' CVE' : ' CVEs') : null,
-            // the other names of a joined group, as a quiet note under the
-            // name; empty when the hit stands for one name only
-            also: joinedNamesText(p),
-            groupLabel: firstNvd ? 'More products' : '',
-            // the system on the drawing gets the readable name too, and keeps
-            // the id of the hit as its product, never the other names
-            data: { kind: 'box', name: prettyName(p.product), products: [p.id] },
-          });
-          firstNvd = false;
-        }
+        hits = (answer && answer.products) || [];
       } catch {
         // the NVD search may fail; the knowledge results stand on their own
       }
     }
-    return { options: out, labels };
+    return productAnswer(knowledge, hits, text);
   }
 
   // The version a field's option brings: the text as the version

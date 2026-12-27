@@ -131,6 +131,56 @@ function exactName(entry, q) {
   return names.includes(q);
 }
 
+// The number of CVEs a product of the lookup must hold to stand before the
+// entries the knowledge found by a tag, an id, a role or a typing error: a
+// product with a few CVEs ("VMware (Emc)" with 2, "LDAP" with 2) is no
+// better than the entry of the knowledge, and the box already says how many
+// CVEs a product holds at the right.
+export const STRONG_PRODUCT_MIN_CVES = 10;
+
+// The product part of an id ("adobe:flash_player" reads "flash player"), the
+// whole id when it carries no colon, with `_` read as a space.
+function ownName(id) {
+  const text = String(id ?? '');
+  const colon = text.indexOf(':');
+  const part = colon === -1 ? text : text.slice(colon + 1);
+  return normalize(part.replace(/_/g, ' '));
+}
+
+/**
+ * Is one entry of the knowledge a strong match of the text? Its name, or a
+ * name in its brackets, equals the text; or the entry is a product we look up
+ * and the text stands in its name as whole words ("kernel" in "Linux kernel",
+ * "windows server" in "Windows Server 2012"). A role ("Secrets vault"), a
+ * longer word ("GitLab" for "git"), an alias, a tag and a typing error are
+ * not. Pure.
+ */
+export function strongEntry(entry, text) {
+  const q = normalize(text);
+  if (!q) return false;
+  const name = String((entry && entry.name) || '');
+  const names = [name, ...(name.match(/\(([^)]+)\)/g) || []).map((g) => g.replace(/[()]/g, ''))].map(normalize);
+  if (names.includes(q)) return true;
+  return !!(entry && entry.cpe && entry.cpe.length) && ` ${normalize(name)} `.includes(` ${q} `);
+}
+
+/**
+ * Is one hit of the product search a strong match of the text: does its own
+ * name (the product part of its id, or of one id in `also`, with `_` read as
+ * a space) equal the whole text, and does it hold at least
+ * STRONG_PRODUCT_MIN_CVES CVEs? A joined group answers through the id in
+ * `also` whose product part is the text ("flash" finds adobe:flash_player
+ * through adobe:flash). Pure.
+ */
+export function strongProduct(hit, text) {
+  const q = normalize(text);
+  if (!q) return false;
+  const cves = hit && typeof hit.cves === 'number' ? hit.cves : 0;
+  if (cves < STRONG_PRODUCT_MIN_CVES) return false;
+  const names = [hit && hit.id, ...((hit && hit.also) || [])].map(ownName);
+  return names.includes(q);
+}
+
 /**
  * search(entries, text) gives the entries in the order the library gives them.
  * entries carry {id, name, aliases, tags, order, product, entity}.

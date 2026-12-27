@@ -184,6 +184,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - The license: AGPL 3.0 or later, before it was BSD 3-Clause (copies published until then stay under it). The footer links
   to the source code. `NOTICE` says no to AI training, and every
   copy must keep that notice.
+- Every "Add a system" field offers a product with exactly the typed name, and at least 10 CVEs, before a weak
+  match: "opera" leads with Opera Browser and no longer with Linux, "git" with Git, "flash" with Flash Player.
 - Task 86: the two limits of Your list are set in the number fields only. The two
   knobs in the chart stay as plain labels of the value: no slider, no drag, no grab
   cursor; the hover text and the click on a point stay.

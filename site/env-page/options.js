@@ -3,7 +3,9 @@
 // chips and rows from the same helpers, so a word gives the same answers in
 // every field and no field holds a second table of its own. No DOM, no fetch.
 
-import { whyOf } from '../env/search.js';
+import { whyOf, strongEntry, strongProduct } from '../env/search.js';
+import { fmtInt } from '../logic.js';
+import { prettyName, idName, joinedNamesText } from './names.js';
 import { readRepoLines } from '../repos/address.js';
 import { refText } from '../repos/results.js';
 
@@ -47,6 +49,91 @@ export function knowledgeOptions(knowledge, text) {
     }
   }
   return { options: out, labels };
+}
+
+/**
+ * The answers of one text of an add field, pure: the knowledge's
+ * own options (knowledgeOptions, in the order knowledge.find gives them),
+ * then the products of the lookup (the hits of the product search, in the
+ * order the search gives them), in the order of the field (orderOptions).
+ * Every option carries `strong`, the decision of strongEntry or strongProduct.
+ * When an entry of ours stands for the strong product itself ("jdk" is Java,
+ * "ios" is Cisco IOS), the entry is the strong one: it brings the good name,
+ * the role and every product id. Pure: no DOM, no fetch.
+ */
+export function productAnswer(knowledge, hits, text) {
+  const { options: ours, labels } = knowledgeOptions(knowledge, text);
+  const seen = new Set(ours.map((option) => option.value));
+  const products = [];
+  for (const p of hits || []) {
+    // the knowledge already names this product: its own entry is better
+    if (seen.has(p.id) || labels.has(String(p.product).toLowerCase())) continue;
+    seen.add(p.id);
+    const n = typeof p.cves === 'number' ? fmtInt(p.cves) : null;
+    products.push({
+      value: p.id,
+      // the name as people write it, the vendor in brackets when the
+      // product does not carry it, and the number of CVEs at the right:
+      // "Tomcat Native (Apache)  8 CVEs"
+      label: idName(p.vendor, p.product),
+      detail: n ? n + (n === '1' ? ' CVE' : ' CVEs') : null,
+      // the other names of a joined group, as a quiet note under the
+      // name; empty when the hit stands for one name only
+      also: joinedNamesText(p),
+      groupLabel: '',
+      strong: strongProduct(p, text),
+      // the system on the drawing gets the readable name too, and keeps
+      // the id of the hit as its product, never the other names
+      data: { kind: 'box', name: prettyName(p.product), products: [p.id] },
+    });
+  }
+  for (const option of ours) {
+    const entry = (knowledge && knowledge.get(option.value)) || {};
+    const same = products.filter((p) => p.strong && (entry.cpe || []).includes(p.value));
+    option.strong = strongEntry({ name: option.label, cpe: entry.cpe }, text) || same.length > 0;
+    for (const p of same) p.strong = false;
+  }
+  return { options: orderOptions(ours, products), labels };
+}
+
+/**
+ * The order of the two groups of an add field, with the group heads of the
+ * box: the knowledge's options and the products of the lookup, each in the
+ * order it came. A strong product stands before our weak entries and after
+ * our strong ones (productAnswer decides); with no strong product the list is
+ * the plain one: the knowledge first, then the products. The heads follow
+ * the combobox, which draws a head on the first option of a group and lets it
+ * cover the options after it until the next head: no head stands twice, and
+ * no entry of ours stands under "More products". Pure.
+ */
+export function orderOptions(ours, products) {
+  const strip = (option) => ({ ...option, groupLabel: '' });
+  const ourList = ours.map(strip);
+  const productList = products.map(strip);
+  const strong = productList.filter((option) => option.strong);
+  const rest = productList.filter((option) => !option.strong);
+  // no strong product: the list is exactly the one of today
+  if (!strong.length) {
+    if (ourList.length) ourList[0].groupLabel = 'Common systems';
+    if (productList.length) productList[0].groupLabel = 'More products';
+    return [...ourList, ...productList];
+  }
+  const named = [];
+  const weak = [];
+  for (const option of ourList) {
+    (option.strong ? named : weak).push(option);
+  }
+  if (weak.length) {
+    // our weak matches carry "Common systems" and the other products "More
+    // products"; the exact names stand above the heads, without one, so no
+    // entry of ours stands under "More products" and no head stands twice
+    weak[0].groupLabel = 'Common systems';
+    if (rest.length) rest[0].groupLabel = 'More products';
+    return [...named, ...strong, ...weak, ...rest];
+  }
+  if (named.length) named[0].groupLabel = 'Common systems';
+  if (strong.length) strong[0].groupLabel = 'More products';
+  return [...named, ...strong, ...rest];
 }
 
 /**
