@@ -517,7 +517,9 @@ function readFile(file) {
     file
       .text()
       .then((text) => {
-        if (isViewFile(text)) askOpenView(text);
+        // the file's name travels with the view, so the line under the
+        // headline can name it, as for a report
+        if (isViewFile(text)) askOpenView(text, file.name);
         else scanReportFile(file);
       })
       .catch(() => scanReportFile(file));
@@ -1069,8 +1071,12 @@ async function addCheckedToEnv() {
 }
 
 // End a running ranking: its late answer must not replace what stands now.
+// A rescore waiting in the timer belongs to the old text too and goes, and so
+// does the line "Ranking ...", which nobody would take away any more.
 function dropScoring() {
   gate.begin();
+  if (state.rescoring) hideBanner();
+  window.clearTimeout(rescoreTimer);
   if (scoreController) scoreController.abort();
   state.rescoring = false;
   markDimmed();
@@ -2338,11 +2344,12 @@ function saveEnvironment() {
 
 // Open a view file: replace what is there (asked in the page, and undoable for
 // the drawing, the CVE list and the limits), then judge it with the data of
-// the day.
-let pendingView = null; // the view file waiting for the answer
-let viewUndo = null; // { drawing, cves, view, limits } to restore on undo
+// the day. The file's name travels with it, so the line under the headline
+// can name it, as for a report.
+let pendingView = null; // the view file waiting for the answer: { view, name }
+let viewUndo = null; // { drawing, cves, view, limits, ... } to restore on undo
 
-function askOpenView(text) {
+function askOpenView(text, name) {
   let v;
   try {
     v = readViewFile(text);
@@ -2358,11 +2365,12 @@ function askOpenView(text) {
   const limits = viewLimitsOf(v.options, state.ownThresholds);
   const changesLimits = limitsDiffer(limits, state.ownThresholds);
   if (!hasEnv && !hasList && !changesLimits) {
-    applyOpenView(v);
+    applyOpenView(v, name);
     return true;
   }
-  // the question in the page, not a browser dialog
-  pendingView = v;
+  // the question in the page, not a browser dialog; the name stands with the
+  // file through the question, so Replace still knows it
+  pendingView = { view: v, name: name || null };
   showViewAsk();
   return true;
 }
@@ -2375,7 +2383,7 @@ function showViewAsk() {
   bar.setAttribute('aria-labelledby', 'view-ask-q');
   // the question names the limits of the file when they differ from the
   // person's own
-  const limits = pendingView ? viewLimitsOf(pendingView.options, state.ownThresholds) : null;
+  const limits = pendingView ? viewLimitsOf(pendingView.view.options, state.ownThresholds) : null;
   const named = limits && limitsDiffer(limits, state.ownThresholds) ? limits : null;
   const q = el('p', 'view-ask-q', askQuestion(named));
   q.id = 'view-ask-q';
@@ -2396,31 +2404,40 @@ function hideViewAsk() {
 }
 
 function answerViewAsk(mode) {
-  const v = pendingView;
+  const pending = pendingView;
   pendingView = null;
   hideViewAsk();
-  if (!v) return;
+  if (!pending) return;
   if (!mode) {
     announce('The view was not opened.');
     return;
   }
-  applyOpenView(v);
+  applyOpenView(pending.view, pending.name);
 }
 
-function applyOpenView(v) {
-  // remember what is there, so undo brings it back: the drawing, the list
-  // and the limits
+function applyOpenView(v, name) {
+  // remember what is there, so undo brings it back: the drawing, the list,
+  // the limits and the result that stood
   const st = envPage && envPage.store ? envPage.store.state : null;
+  const hasEnv = !!(st && st.drawing && st.drawing.systems.some((s) => s.kind !== 'internet'));
+  const hasList = !!(state.rows && state.rows.length) || !!($('cve-text') && $('cve-text').value.trim());
+  const limits = viewLimitsOf(v.options, state.ownThresholds);
+  const changesLimits = limitsDiffer(limits, state.thresholds);
   viewUndo = {
     drawing: st ? JSON.parse(JSON.stringify(st.drawing)) : null,
     cves: $('cve-text') ? $('cve-text').value : '',
     view: document.body.dataset.view,
     limits: { ...state.thresholds },
+    sourceLabel: state.sourceLabel,
+    fileNote: state.fileNote,
+    // the result that stood: a ranked list is ranked again on undo; a repo
+    // check is not asked again, and its result goes with the start screen
+    ranked: !state.repoCheck && ((state.rows && state.rows.length > 0) || !!state.summary),
   };
   // The limits of the view hold for this view only: the numbers the file
   // brings, the person's own for the rest, and never written to localStorage
   // The line stands while they differ from the person's own.
-  Object.assign(state.thresholds, viewLimitsOf(v.options, state.ownThresholds));
+  Object.assign(state.thresholds, limits);
   updateViewLimitsLine();
   syncThresholdControls();
   if (v.environment) {
@@ -2437,14 +2454,50 @@ function applyOpenView(v) {
       envPage.ctx.setDrawing(() => restored, 'View opened');
     }
   }
-  // the box gets the repo lines of the file and then its CVE ids, and nothing
-  // is asked: the person presses the button when they want the check
-  if (($('cve-text') && (v.repos || v.cves))) {
+  const hasIds = !!(v.cves && v.cves.length);
+  const hasRepos = !!(v.repos && v.repos.length);
+  // A ranking that still runs belongs to the old text: it must not come in
+  // late over the new one (the gate and the drop). A view without a list
+  // leaves the list alone, and its ranking too.
+  if (hasRepos || hasIds) dropScoring();
+  if (hasRepos) {
+    // the box gets the repo lines (and the ids) of the file and then nothing
+    // is asked: the person presses the button when they want the check. The
+    // old result goes away, the way a file without ids clears it
+    // (noIdsAnswer), so no old headline, row, chart, number or repo panel
+    // stays anywhere.
     const lines = [];
-    if (v.repos) lines.push(...v.repos);
+    lines.push(...v.repos);
     if (v.cves) lines.push(...v.cves);
     $('cve-text').value = lines.join('\n');
+    const nRepos = v.repos.length;
+    const nIds = v.cves ? v.cves.length : 0;
+    noIdsAnswer(
+      'The view holds ' +
+        fmtInt(nRepos) +
+        (nRepos === 1 ? ' repo' : ' repos') +
+        (nIds ? ' and ' + fmtInt(nIds) + (nIds === 1 ? ' CVE' : ' CVEs') : '') +
+        '.'
+    );
+  } else if (hasIds) {
+    // The ids are ranked at once, exactly as a report from "Open file" is
+    // (rankCurrent, which asks nobody outside), with the limits of the view;
+    // the line under the headline names the file, as for a report.
+    $('cve-text').value = v.cves.join('\n');
+    state.sourceLabel = name || null;
+    state.fileNote = '';
     clearRepoCheck();
+    if (extractCves($('cve-text').value).length === 0) {
+      // ids the file holds that are no CVE ids at all: the old result goes
+      // away, as a file without ids clears it
+      noIdsAnswer('No CVE IDs found in the view file.');
+    } else {
+      rankCurrent();
+    }
+  } else if (changesLimits && (state.rows.length > 0 || state.rescoring)) {
+    // The view has no list at all: the list on the page stays as it is, but
+    // its rows must fit the limits, so they are ranked again with them.
+    scheduleRescore();
   }
   if (v.view) window.location.hash = '#' + v.view;
   announce(
@@ -2452,7 +2505,8 @@ function applyOpenView(v) {
       (v.counts && v.dataDate ? 'It was saved with data of ' + v.dataDate + '. ' : '') +
       'Undo brings what you had back.'
   );
-  showViewUndo();
+  // a page that held nothing says the view is open, not that it replaced
+  showViewUndo(hasEnv || hasList || changesLimits ? 'The view replaced what you had.' : 'The view is open.');
   return true;
 }
 
@@ -2476,22 +2530,47 @@ function hideViewUndo() {
 function undoView() {
   if (!viewUndo) return;
   const st = envPage && envPage.store ? envPage.store.state : null;
-  if (viewUndo.drawing && st && envPage) {
-    const drawing = viewUndo.drawing;
+  const undo = viewUndo;
+  viewUndo = null;
+  hideViewUndo();
+  // A ranking that still runs (the view's) belongs to the new text: it must
+  // not come in late over the old one (the gate and the drop).
+  dropScoring();
+  if (undo.drawing && st && envPage) {
+    const drawing = undo.drawing;
     envPage.ctx.setDrawing(() => drawing, 'the view was undone');
   }
-  if ($('cve-text')) $('cve-text').value = viewUndo.cves;
+  if ($('cve-text')) $('cve-text').value = undo.cves;
+  // An old repo check is not asked again, as today; its panel goes with it.
   clearRepoCheck();
   // undo brings the limits back too, so the view's own limits never outlive
   // the undo
-  if (viewUndo.limits) {
-    Object.assign(state.thresholds, viewUndo.limits);
+  if (undo.limits) {
+    Object.assign(state.thresholds, undo.limits);
     syncThresholdControls();
     updateViewLimitsLine();
   }
-  if (viewUndo.view) window.location.hash = '#' + viewUndo.view;
-  viewUndo = null;
-  hideViewUndo();
+  if (undo.view) window.location.hash = '#' + undo.view;
+  if (undo.ranked) {
+    // The old ranked list is ranked again, its name in the line included.
+    state.sourceLabel = undo.sourceLabel;
+    state.fileNote = undo.fileNote;
+    rankCurrent();
+  } else {
+    // No result that could come back stood there: the start screen is there
+    // again, and the result of the view never stays on the screen.
+    state.sourceLabel = null;
+    state.fileNote = undo.fileNote || '';
+    state.malformed = findMalformed($('cve-text') ? $('cve-text').value : '');
+    state.rows = [];
+    state.invalid = [];
+    state.summary = null;
+    state.page = 0;
+    renderAll();
+    renderNote();
+    $('results-screen').hidden = true;
+    $('start-screen').hidden = false;
+  }
   announce('What you had is back.');
 }
 
@@ -2936,6 +3015,9 @@ function showRepoCves(text, kept) {
           cves: old,
           view: document.body.dataset.view,
           limits: { ...state.thresholds },
+          sourceLabel: state.sourceLabel,
+          fileNote: state.fileNote,
+          ranked: !state.repoCheck && ((state.rows && state.rows.length > 0) || !!state.summary),
         }
       : null;
     box.value = text;

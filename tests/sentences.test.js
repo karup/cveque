@@ -1,6 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { checkLine, handLine, numbersHeadline, effectParts, effectTail } from '../site/env-page/sentences.js';
+import {
+  checkLine,
+  handLine,
+  numbersHeadline,
+  effectParts,
+  effectTail,
+  uncheckedGroupsOf,
+  unnamedSentence,
+  unknownSentence,
+  failedSentence,
+} from '../site/env-page/sentences.js';
 
 // The first line of the effect line and its tail,
 // as pure sentences the page reads them from. The headline from the
@@ -198,4 +208,102 @@ test('the tail of the line says what the action did', () => {
     effectTail('php-src added', ['1 CVE is new'], { addClause: 1, repository: true }),
     ' php-src added. Give its tag to see if its 1 CVE applies.'
   );
+});
+
+// Task 107: the systems nobody could check, in the three groups of
+// sentences.js, and the sentences that stand where "Nothing to fix yet."
+// would stand.
+
+const sys = (id, kind, products = null) => ({ id, kind, products });
+
+test('the groups count the systems nobody could check, with the one rule of the page', () => {
+  // the knowledge gives "cloud" no NVD name: a system of that kind is never
+  // looked up and never counts as unnamed (notLookedUp, the rule of the "?" )
+  const knowledge = {
+    get: (kind) => (kind === 'cloud' ? { product: true, cpe: null } : null),
+  };
+  const drawing = {
+    systems: [
+      sys('i', 'internet'),
+      sys('a', 'box'), // no product, meant to have one: unnamed
+      sys('b', 'box'), // no product, meant to have one: unnamed
+      sys('c', 'cloud'), // no product, and never looked up: not counted
+      sys('d', 'box'), // NVD does not know its product: unknown
+      sys('e', 'box'), // the lookup failed: failed
+      sys('f', 'box'), // the lookup ran out of room: failed
+      sys('g', 'box'), // the lookup answered: nothing
+      sys('h', 'box'), // the lookup still runs: nothing
+    ],
+  };
+  const info = new Map([
+    ['i', { state: 'no_product' }],
+    ['a', { state: 'no_product' }],
+    ['b', { state: 'no_product' }],
+    ['c', { state: 'no_product' }],
+    ['d', { state: 'unknown_product' }],
+    ['e', { state: 'failed' }],
+    ['f', { state: 'too_many' }],
+    ['g', { state: 'ok' }],
+    ['h', { state: 'waiting' }],
+  ]);
+  assert.deepEqual(uncheckedGroupsOf(drawing, info, knowledge), { unnamed: 2, unknown: 1, failed: 2 });
+  // the internet is left out even with an info entry
+  const onlyNet = { systems: [sys('i', 'internet')] };
+  assert.deepEqual(uncheckedGroupsOf(onlyNet, new Map([['i', { state: 'no_product' }]]), knowledge), {
+    unnamed: 0,
+    unknown: 0,
+    failed: 0,
+  });
+  // a system without an info entry, no knowledge, no drawing: nothing counts
+  assert.deepEqual(uncheckedGroupsOf(drawing, new Map(), knowledge), { unnamed: 0, unknown: 0, failed: 0 });
+  assert.deepEqual(uncheckedGroupsOf(null, null, null), { unnamed: 0, unknown: 0, failed: 0 });
+  assert.deepEqual(uncheckedGroupsOf({ systems: 'no' }, null, null), { unnamed: 0, unknown: 0, failed: 0 });
+});
+
+test('the unchecked systems say one and two right', () => {
+  // unnamed: the product is to be named
+  assert.equal(unnamedSentence(0), '');
+  assert.equal(unnamedSentence(1), '1 system is not checked: name its product.');
+  assert.equal(unnamedSentence(2), '2 systems are not checked: name their products.');
+  assert.equal(unnamedSentence(3), '3 systems are not checked: name their products.');
+  // unknown: NVD does not know the product
+  assert.equal(unknownSentence(0), '');
+  assert.equal(unknownSentence(1), '1 system is not checked: NVD does not know its product.');
+  assert.equal(unknownSentence(2), '2 systems are not checked: NVD does not know their products.');
+  // failed: as today
+  assert.equal(failedSentence(0), '');
+  assert.equal(failedSentence(1), '1 system could not be checked.');
+  assert.equal(failedSentence(2), '2 systems could not be checked.');
+});
+
+test('the headline says the first group nobody could check, in the order unnamed, unknown, failed', () => {
+  const groups = (unnamed = 0, unknown = 0, failed = 0) => ({ unnamed, unknown, failed });
+  assert.equal(numbersHeadline({}, groups(1, 0, 0)), '1 system is not checked: name its product.');
+  assert.equal(numbersHeadline({}, groups(2, 0, 0)), '2 systems are not checked: name their products.');
+  assert.equal(numbersHeadline({}, groups(0, 1, 0)), '1 system is not checked: NVD does not know its product.');
+  assert.equal(numbersHeadline({}, groups(0, 2, 0)), '2 systems are not checked: NVD does not know their products.');
+  assert.equal(numbersHeadline({}, groups(0, 0, 1)), '1 system could not be checked.');
+  assert.equal(numbersHeadline({}, groups(0, 0, 2)), '2 systems could not be checked.');
+  // the order: unnamed first, then unknown, then failed
+  assert.equal(numbersHeadline({}, groups(1, 1, 1)), '1 system is not checked: name its product.');
+  assert.equal(numbersHeadline({}, groups(0, 1, 1)), '1 system is not checked: NVD does not know its product.');
+  // "Checking your systems…" still wins while a lookup runs
+  assert.equal(numbersHeadline({ systems: { waiting: 1 } }, groups(1, 1, 1)), 'Checking your systems…');
+  assert.equal(numbersHeadline({ systems: { checking: 1 } }, groups(2, 0, 0)), 'Checking your systems…');
+  // an unchecked repo keeps its own sentence
+  assert.equal(numbersHeadline({ systems: { unchecked: 1 } }, groups(1, 0, 0)), '1 repo is not checked yet.');
+  assert.equal(numbersHeadline({ systems: { unchecked: 2 } }, groups(0, 1, 0)), '2 repos are not checked yet.');
+  // the numbers still lead, as they always did
+  assert.equal(numbersHeadline({ p1plus: 3 }, groups(1, 1, 1)), 'Fix 3 first');
+  assert.equal(
+    numbersHeadline({ hand: { p1plus: 2, p1: 0, rest: 0 } }, groups(1, 1, 1)),
+    'Check 2 attacked CVEs by hand'
+  );
+  assert.equal(
+    numbersHeadline({ not_affected: 12, systems: { ok: 1 } }, groups(0, 0, 0)),
+    'Not affected by the CVEs we know.'
+  );
+  // without the groups, the headline is as it was
+  assert.equal(numbersHeadline({}), 'Nothing to fix yet.');
+  assert.equal(numbersHeadline({ not_affected: 12, systems: { ok: 1, failed: 1 } }), 'Nothing to fix yet.');
 });

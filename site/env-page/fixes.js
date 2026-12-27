@@ -14,6 +14,7 @@
 
 import { el, glyph, iconNode, plural, ownSentence, exploitTag, leadsTag, fmtInt, signFor, moreButton, lessButton, backToHead } from './dom.js';
 import { priorityText } from '../logic.js';
+import { uncheckedGroupsOf, unnamedSentence, unknownSentence, failedSentence } from './sentences.js';
 import { inOrder, reachOf } from '../env/brain.js';
 import { updateText, repairsText } from '../version-text.js';
 import { specialReason } from '../words.js';
@@ -386,11 +387,28 @@ export function createFixes(ctx) {
       return p;
     }
     const waiting = st.summary && st.summary.systems ? st.summary.systems.waiting : 0;
-    if (waiting) p.textContent = 'Waiting for the first answer…';
-    else if (st.summary && st.summary.not_affected) {
-      p.textContent = 'Nothing affects the versions you run.';
+    if (waiting) {
+      p.textContent = 'Waiting for the first answer…';
+      return p;
+    }
+    // The systems nobody could check say their sentences instead of a promise
+    // that will not come: the promise stood only while a lookup could still
+    // answer, and a system without a product, with a product NVD does not
+    // know, or with a failed lookup is never waited on.
+    const groups = uncheckedGroupsOf(st.drawing, st.systemInfo, st.knowledge);
+    const said = [
+      unnamedSentence(groups.unnamed),
+      unknownSentence(groups.unknown),
+      failedSentence(groups.failed),
+    ]
+      .filter(Boolean)
+      .join(' ');
+    if (st.summary && st.summary.not_affected) {
+      p.textContent = said
+        ? 'Nothing affects the versions that were checked. ' + said
+        : 'Nothing affects the versions you run.';
     } else {
-      p.textContent = 'Your CVEs will appear here once the lookup answers.';
+      p.textContent = said || 'No CVEs to show.';
     }
     return p;
   }

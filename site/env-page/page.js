@@ -16,7 +16,19 @@ import { removeStored } from '../keys.js';
 import { OFFLINE_LINE } from '../words.js';
 import { versionWord, loneDigitTail } from '../logic.js';
 import { normalizeVersion, versionFormFit } from '../local/versions.js';
-import { checkLine, handLine, uncheckedLine, couldLine, whichHeadline, numbersHeadline, effectParts, effectTail } from './sentences.js';
+import {
+  checkLine,
+  handLine,
+  couldLine,
+  whichHeadline,
+  numbersHeadline,
+  effectParts,
+  effectTail,
+  uncheckedGroupsOf,
+  unnamedSentence,
+  unknownSentence,
+  failedSentence,
+} from './sentences.js';
 import { addedForText } from '../latest/model.js';
 import { captureFocus, restoreFocus, makeAnnouncer, el, glyph, fmtInt, fmtDate, plural, toast } from './dom.js';
 import { hiddenSentence } from '../env/not-mine.js';
@@ -812,7 +824,10 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld, 
   // the directive in red when there is one, the rest quiet. The "Fix ..." and
   // the "Check ..." answers both carry the red, so the urgent word never
   // hides in the quiet one.
+  // The sentence the headline holds, so the line below never says it again.
+  let headlineNow = '';
   function setHeadline(text) {
+    headlineNow = text;
     const title = $('env-title');
     title.replaceChildren();
     if (text.startsWith('Fix ') || text.startsWith('Check ')) {
@@ -846,8 +861,11 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld, 
     // the numbers of a checked repo lead the version question: its CVEs are
     // already judged, so the headline tells them, not the missing version
     const sum = st.summary || {};
+    // the systems nobody could check, in the three groups of sentences.js:
+    // they speak where "Nothing to fix yet." would stand
+    const groups = uncheckedGroupsOf(st.drawing, st.systemInfo, st.knowledge);
     if ((sum.p1plus || 0) + (sum.p1 || 0) > 0) {
-      setHeadline(numbersHeadline(st.summary));
+      setHeadline(numbersHeadline(st.summary, groups));
       return;
     }
     if (!anyVersion && lookedUp(st).length) {
@@ -859,7 +877,7 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld, 
     // the numbers tell the headline (sentences.js, pure for the tests): the
     // certain P1+ or P1 first, then the P1+ or P1 to check by hand, then the
     // quiet rest, and the reassurance only when nothing is unchecked
-    setHeadline(numbersHeadline(st.summary));
+    setHeadline(numbersHeadline(st.summary, groups));
   }
 
   // The systems a version helps: one without a product in the data (a cloud
@@ -890,10 +908,30 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld, 
         ? couldLine(maybe, could.attacked, true)
         : checkLine(sum, missingVersion)
       : 'Drag a system in, or type its name.';
+    // When no system at all was checked, the zero would read as good news
+    // beside the systems nobody could check: it is left out.
+    const checked = (sum.systems && sum.systems.ok) || 0;
+    if (!checked && sentence === '0 CVEs in your systems.') sentence = '';
     if (sum.days3) sentence += ' ' + fmtInt(sum.days3) + (sum.days3 === 1 ? ' is' : ' are') + ' due within 3 days by CISA’s rule.';
     // the attacked ones that need a check by hand are never silent
     sentence += handLine(sum);
-    if (real) sentence += uncheckedLine(sum);
+    // The systems nobody could check: the sentences of all the groups that
+    // are not empty stand in the line, also beside real findings. A sentence
+    // that is the headline already is not said again, and the could line
+    // ("... name the product of the boxes marked "?".", and its alone form
+    // that asks to name the product) says the same as "unnamed", so while it
+    // stands "unnamed" is not added.
+    const groups = uncheckedGroupsOf(st.drawing, st.systemInfo, st.knowledge);
+    const couldSaid = real && maybe > 0;
+    const said = [
+      groups.unnamed && !couldSaid ? unnamedSentence(groups.unnamed) : '',
+      unknownSentence(groups.unknown),
+      failedSentence(groups.failed),
+    ];
+    for (const part of said) {
+      if (!part || part === headlineNow) continue;
+      sentence += sentence ? ' ' + part : part;
+    }
     if (real && maybe && lookedUp(st).length) sentence += couldLine(maybe, could.attacked, false);
     const eff = st.lastEffect;
     const showEffect = !!eff && !!lastChange;

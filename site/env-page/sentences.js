@@ -5,6 +5,61 @@
 // them where they stand.
 
 import { fmtInt, plural } from './dom.js';
+import { notLookedUp } from './details.js';
+import { INTERNET } from '../env/graph.js';
+
+/**
+ * The three groups of the systems on the drawing that nobody could check,
+ * the internet left out. Pure, and counted with the one rule of the page:
+ * - unnamed: the state no_product, but only the systems that are meant to
+ *   have a product: a product the knowledge gives no NVD name for (a cloud
+ *   service and the like, by notLookedUp, the same rule the "?" of the tile
+ *   and the card follow) is never asked, so it never counts;
+ * - unknown: the state unknown_product, a product NVD does not know;
+ * - failed: the states failed and too_many, a lookup that gave no answer.
+ * The number of the unnamed group is the number of tiles with a "?" of that
+ * kind, because both read the one rule.
+ */
+export function uncheckedGroupsOf(drawing, systemInfo, knowledge) {
+  const out = { unnamed: 0, unknown: 0, failed: 0 };
+  if (!drawing || !Array.isArray(drawing.systems)) return out;
+  for (const system of drawing.systems) {
+    if (system.kind === INTERNET) continue;
+    const info = systemInfo && systemInfo.get(system.id);
+    if (!info) continue;
+    if (info.state === 'no_product') {
+      if (!notLookedUp(knowledge, system)) out.unnamed += 1;
+    } else if (info.state === 'unknown_product') {
+      out.unknown += 1;
+    } else if (info.state === 'failed' || info.state === 'too_many') {
+      out.failed += 1;
+    }
+  }
+  return out;
+}
+
+/**
+ * A system nobody could check says what to do about it, in the singular and
+ * the plural exactly so. Empty when there is none.
+ */
+export function unnamedSentence(n) {
+  if (!n) return '';
+  return n === 1
+    ? '1 system is not checked: name its product.'
+    : fmtInt(n) + ' systems are not checked: name their products.';
+}
+
+export function unknownSentence(n) {
+  if (!n) return '';
+  return n === 1
+    ? '1 system is not checked: NVD does not know its product.'
+    : fmtInt(n) + ' systems are not checked: NVD does not know their products.';
+}
+
+export function failedSentence(n) {
+  if (!n) return '';
+  return fmtInt(n) + (n === 1 ? ' system' : ' systems') + ' could not be checked.';
+}
 
 /**
  * The headline from the numbers, as a person would say it, in this
@@ -13,9 +68,11 @@ import { fmtInt, plural } from './dom.js';
  * ("Check 5 urgent CVEs by hand"); else the quiet "Nothing urgent." with the
  * rest, the ones to check by hand named in it; and the reassurance "Not
  * affected by the CVEs we know." only when there is nothing to check by hand
- * and no system is waiting, failed or unknown.
+ * and no system is waiting, failed or unknown. Where "Nothing to fix yet."
+ * would stand, the groups of uncheckedGroupsOf speak instead, in their order
+ * (unnamed, unknown, failed): a system nobody could check is never silent.
  */
-export function numbersHeadline(sum) {
+export function numbersHeadline(sum, groups) {
   const s = sum || {};
   const p1plus = s.p1plus || 0;
   const p1 = s.p1 || 0;
@@ -72,6 +129,13 @@ export function numbersHeadline(sum) {
   const repos = systems.unchecked || 0;
   if (repos) {
     return fmtInt(repos) + (repos === 1 ? ' repo is not checked yet.' : ' repos are not checked yet.');
+  }
+  // where "Nothing to fix yet." would stand, the systems nobody could check
+  // speak instead, in the order unnamed, unknown, failed
+  if (groups) {
+    if (groups.unnamed) return unnamedSentence(groups.unnamed);
+    if (groups.unknown) return unknownSentence(groups.unknown);
+    if (groups.failed) return failedSentence(groups.failed);
   }
   return 'Nothing to fix yet.';
 }
@@ -171,13 +235,14 @@ export function couldLine(n, attacked, alone) {
 
 /**
  * The systems the lookup could not check, never silent: without this line
- * "0 CVEs in your systems" would read as good news.
+ * "0 CVEs in your systems" would read as good news. The sentence is the one
+ * of failedSentence, with the leading space of the line it stands in.
  */
 export function uncheckedLine(summary) {
   const systems = (summary && summary.systems) || {};
   const n = (systems.failed || 0) + (systems.too_many || 0);
   if (!n) return '';
-  return ' ' + fmtInt(n) + (n === 1 ? ' system' : ' systems') + ' could not be checked.';
+  return ' ' + failedSentence(n);
 }
 
 /**

@@ -425,6 +425,8 @@ The nine corrections of 22 December, after the checkpoint commit:
 
 ### Fixed
 
+- A saved view is ranked as soon as it is opened. Before, the CVEs only went into the box, and an older result stayed on the screen under them. A view with repos clears the old result and still asks nobody; Undo brings the old result back too.
+- Systems that could not be checked are named: "2 systems are not checked: name their products." stands where "Nothing to fix yet." and "0 CVEs in your systems." stood.
 - "2 CVEs move from P1 to P2" is said only when both make that move; when the moves differ it reads "2 CVEs move down a priority".
 - A system pressed in the bar at the bottom of the drawing stands on the internet, as every other add; it counted as not reachable and lost one level of priority.
 - Task 72, the second review of "I don't have PHP": the line counts the hidden CVEs and the attacked among them, not

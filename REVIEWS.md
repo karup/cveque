@@ -3,6 +3,17 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: saved views and systems nobody could check, 2026-12-27
+
+Found by the last review before 1.0. Tried on the page with real data: a view with five attacked CVEs over a list of two harmless ones, and docker-compose files with services of one's own, at 1440 and 390 px.
+
+| Seat | Severity | Finding | Result |
+|---|---|---|---|
+| Product | High | A saved view opened over an older result left that result standing: "No known attacks on any of the 2 CVEs" above a list with five attacked ones | Fixed: the view is ranked at once, one with repos clears the old result |
+| Product | High | A file whose services have no known product read "Nothing to fix yet. 0 CVEs in your systems", though nothing was checked | Fixed: the page says how many systems are not checked and what to do |
+| Security | None | The name of the opened file stands on the page | Checked: set as text; no new request, a view with repos still asks nobody |
+| Code | Low | A view without a list, opened while a ranking ran, ended that ranking and left "Ranking ..." on an empty screen | Fixed in the review, with a browser check that fails without it |
+
 ## Unreleased: versions with a patch, 2026-12-27
 
 Tried on the page with real data: OpenSSH 9.7p1 and 10.6P2, NTP 4.2.8p15, sudo 1.9.5p1.
