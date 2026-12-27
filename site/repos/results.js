@@ -15,7 +15,9 @@ export function isChecked(repo) {
 }
 
 // The only repo that may be called clean: read in full, a version for every
-// package, no note and no flaw of any kind.
+// package, no note and no flaw of any kind. A product that failed or holds a
+// CVE to check by hand is never clean: the data could not say or is not
+// certain, so the result promises nothing here.
 export function isClean(entry) {
   const repo = entry.repo;
   return (
@@ -23,8 +25,18 @@ export function isClean(entry) {
     entry.counts.total === 0 &&
     entry.without.length === 0 &&
     entry.notes.length === 0 &&
-    !(repo.noVersion > 0)
+    !(repo.noVersion > 0) &&
+    !productUnsure(repo)
   );
+}
+
+// True when the product a repo is could not be checked or holds a CVE to
+// check by hand. Pure.
+function productUnsure(repo) {
+  const product = repo && repo.product;
+  if (!product || typeof product !== 'object') return false;
+  if (product.failed === true) return true;
+  return Array.isArray(product.maybe) && product.maybe.length > 0;
 }
 
 // True when a checked repo holds packages but not one of them has an exact

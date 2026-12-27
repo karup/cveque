@@ -182,6 +182,10 @@ export function affects(advisory, pkg, otherVersion) {
  * once per CVE, the fixed the higher one when two advisories differ. The Map
  * carries withoutCve: [{ id, name, version, malware }] for the advisories
  * without a CVE. An id that is not in advisories says nothing and is left out.
+ * When the result carries a product (withProducts in site/repos/product.js),
+ * its certain CVEs stand as rows of the project itself, the shape of an own
+ * flaw, each CVE once; a CVE the findings already hold stands as it is, and a
+ * product that failed says nothing.
  */
 export function cvesOf(result, advisories) {
   const out = new Map();
@@ -217,6 +221,26 @@ export function cvesOf(result, advisories) {
         continue;
       }
       rows.set(key, { ecosystem: finding.ecosystem, name: finding.name, version: finding.version, fixed, own: finding.own === true });
+    }
+  }
+  // the product the repo is: its certain CVEs stand as rows of the project
+  // itself, the shape of an own flaw, each CVE once
+  const product = result && result.product;
+  if (product && product.failed !== true && Array.isArray(product.sure)) {
+    for (const entry of product.sure) {
+      if (!entry || typeof entry !== 'object' || typeof entry.cve !== 'string') continue;
+      if (out.has(entry.cve)) continue; // the CVE already stands: once
+      const name = String(result.owner) + '/' + String(result.name);
+      const version = result.ref === undefined || result.ref === null ? null : String(result.ref);
+      const rows = new Map();
+      rows.set(pkgKey({ ecosystem: null, name, version }), {
+        ecosystem: null,
+        name,
+        version,
+        fixed: entry.fixed === undefined || entry.fixed === null ? null : String(entry.fixed),
+        own: true,
+      });
+      out.set(entry.cve, rows);
     }
   }
   // the rows as a list, and withoutCve carried on the Map

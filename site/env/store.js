@@ -9,12 +9,17 @@
 // after every change, and delay is how long a change waits before the lookup
 // goes out, so a few quick changes make one lookup.
 //
-// A system that carries a GitHub repo never goes to api.lookup: its CVE ids
-// go to api.score, so every CVE carries the priority, the facts and the EPSS
-// of the data of the day. Only the checkRepos action asks GitHub and OSV
-// (through site/repos/ask.js), with the fetch given to createStore as
-// fetchOutside; adding, starting, opening a file, undo and a changed ref ask
-// nobody. The thresholds, when given, go to both the lookup and the score.
+// A system that carries a GitHub repo gets its CVE ids from the check of the
+// repo and sends them to api.score, so every CVE carries the priority, the
+// facts and the EPSS of the data of the day. When the repo is a product the
+// data names (the "repos" of an entry of "products" in the environment), the
+// product's own CVEs go to api.lookup too, with the names of the product and
+// the version its tag holds; this lookup stands apart from the state of the
+// repo check, and neither overwrites the other. Only the checkRepos action
+// asks GitHub and OSV (through site/repos/ask.js), with the fetch given to
+// createStore as fetchOutside; adding, starting, opening a file, undo and a
+// changed ref ask nobody. The thresholds, when given, go to both the lookup
+// and the score.
 
 import {
   INTERNET,
@@ -35,6 +40,7 @@ import { LOAD_FAILED_LINE } from '../local/errors.js';
 import { cvesOf, bestStep } from '../repos/fix.js';
 import { malwareOf, notCheckedText } from '../repos/results.js';
 import { repoKey } from '../repos/address.js';
+import { productOfRepo, versionOfTag } from '../repos/product.js';
 import { checkRepos as askRepos } from '../repos/ask.js';
 
 // The key of the saved drawing, and the key a broken one is kept under.
@@ -236,6 +242,40 @@ export function createStore({
     return (entry && entry.cpe) || [];
   }
 
+  // The entries of "products" of the environment data: they may name the
+  // repos that are a product ("repos" and "repo_tags"). Older data has no
+  // such fields, and a repo is then no product.
+  function dataProducts() {
+    return state.environment && Array.isArray(state.environment.products) ? state.environment.products : [];
+  }
+
+  // The product a repo system is, worked out from the owner and the name
+  // against the data of the day every time; nothing of it is stored. Null
+  // when the repo is no product.
+  function repoProductOf(system) {
+    if (!system || !system.repo) return null;
+    return productOfRepo(dataProducts(), system.repo.owner, system.repo.name);
+  }
+
+  // What a lookup of this system asks: the product names and the version, or
+  // null when the system never goes to the lookup: the internet, a system
+  // without products, a repo that is no product, or a product the data gives
+  // no names for. A repo system that is a product asks with the names of the
+  // product and the version its tag holds.
+  function askOf(system) {
+    if (!system || system.kind === INTERNET) return null;
+    if (system.repo) {
+      const product = repoProductOf(system);
+      if (!product) return null;
+      const names = Array.isArray(product.cpe) ? product.cpe : [];
+      if (!names.length) return null;
+      return { names, version: versionOfTag(system.repo.ref, product.repo_tags) };
+    }
+    const products = resolveProducts(system);
+    if (!products.length) return null;
+    return { names: products, version: system.version };
+  }
+
   // Open the saved drawing. What was saved under the old cpv- key is still
   // read. A broken one is kept under the broken key and reported, not
   // deleted; the page starts empty.
@@ -293,10 +333,13 @@ export function createStore({
       if (system.kind === INTERNET) continue;
       if (system.repo) {
         // A repo system: its CVEs come from the check of the repo and go to
-        // api.score, never to the lookup; the findings wait until every id
-        // has its result, as the lookup systems wait for their answer.
+        // api.score, never to the lookup; when the repo is a product, the
+        // product's own CVEs join from the answer of the lookup, as for any
+        // system. The findings wait until every id has its result, as the
+        // lookup systems wait for their answer.
         info.set(system.id, repoInfoOf(system));
         addRepoFindings(system, sure, fixedIn);
+        notAffected += addProductFindings(system, sure, maybe, fixedIn, repairedBy);
         continue;
       }
       const products = resolveProducts(system);
@@ -468,7 +511,12 @@ export function createStore({
   // of the CVEs (priorityOf), as the results of "Your list" choose it, so
   // both name the same first update; it keeps {name, version, to, clears}.
   function repoFromResult(result, advisories, priorityOf) {
-    const per = cvesOf(result, advisories);
+    // The CVEs of the product are worked out by the store itself, from a
+    // fresh answer of the lookup, so a result that carries one is read
+    // without it: the rows of the repo hold the check, never the product.
+    const plain =
+      result && result.product !== undefined ? Object.assign({}, result, { product: undefined }) : result;
+    const per = cvesOf(plain, advisories);
     const rows = [];
     for (const [cve, list] of per) {
       for (const row of list) {
@@ -534,7 +582,8 @@ export function createStore({
   // The systemInfo entry of a repo system: ok, waiting (the score is
   // running), failed (the score gave no answer), checking (the check is
   // running) or unchecked (never checked or the check failed), with the
-  // reason of the unchecked in its words.
+  // reason of the unchecked in its words. It keeps every field it has and
+  // gains the product the repo is, or null.
   function repoInfoOf(system) {
     const repo = system.repo;
     let name;
@@ -559,7 +608,27 @@ export function createStore({
       harmful: repo.harmful.length,
       more: repo.more,
       notes: Array.isArray(repo.notes) ? repo.notes.slice() : [],
+      product: productInfoOf(system),
     };
+  }
+
+  // The product of a repo system: null when the repo is no product, else
+  // {id, name, version, state}. The state is the lookup of the product's own,
+  // and it stands apart from the state of the repo check: waiting until its
+  // answer is in the cache, ok when it is, failed or too_many when the lookup
+  // said so. A product the data gives no names for cannot be asked, so it
+  // stands as failed and never as checked.
+  function productInfoOf(system) {
+    const product = repoProductOf(system);
+    if (!product) return null;
+    const version = versionOfTag(system.repo.ref, product.repo_tags);
+    const info = { id: product.id, name: product.name, version };
+    const names = Array.isArray(product.cpe) ? product.cpe : [];
+    if (!names.length) return { ...info, state: 'failed' };
+    if (answerCache.has(answerKey(names, version))) return { ...info, state: 'ok' };
+    const held = systemState.get(system.id);
+    const state = held === 'failed' || held === 'too_many' ? held : 'waiting';
+    return { ...info, state };
   }
 
   // The findings of one repo system: one finding per CVE, the first package
@@ -586,6 +655,63 @@ export function createStore({
       sure.push(finding);
       fixedIn.set(system.id + '\u0000' + cve, first[3] === undefined ? null : first[3]);
     }
+  }
+
+  // The findings of the product a repo is, from the answer of the lookup in
+  // the cache: its certain CVEs join sure and its maybes join maybe, as for
+  // any system, with the project itself as the package (pkg "", also 0), and
+  // fixedIn and repairedBy filled as for any system. One CVE stands once per
+  // system: a CVE the repo check holds is not added again, and its row takes
+  // the fixed of the lookup when its own is none. A certain finding wins over
+  // a maybe of the same CVE, whichever side it is from. notAffected counts as
+  // for any system. Gives the not_affected count of the answer, 0 without one.
+  function addProductFindings(system, sure, maybe, fixedIn, repairedBy) {
+    const ask = askOf(system);
+    if (!ask) return 0;
+    const entry = answerCache.get(answerKey(ask.names, ask.version));
+    if (!entry) return 0;
+    const notAffected = entry.not_affected || 0;
+    // the CVEs the repo check holds: they stand once, from the check
+    const held = new Set();
+    for (const row of system.repo.cves || []) held.add(row[0]);
+    // the CVEs this answer holds as certain, for the maybes below
+    const certain = new Set();
+    for (const row of entry.affected || []) {
+      const cve = row.cve;
+      const at = system.id + '\u0000' + cve;
+      if (held.has(cve)) {
+        // no second row, but its fixed is filled from the lookup
+        if (fixedIn.get(at) === undefined || fixedIn.get(at) === null) {
+          if (row.fixed_in !== undefined && row.fixed_in !== null) fixedIn.set(at, row.fixed_in);
+        }
+        continue;
+      }
+      const finding = findingOf(system.id, cve, state.byCve.get(cve));
+      finding.pkg = '';
+      finding.also = 0;
+      sure.push(finding);
+      fixedIn.set(at, row.fixed_in === undefined ? null : row.fixed_in);
+      certain.add(cve);
+      // the library says which version repairs this CVE, as for any system
+      if (row.repaired_by) {
+        repairedBy.set(at, {
+          update: !!row.repaired_by.update,
+          near: !!row.repaired_by.near,
+        });
+      }
+    }
+    for (const m of entry.maybe || []) {
+      // a certain finding wins over a maybe of the same CVE: the rows of the
+      // repo check and the affected ones of this answer
+      if (held.has(m.cve) || certain.has(m.cve)) continue;
+      const finding = findingOf(system.id, m.cve, state.byCve.get(m.cve));
+      finding.pkg = '';
+      finding.also = 0;
+      // the flag for whatWouldHelp: a CVE to check by hand is no promise
+      finding.hand = true;
+      maybe.push({ finding, why: m.why });
+    }
+    return notAffected;
   }
 
   // The CVE ids of the repo systems that have no result yet.
@@ -680,13 +806,14 @@ export function createStore({
   async function runOnce() {
     const needed = [];
     for (const system of state.drawing.systems) {
-      if (system.kind === INTERNET) continue;
-      if (system.repo) continue; // a repo system never goes to the lookup
-      const products = resolveProducts(system);
-      if (!products.length) continue; // no_product: the page asks, no lookup
-      const key = answerKey(products, system.version);
+      // the internet, the systems without products and the repos that are no
+      // product never go to the lookup; a repo that is a product asks with
+      // the names and the tag version of the product
+      const ask = askOf(system);
+      if (!ask) continue;
+      const key = answerKey(ask.names, ask.version);
       if (answerCache.has(key)) continue;
-      needed.push({ ref: system.id, products, version: system.version, key });
+      needed.push({ ref: system.id, products: ask.names, version: ask.version, key });
     }
     if (needed.length) {
       for (const n of needed) {
@@ -762,7 +889,8 @@ export function createStore({
       // A late answer for something that has changed since is dropped.
       const system = state.drawing.systems.find((s) => s.id === n.ref);
       if (!system) continue;
-      if (answerKey(resolveProducts(system), system.version) !== n.key) continue;
+      const ask = askOf(system);
+      if (!ask || answerKey(ask.names, ask.version) !== n.key) continue;
       answerCache.set(n.key, entry);
       systemState.set(
         n.ref,

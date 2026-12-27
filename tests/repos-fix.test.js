@@ -154,6 +154,63 @@ test('cvesOf lists the advisories without a CVE', () => {
   assert.deepEqual(out.withoutCve, [{ id: 'MAL-2024-1', name: 'bad', version: '0.9', malware: true }]);
 });
 
+test('cvesOf adds the sure CVEs of the product as rows of the project itself, each CVE once', () => {
+  const result = {
+    key: 'cx/repo3@v1',
+    owner: 'px',
+    name: 'repo',
+    ref: 'v1',
+    findings: [],
+    product: {
+      id: 'php',
+      name: 'PHP',
+      version: '1.0',
+      sure: [
+        { cve: 'CVE-2024-1', fixed: '2.0.0' },
+        { cve: 'CVE-2024-2', fixed: null },
+        { cve: 'CVE-2024-1', fixed: '9.9.9' }, // the same CVE twice stands once
+      ],
+      maybe: ['CVE-2024-3'],
+    },
+  };
+  const out = cvesOf(result, new Map());
+  // the shape of an own flaw: the project itself, the ref, own true
+  assert.deepEqual(out.get('CVE-2024-1'), [
+    { ecosystem: null, name: 'px/repo', version: 'v1', fixed: '2.0.0', own: true },
+  ]);
+  assert.deepEqual(out.get('CVE-2024-2'), [
+    { ecosystem: null, name: 'px/repo', version: 'v1', fixed: null, own: true },
+  ]);
+  // the maybe stands nowhere: only the sure ones are rows
+  assert.equal(out.get('CVE-2024-3'), undefined);
+});
+
+test('cvesOf keeps a CVE the findings already hold, and a failed product says nothing', () => {
+  const a = adv('GHSA-p', ['CVE-2024-1'], [block('npm', 'left-pad', [semver(intro('0'), fixAt('2.0.0'))])]);
+  const result = {
+    key: 'cx/repo4',
+    owner: 'px',
+    name: 'repo',
+    ref: null,
+    findings: [{ ecosystem: 'npm', name: 'left-pad', version: '1.0.0', files: [], own: false, advisory: 'GHSA-p' }],
+    product: { id: 'php', name: 'PHP', version: null, sure: [{ cve: 'CVE-2024-1', fixed: '9.9.9' }], maybe: [] },
+  };
+  const advisories = new Map([['GHSA-p', a]]);
+  const out = cvesOf(result, advisories);
+  // the CVE stands once, from the findings: the product adds no second row
+  const rows = out.get('CVE-2024-1');
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].name, 'left-pad');
+  assert.equal(rows[0].own, false);
+  // a product that failed says nothing
+  const failed = { ...result, product: { id: 'php', name: 'PHP', version: null, failed: true } };
+  assert.equal(cvesOf(failed, advisories).get('CVE-2024-1').length, 1);
+  // without a product the rows are as they were
+  const plain = { ...result };
+  delete plain.product;
+  assert.deepEqual(cvesOf(plain, advisories).get('CVE-2024-1'), rows);
+});
+
 // ---------------------------------------------------------------------------
 // bestStep
 // ---------------------------------------------------------------------------

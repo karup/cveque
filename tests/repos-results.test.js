@@ -267,6 +267,23 @@ test('only a repo read in full is clean, in every other state it is not', () => 
   }
 });
 
+test('the product of a repo keeps it from clean when it failed or holds a maybe', () => {
+  const entry = (extra) => repoModel({ repos: [repo('a/b', 'a', 'b', null, 'ok', extra)], advisories: new Map() }, []).entries[0];
+  // without a product the repo can still be clean
+  assert.equal(isClean(entry()), true);
+  // a product that failed: the data could not say, so nothing is promised
+  assert.equal(isClean(entry({ product: { id: 'p', name: 'P', version: null, failed: true } })), false);
+  // a product with a CVE to check by hand
+  assert.equal(isClean(entry({ product: { id: 'p', name: 'P', version: '1.0', sure: [], maybe: ['CVE-2024-3'] } })), false);
+  // a product with sure CVEs: the CVEs are counted, so the total is not zero
+  const sure = entry({ product: { id: 'p', name: 'P', version: '1.0', sure: [{ cve: 'CVE-2024-1', fixed: '2.0' }], maybe: [] } });
+  assert.equal(sure.counts.total, 1);
+  assert.equal(isClean(sure), false);
+  // a product without flaws leaves the repo clean, and an odd shape never throws
+  assert.equal(isClean(entry({ product: { id: 'p', name: 'P', version: '1.0', sure: [], maybe: [] } })), true);
+  assert.equal(isClean(entry({ product: null })), true);
+});
+
 test('a repo without a package list still shows the flaws of the project itself', () => {
   const own = { ...finding('GIT', 'curl', '8.0.0', 'CURL-1'), own: true };
   const check = {

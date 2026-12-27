@@ -3,6 +3,18 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: a repo that is a product, the model, 2026-12-26
+
+A tester added `php/php-src` and read "No CVE found". Tried with real data: ten repos (PHP with and without a tag, nginx, OpenSSL,
+OpenSSH, PostgreSQL, the Linux kernel, ImageMagick, Redis, Jenkins) give exactly the CVEs and priorities of the same product at the
+same version, a fork gives none, and nobody outside is asked. The last 100 tags of 56 repos were read: no pre-release became a version.
+
+| Seat | Severity | Finding | Result |
+|---|---|---|---|
+| Product | Medium | The Go module tags of Prometheus (`v0.306.0`) read as a version of Prometheus | Accepted: it shows too much, never too little |
+| Security | None | Repo names are compared, never built into an address; no new request | Checked |
+| Code | Low | A product without a name to look up stood as checked | Fixed: it stands as failed |
+
 ## Unreleased: what waits for a version is said first, 2026-12-26
 
 Found by a tester on the live page, not by our reviews: PHP without a version read "Nothing urgent", with one P4, while five
