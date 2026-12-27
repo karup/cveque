@@ -34,7 +34,7 @@ import {
 } from './graph.js';
 import { fromFile, toFile } from './files.js';
 import { makeKnowledge } from './knowledge.js';
-import { judge, inOrder, dayRank, prioRank, mostCommonDrop } from './brain.js';
+import { judge, inOrder, dayRank, prioRank, sameDrop } from './brain.js';
 import { readStored, writeStored } from '../keys.js';
 import { LOAD_FAILED_LINE } from '../local/errors.js';
 import { cvesOf, bestStep } from '../repos/fix.js';
@@ -99,8 +99,8 @@ export function effect(before, after) {
     if (afterRank > beforeRank) later += 1;
     else if (afterRank < beforeRank) sooner += 1;
   }
-  // the most common drop, so the sentence can say "from P1 to P2"
-  const { lowFrom, lowTo } = mostCommonDrop(drops);
+  // the drop they all make, so the sentence can say "from P1 to P2"
+  const { lowFrom, lowTo } = sameDrop(drops);
   return {
     later,
     sooner,

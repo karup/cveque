@@ -189,7 +189,7 @@ export function whatWouldHelp(drawing, id, findings, knowledge) {
       }
     });
     if (!later && !moved && !lowered) continue;
-    const { lowFrom, lowTo } = mostCommonDrop(drops);
+    const { lowFrom, lowTo } = sameDrop(drops);
     out.push({ kind, later, moved, lowered, lowFrom, lowTo });
   }
   return out
@@ -197,21 +197,13 @@ export function whatWouldHelp(drawing, id, findings, knowledge) {
     .slice(0, 2);
 }
 
-// The most common priority drop of a "from>to" -> count map, so a sentence
-// can say "from P1 to P2": {lowFrom, lowTo}, both null when nothing dropped.
-// The store's effect reads it too (store.js imports it from here).
-export function mostCommonDrop(drops) {
-  let lowFrom = null;
-  let lowTo = null;
-  let best = 0;
-  for (const [k, n] of drops) {
-    if (n > best) {
-      best = n;
-      const pair = k.split('>');
-      lowFrom = pair[0];
-      lowTo = pair[1];
-    }
-  }
+// The one priority drop every counted CVE makes, from a "from>to" -> count map,
+// so a sentence can say "2 CVEs move from P1 to P2": {lowFrom, lowTo}. Both are
+// null when nothing dropped or the drops differ: naming one of them would be
+// wrong for the others. The store's effect reads it too (store.js).
+export function sameDrop(drops) {
+  if (drops.size !== 1) return { lowFrom: null, lowTo: null };
+  const [lowFrom, lowTo] = [...drops.keys()][0].split('>');
   return { lowFrom, lowTo };
 }
 

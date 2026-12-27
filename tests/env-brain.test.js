@@ -637,6 +637,25 @@ test('whatWouldHelp counts the certain findings only, not the hand', () => {
   assert.ok(lowered, 'a guard closes the way: ' + JSON.stringify(closing));
   assert.equal(lowered.lowered, 1, 'only the certain P1 moves, not the hand one');
 });
+
+test('whatWouldHelp names the levels only when every CVE makes the same move', () => {
+  // OpenSSH 9.7p1 with one P1 read "2 CVEs move from P1 to P2".
+  const net = add(emptyDrawing(), 'internet');
+  const db = add(net.drawing, 'postgres');
+  const exposed = connect(db.drawing, net.id, db.id).drawing;
+  const offer = (...priorities) =>
+    whatWouldHelp(
+      exposed,
+      db.id,
+      priorities.map((priority, i) => makeFinding(db.id, { priority, cve: 'CVE-2024-000' + i })),
+      knowledge
+    ).find((h) => h.lowered === 2);
+  const same = offer('P1', 'P1');
+  assert.deepEqual([same.lowFrom, same.lowTo], ['P1', 'P2']);
+  const mixed = offer('P1', 'P3');
+  assert.deepEqual([mixed.lowFrom, mixed.lowTo], [null, null]);
+});
+
 test('an impact the table does not know counts as full control', () => {
   const drawing = { systems: [{ id: 'a', kind: 'tomcat', name: 'a', version: null, uses: [] }], seq: 1 };
   const [row] = judge(drawing, [{ system: 'a', cve: 'CVE-2024-1', kev: true, automatable: true, impact: 'odd' }], knowledge);

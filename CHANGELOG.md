@@ -425,6 +425,7 @@ The nine corrections of 22 December, after the checkpoint commit:
 
 ### Fixed
 
+- "2 CVEs move from P1 to P2" is said only when both make that move; when the moves differ it reads "2 CVEs move down a priority".
 - A system pressed in the bar at the bottom of the drawing stands on the internet, as every other add; it counted as not reachable and lost one level of priority.
 - Task 72, the second review of "I don't have PHP": the line counts the hidden CVEs and the attacked among them, not
   the products ("2 CVEs hidden: PHP. 2 of them attacked.", with the short form for the environment and the compare

@@ -10,6 +10,7 @@ Tried on the page with real data: OpenSSH 9.7p1 and 10.6P2, NTP 4.2.8p15, sudo 1
 | Seat | Severity | Finding | Result |
 |---|---|---|---|
 | Product | High | OpenSSH, sudo and NTP carry a patch in their version; most of their CVEs were left to "check by hand" | Fixed: OpenSSH 9.7p1 now has 8 to check by hand, 10.6p2 has 9, NTP 4.2.8p15 has 23, the same as in the library |
+| Product | Low | Older: "2 CVEs move from P1 to P2" beside one P1; only the most common move was named | Fixed: the levels are named only when every CVE makes the same move |
 | Security | None | A patch below the one a CVE names must never read as safe | Checked: it stays "check by hand"; 176,381 fresh random answers equal the library's |
 | Security | None | A very long version must not stop the page | Checked: at most 9 digits are read as a patch, no expression can backtrack |
 | Code | Low | The kernel lookup may not get slower | Measured by the developer: 421 ms before, 425 ms after |
