@@ -3,8 +3,8 @@
 // order of the ranks: equal, then the beginning of the whole text, then the
 // beginning of a word, then one typing error from five letters on. Inside a
 // rank: the name, the aliases, the tags and the id. The entities come before
-// the products, unless a product's own name or alias equals the query; then the
-// order (higher first), then the name.
+// the products, unless a product's own name or alias equals the query; then
+// the order (the lower first: order 1 is the newest release), then the name.
 
 // Lower case, and a hyphen and a space are the same, so "log4j" and "log 4j"
 // are one thing.
@@ -203,9 +203,15 @@ export function search(entries, text) {
   scored.sort((a, b) => {
     if (a.tier !== b.tier) return a.tier - b.tier;
     if (a.typeRank !== b.typeRank) return a.typeRank - b.typeRank;
+    // `order` is the age of a release in the data: 1 is the NEWEST release
+    // (Windows 11 26H2 is 1, Windows 10 22H2 is 7, Windows 10 1607 is 13), so
+    // the lower order stands first and "windows 10" leads with 22H2, not with
+    // the build of 2016. An entry without an order becomes 0 (knowledge.js)
+    // and stands after those with one, as before.
     const oa = a.entry.order ?? 0;
     const ob = b.entry.order ?? 0;
-    if (oa !== ob) return ob - oa;
+    if ((oa === 0) !== (ob === 0)) return oa === 0 ? 1 : -1;
+    if (oa !== ob) return oa - ob;
     return String(a.entry.name).localeCompare(String(b.entry.name));
   });
   return scored.map((s) => s.entry);

@@ -1,5 +1,8 @@
 // The search of the product names of products.txt, in the order of the
-// library: the product equal to the query, then the products starting with it,
+// library: the product equal to the query with at least MIN_CVES CVEs of its
+// own, then the three products of a maker whose vendor key is the query with
+// at least MIN_CVES CVEs of their own (equal counts: the lower id first), then
+// the smaller products equal to the query, then the products starting with it,
 // then the rest; inside each group the most CVEs first, then the id. A file in
 // the order of its ids would name unknown products first. The names of one
 // `same` group of the environment's joined file are one hit: the id of the
@@ -7,6 +10,10 @@
 // count from the file, and `also` with the other names. No DOM, no fetch.
 
 const SEPARATORS = /[\s_-]+/g;
+
+// The CVEs a row must hold of its own to stand in the first groups. The count
+// is the row's own, never the count of a joined group.
+const MIN_CVES = 10;
 
 // Lower case, with space, "_" and "-" all one space, for the names and for the
 // query alike: "big box", "big_box" and "BIG-BOX" all find "big_box".
@@ -46,10 +53,25 @@ export function parseProductNames(text) {
 export function searchProductNames(rows, query, limit, joined) {
   const needle = searchKey(query);
   if (!needle) return [];
+  // The three rows of the maker whose vendor key is the query with at least
+  // MIN_CVES CVEs of their own: the three with the most CVEs, equal counts the
+  // lower id first, stand in the maker's group; the rest of the maker keeps
+  // its place below.
+  const makerTop = new Set(
+    rows
+      .filter((row) => row.vkey === needle && row.cves >= MIN_CVES)
+      .sort((a, b) => b.cves - a.cves || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+      .slice(0, 3)
+      .map((row) => row.id)
+  );
   const found = [];
   for (const row of rows) {
     if (!row.pkey.includes(needle) && !row.vkey.includes(needle)) continue;
-    const group = row.pkey === needle ? 0 : row.pkey.startsWith(needle) ? 1 : 2;
+    let group;
+    if (row.pkey === needle) group = row.cves >= MIN_CVES ? 0 : 2;
+    else if (row.vkey === needle && row.cves >= MIN_CVES && makerTop.has(row.id)) group = 1;
+    else if (row.pkey.startsWith(needle)) group = 3;
+    else group = 4;
     found.push({ row, group });
   }
   // the sort is stable and the rows come by id, so equal ones stay by id

@@ -41,6 +41,49 @@ test('every case of the search file finds what it should', () => {
   assert.deepEqual(badAny, [], 'any mismatches: ' + badAny.join('; '));
 });
 
+// The order of a release: `order` is its age in the data, 1 the NEWEST
+// (Windows 11 26H2 is 1, Windows 10 22H2 is 7, Windows 10 1607 is 13), so the
+// lower order stands first; an entry without an order stands after those with
+// one.
+test('the newest release stands first: the lower order first', () => {
+  const ids = (word) => search(ALL, word).map((e) => e.id);
+  // "windows 10" gives the newer builds first, the build of 2016 last
+  assert.deepEqual(ids('windows 10'), [
+    'windows_10_22h2',
+    'windows_10_21h2',
+    'windows_10_1809',
+    'windows_10_1607',
+  ]);
+  // "windows 11" leads with the newest: 26H2
+  assert.equal(ids('windows 11')[0], 'windows_11_26h2');
+  // "windows server" leads with 2025, and the kind Windows, which carries no
+  // order of its own, stands after the products that do
+  assert.deepEqual(ids('windows server'), [
+    'windows_server_2025',
+    'windows_server_2022',
+    'windows_server_2019',
+    'windows_server_2016',
+    'windows_server_2012',
+    'windows',
+  ]);
+  // "windows" still gives the kind Windows first
+  assert.equal(ids('windows')[0], 'windows');
+  // the rule at one rank: an entry without an order stands after those with
+  // one, whatever their numbers
+  const byOrder = search(
+    [
+      { id: 'no-order', name: 'Test thing', order: 0, product: true },
+      { id: 'older', name: 'Test thing', order: 9, product: true },
+      { id: 'newer', name: 'Test thing', order: 1, product: true },
+    ],
+    'test thing'
+  );
+  assert.deepEqual(
+    byOrder.map((e) => e.id),
+    ['newer', 'older', 'no-order']
+  );
+});
+
 test('whyOf names the field that found an entry, and is quiet on the name', () => {
   const firewall = {
     id: 'firewall',

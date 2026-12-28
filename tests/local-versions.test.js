@@ -217,6 +217,11 @@ test('judge applies the precise-versions exception to an exact field', () => {
   const exactRow2 = { ...exactRow, version: '1.2.3' };
   assert.equal(judge(exactRow2, '1.2.3.4').verdict, 'maybe');
   assert.equal(judge(exactRow2, '1.2.3.4', new Set(['1.2.3.4'])).verdict, 'no');
+  // 7.0.0 beside 7.0 is the same version in another writing: it says nothing
+  // more, so ESXi 7.0.2 stays a maybe; 7.0.1 beside them does.
+  const esxi = { ...exactRow, version: '7.0' };
+  assert.equal(judge(esxi, '7.0.2', new Set(['7.0', '7.0.0'])).verdict, 'maybe');
+  assert.equal(judge(esxi, '7.0.2', new Set(['7.0', '7.0.0', '7.0.1'])).verdict, 'no');
 });
 
 test('judge reads the fields exactly as the data files name them', () => {

@@ -1,11 +1,12 @@
-// Task 111 on the real export: the six names of the table lead with the
-// product whose own name (or the product part of an id in `also`) equals the
-// typed text, through the real reader (createDataFiles, the checksums checked)
-// and the real answer of the field (productAnswer). The entries of the
-// knowledge the search finds by a tag, an alias or a typing error stand after
-// the product. Runs only when CVEQUE_EXPORT names the export folder; otherwise
-// it says "skipped". Nothing touches the network: the fetch stand-in reads the
-// folder.
+// On the real export: the names of the table lead with
+// the product whose own name (or the product part of an id in `also`) equals
+// the typed text, a maker with the products of the maker, and the Windows
+// families with the newest release, through the real reader (createDataFiles,
+// the checksums checked) and the real answer of the field (productAnswer). The
+// entries of the knowledge the search finds by a tag, an alias or a typing
+// error stand after the product. Runs only when CVEQUE_EXPORT names the export
+// folder; otherwise it says "skipped". Nothing touches the network: the fetch
+// stand-in reads the folder.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -24,7 +25,9 @@ const SKIP = !EXPORT ? { skip: 'set CVEQUE_EXPORT to the export folder to run th
 // The table of the task: the typed text and the product that must lead the
 // field. The joined groups of the data carry the names: "flash" finds
 // adobe:flash_player with adobe:flash in `also`, "opera" finds
-// opera:opera_browser with opera:opera in `also`.
+// opera:opera_browser with opera:opera in `also`. The makers (mikrotik,
+// canonical, juniper) lead with the products of the maker, and the Windows
+// releases lead with the newest first.
 const WANTS = [
   ['opera', 'opera:opera_browser'],
   ['systemd', 'systemd_project:systemd'],
@@ -32,13 +35,20 @@ const WANTS = [
   ['git', 'git-scm:git'],
   ['go', 'golang:go'],
   ['vault', 'hashicorp:vault'],
+  // a maker's name finds the maker's products, the big ones first
+  ['mikrotik', 'mikrotik:routeros'],
+  ['canonical', 'canonical:ubuntu_linux'],
+  ['juniper', 'juniper:junos'],
   // our own entry keeps its place when it is the product, or its name holds
   // the typed words
   ['kernel', 'linux_kernel'],
   ['ios', 'cisco_ios'],
   ['ios xe', 'cisco_ios_xe'],
   ['jdk', 'java'],
-  ['windows server', 'windows_server_2012'],
+  // the newest release of the family first
+  ['windows server', 'windows_server_2025'],
+  ['windows 10', 'windows_10_22h2'],
+  ['windows 11', 'windows_11_26h2'],
 ];
 
 test('each name leads with the product it means', SKIP, async () => {

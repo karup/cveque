@@ -182,6 +182,9 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Changed
 
+- A CVE that names "7.0" and "7.0.0" no longer rules out 7.0.2: these are one version in two writings.
+- The product search leads with the maker's products: a maker's name finds the products of that maker with at least 10 CVEs of their own first ("mikrotik" leads with RouterOS), and a small product that only holds the word stands behind them.
+- The newest release stands first in the search of "Add a system": "windows 10" leads with 22H2 and no longer with the build of 2016, "windows 11" with 26H2, "windows server" with 2025.
 - The repo check says "Harmful package, remove it" only when that exact version is known to be harmful. A package that only has the name of one is to be checked.
 - The repo check says that GitHub's own list also counts test and example folders.
 - The license: AGPL 3.0 or later, before it was BSD 3-Clause (copies published until then stay under it). The footer links

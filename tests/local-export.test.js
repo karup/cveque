@@ -12,6 +12,8 @@ import { readFileSync } from 'node:fs';
 import { createDataFiles } from '../site/local/files.js';
 import { parseScores, parseWeakness, scoreList, idAt, leadsRow } from '../site/local/scores.js';
 import { prioritize, PRIORITY_BY_CODE } from '../site/local/rules.js';
+import { parseProductNames, searchProductNames } from '../site/local/product-names.js';
+import { parseJoined } from '../site/local/lookup.js';
 import { diskFetch } from './fixtures/local/bins.mjs';
 
 const EXPORT = process.env.CVEQUE_EXPORT;
@@ -211,4 +213,23 @@ test('the full cases.json answers exactly as the fixture says', SKIP, async () =
     }
   });
   assert.deepEqual(bad.slice(0, 5), [], 'mismatches: ' + bad.length + ', first: ' + bad[0]);
+});
+
+test('the first hits of the makers are those of the library, on all names', SKIP, async (t) => {
+  const files = createDataFiles({ fetch: diskFetch(EXPORT, { seen: [] }), baseUrl: BASE });
+  const index = await files.loadIndex();
+  const cases = await files.getJson('cases.json');
+  if (!cases.search_order) return t.skip('this export holds no cases of the search order');
+  const named = (start) => Object.keys(index.files).find((n) => n.startsWith(start));
+  const rows = parseProductNames(new TextDecoder().decode(await files.getFile(named('products.'))));
+  const joined = parseJoined(await files.getJson(named('environment.')));
+  assert.ok(cases.search_order.cases.length > 5);
+  for (const c of cases.search_order.cases) {
+    const got = searchProductNames(rows, c.query, c.hits.length, joined);
+    assert.deepEqual(
+      got.map((h) => [h.id, h.cves]),
+      c.hits.map((h) => [h.id, h.cves]),
+      c.query
+    );
+  }
 });

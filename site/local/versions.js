@@ -374,12 +374,14 @@ export function isBeginning(a, b) {
 // product, exact versions more precise than the row's field (its tokens are a
 // text prefix of another exact version's tokens) in the same version line, so
 // the CVE has said precisely which versions it means and a beginning that is
-// not one of them is outside. precise is the set of the exact version texts of
+// not one of them is outside. The same version in another writing (7.0.0 beside
+// 7.0) says nothing more. precise is the set of the exact version texts of
 // the same CVE for the same product, or null when the caller holds no such set.
 export function morePreciseListed(precise, field) {
   if (!precise) return false;
   for (const other of precise) {
-    if (other !== field && isBeginning(field, other) && inVersionLine(other, field)) return true;
+    if (other === field || !isBeginning(field, other) || !inVersionLine(other, field)) continue;
+    if (compareVersions(other, field) !== 0) return true;
   }
   return false;
 }
