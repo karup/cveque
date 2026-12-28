@@ -2,7 +2,7 @@
 // to the ranking. No DOM, no network.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { checkLabel, rankCves, unreadLines, unreadText, uncheckedWords, notRepoText } from '../site/repos/page.js';
+import { checkLabel, rankCves, unreadLines, unreadText, uncheckedWords, notRepoText, noIdsNote } from '../site/repos/page.js';
 
 test('the button counts the repos, and the CVEs beside them', () => {
   assert.equal(checkLabel(1, 0), 'Check 1 repo');
@@ -89,6 +89,49 @@ test('a repo without a package list was checked, so its row never says "Not chec
   const never = uncheckedWords({});
   assert.equal(never.state, 'Not checked');
   assert.equal(never.quiet, 'GitHub did not answer.', 'no status reads as a failed ask, as today');
+});
+
+test('a box of plain lines is named, the first three and "and N more" (6 cases)', () => {
+  const advice = '. Type CVE IDs or repos as owner/name.';
+  // one line: the line itself, an account or any other word
+  assert.equal(noIdsNote('phoenixframework'), 'Not recognised: phoenixframework' + advice);
+  // two and three lines: all of them
+  assert.equal(noIdsNote('phoenix\nrails'), 'Not recognised: phoenix, rails' + advice);
+  assert.equal(noIdsNote('phoenix\nrails\nsinatra'), 'Not recognised: phoenix, rails, sinatra' + advice);
+  // four and five lines: the first three and "and N more"
+  assert.equal(
+    noIdsNote('phoenix\nrails\nsinatra\nsidekiq'),
+    'Not recognised: phoenix, rails, sinatra and 1 more' + advice
+  );
+  assert.equal(
+    noIdsNote('one\ntwo\nthree\nfour\nfive'),
+    'Not recognised: one, two, three and 2 more' + advice
+  );
+  // six lines are a pasted report or a long text: the quiet sentence of today
+  assert.equal(noIdsNote('one\ntwo\nthree\nfour\nfive\nsix'), null);
+});
+
+test('the note of a mixed list names only the lines that are no CVE and no repo', () => {
+  const advice = '. Type CVE IDs or repos as owner/name.';
+  // empty lines do not count, and a line with a CVE id, a broken id or a repo
+  // is not named
+  assert.equal(noIdsNote('\n\nphoenixframework\n\n'), 'Not recognised: phoenixframework' + advice);
+  assert.equal(noIdsNote('phoenixframework\na/alpha'), 'Not recognised: phoenixframework' + advice);
+  assert.equal(noIdsNote('phoenixframework\nCVE-2021-44228'), 'Not recognised: phoenixframework' + advice);
+  assert.equal(noIdsNote('phoenixframework\nCVE-21-1234'), 'Not recognised: phoenixframework' + advice);
+  // five plain lines beside one id: the five are still named, three and "and 2 more"
+  assert.equal(
+    noIdsNote('one\ntwo\nthree\nfour\nfive\nCVE-2021-44228'),
+    'Not recognised: one, two, three and 2 more' + advice
+  );
+  // a box that holds only a repo line, or nothing at all: no note of its own
+  assert.equal(noIdsNote('a/alpha'), null);
+  assert.equal(noIdsNote(''), null);
+  assert.equal(noIdsNote(null), null);
+  // a long line is cut, a line of signs alone is not named
+  assert.equal(noIdsNote('  ' + 'x'.repeat(41)), 'Not recognised: ' + 'x'.repeat(40) + '...' + advice);
+  assert.equal(noIdsNote('---\n.'), null);
+  assert.equal(noIdsNote('---\nphoenixframework'), 'Not recognised: phoenixframework' + advice);
 });
 
 test('a CVE number in the name of a repo is no typed CVE', () => {

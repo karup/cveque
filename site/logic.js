@@ -94,6 +94,35 @@ function isDigitCode(code) {
   return code >= 48 && code <= 57;
 }
 
+// The letters of any script, for the word a broken id stands in: the scan takes
+// the letters of "CVE-2021-44OO28" as part of the word, so the entry names the
+// whole word the person typed. Pure.
+const LETTER_RE = /\p{L}/u;
+function isLetterCode(code) {
+  if (code < 128) return (code >= 65 && code <= 90) || (code >= 97 && code <= 122);
+  return LETTER_RE.test(String.fromCharCode(code));
+}
+
+// True when the word "CVE" (any case) starts at position at: a new start is
+// always a new candidate, never a tail of the word before it. Pure.
+function startsCve(text, at) {
+  const a = text[at];
+  const b = text[at + 1];
+  const c = text[at + 2];
+  if (!a || !b || !c) return false;
+  return (
+    (a === 'C' || a === 'c') && ((b === 'V' || b === 'v') && (c === 'E' || c === 'e'))
+  );
+}
+
+// A word as the page shows it: the whole word up to 40 characters, then "..."
+// for what is left. A word of 40 or fewer stands whole, so the entry names the
+// word the person typed and never a cut of it. Pure.
+const MAX_WORD_LENGTH = 40;
+export function cutWord(word) {
+  return word.length > MAX_WORD_LENGTH ? word.slice(0, MAX_WORD_LENGTH) + '...' : word;
+}
+
 // The digits from position at on, and where they end.
 function readDigits(text, at) {
   let j = at;
@@ -150,10 +179,11 @@ function parseCveAt(text, at) {
  * id and digits after that are the rest of a range ("CVE-2021-44228/45046"
  * gives the first id and lists the rest as not recognised); everything else
  * that starts with "CVE" and has a digit within MAX_SEPS separators after it
- * is a broken candidate, cut at the end of its token and trimmed of the stops
- * and spaces of a sentence ("CVE-1999-0001." is one id and is not listed,
- * "CVE-21-1234." is a broken one). A plain word is neither: "CVEs" and
- * "CVE list" have no digit after them.
+ * is a broken candidate: the whole word it stands in, letters and all, up to
+ * 40 characters and then "...", trimmed of the stops and spaces of a sentence
+ * ("CVE-1999-0001." is one id and is not listed, "CVE-21-1234." is a broken
+ * one, and "CVE-2021-44OO28" is one entry, never a cut of itself). A plain
+ * word is neither: "CVEs" and "CVE list" have no digit after them.
  */
 function scanText(text) {
   const ids = [];
@@ -180,7 +210,7 @@ function scanText(text) {
       if (next === '-' || next === '/') {
         const restEnd = readDigits(text, parsed.end + 1);
         if (restEnd > parsed.end + 1) {
-          malformed.push(text.slice(parsed.end + 1, restEnd));
+          malformed.push(cutWord(text.slice(parsed.end + 1, restEnd)));
           lastMalformedEnd = restEnd;
           i = restEnd;
         }
@@ -195,13 +225,27 @@ function scanText(text) {
       i = at + 1;
       continue;
     }
-    // the candidate runs to the end of its token: digits, separators, dots
-    // and slashes; the stops and spaces of a sentence are trimmed off
+    // the candidate runs to the end of its word: the whole word the person
+    // typed, letters and all, so "CVE-2021-44OO28" is one entry and never a
+    // cut of itself; a letter across a space is the next word ("CVE-21-1234
+    // and" names the digits, not "and"), and a new "CVE" always starts a new
+    // candidate; the stops and spaces of a sentence are trimmed off below
     let j = seps.at;
+    let afterSpace = false;
     while (j < n) {
       const ch = text[j];
-      if (isDigitCode(ch.charCodeAt(0)) || ID_SEPS.includes(ch) || ch === '.' || ch === '/') j++;
-      else break;
+      const code = ch.charCodeAt(0);
+      if (isDigitCode(code) || ch === '.' || ch === '/' || ch === '-' || ch === '_' || ch === ':') {
+        j++;
+        afterSpace = false;
+      } else if (isLetterCode(code)) {
+        if (afterSpace || startsCve(text, j)) break;
+        j++;
+        afterSpace = false;
+      } else if (ch === ' ' || ch === '\t' || ch === '\r' || ch === '\n') {
+        afterSpace = true;
+        j++;
+      } else break;
     }
     let end = j;
     while (
@@ -215,7 +259,7 @@ function scanText(text) {
     ) {
       end--;
     }
-    malformed.push(text.slice(at, end).toUpperCase());
+    malformed.push(cutWord(text.slice(at, end).toUpperCase()));
     // the hold-back looks at the untrimmed end of the run: a candidate whose
     // run reached the chunk end may be completed by the next chunk, and then
     // it is not broken at all ("CVE 2021 " at the end is "CVE 2021 44228")

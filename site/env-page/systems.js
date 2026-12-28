@@ -13,7 +13,7 @@ import { INTERNET, changeKind, rename, setProducts, setTags, usersOf } from '../
 import { influence, reachOf } from '../env/brain.js';
 import { kindName, productField, notLookedUp, reachText, versionField, chipGroup, helpNode, addGuard, removeButton } from './details.js';
 import { isClean, CLEAN_TEXT } from './clean.js';
-import { branchIcon, displayName as repoName, refField, stateLine, headLines as repoHeadLines, bodyNodes as repoBodyNodes } from './repo.js';
+import { branchIcon, displayName as repoName, refField, stateLine, entryFor, headLines as repoHeadLines, bodyNodes as repoBodyNodes } from './repo.js';
 
 // What the state of a system says, in words.
 const STATE_WORDS = {
@@ -219,7 +219,9 @@ export function createSystems(ctx) {
     // a repo system speaks in the words of clean.js; its own data gave no answer is said and
     // asked again with "Try again", as for the other systems
     if (system.repo) {
-      node.textContent = stateLine(info, counts);
+      // the entry of the drawing's own repo, so the row tells the one story
+      // of the list of the repos
+      node.textContent = stateLine(info, counts, entryFor(st, system));
       if (info.state === 'failed') {
         const retry = el('button', 'link', 'Try again');
         retry.type = 'button';

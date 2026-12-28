@@ -7,7 +7,7 @@
 
 import { el, iconNode } from './dom.js';
 import { isClean, isUnknownState, tileStateText, CLEAN_TEXT } from './clean.js';
-import { branchIcon, displayName as repoName } from './repo.js';
+import { branchIcon, displayName as repoName, entryFor } from './repo.js';
 import { INTERNET } from '../env/graph.js';
 
 // The name under a tile in the drawing, cut at 14 characters so no name lies
@@ -36,7 +36,9 @@ export function createTiles(ctx) {
     // a repo system shows the name a person reads (owner/name beside a fork)
     const shown = repoName(state, system);
     const info = state.systemInfo && state.systemInfo.get(system.id);
-    const fix = tileStateText(info, counts);
+    // a repo reads the one story of the list of the repos through its entry,
+    // so the tile never says a second set of words
+    const fix = tileStateText(info, counts, system.repo ? entryFor(state, system) : null);
     const could = (ctx.could().bySystem.get(system.id) || []).length;
     const maybe = could ? ', ' + could + ' CVEs could be yours' : '';
     const reachText = reach ? reach.text : '';

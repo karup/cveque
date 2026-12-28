@@ -14,6 +14,7 @@ import {
   quietLines,
   firstLineText,
   nothingChecked,
+  packagesChecked,
   canRest,
   isChecked,
   isClean,
@@ -550,6 +551,20 @@ test('nothing could be checked only when every package lacks an exact version', 
   assert.equal(nothingChecked(bareEntry({ status: 'ok', packages: 4, noVersion: 4 }, { without: [{}] })), false);
   assert.equal(nothingChecked(bareEntry({ status: 'ok', packages: 4, noVersion: 4 }, { checked: false })), false);
   assert.equal(nothingChecked(null), false);
+});
+
+test('a package was checked when the check was read and a package has an exact version', () => {
+  // the 58 packages of the task: 44 with an exact version, 14 without one
+  assert.equal(packagesChecked(bareEntry({ status: 'ok', packages: 58, noVersion: 14 })), true);
+  // one package with a version is enough
+  assert.equal(packagesChecked(bareEntry({ status: 'ok', packages: 4, noVersion: 3 })), true);
+  // every package lacks an exact version: nothing was checked
+  assert.equal(packagesChecked(bareEntry({ status: 'ok', packages: 4, noVersion: 4 })), false);
+  // a CVE was found: the packages were checked
+  assert.equal(packagesChecked(bareEntry({ status: 'ok', packages: 4, noVersion: 4 }, { counts: { total: 1 } })), true);
+  // a repo that was not checked at all, like one whose tag does not exist
+  assert.equal(packagesChecked(bareEntry({ status: 'no-ref', packages: 0 }, { checked: false })), false);
+  assert.equal(packagesChecked(null), false);
 });
 
 test('the first line of such a repo says nothing could be checked, with a full stop', () => {

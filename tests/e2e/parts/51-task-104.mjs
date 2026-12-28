@@ -306,8 +306,8 @@ export default async function ({ open, check, servers }) {
       const head = await pg.ev(`({ headline: document.getElementById('headline').textContent, subline: document.getElementById('subline').textContent })`);
       check('the headline is not calm after a failed lookup', head.headline === 'Not everything could be checked', head.headline);
       check(
-        'the subline says nothing was found in the part that could be checked',
-        head.subline === 'No CVE was found in the part that could be checked.',
+        'the subline stays out while no package of any repo was checked',
+        head.subline === '',
         head.subline
       );
       // the text export carries the failed line too

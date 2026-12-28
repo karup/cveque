@@ -9,7 +9,7 @@ import { mergeRepos } from './fix.js';
 import { ADVISORY_ID_RE, canRest, notCheckedText, packageText, packagesLine, refText, harmfulUnsureText } from './results.js';
 import { moreText } from './product.js';
 import { el, glyph } from '../env-page/dom.js';
-import { extractCves, fmtInt, priorityText, PRIORITY_ORDER } from '../logic.js';
+import { cutWord, extractCves, findMalformed, fmtInt, priorityText, PRIORITY_ORDER } from '../logic.js';
 
 // The one key of the last repos, in this browser only.
 export const REPO_STORAGE_KEY = 'cveque-repos';
@@ -82,6 +82,31 @@ export function unreadText(odd) {
       ? 'Not a GitHub repo or a CVE ID: '
       : fmtInt(odd.length) + ' lines are no GitHub repo or CVE ID, the first: ') +
     (odd[0].length > 80 ? odd[0].slice(0, 80) + '…' : odd[0])
+  );
+}
+
+/**
+ * The note of a box that holds no CVE ID and no repo line: the lines that are
+ * neither are named, the first three and "and N more", with the one advice of
+ * the box ("Not recognised: phoenixframework. Type CVE IDs or repos as
+ * owner/name."). A text of more than five such lines is a pasted report or a
+ * long text: it keeps the quiet sentence of today, and this gives null for it,
+ * so the caller's own sentence stands. A long line is cut as a broken id is,
+ * and a line of signs alone is not named. Pure, so a test reads every shape.
+ */
+export function noIdsNote(text) {
+  const read = readRepoLines(text);
+  const odd = read.rest
+    .split('\n')
+    .filter((line) => /[\p{L}\p{N}]/u.test(line) && !extractCves(line).length && !findMalformed(line).length);
+  if (odd.length === 0 || odd.length > 5) return null;
+  const shown = odd.slice(0, 3).map((line) => cutWord(line.trim()));
+  const more = odd.length - shown.length;
+  return (
+    'Not recognised: ' +
+    shown.join(', ') +
+    (more > 0 ? ' and ' + fmtInt(more) + ' more' : '') +
+    '. Type CVE IDs or repos as owner/name.'
   );
 }
 

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { isClean, isUnknownState, tileStateText, CLEAN_TEXT } from '../site/env-page/clean.js';
+import { entryFor } from '../site/env-page/repo.js';
 
 const okCounts = { p1plus: 0, p1: 0, p2: 0, p3: 0, p4: 0, unscored: 0, unsure: 0, total: 0 };
 
@@ -165,6 +166,76 @@ test('a repo tile says its own true text, and never the clean text when it is no
   assert.equal(tileStateText({ ...repoInfo, noVersion: 1 }, okCounts), 'could not be checked');
   assert.equal(tileStateText({ ...repoInfo, without: 1 }, okCounts), 'could not be checked');
   assert.equal(tileStateText({ ...repoInfo, notes: ['a note'] }, okCounts), 'could not be checked');
+});
+
+// --- the one story of the list of the repos (task 115) ------------------------
+
+// The drawing of the task's repo: 58 packages, 44 with an exact version and no
+// CVE, 14 without a version, read in full.
+const fiftySystem = {
+  id: 't1',
+  kind: 'webapp',
+  name: 'fifty',
+  repo: {
+    owner: 'f',
+    name: 'fifty',
+    ref: null,
+    status: 'ok',
+    packages: 58,
+    noVersion: 14,
+    cves: [],
+    harmful: [],
+    without: 0,
+    more: 0,
+    notes: [],
+  },
+};
+const fiftySt = { drawing: { systems: [fiftySystem] } };
+const fiftyInfo = {
+  state: 'ok',
+  repo: true,
+  reason: null,
+  status: 'ok',
+  noVersion: 14,
+  without: 0,
+  harmful: 0,
+  more: 0,
+  notes: [],
+  product: null,
+};
+
+test('the tile tells the story of the list of the repos, with its one function', () => {
+  // a repo whose packages were checked says what the list says, never
+  // "could not be checked": the one rule is nothingChecked, the list's own
+  const entry = entryFor(fiftySt, fiftySystem);
+  assert.equal(tileStateText(fiftyInfo, okCounts, entry), 'no CVE found in what could be checked');
+  // a repo where no package had a version keeps "could not be checked"
+  const gapSt = {
+    drawing: {
+      systems: [{ ...fiftySystem, repo: { ...fiftySystem.repo, packages: 4, noVersion: 4 } }],
+    },
+  };
+  const gapInfo = { ...fiftyInfo, noVersion: 4 };
+  assert.equal(tileStateText(gapInfo, okCounts, entryFor(gapSt, gapSt.drawing.systems[0])), 'could not be checked');
+  // a repo whose check failed keeps its words, never the new sentence
+  const sad = { state: 'unchecked', repo: true, reason: 'GitHub did not answer.', status: 'failed', noVersion: 0, without: 0, notes: [] };
+  assert.equal(tileStateText(sad, okCounts, entryFor(fiftySt, fiftySystem)), 'GitHub did not answer.');
+  // a repo whose score gave no answer keeps "could not be checked"
+  const scoredSt = {
+    drawing: {
+      systems: [
+        {
+          ...fiftySystem,
+          repo: { ...fiftySystem.repo, packages: 3, noVersion: 0, cves: [['CVE-2024-0101', 'left-pad', '1.0.0', null]] },
+        },
+      ],
+    },
+  };
+  const scored = { state: 'failed', repo: true, reason: null, status: 'ok', noVersion: 0, without: 0, notes: [] };
+  assert.equal(tileStateText(scored, okCounts, entryFor(scoredSt, scoredSt.drawing.systems[0])), 'could not be checked');
+  // a repo that is a product keeps its own words, as today
+  const php = { ...fiftyInfo, product: { id: 'php', name: 'PHP', version: null, state: 'failed' } };
+  assert.equal(tileStateText(php, okCounts, entry), 'could not be checked');
 });
 
 // --- the repos that are a product --------------------------------------------

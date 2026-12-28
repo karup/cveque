@@ -3,6 +3,20 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: four sentences that were not true, 2026-12-28
+
+From the same independent review.
+
+| Seat | Severity | Finding | Result |
+|---|---|---|---|
+| Product | High | The tile of a repo said "could not be checked" although 44 of its 58 packages were checked | Fixed: tile, row and list read the same rule |
+| Product | Medium | "CVE-2021-44OO28" (letters) was named as "CVE-2021-44" | Fixed: the whole word, up to 40 characters |
+| Product | Medium | A box that holds only "phoenixframework" got "No CVE IDs found in the text." | Fixed: up to five such lines are named, with what to type |
+| Product | Medium | "No CVE was found in the part that could be checked" stood where nothing was checked | Fixed: left out |
+| Product | Low | A long pasted paragraph was repeated in full, a line of signs alone was named | Fixed before the commit |
+| Security | None | Typed text stays text on the page; long words and lines are cut | Checked |
+| Code | None | 2.8 million random texts, whole and in two pieces: no CVE ID is read differently than before | Checked |
+
 ## Unreleased: a maker's products, the newest Windows, and 7.0.0 is 7.0, 2026-12-28
 
 An independent review typed 20 products with versions and compared the answers with the makers' own pages.

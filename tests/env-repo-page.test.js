@@ -88,6 +88,28 @@ test('the state text is clean.js with the first letter raised', () => {
   assert.equal(stateLine({ state: 'unchecked', repo: true, reason: 'It has not been checked yet' }, {}), 'It has not been checked yet');
   const clean = { state: 'ok', repo: true, status: 'ok', noVersion: 0, without: 0, harmful: 0, more: 0, notes: [] };
   assert.equal(stateLine(clean, { total: 0, unsure: 0 }), 'No known CVE');
+  // task 115: the row of a repo whose packages were checked tells the story of
+  // the list of the repos, with its entry and the first letter raised
+  const st = {
+    drawing: {
+      systems: [
+        {
+          id: 't1',
+          repo: { owner: 'f', name: 'fifty', ref: null, status: 'ok', packages: 58, noVersion: 14, cves: [], harmful: [], without: 0, more: 0, notes: [] },
+        },
+      ],
+    },
+  };
+  const info = { state: 'ok', repo: true, reason: null, status: 'ok', noVersion: 14, without: 0, harmful: 0, more: 0, notes: [] };
+  assert.equal(stateLine(info, { total: 0, unsure: 0 }, entryFor(st, st.drawing.systems[0])), 'No CVE found in what could be checked');
+  // and a repo where no package had a version keeps its words
+  const gap = {
+    drawing: {
+      systems: [{ id: 't1', repo: { owner: 'g', name: 'gap', ref: null, status: 'ok', packages: 4, noVersion: 4, cves: [], harmful: [], without: 0, more: 0, notes: [] } }],
+    },
+  };
+  const gapInfo = { state: 'ok', repo: true, reason: null, status: 'ok', noVersion: 4, without: 0, harmful: 0, more: 0, notes: [] };
+  assert.equal(stateLine(gapInfo, { total: 0, unsure: 0 }, entryFor(gap, gap.drawing.systems[0])), 'Could not be checked');
 });
 
 // --- the rows of the lists and of the panel ----------------------------------

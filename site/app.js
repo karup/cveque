@@ -26,7 +26,7 @@ import { viewLimitsOf, limitsDiffer, limitsLine, askQuestion } from './view-limi
 import { staleNotice, dateLine } from './stale.js';
 import { tableText } from './table-text.js';
 import { findingsTable } from './export.js';
-import { startRepoPage, startRepoResults, rankCves, typedCves } from './repos/page.js';
+import { startRepoPage, startRepoResults, rankCves, typedCves, noIdsNote } from './repos/page.js';
 import { startRepoList } from './repos/list.js';
 import {
   headlineRepo,
@@ -35,6 +35,7 @@ import {
   orderPackages,
   packageCell,
   packageHay,
+  packagesChecked,
   repoByKey,
   repoExportCells,
   repoModel,
@@ -714,7 +715,9 @@ function rankCurrent(options = {}) {
   const ids = extractCves(text);
   if (!options.keepMalformed) state.malformed = findMalformed(text);
   if (ids.length === 0) {
-    if (state.malformed.length === 0) state.fileNote = 'No CVE IDs found in the text.';
+    // the lines that are no CVE ID and no repo are named; a pasted report or
+    // a long text keeps the quiet sentence, as noIdsNote gives null for it
+    if (state.malformed.length === 0) state.fileNote = noIdsNote(text) || 'No CVE IDs found in the text.';
     renderNote();
     announce($('file-note').textContent);
     $('cve-text').focus();
@@ -808,12 +811,18 @@ function showNoCve(check) {
   } else {
     h.append(el('span', 'h-answer', 'Not everything could be checked'));
   }
-  let sub = clean
-    ? fmtInt(n) + (n === 1 ? ' repo' : ' repos') + ' checked, no CVE found.'
-    : 'No CVE was found in the part that could be checked.';
+  // the sentence of the part that could be checked stands only when a package
+  // of some repo was checked; when none was, the headline and the rows already
+  // say what is wrong, and the sentence stays out
+  const parts = [];
+  if (clean) {
+    parts.push(fmtInt(n) + (n === 1 ? ' repo' : ' repos') + ' checked, no CVE found.');
+  } else if (repoModelNow.entries.some(packagesChecked)) {
+    parts.push('No CVE was found in the part that could be checked.');
+  }
   const waitingTotal = waitingMaybeTotal();
-  if (waitingTotal > 0) sub += ' ' + waitingText(waitingTotal, waitingAttacked());
-  $('subline').textContent = sub;
+  if (waitingTotal > 0) parts.push(waitingText(waitingTotal, waitingAttacked()));
+  $('subline').textContent = parts.join(' ');
   $('invalid-line').hidden = true; // the rows of the panel give the reasons
   // the quiet line of GitHub's list stands under the sub line
   syncSourceLine();

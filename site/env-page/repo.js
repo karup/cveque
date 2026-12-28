@@ -215,9 +215,11 @@ export function packagesLineText(entry) {
 }
 
 // The state of a repo system in words, with the first letter raised as the
-// list rows carry it; the rule is clean.js's, never a second one.
-export function stateLine(info, counts) {
-  const text = tileStateText(info, counts);
+// list rows carry it; the rule is clean.js's, never a second one. `entry` is
+// the entry of entryFor on the drawing's own repo, so the tile and the row
+// tell the one story of the list of the repos.
+export function stateLine(info, counts, entry) {
+  const text = tileStateText(info, counts, entry);
   return text ? text.charAt(0).toUpperCase() + text.slice(1) : '';
 }
 

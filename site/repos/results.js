@@ -72,6 +72,15 @@ export function nothingChecked(entry) {
   return entry.counts.total === 0 && entry.malware.length === 0 && entry.without.length === 0;
 }
 
+// True when a package of this repo was checked: the check was read and not
+// every package lacks an exact version (the one rule of nothingChecked). The
+// sentence under the headline of the results asks this of every entry, so the
+// sentence never stands while no package of any repo was checked. Pure.
+export function packagesChecked(entry) {
+  if (!entry || !entry.checked) return false;
+  return !nothingChecked(entry);
+}
+
 // A ref of 7 to 40 hex digits is a commit; any other ref is a tag.
 const COMMIT_REF_RE = /^[0-9a-f]{7,}$/i;
 

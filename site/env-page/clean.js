@@ -13,6 +13,14 @@
 // answered with a version: without a version, or when the lookup failed, ran
 // out of room or has not answered, its CVEs are not known and the tick would
 // promise them.
+//
+// The last line of a repo tile reads the one story of the list of the repos
+// (rowStateText in site/repos/list.js): with the one function of the results
+// (nothingChecked) it tells what the list tells, and only a repo where no
+// package had an exact version, or whose check did not answer, keeps the words
+// "could not be checked".
+
+import { nothingChecked } from '../repos/results.js';
 
 // True when this system earns the tick. `info` is the store's systemInfo entry
 // (state, version_form, products; for a repo system repo, status, reason,
@@ -67,13 +75,14 @@ export const CLEAN_TEXT = 'No known CVE';
 // The text of a tile for every state, so no state is ever called "nothing
 // urgent" when we do not know. Each state that is not checked has its own true
 // text, and the tile carries a visible "?" sign (the unknown class) so it is
-// never mistaken for a clean system. "Nothing urgent" is gone.
-export function tileStateText(info, counts) {
+// never mistaken for a clean system. "Nothing urgent" is gone. `entry` is the
+// entry of entryFor on the drawing's own repo, read only for a repo system.
+export function tileStateText(info, counts, entry) {
   const c = counts || {};
   if (!info) return 'being looked up';
   // a repo system: its own words, and never the clean text unless the check
   // was read in full and holds no flaw of any kind
-  if (info.repo) return repoTileText(info, c);
+  if (info.repo) return repoTileText(info, c, entry);
   const state = info.state;
   if (state === 'waiting') return 'being looked up';
   if (state === 'no_product') return 'choose the product';
@@ -94,9 +103,10 @@ export function tileStateText(info, counts) {
 }
 
 // The tile text of a repo system: the check, the score, the reason of an
-// unchecked repo, then the counts; a repo that was checked but is not read in
-// full and holds no flaw says that it could not be checked, never "no CVE".
-function repoTileText(info, c) {
+// unchecked repo, then the counts. `entry` is the entry of entryFor on the
+// drawing's own repo, so the last line reads the one rule of nothingChecked,
+// the same the list of the repos reads.
+function repoTileText(info, c, entry) {
   const state = info.state;
   if (state === 'checking') return 'being checked';
   if (state === 'waiting') return 'being looked up';
@@ -112,6 +122,14 @@ function repoTileText(info, c) {
   }
   if (c.total) return c.total + ' to look at';
   if (c.unsure) return c.unsure + ' to check by hand';
+  // The one story of the list of the repos (rowStateText in site/repos/list.js),
+  // with the one function of the results (nothingChecked): a repo that was
+  // checked and holds a package with an exact version says what the list says;
+  // a repo where no package had a version, or whose check did not answer,
+  // keeps these words.
+  if (state === 'ok' && !info.product && entry && entry.checked && !nothingChecked(entry)) {
+    return 'no CVE found in what could be checked';
+  }
   return 'could not be checked';
 }
 

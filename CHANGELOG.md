@@ -433,6 +433,8 @@ The nine corrections of 22 December, after the checkpoint commit:
 
 ### Fixed
 
+- The tile of a repo and its row in "What you run" say the same as the list of the repos: a repo whose packages were checked says "No CVE found in what could be checked", and only a repo where no package had an exact version, or whose check failed, keeps "Could not be checked".
+- A broken CVE number shows the whole word the person typed (up to 40 characters, then "..."), a box of plain lines is named ("Not recognised: phoenixframework. Type CVE IDs or repos as owner/name.", the first three and "and N more"), and the sentence under the headline stays out when no package of any repo was checked.
 - A repo with package lists the page cannot read is no longer shown as checked in full: the row and the card name them ("Not read: mix.lock (Elixir)."); one that holds only such lists says "Not read: Package.resolved (Swift), so nothing could be checked."
 - A saved view is ranked as soon as it is opened. Before, the CVEs only went into the box, and an older result stayed on the screen under them. A view with repos clears the old result and still asks nobody; Undo brings the old result back too.
 - Systems that could not be checked are named: "2 systems are not checked: name their products." stands where "Nothing to fix yet." and "0 CVEs in your systems." stood.
