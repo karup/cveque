@@ -8,7 +8,7 @@
 // here belongs to #environment.
 
 import { createStore, BROKEN_KEY } from '../env/store.js';
-import { productAnswer, freeOption, stackOptions, chipSource, repoAddOption } from './options.js';
+import { productAnswer, versionOptions, freeOption, stackOptions, chipSource, repoAddOption } from './options.js';
 import { systemProduct } from './names.js';
 import { stacksFor } from '../env/stacks.js';
 import { INTERNET, addSystem, withInternet, connect, changeKind, setProducts, rename, removeSystem, restoreSystem, putInFront } from '../env/graph.js';
@@ -265,31 +265,24 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld, 
     // common stacks still open.
     if (!store.state.knowledge && store.state.loading) await store.start();
     let { options: out, labels } = await productOptions(text);
-    // the version in one text: "linux kernel 6.12.100" is no product
-    // name. When the whole text finds nothing and its last word is a version,
-    // the text without it finds the product, and every hit carries the version
-    // behind its name. The whole text always comes first, so "Windows 11" and
-    // "Office 2019" never reach here.
-    if (!out.length) {
-      const word = versionWord(text);
-      if (word) {
-        const found = await productOptions(word.rest);
-        out = found.options.map((option) => ({
-          ...option,
-          label: option.label + ' ' + word.word,
-          data: { ...option.data, version: word.word },
-        }));
-      } else {
-        // the lone digit at the end: "log4j 2" finds nothing, for a
-        // lone digit is no version and no part of a product name. The hits of
-        // the text without it are offered, with no version set, so the sentence
-        // asks for the version as for any system without one. "Windows 11" and
-        // "Office 2019" find their whole text and never reach here.
-        const tail = loneDigitTail(text);
-        if (tail) {
-          const found = await productOptions(tail.rest);
-          out = found.options;
-        }
+    // the version in one text: "linux kernel 6.12.100" is no product name. When
+    // the last word is a version, the text without it is asked too, and its
+    // hits carry the version behind their names; versionOptions decides which
+    // of the two stand in the list. "Windows 11" and "Office 2019" name their
+    // product with the whole text and keep it.
+    const word = versionWord(text);
+    if (word) {
+      const found = await productOptions(word.rest);
+      out = versionOptions(out, found.options, word);
+    } else if (!out.length) {
+      // the lone digit at the end: "log4j 2" finds nothing, for a lone digit is
+      // no version and no part of a product name. The hits of the text without
+      // it are offered, with no version set, so the sentence asks for the
+      // version as for any system without one.
+      const tail = loneDigitTail(text);
+      if (tail) {
+        const found = await productOptions(tail.rest);
+        out = found.options;
       }
     }
     // the common stacks: the whole list on an empty field, the

@@ -3,7 +3,8 @@
 // chips and rows from the same helpers, so a word gives the same answers in
 // every field and no field holds a second table of its own. No DOM, no fetch.
 
-import { whyOf, strongEntry, strongProduct } from '../env/search.js';
+import { whyOf, strongEntry, strongProduct, normalize, STRONG_PRODUCT_MIN_CVES } from '../env/search.js';
+import { hitMatch, wordsOf } from '../local/product-names.js';
 import { fmtInt } from '../logic.js';
 import { prettyName, idName, joinedNamesText } from './names.js';
 import { readRepoLines } from '../repos/address.js';
@@ -59,12 +60,17 @@ export function knowledgeOptions(knowledge, text) {
  * Every option carries `strong`, the decision of strongEntry or strongProduct.
  * When an entry of ours stands for the strong product itself ("jdk" is Java,
  * "ios" is Cisco IOS), the entry is the strong one: it brings the good name,
- * the role and every product id. Pure: no DOM, no fetch.
+ * the role and every product id. For a text of two or more words, a hit the
+ * maker-and-product rule found (exact or part) that stands in the cpe list of
+ * one of our entries gives that entry its place, as strong, also when the
+ * knowledge search did not find it ("oracle mysql" gives our MySQL); once only
+ * per entry. A one-word text keeps the order of today. Pure: no DOM, no fetch.
  */
 export function productAnswer(knowledge, hits, text) {
   const { options: ours, labels } = knowledgeOptions(knowledge, text);
   const seen = new Set(ours.map((option) => option.value));
   const products = [];
+  const sources = []; // the hit each product option was made from
   for (const p of hits || []) {
     // the knowledge already names this product: its own entry is better
     if (seen.has(p.id) || labels.has(String(p.product).toLowerCase())) continue;
@@ -85,15 +91,70 @@ export function productAnswer(knowledge, hits, text) {
       // the system on the drawing gets the readable name too, and keeps
       // the id of the hit as its product, never the other names
       data: { kind: 'box', name: prettyName(p.product), products: [p.id] },
+      cves: typeof p.cves === 'number' ? p.cves : 0,
     });
+    sources.push(p);
+  }
+  // The maker and product of the text: a hit the rule found (exact or part)
+  // that stands in the cpe list of one of our entries gives that entry its
+  // place, as strong, also when the knowledge search did not find it. Once
+  // only per entry, and only for texts of two or more words; a one-word text
+  // keeps the order of today.
+  if (knowledge && normalize(text).split(' ').filter(Boolean).length >= 2) {
+    const taken = new Set();
+    const added = [];
+    let write = 0;
+    for (let i = 0; i < products.length; i++) {
+      const verdict = hitMatch(sources[i], text);
+      const entry =
+        verdict === 'exact' || verdict === 'part'
+          ? entryHolding(knowledge, products[i].value)
+          : null;
+      if (entry && !taken.has(entry.id)) {
+        taken.add(entry.id);
+        const known = ours.find((option) => option.value === entry.id);
+        if (known) known.strong = true;
+        else {
+          added.push({
+            value: entry.id,
+            label: entry.name,
+            detail: '',
+            groupLabel: '',
+            strong: true,
+            data: { kind: entry.id, name: entry.name, products: null },
+          });
+        }
+        continue; // the entry takes the hit's place
+      }
+      products[write] = products[i];
+      sources[write] = sources[i];
+      write += 1;
+    }
+    products.length = write;
+    sources.length = write;
+    // the entries stand first, in the order the hits came
+    if (added.length) ours.unshift(...added);
   }
   for (const option of ours) {
     const entry = (knowledge && knowledge.get(option.value)) || {};
     const same = products.filter((p) => p.strong && (entry.cpe || []).includes(p.value));
-    option.strong = strongEntry({ name: option.label, cpe: entry.cpe }, text) || same.length > 0;
+    option.strong =
+      !!option.strong ||
+      strongEntry({ name: option.label, aliases: entry.aliases, cpe: entry.cpe }, text) ||
+      same.length > 0;
     for (const p of same) p.strong = false;
   }
   return { options: orderOptions(ours, products), labels };
+}
+
+// The first entry of the knowledge whose cpe list holds the product id, or
+// null; the kinds come in the order of the entities file.
+function entryHolding(knowledge, id) {
+  for (const kind of knowledge.kinds()) {
+    const entry = knowledge.get(kind);
+    if (entry && Array.isArray(entry.cpe) && entry.cpe.includes(id)) return entry;
+  }
+  return null;
 }
 
 /**
@@ -134,6 +195,51 @@ export function orderOptions(ours, products) {
   if (named.length) named[0].groupLabel = 'Common systems';
   if (strong.length) strong[0].groupLabel = 'More products';
   return [...named, ...strong, ...rest];
+}
+
+// How many answers of the text without its version stand before the answers of
+// the whole text.
+const CUT_OPTIONS = 3;
+
+/**
+ * The answers of a text with a version at its end: `whole` are the answers of
+ * the whole text, `cut` those of the text without the version, and `read` is
+ * what versionWord made of the text. With no answer for the whole text the
+ * others stand, each with the version behind its name.
+ *
+ * "ubuntu 24.04" does find a side product by its whole text, one with 7 CVEs of
+ * its own, and that one must not hide Ubuntu Linux 24.04 with thousands. So
+ * the first answers of the cut text stand before the others when they lead
+ * with the product the text names, and the whole text names nothing strong,
+ * nothing with enough CVEs of its own and no device, whose number is its model
+ * and no version ("asa 5525", "nexus 3064"). In every other case the whole
+ * text keeps its list ("sql server 2019"). Pure.
+ */
+export function versionOptions(whole, cut, read) {
+  const withVersion = cut.map((option) => ({
+    ...option,
+    label: option.label + ' ' + read.word,
+    data: { ...option.data, version: read.word },
+  }));
+  if (!whole.length) return withVersion;
+  const enough = (option) => option.cves >= STRONG_PRODUCT_MIN_CVES;
+  const device = (option) => /_firmware$/.test(option.value);
+  if (whole.some((option) => option.strong || enough(option) || device(option))) return whole;
+  if (!cut.length || !(cut[0].strong || (enough(cut[0]) && !device(cut[0]) && holdsWords(cut[0], read.rest)))) {
+    return whole;
+  }
+  const own = new Set(whole.map((option) => option.value));
+  const near = withVersion.filter((option) => !own.has(option.value)).slice(0, CUT_OPTIONS);
+  // the first ones carry no group head, so no head stands twice
+  return [...near.map((option) => ({ ...option, groupLabel: '' })), ...whole];
+}
+
+// Does the name of one option, its maker included, hold every word of a text
+// as a whole word: "Ubuntu Linux (Canonical)" holds "canonical ubuntu", and
+// "Marketing (Oracle)" does not hold "market".
+function holdsWords(option, text) {
+  const words = new Set(wordsOf(option.label));
+  return wordsOf(text).every((word) => words.has(word));
 }
 
 /**

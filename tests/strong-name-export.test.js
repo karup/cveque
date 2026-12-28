@@ -15,7 +15,8 @@ import { createDataFiles } from '../site/local/files.js';
 import { makeKnowledge } from '../site/env/knowledge.js';
 import { parseProductNames, searchProductNames } from '../site/local/product-names.js';
 import { parseJoined } from '../site/local/lookup.js';
-import { productAnswer } from '../site/env-page/options.js';
+import { productAnswer, versionOptions } from '../site/env-page/options.js';
+import { versionWord } from '../site/logic.js';
 import { diskFetch } from './fixtures/local/bins.mjs';
 
 const EXPORT = process.env.CVEQUE_EXPORT;
@@ -27,7 +28,9 @@ const SKIP = !EXPORT ? { skip: 'set CVEQUE_EXPORT to the export folder to run th
 // adobe:flash_player with adobe:flash in `also`, "opera" finds
 // opera:opera_browser with opera:opera in `also`. The makers (mikrotik,
 // canonical, juniper) lead with the products of the maker, and the Windows
-// releases lead with the newest first.
+// releases lead with the newest first. A maker and a product typed together
+// lead with the product of the maker, and our own entry takes the place of a
+// hit that stands in its cpe list ("oracle mysql" gives our MySQL).
 const WANTS = [
   ['opera', 'opera:opera_browser'],
   ['systemd', 'systemd_project:systemd'],
@@ -49,6 +52,22 @@ const WANTS = [
   ['windows server', 'windows_server_2025'],
   ['windows 10', 'windows_10_22h2'],
   ['windows 11', 'windows_11_26h2'],
+  // a maker and a product typed together: the product of the maker leads, and
+  // our own entry takes the place of a hit that stands in its cpe list
+  ['oracle virtualbox', 'oracle:vm_virtualbox'],
+  ['mikrotik routeros', 'mikrotik:routeros'],
+  ['fortinet fortios', 'fortinet'], // our FortiGate holds fortinet:fortios
+  ['arista networks', 'arista:eos'],
+  ['juniper networks', 'juniper:junos'],
+  ['apache struts', 'apache:struts'],
+  ['apache tomcat', 'tomcat'], // our Tomcat holds apache:tomcat
+  ['red hat openshift', 'redhat:openshift'],
+  ['canonical ubuntu', 'canonical:ubuntu_linux'],
+  ['microsoft exchange', 'exchange'], // our Exchange holds microsoft:exchange_server
+  ['oracle mysql', 'mysql'], // our MySQL holds oracle:mysql
+  ['linux kernel', 'linux_kernel'],
+  ['docker desktop', 'docker'], // our Docker holds docker:docker_desktop
+  ['trend micro apex one', 'trendmicro:apex_one'],
 ];
 
 test('each name leads with the product it means', SKIP, async () => {
@@ -82,9 +101,43 @@ test('the names keep every answer of today, only in the new order', SKIP, async 
   for (const [word] of WANTS) {
     const hits = searchProductNames(rows, word, 20, joined);
     const { options } = productAnswer(knowledge, hits, word);
-    // nothing is added to or removed from the list the two answers give
+    // nothing is added to or removed from the list the two answers give; an
+    // entry of ours whose cpe list holds a hit may take the hit's place
     const kept = new Set([...knowledge.find(word).map((e) => e.id), ...hits.map((p) => p.id)]);
+    for (const id of knowledge.kinds()) {
+      const entry = knowledge.get(id);
+      if ((entry.cpe || []).some((cpe) => hits.some((p) => p.id === cpe))) kept.add(id);
+    }
     for (const option of options) assert.ok(kept.has(option.value), word + ' holds ' + option.value + ', which nothing gave');
     assert.equal(new Set(options.map((o) => o.value)).size, options.length, word + ' names one answer twice');
+  }
+});
+
+// A name with a version, the first answer it must lead with, and the version
+// that answer brings (null: the number is part of the name).
+const WITH_VERSION = [
+  ['canonical ubuntu 24.04', 'canonical:ubuntu_linux', '24.04'],
+  ['exchange server 2016', 'microsoft:exchange_server', '2016'],
+  ['.net 8.0', 'dotnet', '8.0'],
+  ['haproxy 2.6', 'haproxy', '2.6'],
+  ['sql server 2019', 'microsoft:sql_server_2019', null],
+  ['office 2019', 'microsoft:office_2019', null],
+  ['nginx 1.25.3', 'nginx', '1.25.3'],
+];
+
+test('a name with a version leads with its product', SKIP, async () => {
+  const files = createDataFiles({ fetch: diskFetch(EXPORT), baseUrl: BASE });
+  const index = await files.loadIndex();
+  const named = (start, end) => Object.keys(index.files).find((n) => n.startsWith(start) && n.endsWith(end));
+  const env = await files.getJson(named('environment.', '.json'));
+  const knowledge = makeKnowledge(env);
+  const rows = parseProductNames(await files.getText(named('products.', '.txt')));
+  const joined = parseJoined(env);
+  const ask = (text) => productAnswer(knowledge, searchProductNames(rows, text, 20, joined), text).options;
+  for (const [text, want, version] of WITH_VERSION) {
+    const read = versionWord(text);
+    const [first] = versionOptions(ask(text), ask(read.rest), read);
+    assert.equal(first && first.value, want, text);
+    assert.equal(first.data.version ?? null, version, text);
   }
 });

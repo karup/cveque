@@ -6,6 +6,8 @@
 // the products, unless a product's own name or alias equals the query; then
 // the order (the lower first: order 1 is the newest release), then the name.
 
+import { hitMatch } from '../local/product-names.js';
+
 // Lower case, and a hyphen and a space are the same, so "log4j" and "log 4j"
 // are one thing.
 export function normalize(text) {
@@ -149,11 +151,12 @@ function ownName(id) {
 
 /**
  * Is one entry of the knowledge a strong match of the text? Its name, or a
- * name in its brackets, equals the text; or the entry is a product we look up
- * and the text stands in its name as whole words ("kernel" in "Linux kernel",
- * "windows server" in "Windows Server 2012"). A role ("Secrets vault"), a
- * longer word ("GitLab" for "git"), an alias, a tag and a typing error are
- * not. Pure.
+ * name in its brackets, equals the text; or an alias of two or more words
+ * equals the whole text ("oracle java se" is Java); or the entry is a product
+ * we look up and the text stands in its name as whole words ("kernel" in
+ * "Linux kernel", "windows server" in "Windows Server 2012"). A role ("Secrets
+ * vault"), a longer word ("GitLab" for "git"), a one-word alias, a tag and a
+ * typing error are not. Pure.
  */
 export function strongEntry(entry, text) {
   const q = normalize(text);
@@ -161,16 +164,20 @@ export function strongEntry(entry, text) {
   const name = String((entry && entry.name) || '');
   const names = [name, ...(name.match(/\(([^)]+)\)/g) || []).map((g) => g.replace(/[()]/g, ''))].map(normalize);
   if (names.includes(q)) return true;
+  for (const alias of (entry && entry.aliases) || []) {
+    const a = normalize(alias);
+    if (a === q && a.split(' ').filter(Boolean).length >= 2) return true;
+  }
   return !!(entry && entry.cpe && entry.cpe.length) && ` ${normalize(name)} `.includes(` ${q} `);
 }
 
 /**
  * Is one hit of the product search a strong match of the text: does its own
  * name (the product part of its id, or of one id in `also`, with `_` read as
- * a space) equal the whole text, and does it hold at least
- * STRONG_PRODUCT_MIN_CVES CVEs? A joined group answers through the id in
- * `also` whose product part is the text ("flash" finds adobe:flash_player
- * through adobe:flash). Pure.
+ * a space) equal the whole text, or does the rule of the maker and the product
+ * call it exact, and does it hold at least STRONG_PRODUCT_MIN_CVES CVEs? A
+ * joined group answers through the id in `also` whose product part is the text
+ * ("flash" finds adobe:flash_player through adobe:flash). Pure.
  */
 export function strongProduct(hit, text) {
   const q = normalize(text);
@@ -178,7 +185,8 @@ export function strongProduct(hit, text) {
   const cves = hit && typeof hit.cves === 'number' ? hit.cves : 0;
   if (cves < STRONG_PRODUCT_MIN_CVES) return false;
   const names = [hit && hit.id, ...((hit && hit.also) || [])].map(ownName);
-  return names.includes(q);
+  if (names.includes(q)) return true;
+  return hitMatch(hit, text) === 'exact';
 }
 
 /**

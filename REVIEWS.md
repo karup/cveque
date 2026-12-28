@@ -3,6 +3,18 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: maker and product typed together, and a name with its version, 2026-12-28
+
+Found by the last short independent review; the second row by the check of its repair.
+
+| Seat | Severity | Finding | Result |
+|---|---|---|---|
+| Product | High | "oracle virtualbox" or "trend micro apex one" found nothing, so nothing was checked | Fixed, with the same rule as the library: a maker in front of the name is understood. 136 such names tried: 6 still find nothing and say so |
+| Product | High | "ubuntu 24.04", "exchange server 2016" and ".net 8.0" showed only a side product with 1 to 9 CVEs, not the product itself. This was so before | Fixed: the product with the version comes first, the side product after it. Of 700 real names that end in a number 11 change their first answer |
+| Product | None | 895 names of one word before and after: 8 begin with another product, each time of the same maker | Checked by hand |
+| Security | None | No new data and no new question to anybody; names are written as text | Checked |
+| Code | Low | The rule exists twice, in the library and here | The library writes its answers into the data, and a test here compares them |
+
 ## Unreleased: four sentences that were not true, 2026-12-28
 
 From the same independent review.

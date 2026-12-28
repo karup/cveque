@@ -12,7 +12,8 @@ import {
   strongProduct,
   STRONG_PRODUCT_MIN_CVES,
 } from '../site/env/search.js';
-import { productAnswer } from '../site/env-page/options.js';
+import { hitMatch } from '../site/local/product-names.js';
+import { productAnswer, versionOptions } from '../site/env-page/options.js';
 
 // An entry of the knowledge, in the shape knowledge.js gives: the fields the
 // search and whyOf read.
@@ -27,6 +28,7 @@ function answer(entries, found, hits, text) {
   const knowledge = {
     find: (t) => (t === text ? found : []),
     get: (id) => byId.get(id) || null,
+    kinds: () => [...byId.keys()],
   };
   return productAnswer(knowledge, hits, text).options;
 }
@@ -364,6 +366,56 @@ test('a text with a version follows the same rule with the version cut off', () 
   assert.equal(cut.options[0].data.version, undefined, 'the version stays with the page, not with the order');
 });
 
+// One product option as productAnswer makes it, and what versionWord reads.
+const opt = (value, label, cves, strong = false) => ({ value, label, cves, strong, groupLabel: '', data: { products: [value] } });
+const values = (options) => options.map((option) => option.value);
+
+test('a small side product does not hide the product with its version', () => {
+  const side = [opt('canonical:ubuntu_24.04_lts', 'Ubuntu 24.04 Lts (Canonical)', 7)];
+  const real = opt('canonical:ubuntu_linux', 'Ubuntu Linux (Canonical)', 4185);
+  const cut = [real, opt('canonical:ubuntu', 'Ubuntu (Canonical)', 3), side[0]];
+  // the maker and the product: a part of the name, no strong answer
+  const out = versionOptions(side, cut, { word: '24.04', rest: 'canonical ubuntu' });
+  assert.deepEqual(values(out), ['canonical:ubuntu_linux', 'canonical:ubuntu', 'canonical:ubuntu_24.04_lts']);
+  assert.equal(out[0].label, 'Ubuntu Linux (Canonical) 24.04');
+  assert.equal(out[0].data.version, '24.04');
+  assert.equal(out[2].data.version, undefined, 'the side product carries its number in its name');
+  // a strong answer of the cut text needs no count
+  const ours = { value: 'dotnet', label: '.NET', strong: true, data: { kind: 'dotnet' } };
+  const net = versionOptions([opt('microsoft:.net_8.0_runtime', '.NET 8.0 Runtime', 9)], [ours], { word: '8.0', rest: '.net' });
+  assert.deepEqual(values(net), ['dotnet', 'microsoft:.net_8.0_runtime']);
+  // at most three of them come before the answers of the whole text
+  const many = [1, 2, 3, 4, 5].map((n) => opt('a:x' + n, 'X', 50, true));
+  assert.equal(versionOptions(side, many, { word: '24.04', rest: 'x' }).length, 4);
+});
+
+test('the whole text keeps its list when it names its product or a device', () => {
+  const read = { word: '2019', rest: 'sql server' };
+  const cut = [opt('microsoft:sql_server', 'SQL Server (Microsoft)', 108, true)];
+  for (const whole of [
+    [opt('microsoft:sql_server_2019', 'SQL Server 2019', 332, true)], // strong
+    [opt('cisco:asa_5525-x_firmware', 'Asa 5525-x Firmware', 24)], // enough CVEs of its own
+    [opt('cisco:nexus_3064_firmware', 'Nexus 3064 Firmware', 3)], // a device
+  ]) {
+    assert.equal(versionOptions(whole, cut, read), whole);
+  }
+  // the cut text leads with nothing, with a small one, a device or another word
+  const whole = [opt('market360:market_360_viewer', 'Market 360 Viewer (Market360)', 1)];
+  const word = { word: '360', rest: 'market' };
+  for (const none of [
+    [],
+    [opt('x:market', 'Market (X)', STRONG_PRODUCT_MIN_CVES - 1)],
+    [opt('x:market_firmware', 'Market Firmware (X)', 50)],
+    [opt('oracle:marketing', 'Marketing (Oracle)', 83)],
+  ]) {
+    assert.equal(versionOptions(whole, none, word), whole);
+  }
+  // and a whole text without an answer takes the cut one, whatever it is
+  const only = versionOptions([], [opt('oracle:marketing', 'Marketing (Oracle)', 83)], word);
+  assert.equal(only[0].label, 'Marketing (Oracle) 360');
+  assert.equal(only[0].data.version, '360');
+});
+
 test('a text with no exact product keeps the list of today', () => {
   const entries = [ent('linux', 'Linux', { aliases: ['os', 'operating-system'] })];
   const hits = [{ id: 'hp:operations_agent', vendor: 'hp', product: 'operations_agent', cves: 50 }];
@@ -461,4 +513,92 @@ test('the heads of the box: no label twice, and nothing of ours under "More prod
       }
     }
   }
+});
+
+// --- the maker and the product typed together --------------------------------
+
+test('hitMatch says exact, part, maker or nothing for one hit and a text', () => {
+  assert.equal(hitMatch({ id: 'apache:struts', vendor: 'apache', product: 'struts' }, 'apache struts'), 'exact');
+  assert.equal(hitMatch({ id: 'oracle:vm_virtualbox', vendor: 'oracle', product: 'vm_virtualbox' }, 'oracle virtualbox'), 'part');
+  // the maker alone: "juniper networks" is the maker of juniper, and no
+  // product word stands after the maker's name
+  assert.equal(hitMatch({ id: 'juniper:junos', vendor: 'juniper', product: 'junos' }, 'juniper networks'), 'maker');
+  // nothing: the vendor is not in the query, the product holds no word of it
+  assert.equal(hitMatch({ id: 'oracle:mysql', vendor: 'oracle', product: 'mysql' }, 'oracle virtualbox'), null);
+  // a joined group answers through the ids in `also`, the best stands
+  assert.equal(hitMatch({ id: 'x:a', also: ['apache:struts'] }, 'apache struts'), 'exact');
+  assert.equal(hitMatch({ id: 'apache:struts', also: ['x:b'] }, 'apache struts'), 'exact');
+  // no hit, no text, a one-word text: nothing by the rule
+  assert.equal(hitMatch(null, 'apache struts'), null);
+  assert.equal(hitMatch({ id: 'apache:struts' }, ''), null);
+  assert.equal(hitMatch({ id: 'apache:struts' }, 'struts'), null);
+});
+
+test('strongProduct: a hit the maker and product rule calls exact is strong, at the same constant', () => {
+  const struts = { id: 'apache:struts', vendor: 'apache', product: 'struts', cves: 109 };
+  assert.equal(strongProduct(struts, 'apache struts'), true);
+  assert.equal(strongProduct({ ...struts, cves: STRONG_PRODUCT_MIN_CVES - 1 }, 'apache struts'), false);
+  // part is not exact, and a maker alone is not exact: neither is strong
+  assert.equal(
+    strongProduct({ id: 'oracle:vm_virtualbox', vendor: 'oracle', product: 'vm_virtualbox', cves: 504 }, 'oracle virtualbox'),
+    false
+  );
+  assert.equal(
+    strongProduct({ id: 'juniper:junos', vendor: 'juniper', product: 'junos', cves: 932 }, 'juniper networks'),
+    false
+  );
+});
+
+test('an entry of ours takes the place of a hit of the maker and product, also when the knowledge did not find it', () => {
+  // "microsoft exchange" gives our Exchange: the hit is part by the rule and
+  // stands in the cpe list of the Exchange entry, which the search did not find
+  const exchange = ent('exchange', 'Exchange', { cpe: ['microsoft:exchange_server'] });
+  const out = answer([exchange], [], [
+    { id: 'microsoft:exchange_server', vendor: 'microsoft', product: 'exchange_server', cves: 263 },
+    { id: 'other:exchange_tool', vendor: 'other', product: 'exchange_tool', cves: 3 },
+  ], 'microsoft exchange');
+  assert.deepEqual(out.map((o) => o.value), ['exchange', 'other:exchange_tool']);
+  assert.equal(out[0].strong, true);
+  assert.equal(out[0].data.kind, 'exchange');
+  assert.equal(out[0].groupLabel, 'Common systems');
+  // "oracle mysql" gives our MySQL, exact by the rule
+  const mysql = ent('mysql', 'MySQL', { cpe: ['oracle:mysql', 'oracle:mysql_server'] });
+  const cut = answer([mysql], [], [{ id: 'oracle:mysql', vendor: 'oracle', product: 'mysql', cves: 1328 }], 'oracle mysql');
+  assert.deepEqual(cut.map((o) => o.value), ['mysql']);
+  // once only: the second hit of the same cpe list stands as a product, and
+  // the entry stands once
+  const both = answer([mysql], [], [
+    { id: 'oracle:mysql', vendor: 'oracle', product: 'mysql', cves: 1328 },
+    { id: 'oracle:mysql_server', vendor: 'oracle', product: 'mysql_server', cves: 403 },
+  ], 'oracle mysql');
+  assert.deepEqual(both.map((o) => o.value), ['mysql', 'oracle:mysql_server']);
+  // the entry the knowledge found takes the hit's place too, and the other
+  // strong product of the rule stands after it
+  const linux = ent('linux_kernel', 'Linux kernel', { cpe: ['linux:linux_kernel'] });
+  const kept = answer([linux], [linux], [
+    { id: 'linux:linux_kernel', vendor: 'linux', product: 'linux_kernel', cves: 25361 },
+    { id: 'linux:kernel', vendor: 'linux', product: 'kernel', cves: 11 },
+  ], 'linux kernel');
+  assert.deepEqual(kept.map((o) => o.value), ['linux_kernel', 'linux:kernel']);
+});
+
+test('an alias of two or more words that equals the whole text is strong', () => {
+  const java = ent('java', 'Java', { aliases: ['oracle java se', 'jdk'] });
+  assert.equal(strongEntry(java, 'oracle java se'), true);
+  assert.equal(strongEntry(java, 'ORACLE JAVA SE'), true);
+  // a one-word alias is not enough, and an alias that does not equal the
+  // whole text is not
+  assert.equal(strongEntry(ent('repo', 'Code repository', { aliases: ['git'] }), 'git'), false);
+  assert.equal(strongEntry(java, 'oracle java'), false);
+  assert.equal(strongEntry(java, 'java se'), false);
+  // the field makes the entry strong by the alias
+  const out = answer([java], [java], [], 'oracle java se');
+  assert.equal(out[0].value, 'java');
+  assert.equal(out[0].strong, true);
+});
+
+test('a one-word text keeps the order of today: no entry takes a hit place', () => {
+  const exchange = ent('exchange', 'Exchange', { cpe: ['microsoft:exchange_server'] });
+  const out = answer([exchange], [exchange], [{ id: 'microsoft:exchange_server', vendor: 'microsoft', product: 'exchange_server', cves: 263 }], 'exchange');
+  assert.deepEqual(out.map((o) => o.value), ['exchange', 'microsoft:exchange_server']);
 });

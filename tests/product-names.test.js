@@ -237,3 +237,113 @@ test('every joined search case of cases.json answers as the library', () => {
     assert.deepEqual(searchProductNames(rows, cs.query, 10, joined), cs.hits, cs.query);
   }
 });
+
+// The maker and product rule of the library, on small files of its shapes: the
+// query cut where its first words glue into a form of the vendor, and the
+// words after the cut, without their company words at the beginning, equal
+// the product's words glued (exact) or every one of them is the beginning of
+// some word of the product (part). The groups stand before the next.
+
+test('the exact cut stands in the first group, the part cut below, and the rest below that', () => {
+  const rows = parseProductNames(
+    [
+      'apache:struts\t109',
+      'x:apache struts\t3',
+      'apache:struts2\t40',
+      'apache:struts lite\t2',
+      'z:guide for apache struts\t7',
+      '',
+    ].join('\n')
+  );
+  assert.deepEqual(searchProductNames(rows, 'apache struts', 20).map((p) => p.id), [
+    'apache:struts', // 0: exact by the rule, big
+    'apache:struts2', // 2: part by the rule ("struts" begins "struts2"), big
+    'x:apache struts', // 3: the product equal to the query, small
+    'apache:struts lite', // 4: part by the rule, small
+    'z:guide for apache struts', // 5: the rest, holds the text only
+  ]);
+});
+
+test('9 and 10 CVEs stand at the constant also under the rule', () => {
+  const rows = parseProductNames(['oracle:vm_virtualbox\t10', 'oracle:vm_virtualbox_x\t9', ''].join('\n'));
+  assert.deepEqual(searchProductNames(rows, 'oracle virtualbox', 20).map((p) => p.id), [
+    'oracle:vm_virtualbox', // 2: part by the rule, 10 CVEs
+    'oracle:vm_virtualbox_x', // 4: part by the rule, 9 CVEs
+  ]);
+});
+
+test('a vendor of two words and a company word at its end are the forms of the maker', () => {
+  const rows = parseProductNames(
+    [
+      'trend micro:apex_one\t180',
+      'trend micro incorporated:apex_one\t50',
+      'trend micro:apex_one_x\t5',
+      '',
+    ].join('\n')
+  );
+  assert.deepEqual(searchProductNames(rows, 'trend micro apex one', 20).map((p) => p.id), [
+    'trend micro:apex_one', // 0: exact; the vendor's two words glue to "trendmicro"
+    'trend micro incorporated:apex_one', // 0: the company word at the end falls away
+    'trend micro:apex_one_x', // 4: part by the rule, small
+  ]);
+});
+
+test('a company word between the maker and the product falls away at the cut', () => {
+  const rows = parseProductNames(['palo alto networks:firewall\t100', 'palo alto networks:firewall_x\t2', ''].join('\n'));
+  assert.deepEqual(searchProductNames(rows, 'palo alto networks firewall', 20).map((p) => p.id), [
+    'palo alto networks:firewall', // 0: exact; the cut glues over "networks"
+    'palo alto networks:firewall_x', // 4: part by the rule, small
+  ]);
+});
+
+test('a text of company words only makes no maker row', () => {
+  const rows = parseProductNames(['acme systems software:widget\t50', 'x:software systems\t5', ''].join('\n'));
+  assert.deepEqual(searchProductNames(rows, 'software systems', 20).map((p) => p.id), [
+    'x:software systems', // the product holds the text; the vendor is no maker of it
+  ]);
+});
+
+test('"&" and "and" are one word in the rule, in the query and in the product alike', () => {
+  const rows = parseProductNames(
+    ['veeam:veeam_backup_&_replication\t74', 'veeam:veeam_backup_and_replication\t10', ''].join('\n')
+  );
+  // the rule reads "&" as "and": every row stands for both writings of the query
+  const byAnd = searchProductNames(rows, 'veeam backup and replication', 20).map((p) => p.id);
+  const bySign = searchProductNames(rows, 'veeam backup & replication', 20).map((p) => p.id);
+  assert.deepEqual([...byAnd].sort(), [...bySign].sort());
+  // the row written as the query is typed stands in the first group (its own
+  // key equals the query), the other by the rule below it
+  assert.deepEqual(byAnd, ['veeam:veeam_backup_and_replication', 'veeam:veeam_backup_&_replication']);
+  assert.deepEqual(bySign, ['veeam:veeam_backup_&_replication', 'veeam:veeam_backup_and_replication']);
+});
+
+test('the limit cuts the worked out order of the rule, not the file', () => {
+  const rows = parseProductNames(['apache:struts2\t40', 'apache:struts\t109', ''].join('\n'));
+  assert.deepEqual(searchProductNames(rows, 'apache struts', 2).map((p) => p.id), [
+    'apache:struts', // 0: exact by the rule
+    'apache:struts2', // 2: part by the rule, though the file names it first
+  ]);
+});
+
+test('a joined group found by the rule is one hit at the best place of its names', () => {
+  const rows = parseProductNames(['oracle:vm_virtualbox\t504', 'oracle:virtualbox_x\t96', ''].join('\n'));
+  const joined = parseJoined({
+    joined: { joined: [{ id: 'oracle:vm_virtualbox', same: ['oracle:virtualbox_x'], cves: 600 }] },
+  });
+  assert.deepEqual(searchProductNames(rows, 'oracle virtualbox', 20, joined), [
+    {
+      id: 'oracle:vm_virtualbox',
+      vendor: 'oracle',
+      product: 'vm_virtualbox',
+      cves: 600, // the group's count from the file, not the rows' own
+      also: ['oracle:virtualbox_x'],
+    },
+  ]);
+});
+
+test('a text of 200 characters finds nothing', () => {
+  const rows = parseProductNames(['oracle:vm_virtualbox\t504', ''].join('\n'));
+  const long = 'oracle virtualbox ' + 'x'.repeat(182);
+  assert.equal(long.length, 200);
+  assert.deepEqual(searchProductNames(rows, long, 20), []);
+});
