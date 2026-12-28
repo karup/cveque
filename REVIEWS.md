@@ -3,6 +3,14 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: a name with a single digit, 2026-12-28
+
+| Seat | Severity | Finding | Result |
+|---|---|---|---|
+| Product | High | "rhel 7", "drupal 7" and "esxi 9" showed only side products with 1 to 3 CVEs, not the product. Found by the maintainer while trying Red Hat's records | Fixed: the product comes first, without a version, and the page asks for it. "windows 7" and "nexus 7" keep their own products |
+| Security | None | No new data and no new question to anybody | Checked |
+| Code | None | One rule for a version and for a single digit | Checked, 989 tests with real data |
+
 ## Unreleased: the bar under the drawing keeps the version, 2026-12-28
 
 Found by a second short independent review.

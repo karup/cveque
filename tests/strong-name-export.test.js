@@ -16,7 +16,7 @@ import { makeKnowledge } from '../site/env/knowledge.js';
 import { parseProductNames, searchProductNames } from '../site/local/product-names.js';
 import { parseJoined } from '../site/local/lookup.js';
 import { productAnswer, versionOptions } from '../site/env-page/options.js';
-import { versionWord } from '../site/logic.js';
+import { versionWord, loneDigitTail } from '../site/logic.js';
 import { diskFetch } from './fixtures/local/bins.mjs';
 
 const EXPORT = process.env.CVEQUE_EXPORT;
@@ -123,6 +123,9 @@ const WITH_VERSION = [
   ['sql server 2019', 'microsoft:sql_server_2019', null],
   ['office 2019', 'microsoft:office_2019', null],
   ['nginx 1.25.3', 'nginx', '1.25.3'],
+  ['rhel 7', 'rhel', null],
+  ['drupal 7', 'drupal', null],
+  ['windows 7', 'microsoft:windows_7', null],
 ];
 
 test('a name with a version leads with its product', SKIP, async () => {
@@ -135,7 +138,7 @@ test('a name with a version leads with its product', SKIP, async () => {
   const joined = parseJoined(env);
   const ask = (text) => productAnswer(knowledge, searchProductNames(rows, text, 20, joined), text).options;
   for (const [text, want, version] of WITH_VERSION) {
-    const read = versionWord(text);
+    const read = versionWord(text) || { word: null, rest: loneDigitTail(text).rest };
     const [first] = versionOptions(ask(text), ask(read.rest), read);
     assert.equal(first && first.value, want, text);
     assert.equal(first.data.version ?? null, version, text);

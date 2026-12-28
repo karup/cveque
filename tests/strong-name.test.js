@@ -416,6 +416,20 @@ test('the whole text keeps its list when it names its product or a device', () =
   assert.equal(only[0].data.version, '360');
 });
 
+test('a single digit is no version, and its side product hides nothing either', () => {
+  const rhel = ent('rhel', 'Red Hat Enterprise Linux', { product: true, cpe: ['redhat:enterprise_linux'] });
+  const cut = answer([rhel], [rhel], [], 'rhel');
+  assert.equal(cut[0].named, true, 'the id is a name people type');
+  const side = [opt('fsas:eternus_for_rhel_7_8_9', 'Eternus For Rhel 7 8 9', 1)];
+  const out = versionOptions(side, cut, { word: null, rest: 'rhel' });
+  assert.deepEqual(values(out), ['rhel', 'fsas:eternus_for_rhel_7_8_9']);
+  assert.equal(out[0].label, 'Red Hat Enterprise Linux', 'no digit behind the name');
+  assert.equal(out[0].data.version, undefined, 'the page asks for the version');
+  // an entry we cannot look up has no name to lead with
+  const role = ent('linux', 'Linux');
+  assert.equal(answer([role], [role], [], 'linux')[0].named, false);
+});
+
 test('a text with no exact product keeps the list of today', () => {
   const entries = [ent('linux', 'Linux', { aliases: ['os', 'operating-system'] })];
   const hits = [{ id: 'hp:operations_agent', vendor: 'hp', product: 'operations_agent', cves: 50 }];

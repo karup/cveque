@@ -135,8 +135,14 @@ export function productAnswer(knowledge, hits, text) {
     // the entries stand first, in the order the hits came
     if (added.length) ours.unshift(...added);
   }
+  const asked = normalize(text);
   for (const option of ours) {
     const entry = (knowledge && knowledge.get(option.value)) || {};
+    // the text is the name, the id ("rhel") or another name of a product we
+    // look up
+    option.named =
+      (entry.cpe || []).length > 0 &&
+      [option.label, option.value, ...(entry.aliases || [])].some((name) => normalize(name) === asked);
     const same = products.filter((p) => p.strong && (entry.cpe || []).includes(p.value));
     option.strong =
       !!option.strong ||
@@ -204,8 +210,10 @@ const CUT_OPTIONS = 3;
 /**
  * The answers of a text with a version at its end: `whole` are the answers of
  * the whole text, `cut` those of the text without the version, and `read` is
- * what versionWord made of the text. With no answer for the whole text the
- * others stand, each with the version behind its name.
+ * what versionWord or loneDigitTail made of the text. With no answer for the whole text the
+ * others stand, each with the version behind its name. A single digit is no
+ * version (`word` is null then): "drupal 7" offers Drupal without a version,
+ * and the page asks for it.
  *
  * "ubuntu 24.04" does find a side product by its whole text, one with 7 CVEs of
  * its own, and that one must not hide Ubuntu Linux 24.04 with thousands. So
@@ -216,18 +224,22 @@ const CUT_OPTIONS = 3;
  * text keeps its list ("sql server 2019"). Pure.
  */
 export function versionOptions(whole, cut, read) {
-  const withVersion = cut.map((option) => ({
-    ...option,
-    label: option.label + ' ' + read.word,
-    data: { ...option.data, version: read.word },
-  }));
+  const withVersion = !read.word
+    ? cut
+    : cut.map((option) => ({
+        ...option,
+        label: option.label + ' ' + read.word,
+        data: { ...option.data, version: read.word },
+      }));
   if (!whole.length) return withVersion;
   const enough = (option) => option.cves >= STRONG_PRODUCT_MIN_CVES;
   const device = (option) => /_firmware$/.test(option.value);
   if (whole.some((option) => option.strong || enough(option) || device(option))) return whole;
-  if (!cut.length || !(cut[0].strong || (enough(cut[0]) && !device(cut[0]) && holdsWords(cut[0], read.rest)))) {
-    return whole;
-  }
+  const first = cut[0];
+  const leads =
+    first &&
+    (first.strong || first.named || (enough(first) && !device(first) && holdsWords(first, read.rest)));
+  if (!leads) return whole;
   const own = new Set(whole.map((option) => option.value));
   const near = withVersion.filter((option) => !own.has(option.value)).slice(0, CUT_OPTIONS);
   // the first ones carry no group head, so no head stands twice

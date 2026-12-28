@@ -273,21 +273,14 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld, 
     // the last word is a version, the text without it is asked too, and its
     // hits carry the version behind their names; versionOptions decides which
     // of the two stand in the list. "Windows 11" and "Office 2019" name their
-    // product with the whole text and keep it.
-    const word = versionWord(text);
-    if (word) {
-      const found = await productOptions(word.rest);
-      out = versionOptions(out, found.options, word);
-    } else if (!out.length) {
-      // the lone digit at the end: "log4j 2" finds nothing, for a lone digit is
-      // no version and no part of a product name. The hits of the text without
-      // it are offered, with no version set, so the sentence asks for the
-      // version as for any system without one.
-      const tail = loneDigitTail(text);
-      if (tail) {
-        const found = await productOptions(tail.rest);
-        out = found.options;
-      }
+    // product with the whole text and keep it. A lone digit at the end ("log4j
+    // 2") is no version and no part of a product name: the hits of the text
+    // without it come with no version set, so the sentence asks for it.
+    const tail = versionWord(text) || loneDigitTail(text);
+    if (tail) {
+      const read = versionWord(text) ? tail : { word: null, rest: tail.rest };
+      const found = await productOptions(read.rest);
+      out = versionOptions(out, found.options, read);
     }
     // the common stacks: the whole list on an empty field, the
     // stacks the text matches while typing, after the exact products and the
