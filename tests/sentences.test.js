@@ -7,9 +7,11 @@ import {
   effectParts,
   effectTail,
   uncheckedGroupsOf,
+  uncheckedSentencesOf,
   unnamedSentence,
   unknownSentence,
   failedSentence,
+  silentSentence,
   refusedVersionWords,
 } from '../site/env-page/sentences.js';
 
@@ -211,15 +213,17 @@ test('the tail of the line says what the action did', () => {
   );
 });
 
-// Task 107: the systems nobody could check, in the three groups of
+// Task 107: the systems nobody could check, in the groups of
 // sentences.js, and the sentences that stand where "Nothing to fix yet."
-// would stand.
+// would stand. Task 124 added the fourth group, silent: the product the
+// CVE records say too little about.
 
 const sys = (id, kind, products = null) => ({ id, kind, products });
 
 test('the groups count the systems nobody could check, with the one rule of the page', () => {
   // the knowledge gives "cloud" no NVD name: a system of that kind is never
-  // looked up and never counts as unnamed (notLookedUp, the rule of the "?" )
+  // looked up, and it counts as silent, not as unnamed (notLookedUp, the rule
+  // of the "?" )
   const knowledge = {
     get: (kind) => (kind === 'cloud' ? { product: true, cpe: null } : null),
   };
@@ -228,7 +232,7 @@ test('the groups count the systems nobody could check, with the one rule of the 
       sys('i', 'internet'),
       sys('a', 'box'), // no product, meant to have one: unnamed
       sys('b', 'box'), // no product, meant to have one: unnamed
-      sys('c', 'cloud'), // no product, and never looked up: not counted
+      sys('c', 'cloud'), // no product, and never looked up: silent
       sys('d', 'box'), // NVD does not know its product: unknown
       sys('e', 'box'), // the lookup failed: failed
       sys('f', 'box'), // the lookup ran out of room: failed
@@ -247,18 +251,19 @@ test('the groups count the systems nobody could check, with the one rule of the 
     ['g', { state: 'ok' }],
     ['h', { state: 'waiting' }],
   ]);
-  assert.deepEqual(uncheckedGroupsOf(drawing, info, knowledge), { unnamed: 2, unknown: 1, failed: 2 });
+  assert.deepEqual(uncheckedGroupsOf(drawing, info, knowledge), { unnamed: 2, unknown: 1, failed: 2, silent: 1 });
   // the internet is left out even with an info entry
   const onlyNet = { systems: [sys('i', 'internet')] };
   assert.deepEqual(uncheckedGroupsOf(onlyNet, new Map([['i', { state: 'no_product' }]]), knowledge), {
     unnamed: 0,
     unknown: 0,
     failed: 0,
+    silent: 0,
   });
   // a system without an info entry, no knowledge, no drawing: nothing counts
-  assert.deepEqual(uncheckedGroupsOf(drawing, new Map(), knowledge), { unnamed: 0, unknown: 0, failed: 0 });
-  assert.deepEqual(uncheckedGroupsOf(null, null, null), { unnamed: 0, unknown: 0, failed: 0 });
-  assert.deepEqual(uncheckedGroupsOf({ systems: 'no' }, null, null), { unnamed: 0, unknown: 0, failed: 0 });
+  assert.deepEqual(uncheckedGroupsOf(drawing, new Map(), knowledge), { unnamed: 0, unknown: 0, failed: 0, silent: 0 });
+  assert.deepEqual(uncheckedGroupsOf(null, null, null), { unnamed: 0, unknown: 0, failed: 0, silent: 0 });
+  assert.deepEqual(uncheckedGroupsOf({ systems: 'no' }, null, null), { unnamed: 0, unknown: 0, failed: 0, silent: 0 });
 });
 
 test('the unchecked systems say one and two right', () => {
@@ -275,38 +280,90 @@ test('the unchecked systems say one and two right', () => {
   assert.equal(failedSentence(0), '');
   assert.equal(failedSentence(1), '1 system could not be checked.');
   assert.equal(failedSentence(2), '2 systems could not be checked.');
+  // silent: the CVE records say too little about the product
+  assert.equal(silentSentence(0), '');
+  assert.equal(silentSentence(1), '1 system cannot be checked: the CVE records say too little about it.');
+  assert.equal(silentSentence(3), '3 systems cannot be checked: the CVE records say too little about them.');
 });
 
-test('the headline says the first group nobody could check, in the order unnamed, unknown, failed', () => {
-  const groups = (unnamed = 0, unknown = 0, failed = 0) => ({ unnamed, unknown, failed });
+test('the headline says the first group nobody could check, in the order unnamed, unknown, failed, silent', () => {
+  const groups = (unnamed = 0, unknown = 0, failed = 0, silent = 0) => ({ unnamed, unknown, failed, silent });
   assert.equal(numbersHeadline({}, groups(1, 0, 0)), '1 system is not checked: name its product.');
   assert.equal(numbersHeadline({}, groups(2, 0, 0)), '2 systems are not checked: name their products.');
   assert.equal(numbersHeadline({}, groups(0, 1, 0)), '1 system is not checked: NVD does not know its product.');
   assert.equal(numbersHeadline({}, groups(0, 2, 0)), '2 systems are not checked: NVD does not know their products.');
   assert.equal(numbersHeadline({}, groups(0, 0, 1)), '1 system could not be checked.');
   assert.equal(numbersHeadline({}, groups(0, 0, 2)), '2 systems could not be checked.');
-  // the order: unnamed first, then unknown, then failed
-  assert.equal(numbersHeadline({}, groups(1, 1, 1)), '1 system is not checked: name its product.');
-  assert.equal(numbersHeadline({}, groups(0, 1, 1)), '1 system is not checked: NVD does not know its product.');
+  assert.equal(numbersHeadline({}, groups(0, 0, 0, 1)), '1 system cannot be checked: the CVE records say too little about it.');
+  assert.equal(numbersHeadline({}, groups(0, 0, 0, 3)), '3 systems cannot be checked: the CVE records say too little about them.');
+  // the order: unnamed first, then unknown, then failed, then silent
+  assert.equal(numbersHeadline({}, groups(1, 1, 1, 1)), '1 system is not checked: name its product.');
+  assert.equal(numbersHeadline({}, groups(0, 1, 1, 1)), '1 system is not checked: NVD does not know its product.');
+  assert.equal(numbersHeadline({}, groups(0, 0, 1, 1)), '1 system could not be checked.');
   // "Checking your systems…" still wins while a lookup runs
-  assert.equal(numbersHeadline({ systems: { waiting: 1 } }, groups(1, 1, 1)), 'Checking your systems…');
-  assert.equal(numbersHeadline({ systems: { checking: 1 } }, groups(2, 0, 0)), 'Checking your systems…');
+  assert.equal(numbersHeadline({ systems: { waiting: 1 } }, groups(1, 1, 1, 1)), 'Checking your systems…');
+  assert.equal(numbersHeadline({ systems: { checking: 1 } }, groups(2, 0, 0, 0)), 'Checking your systems…');
   // an unchecked repo keeps its own sentence
-  assert.equal(numbersHeadline({ systems: { unchecked: 1 } }, groups(1, 0, 0)), '1 repo is not checked yet.');
-  assert.equal(numbersHeadline({ systems: { unchecked: 2 } }, groups(0, 1, 0)), '2 repos are not checked yet.');
+  assert.equal(numbersHeadline({ systems: { unchecked: 1 } }, groups(1, 0, 0, 0)), '1 repo is not checked yet.');
+  assert.equal(numbersHeadline({ systems: { unchecked: 2 } }, groups(0, 1, 0, 0)), '2 repos are not checked yet.');
   // the numbers still lead, as they always did
-  assert.equal(numbersHeadline({ p1plus: 3 }, groups(1, 1, 1)), 'Fix 3 first');
+  assert.equal(numbersHeadline({ p1plus: 3 }, groups(1, 1, 1, 1)), 'Fix 3 first');
   assert.equal(
-    numbersHeadline({ hand: { p1plus: 2, p1: 0, rest: 0 } }, groups(1, 1, 1)),
+    numbersHeadline({ hand: { p1plus: 2, p1: 0, rest: 0 } }, groups(1, 1, 1, 1)),
     'Check 2 attacked CVEs by hand'
   );
   assert.equal(
-    numbersHeadline({ not_affected: 12, systems: { ok: 1 } }, groups(0, 0, 0)),
+    numbersHeadline({ not_affected: 12, systems: { ok: 1 } }, groups(0, 0, 0, 0)),
     'Not affected by the CVEs we know.'
   );
   // without the groups, the headline is as it was
   assert.equal(numbersHeadline({}), 'Nothing to fix yet.');
   assert.equal(numbersHeadline({ not_affected: 12, systems: { ok: 1, failed: 1 } }), 'Nothing to fix yet.');
+});
+
+test('no sentence stands twice: the line leaves out what the headline holds', () => {
+  const groups = (unnamed = 0, unknown = 0, failed = 0, silent = 0) => ({ unnamed, unknown, failed, silent });
+  // the headline holds the first group that is not empty, in its own sentence,
+  // and the line leaves that one out: it is not said again
+  const all = groups(1, 1, 1, 1);
+  const headline = numbersHeadline({}, all);
+  const parts = uncheckedSentencesOf(all, headline);
+  assert.equal(parts.length, 3);
+  assert.ok(!parts.includes(headline), 'the headline sentence stands in the line twice');
+  assert.deepEqual(parts, [
+    '1 system is not checked: NVD does not know its product.',
+    '1 system could not be checked.',
+    '1 system cannot be checked: the CVE records say too little about it.',
+  ]);
+  // a silent-only drawing: the headline is the silent sentence, and the line
+  // holds nothing of the groups
+  const only = groups(0, 0, 0, 2);
+  const head = numbersHeadline({}, only);
+  assert.equal(head, '2 systems cannot be checked: the CVE records say too little about them.');
+  assert.deepEqual(uncheckedSentencesOf(only, head), []);
+  // the four groups say four different sentences, so the one the headline
+  // holds is always the one the line skips
+  const one = (u, k, f, s) =>
+    [unnamedSentence(u), unknownSentence(k), failedSentence(f), silentSentence(s)].filter(Boolean);
+  const seen = new Set();
+  for (const [u, k, f, s] of [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]]) {
+    const [sentence] = one(u, k, f, s);
+    assert.ok(!seen.has(sentence), 'two groups say the same sentence');
+    seen.add(sentence);
+  }
+  // while the could line asks what "unnamed" asks, the unnamed sentence is
+  // left out too; the other groups stand
+  assert.deepEqual(
+    uncheckedSentencesOf(groups(1, 0, 0, 1), '', { couldSaid: true }),
+    ['1 system cannot be checked: the CVE records say too little about it.']
+  );
+  assert.deepEqual(
+    uncheckedSentencesOf(groups(1, 0, 0, 0), '', { couldSaid: true }),
+    []
+  );
+  // empty groups: nothing said
+  assert.deepEqual(uncheckedSentencesOf(groups(0, 0, 0, 0), ''), []);
+  assert.deepEqual(uncheckedSentencesOf(null, ''), []);
 });
 
 test('the words of a refused version stand once, for the fields and the dock', () => {

@@ -25,9 +25,7 @@ import {
   effectParts,
   effectTail,
   uncheckedGroupsOf,
-  unnamedSentence,
-  unknownSentence,
-  failedSentence,
+  uncheckedSentencesOf,
   refusedVersionWords,
 } from './sentences.js';
 import { addedForText } from '../latest/model.js';
@@ -832,7 +830,7 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld, 
     // the numbers of a checked repo lead the version question: its CVEs are
     // already judged, so the headline tells them, not the missing version
     const sum = st.summary || {};
-    // the systems nobody could check, in the three groups of sentences.js:
+    // the systems nobody could check, in the four groups of sentences.js:
     // they speak where "Nothing to fix yet." would stand
     const groups = uncheckedGroupsOf(st.drawing, st.systemInfo, st.knowledge);
     if ((sum.p1plus || 0) + (sum.p1 || 0) > 0) {
@@ -886,21 +884,15 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld, 
     if (sum.days3) sentence += ' ' + fmtInt(sum.days3) + (sum.days3 === 1 ? ' is' : ' are') + ' due within 3 days by CISA’s rule.';
     // the attacked ones that need a check by hand are never silent
     sentence += handLine(sum);
-    // The systems nobody could check: the sentences of all the groups that
-    // are not empty stand in the line, also beside real findings. A sentence
-    // that is the headline already is not said again, and the could line
-    // ("... name the product of the boxes marked "?".", and its alone form
-    // that asks to name the product) says the same as "unnamed", so while it
-    // stands "unnamed" is not added.
+    // The systems nobody could check: uncheckedSentencesOf gives the sentences
+    // of all the groups that are not empty, also beside real findings. A
+    // sentence that is the headline already is not said again, and the could
+    // line ("... name the product of the boxes marked "?".", and its alone
+    // form that asks to name the product) says the same as "unnamed", so
+    // while it stands "unnamed" is not added.
     const groups = uncheckedGroupsOf(st.drawing, st.systemInfo, st.knowledge);
     const couldSaid = real && maybe > 0;
-    const said = [
-      groups.unnamed && !couldSaid ? unnamedSentence(groups.unnamed) : '',
-      unknownSentence(groups.unknown),
-      failedSentence(groups.failed),
-    ];
-    for (const part of said) {
-      if (!part || part === headlineNow) continue;
+    for (const part of uncheckedSentencesOf(groups, headlineNow, { couldSaid })) {
       sentence += sentence ? ' ' + part : part;
     }
     if (real && maybe && lookedUp(st).length) sentence += couldLine(maybe, could.attacked, false);

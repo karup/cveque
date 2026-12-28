@@ -9,26 +9,33 @@ import { notLookedUp } from './details.js';
 import { INTERNET } from '../env/graph.js';
 
 /**
- * The three groups of the systems on the drawing that nobody could check,
+ * The four groups of the systems on the drawing that nobody could check,
  * the internet left out. Pure, and counted with the one rule of the page:
  * - unnamed: the state no_product, but only the systems that are meant to
  *   have a product: a product the knowledge gives no NVD name for (a cloud
  *   service and the like, by notLookedUp, the same rule the "?" of the tile
- *   and the card follow) is never asked, so it never counts;
+ *   and the card follow) is never asked which product it is: it counts in
+ *   the fourth group, silent;
  * - unknown: the state unknown_product, a product NVD does not know;
- * - failed: the states failed and too_many, a lookup that gave no answer.
- * The number of the unnamed group is the number of tiles with a "?" of that
- * kind, because both read the one rule.
+ * - failed: the states failed and too_many, a lookup that gave no answer;
+ * - silent: the state no_product where notLookedUp is true: the CVE records
+ *   say too little about the product, so it is never looked up. It is never
+ *   asked which product it is, and its own sentence says why it has no CVEs.
+ * The unnamed and the silent groups together are the tiles with a "?" whose
+ * state is no_product, because all of them read the one rule.
  */
 export function uncheckedGroupsOf(drawing, systemInfo, knowledge) {
-  const out = { unnamed: 0, unknown: 0, failed: 0 };
+  const out = { unnamed: 0, unknown: 0, failed: 0, silent: 0 };
   if (!drawing || !Array.isArray(drawing.systems)) return out;
   for (const system of drawing.systems) {
     if (system.kind === INTERNET) continue;
     const info = systemInfo && systemInfo.get(system.id);
     if (!info) continue;
     if (info.state === 'no_product') {
-      if (!notLookedUp(knowledge, system)) out.unnamed += 1;
+      // the product the knowledge gives no NVD name for is the silent group,
+      // the systems that are meant to have one are the unnamed
+      if (notLookedUp(knowledge, system)) out.silent += 1;
+      else out.unnamed += 1;
     } else if (info.state === 'unknown_product') {
       out.unknown += 1;
     } else if (info.state === 'failed' || info.state === 'too_many') {
@@ -61,6 +68,35 @@ export function failedSentence(n) {
   return fmtInt(n) + (n === 1 ? ' system' : ' systems') + ' could not be checked.';
 }
 
+// A system the CVE records say too little about: it was never looked up, so
+// it has no CVEs, and this sentence says why, in the singular and the plural
+// exactly so. Empty when there is none.
+export function silentSentence(n) {
+  if (!n) return '';
+  return n === 1
+    ? '1 system cannot be checked: the CVE records say too little about it.'
+    : fmtInt(n) + ' systems cannot be checked: the CVE records say too little about them.';
+}
+
+/**
+ * The sentences of the unchecked groups for the line below the headline, in
+ * the order of the groups and without the empty ones. A sentence the headline
+ * already holds is left out, so the line never says it a second time; and
+ * while the could line asks what "unnamed" asks ("... name the product of the
+ * boxes marked "?".", or its alone form), the unnamed sentence is left out
+ * too, so the line says it once. Pure, so the tests read it without a page.
+ */
+export function uncheckedSentencesOf(groups, headline, opts = {}) {
+  const g = groups || {};
+  const parts = [
+    !opts.couldSaid ? unnamedSentence(g.unnamed || 0) : '',
+    unknownSentence(g.unknown || 0),
+    failedSentence(g.failed || 0),
+    silentSentence(g.silent || 0),
+  ];
+  return parts.filter((part) => part && part !== headline);
+}
+
 /**
  * The words that say a version the data refused, as a clause of the sentence of
  * an add that carried it: ", but its version 1.2.3 does not look like the ones
@@ -82,7 +118,8 @@ export function refusedVersionWords(refused) {
  * affected by the CVEs we know." only when there is nothing to check by hand
  * and no system is waiting, failed or unknown. Where "Nothing to fix yet."
  * would stand, the groups of uncheckedGroupsOf speak instead, in their order
- * (unnamed, unknown, failed): a system nobody could check is never silent.
+ * (unnamed, unknown, failed, silent): a system nobody could check always has
+ * its sentence.
  */
 export function numbersHeadline(sum, groups) {
   const s = sum || {};
@@ -143,11 +180,12 @@ export function numbersHeadline(sum, groups) {
     return fmtInt(repos) + (repos === 1 ? ' repo is not checked yet.' : ' repos are not checked yet.');
   }
   // where "Nothing to fix yet." would stand, the systems nobody could check
-  // speak instead, in the order unnamed, unknown, failed
+  // speak instead, in the order unnamed, unknown, failed, silent
   if (groups) {
     if (groups.unnamed) return unnamedSentence(groups.unnamed);
     if (groups.unknown) return unknownSentence(groups.unknown);
     if (groups.failed) return failedSentence(groups.failed);
+    if (groups.silent) return silentSentence(groups.silent);
   }
   return 'Nothing to fix yet.';
 }

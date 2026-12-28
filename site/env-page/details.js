@@ -34,6 +34,13 @@ export function notLookedUp(knowledge, system) {
   return !!(entry && entry.product && !(entry.cpe && entry.cpe.length));
 }
 
+// The one text for a product the CVE records say too little about (no NVD
+// name, by notLookedUp): the row of "What you run", its NVD product fact and
+// the card of the drawing, so the three stand in one wording and never ask
+// which product it is.
+export const NOT_LOOKED_UP_TEXT =
+  "Cannot be checked: the CVE records say too little about this product. Its maker's own notices are the place to look.";
+
 // The version field: the same input the list row carries, shared with the
 // card. The change goes through the store, so each edit can be undone. The
 // card asks for the visible label "Version" (opts.label); the list row keeps

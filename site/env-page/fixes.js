@@ -14,7 +14,7 @@
 
 import { el, glyph, iconNode, plural, ownSentence, exploitTag, leadsTag, fmtInt, signFor, moreButton, lessButton, backToHead } from './dom.js';
 import { priorityText } from '../logic.js';
-import { uncheckedGroupsOf, unnamedSentence, unknownSentence, failedSentence } from './sentences.js';
+import { uncheckedGroupsOf, unnamedSentence, unknownSentence, failedSentence, silentSentence } from './sentences.js';
 import { inOrder, reachOf } from '../env/brain.js';
 import { updateText, repairsText } from '../version-text.js';
 import { specialReason } from '../words.js';
@@ -393,13 +393,15 @@ export function createFixes(ctx) {
     }
     // The systems nobody could check say their sentences instead of a promise
     // that will not come: the promise stood only while a lookup could still
-    // answer, and a system without a product, with a product NVD does not
-    // know, or with a failed lookup is never waited on.
+    // answer, and a system without a product, with a product the records say
+    // too little about, with a product NVD does not know, or with a failed
+    // lookup is never waited on.
     const groups = uncheckedGroupsOf(st.drawing, st.systemInfo, st.knowledge);
     const said = [
       unnamedSentence(groups.unnamed),
       unknownSentence(groups.unknown),
       failedSentence(groups.failed),
+      silentSentence(groups.silent),
     ]
       .filter(Boolean)
       .join(' ');

@@ -616,3 +616,25 @@ test('a one-word text keeps the order of today: no entry takes a hit place', () 
   const out = answer([exchange], [exchange], [{ id: 'microsoft:exchange_server', vendor: 'microsoft', product: 'exchange_server', cves: 263 }], 'exchange');
   assert.deepEqual(out.map((o) => o.value), ['exchange', 'microsoft:exchange_server']);
 });
+
+test('an entry found through a record name never stands before the entry the text names', () => {
+  // "Cisco Secure Firewall" is an entry of ours; the search also gives the
+  // management center, whose record name begins with the same words
+  const firewall = ent('cisco_secure_firewall', 'Cisco Secure Firewall', {
+    product: true,
+    cpe: ['cisco:secure_firewall_threat_defense'],
+  });
+  const center = ent('cisco_fmc', 'Cisco FMC', {
+    product: true,
+    cpe: ['cisco:secure_firewall_management_center'],
+  });
+  const hits = [
+    { id: 'cisco:secure_firewall_management_center', cves: 210 },
+    { id: 'cisco:secure_firewall_threat_defense', cves: 90 },
+  ];
+  const out = answer([firewall, center], [firewall], hits, 'cisco secure firewall');
+  assert.deepEqual(out.slice(0, 2).map((o) => o.value), ['cisco_secure_firewall', 'cisco_fmc']);
+  // without an entry of that name the order of the hits stays
+  const other = answer([firewall, center], [firewall], hits, 'cisco secure');
+  assert.equal(other[0].value, 'cisco_fmc');
+});

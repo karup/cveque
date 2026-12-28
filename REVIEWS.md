@@ -3,6 +3,18 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: a system that cannot be checked says so, 2026-12-28
+
+Found by the maintainer while trying Linux names with real data.
+
+| Seat | Severity | Finding | Result |
+|---|---|---|---|
+| Product | High | Amazon Linux, Alpine, Cloudflare and ten others have too few CVE records to be looked up, and the page said "Nothing to fix yet." with an empty card. An earlier review saw it and it was put off, because the list view does say so | Fixed: the headline, the line below it and the card say that it cannot be checked, and where to look |
+| Product | High | "Cisco Secure Firewall" became its management center, found by typing the names of all 160 products of ours | Fixed: a product whose own name is typed stands first. All 160 lead with themselves, and each shows CVEs or says that it cannot be checked |
+| Product | Low | "Linux distributions" on the limits page did not say that the public data names only a part of their flaws | Added |
+| Security | None | Fixed texts, no new data and no new question to anybody | Checked |
+| Code | Low | Two comments said the opposite of what they meant; one text stood in three wordings | Corrected; one constant |
+
 ## Unreleased: exact versions belong to one product name, 2026-12-28
 
 The page's twin of the same repair in the library.

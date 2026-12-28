@@ -100,7 +100,8 @@ export function productAnswer(knowledge, hits, text) {
   // place, as strong, also when the knowledge search did not find it. Once
   // only per entry, and only for texts of two or more words; a one-word text
   // keeps the order of today.
-  if (knowledge && normalize(text).split(' ').filter(Boolean).length >= 2) {
+  const asked = normalize(text);
+  if (knowledge && asked.split(' ').filter(Boolean).length >= 2) {
     const taken = new Set();
     const added = [];
     let write = 0;
@@ -132,17 +133,18 @@ export function productAnswer(knowledge, hits, text) {
     }
     products.length = write;
     sources.length = write;
-    // the entries stand first, in the order the hits came
-    if (added.length) ours.unshift(...added);
+    // the entries stand first, in the order the hits came, but never before
+    // the entry whose own name the text is: "Cisco Secure Firewall" is that
+    // product, not its management center
+    if (added.length) {
+      const own = ours.filter((option) => isNamed(knowledge.get(option.value), option, asked));
+      const others = ours.filter((option) => !own.includes(option));
+      ours.splice(0, ours.length, ...own, ...added, ...others);
+    }
   }
-  const asked = normalize(text);
   for (const option of ours) {
     const entry = (knowledge && knowledge.get(option.value)) || {};
-    // the text is the name, the id ("rhel") or another name of a product we
-    // look up
-    option.named =
-      (entry.cpe || []).length > 0 &&
-      [option.label, option.value, ...(entry.aliases || [])].some((name) => normalize(name) === asked);
+    option.named = isNamed(entry, option, asked);
     const same = products.filter((p) => p.strong && (entry.cpe || []).includes(p.value));
     option.strong =
       !!option.strong ||
@@ -151,6 +153,16 @@ export function productAnswer(knowledge, hits, text) {
     for (const p of same) p.strong = false;
   }
   return { options: orderOptions(ours, products), labels };
+}
+
+// Is the text the name, the id ("rhel") or another name of a product we look
+// up? `asked` is the text already normalised.
+function isNamed(entry, option, asked) {
+  const e = entry || {};
+  return (
+    (e.cpe || []).length > 0 &&
+    [option.label, option.value, ...(e.aliases || [])].some((name) => normalize(name) === asked)
+  );
 }
 
 // The first entry of the knowledge whose cpe list holds the product id, or

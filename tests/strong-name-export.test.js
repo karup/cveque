@@ -62,7 +62,10 @@ const WANTS = [
   ['apache struts', 'apache:struts'],
   ['apache tomcat', 'tomcat'], // our Tomcat holds apache:tomcat
   ['red hat openshift', 'redhat:openshift'],
-  ['canonical ubuntu', 'canonical:ubuntu_linux'],
+  // "canonical ubuntu" gives our own Ubuntu: the hit canonical:ubuntu_linux
+  // stands in the cpe list of the entry, and the entry takes its place. The
+  // one word "canonical" keeps the product of the lookup, as it was.
+  ['canonical ubuntu', 'ubuntu'],
   ['microsoft exchange', 'exchange'], // our Exchange holds microsoft:exchange_server
   ['oracle mysql', 'mysql'], // our MySQL holds oracle:mysql
   ['linux kernel', 'linux_kernel'],
@@ -88,6 +91,23 @@ test('each name leads with the product it means', SKIP, async () => {
       word + ' leads with ' + options[0].value + ' (' + options[0].label + ')'
     );
   }
+});
+
+test('every product of ours leads when its own name is typed', SKIP, async () => {
+  const files = createDataFiles({ fetch: diskFetch(EXPORT), baseUrl: BASE });
+  const index = await files.loadIndex();
+  const named = (start, end) => Object.keys(index.files).find((n) => n.startsWith(start) && n.endsWith(end));
+  const env = await files.getJson(named('environment.', '.json'));
+  const knowledge = makeKnowledge(env);
+  const rows = parseProductNames(await files.getText(named('products.', '.txt')));
+  const joined = parseJoined(env);
+  const wrong = [];
+  for (const product of env.products) {
+    const hits = searchProductNames(rows, product.name, 20, joined);
+    const first = productAnswer(knowledge, hits, product.name).options[0];
+    if (!first || first.value !== product.id) wrong.push(product.name + ' leads with ' + (first && first.label));
+  }
+  assert.deepEqual(wrong, []);
 });
 
 test('the names keep every answer of today, only in the new order', SKIP, async () => {
@@ -116,7 +136,8 @@ test('the names keep every answer of today, only in the new order', SKIP, async 
 // A name with a version, the first answer it must lead with, and the version
 // that answer brings (null: the number is part of the name).
 const WITH_VERSION = [
-  ['canonical ubuntu 24.04', 'canonical:ubuntu_linux', '24.04'],
+  // the same entry leads, with the version behind it
+  ['canonical ubuntu 24.04', 'ubuntu', '24.04'],
   ['exchange server 2016', 'microsoft:exchange_server', '2016'],
   ['.net 8.0', 'dotnet', '8.0'],
   ['haproxy 2.6', 'haproxy', '2.6'],

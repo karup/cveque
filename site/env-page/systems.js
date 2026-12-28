@@ -11,7 +11,7 @@ import { el, svgEl, iconNode, sign, plural, countsOf } from './dom.js';
 import { createCombobox } from './combobox.js';
 import { INTERNET, changeKind, rename, setProducts, setTags, usersOf } from '../env/graph.js';
 import { influence, reachOf } from '../env/brain.js';
-import { kindName, productField, notLookedUp, reachText, versionField, chipGroup, helpNode, addGuard, removeButton } from './details.js';
+import { kindName, productField, notLookedUp, reachText, versionField, chipGroup, helpNode, addGuard, removeButton, NOT_LOOKED_UP_TEXT } from './details.js';
 import { isClean, CLEAN_TEXT } from './clean.js';
 import { branchIcon, displayName as repoName, refField, stateLine, entryFor, headLines as repoHeadLines, bodyNodes as repoBodyNodes } from './repo.js';
 
@@ -233,9 +233,10 @@ export function createSystems(ctx) {
     }
     const state = info.state;
     const could = (ctx.could().bySystem.get(system.id) || []).length;
-    // a product the library cannot look up: say so, do not ask
+    // a product the library cannot look up: say so, do not ask, in the one
+    // text the card carries too
     if (state === 'no_product' && notLookedUp(knowledge, system)) {
-      node.textContent = 'Not looked up: the library has no NVD name for this product.';
+      node.textContent = NOT_LOOKED_UP_TEXT;
       return;
     }
     if (state === 'ok') {
@@ -437,7 +438,7 @@ export function createSystems(ctx) {
     const dd = el('dd');
     const asks = info.state === 'no_product' || info.state === 'unknown_product';
     if (notLookedUp(knowledge, system)) {
-      dd.textContent = 'Not looked up: the knowledge has no NVD name for it.';
+      dd.textContent = NOT_LOOKED_UP_TEXT;
     } else if (!asks && info.products && info.products.length) {
       dd.textContent = info.products.join(', ');
     } else if (asks) {

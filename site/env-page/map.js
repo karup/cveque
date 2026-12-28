@@ -13,7 +13,7 @@ import { el, iconNode, glyph, ownSentence, fmtInt, exploitTag, leadsTag, signFor
 import { pct } from '../latest/model.js';
 import { productsOf } from './could.js';
 import { sourceOf } from './options.js';
-import { reachText, versionField, chipGroup, helpNode, removeButton, kindName, productField, notLookedUp } from './details.js';
+import { reachText, versionField, chipGroup, helpNode, removeButton, kindName, productField, notLookedUp, NOT_LOOKED_UP_TEXT } from './details.js';
 import { branchIcon, displayName as repoName, headLines as repoHeadLines, bodyNodes as repoBodyNodes, cardRowWhere, listRowWhere } from './repo.js';
 import { whatWouldHelp, reachOf } from '../env/brain.js';
 import {
@@ -931,6 +931,9 @@ export function createMap(ctx) {
     const info = state.systemInfo && state.systemInfo.get(selected);
     const could = ctx.could().bySystem.get(selected) || [];
     const unnamed = !!info && (info.state === 'no_product' || info.state === 'unknown_product') && !notLookedUp(state.knowledge, system);
+    // a product the CVE records say too little about: never looked up, so the
+    // card says why it has no CVEs, and nobody asks which product it is
+    const silent = !!info && info.state === 'no_product' && notLookedUp(state.knowledge, system);
     // without a product nothing can be looked up, so that is the question; the
     // version is the next one
     if (unnamed) card.append(whichProduct(system, could));
@@ -973,7 +976,13 @@ export function createMap(ctx) {
       : settled
         ? 'Its CVEs'
         : 'Could be yours';
-    if (filter && !listRows.length) {
+    if (silent) {
+      // where a looked-up system shows its CVEs, this one line says why there
+      // are none, in the one text the row carries (details.js)
+      const box = el('div', 'map-card-could');
+      box.append(el('p', 'map-card-none', NOT_LOOKED_UP_TEXT));
+      card.append(box);
+    } else if (filter && !listRows.length) {
       const box = el('div', 'map-card-could');
       box.append(el('p', 'map-card-none', COUNTER_NONE[filter] || 'None of its CVEs match.'));
       card.append(box);

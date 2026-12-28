@@ -1,5 +1,8 @@
-// Part 16: the measured corrections 16 and the add box 17: the same outer margin in every view, the compare gaps, the dock search, and the groups of the add box.
-// estimate: 22 seconds (the runner runs the longest parts first)
+// Part 16: the measured corrections 16, the add box 17 and the product the
+// CVE records say too little about 17b: the same outer margin in every view,
+// the compare gaps, the dock search, the groups of the add box, and the
+// system that is never looked up: its headline, its line and its card.
+// estimate: 30 seconds (the runner runs the longest parts first)
 
 import { sleep, waitFor } from '../helpers.mjs';
 
@@ -57,9 +60,9 @@ export default async function ({ open, check, servers, ports }) {
   {
     // 17. PART 2: the add box groups the "Common systems", then the "More
     //     products" with the count of CVEs, then "Add … without a product"; it
-    //     says why an entry was found when it is not the name; a product
-    //     without a CPE is "not looked up"; and the reader can put their own
-    //     tags on a system
+    //     says why an entry was found when it is not the name; a product the
+    //     CVE records say too little about says its line; and the reader can
+    //     put their own tags on a system
     const m17 = await open(servers.main + '/?theme=light#environment', { w: 1440, h: 1000 });
     try {
       await waitFor(m17, `document.body.dataset.ready === '1'`);
@@ -127,7 +130,7 @@ export default async function ({ open, check, servers, ports }) {
         JSON.stringify(why.opts.find((o) => /Firewall/.test(o.label)) || null)
       );
 
-      // a product the library has no NVD name for is "not looked up"
+      // a product the CVE records say too little about says its line
       await typeAdd('cloudflare', 'Cloudflare');
       await m17.ev(
         `(() => { const o = [...document.querySelectorAll('#add-listbox [role=option]')].find((o) => o.textContent.includes('Cloudflare')); o.click(); })()`
@@ -137,7 +140,11 @@ export default async function ({ open, check, servers, ports }) {
       const cloud = await m17.ev(
         `(() => { const row = [...document.querySelectorAll('#run-list .sys')].find((r) => /Cloudflare/.test(r.textContent)); const st = row && row.querySelector('.sys-state'); return st ? st.textContent : ''; })()`
       );
-      check('a product without a CPE is not looked up', /Not looked up/.test(cloud), cloud.slice(0, 60));
+      check(
+        'a product the records say too little about says so',
+        /Cannot be checked/.test(cloud),
+        cloud.slice(0, 60)
+      );
 
       // the reader's own tags on a system, shown on the row and filterable
       await m17.ev(`document.querySelector('#run-list .sys-open').click()`);
@@ -162,6 +169,120 @@ export default async function ({ open, check, servers, ports }) {
       await sleep(200);
     } finally {
       m17.close();
+    }
+  }
+
+  {
+    // 17b. a product the CVE records say too little about is never silent:
+    //     Cloudflare alone speaks the silent sentence in the headline, the
+    //     line below does not repeat it, and the card says its line; nginx
+    //     with a version beside it lets the headline speak of the numbers
+    //     nginx brought, and the line below still names the 1 system that
+    //     cannot be checked. On a phone the card line wraps, nothing is cut.
+    const SILENT = '1 system cannot be checked: the CVE records say too little about it.';
+    const CARD_LINE =
+      "Cannot be checked: the CVE records say too little about this product. Its maker's own notices are the place to look.";
+    const m18 = await open(servers.main + '/?theme=light&debug#environment', { w: 1440, h: 1000 });
+    try {
+      await waitFor(m18, `document.body.dataset.ready === '1'`);
+      // Cloudflare alone, from the empty page's own field
+      await m18.ev(
+        `(() => { const i = document.getElementById('empty-q'); i.focus(); i.value = 'cloudflare'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`
+      );
+      await waitFor(
+        m18,
+        `(() => { const o = [...document.querySelectorAll('#empty-listbox [role=option]')]; return o.some((x) => /Cloudflare/.test(x.textContent)); })()`,
+        8000
+      );
+      await m18.ev(
+        `(() => { const o = [...document.querySelectorAll('#empty-listbox [role=option]')].find((x) => /Cloudflare/.test(x.textContent)); o.click(); })()`
+      );
+      const head1 = await waitFor(m18, `document.getElementById('env-title').textContent === ${JSON.stringify(SILENT)}`, 9000);
+      const t1 = await m18.ev(`document.getElementById('env-title').textContent`);
+      check('Cloudflare alone: the headline is the silent sentence', head1 && t1 === SILENT, t1);
+      const line1 = await m18.ev(`document.getElementById('env-effect-text').textContent`);
+      check('the line below does not repeat the headline', !line1.includes('cannot be checked'), line1);
+      // the card: the tile opens it, and the line stands where the CVEs stand
+      const cloudId = await m18.ev(
+        `(() => { const d = JSON.parse(localStorage.getItem('cveque-environment')); const s = d.systems.find((x) => x.kind === 'cloudflare'); return s ? s.id : null; })()`
+      );
+      await m18.ev(`document.querySelector('.tile[data-id=${JSON.stringify(cloudId)}]').click()`);
+      const card1 = await waitFor(
+        m18,
+        `!document.getElementById('map-card').hidden && /Cannot be checked/.test(document.getElementById('map-card').textContent)`,
+        9000
+      );
+      const cardText = await m18.ev(`document.getElementById('map-card').textContent`);
+      check('the card of the system says why it has no CVEs', card1 && cardText.includes(CARD_LINE), cardText.slice(0, 80));
+      // nginx with a version, from the bar under the drawing: the card closes
+      // first, so the add stands on the internet as every add of the bar does
+      await m18.key('Escape');
+      await m18.ev(
+        `(() => { const i = document.querySelector('.dock-q'); i.focus(); i.value = 'nginx 1.25.3'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`
+      );
+      await waitFor(
+        m18,
+        `(() => { const chips = [...document.querySelectorAll('.dock-chip')].filter((c) => c.offsetParent); return chips.length > 0 && chips[0].querySelector('.dock-name').textContent === 'nginx 1.25.3'; })()`,
+        9000
+      );
+      await m18.key('Enter');
+      // the lookup of nginx ends, and every lookup stands still
+      const settled = await waitFor(
+        m18,
+        `(() => {
+          const st = window.__cpv.store.state;
+          const d = JSON.parse(localStorage.getItem('cveque-environment') || '{}');
+          const s = (d.systems || []).find((x) => x.kind === 'nginx');
+          if (!s) return false;
+          const info = st.systemInfo.get(s.id);
+          if (!info) return false;
+          return [...st.systemInfo.values()].every((i) => !['waiting', 'checking'].includes(i.state));
+        })()`,
+        30000
+      );
+      check('the lookup of the added nginx ends', settled);
+      const head2 = await waitFor(m18, `document.getElementById('env-title').textContent === 'Fix 4 first'`, 9000);
+      const t2 = await m18.ev(`document.getElementById('env-title').textContent`);
+      check('the headline speaks of the numbers nginx brought', head2 && t2 === 'Fix 4 first', t2);
+      const line2 = await m18.ev(`document.getElementById('env-effect-text').textContent`);
+      check('the line below still names the 1 system that cannot be checked', line2.includes(SILENT), line2);
+    } finally {
+      m18.close();
+    }
+    // the same card on a phone (390 px): the line wraps, nothing is cut
+    const ph = await open(servers.main + '/?theme=light#environment', { w: 390, h: 844 });
+    try {
+      await waitFor(ph, `!document.getElementById('env-empty').hidden`);
+      await ph.ev(
+        `(() => { const i = document.getElementById('empty-q'); i.focus(); i.value = 'cloudflare'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`
+      );
+      await waitFor(
+        ph,
+        `(() => { const o = [...document.querySelectorAll('#empty-listbox [role=option]')]; return o.some((x) => /Cloudflare/.test(x.textContent)); })()`,
+        8000
+      );
+      await ph.key('Enter');
+      await waitFor(ph, `document.querySelectorAll('#map-area .tile').length > 1`, 9000);
+      await ph.ev(
+        `(() => { const t = [...document.querySelectorAll('#map-area .tile')].find((x) => /Cloudflare/.test(x.textContent)); if (t) t.click(); })()`
+      );
+      await waitFor(ph, `!document.getElementById('map-card').hidden`, 9000);
+      const wrap = await ph.ev(
+        `(() => {
+          const p = [...document.querySelectorAll('#map-card .map-card-none')].find((n) => /Cannot be checked/.test(n.textContent));
+          if (!p) return null;
+          const r = p.getBoundingClientRect();
+          const lh = parseFloat(getComputedStyle(p).lineHeight) || 0;
+          return { w: Math.round(r.width), h: Math.round(r.height), sw: p.scrollWidth, cw: p.clientWidth, lh: Math.round(lh) };
+        })()`
+      );
+      check(
+        'the card line wraps on a phone and nothing is cut',
+        !!wrap && wrap.sw <= wrap.cw + 1 && wrap.h > wrap.lh + 4,
+        JSON.stringify(wrap)
+      );
+    } finally {
+      ph.close();
     }
   }
 }
