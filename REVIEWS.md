@@ -3,6 +3,17 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: CVE IDs with a slash, and the packages of a product's repo, 2026-12-28
+
+From the same review.
+
+| Seat | Severity | Finding | Result |
+|---|---|---|---|
+| Product | High | "CVE-2021-44228/CVE-2021-45046" was read as a repo, and both CVEs were lost | Fixed: a line that begins with a CVE ID is no repo. A full github.com address still is |
+| Product | Medium | "Flask itself: 81 CVEs" counted the CVEs of Flask's packages too | Fixed: the CVEs of the product and those of its packages are named apart |
+| Security | None | Nothing new is asked or stored | Checked |
+| Code | None | Both rules stand in one place each, with tests | Checked |
+
 ## Unreleased: maker and product typed together, and a name with its version, 2026-12-28
 
 Found by the last short independent review; the second row by the check of its repair.
