@@ -39,15 +39,34 @@ function textOf(value) {
   return text === '' ? null : text;
 }
 
-// The exact versions a CVE's rows name: the version text of every row that
-// carries no range (service.py, _exact_versions).
-function exactVersions(rows) {
-  const out = new Set();
-  for (const row of rows) {
+// The key of the exact-version set of a product name: the id of the joined
+// group where the name stands in a same group, the name itself where it stands
+// in none. One helper for the key, so the lookup and the update advice always
+// agree on which names share one set.
+export function exactSetKey(name, sameOf) {
+  const group = sameOf === null || sameOf === undefined ? undefined : sameOf.get(name);
+  return group === undefined ? name : group;
+}
+
+// The exact versions a CVE's rows name, per product key: the version text of
+// every row that carries no range, gathered under the key of its product, so
+// the precise-versions exception reads the exact versions of one product only
+// (service.py, _exact_versions). Entries are {row, key}; a row without a
+// product name carries the key null, and every such row of a CVE falls into
+// one set, as the library does.
+function exactVersions(entries) {
+  const out = new Map();
+  for (const { row, key } of entries) {
     if (textOf(row.start) !== null) continue;
     if (textOf(row.end) !== null) continue;
     const field = textOf(row.version);
-    if (field !== null) out.add(field);
+    if (field === null) continue;
+    let set = out.get(key);
+    if (set === undefined) {
+      set = new Set();
+      out.set(key, set);
+    }
+    set.add(field);
   }
   return out;
 }
@@ -73,13 +92,13 @@ const byVersionOrder = (a, b) => versionOrder(a, b);
  * a candidate at that version; an inclusive end is a candidate just past it.
  * A candidate in another numbering than the version is no candidate (a build
  * number is not an update to a version); without a version nothing is skipped
- * (service.py, _repair_candidates).
+ * (service.py, _repair_candidates). The rows are {row, key} entries.
  */
 export function repairCandidates(rowsByCve, version) {
   const exclusive = new Set();
   const inclusive = new Set();
-  for (const rows of rowsByCve.values()) {
-    for (const row of rows) {
+  for (const entries of rowsByCve.values()) {
+    for (const { row } of entries) {
       const end = textOf(row.end);
       if (end === null) continue;
       if (version !== null && version !== undefined) {
@@ -232,6 +251,9 @@ function mergeRanges(ranges) {
  * are joined and added up with a difference array, so the whole group costs
  * one pass over the rows, never one judge per CVE per candidate. The count is
  * an upper bound on the truth, never below it (service.py, _group_repairs).
+ * The rows are {row, key} entries; the exact versions the precise-versions
+ * exception reads are gathered per key of the product, as the lookup judges
+ * them.
  */
 export function groupRepairs(rowsByCve, cand, laterThan, of) {
   const n = cand.length;
@@ -239,11 +261,11 @@ export function groupRepairs(rowsByCve, cand, laterThan, of) {
   if (n === 0 || of === 0) return repairs;
   const diff = new Int32Array(n + 1);
   const exactCache = new Map();
-  for (const rows of rowsByCve.values()) {
-    const exacts = exactVersions(rows);
+  for (const entries of rowsByCve.values()) {
+    const exacts = exactVersions(entries);
     const ranges = [];
-    for (const row of rows) {
-      for (const span of notNoSpans(row, cand, laterThan, exactCache, exacts)) {
+    for (const { row, key } of entries) {
+      for (const span of notNoSpans(row, cand, laterThan, exactCache, exacts.get(key) ?? null)) {
         ranges.push(span);
       }
     }
@@ -264,7 +286,9 @@ export function groupRepairs(rowsByCve, cand, laterThan, of) {
  * rejudge(rowsByCve, candVersion, laterThan) gives {repairs, maybe, ids}: the
  * exact counts at one candidate, judged row by row with judge and better, the
  * ids the ones the candidate repairs (service.py, _rejudge). later_than
- * judges a version just past the candidate.
+ * judges a version just past the candidate. The rows are {row, key} entries;
+ * each row is judged with the exact versions of its own product key, and the
+ * patched bases stay per CVE, over every product of the system.
  */
 export function rejudge(rowsByCve, candVersion, laterThan) {
   let repairs = 0;
@@ -275,12 +299,12 @@ export function rejudge(rowsByCve, candVersion, laterThan) {
   // them for such a version alone, so the walk of a plain version never pays
   // for the pass.
   const marked = patchSplit(candVersion) !== null;
-  for (const [cve, rows] of rowsByCve) {
-    const precise = exactVersions(rows);
-    const patched = marked ? patchedBases(rows) : null;
+  for (const [cve, entries] of rowsByCve) {
+    const precise = exactVersions(entries);
+    const patched = marked ? patchedBases(entries.map((entry) => entry.row)) : null;
     let best = null;
-    for (const row of rows) {
-      const judged = judge(row, candVersion, precise, laterThan, patched);
+    for (const { row, key } of entries) {
+      const judged = judge(row, candVersion, precise.get(key) ?? null, laterThan, patched);
       best = best === null ? judged : better(best, judged);
     }
     const verdict = best === null ? 'no' : best.verdict;
@@ -363,11 +387,11 @@ export function rowMayBeAffected(row, text, past) {
 
 function computeAffected(rowsByCve, version, past) {
   const out = new Map();
-  for (const [cve, rows] of rowsByCve) {
-    for (const row of rows) {
+  for (const [cve, entries] of rowsByCve) {
+    for (const { row } of entries) {
       if (!rowMayBeAffected(row, version, past)) continue;
       if (judge(row, version, null, past).verdict === 'affected') {
-        out.set(cve, rows);
+        out.set(cve, entries);
         break;
       }
     }
@@ -376,7 +400,7 @@ function computeAffected(rowsByCve, version, past) {
 }
 
 /**
- * affectedRows(rowsByCve, version, past, cache) gives {cve: rows} for the
+ * affectedRows(rowsByCve, version, past, cache) gives {cve: entries} for the
  * CVEs these rows judge affected at version, the certain ones. cache, when
  * given, keeps the answers by (version, past): the walk and the own counts
  * ask for the same version more than once (service.py, _affected_rows).
@@ -604,15 +628,18 @@ export function walkAnswer(
 /**
  * repairFromRows(rowsByCve, of, version, allRows, allTexts, ownScorer) gives
  * {update, near, repairedBy}: the update, the near and the repaired_by of one
- * system from the rows of its affected CVEs, already grouped by CVE.
- * allRows are the rows of every CVE of these products (the walk, the own
- * counts and the next real version read them); null works those over the
- * affected rows alone. allTexts are the version texts those rows name
- * anywhere; null reads them from rowsByCve. ownScorer gives back the urgent
- * own CVEs (P1+ or P1 at the request's options); null leaves own_urgent null
- * and skips the leave-the-line step, as the library does without a scorer.
- * The answers carry own and own_urgent at the version the answer stands for
- * (service.py, _repair_from_rows).
+ * system from the rows of its affected CVEs, already grouped by CVE. The rows
+ * are {row, key} entries, the key of the product of the row, so the exact
+ * versions are gathered per product as the lookup gathers them; a row without
+ * a product name carries the key null and falls into one set. allRows are the
+ * rows of every CVE of these products (the walk, the own counts and the next
+ * real version read them); null works those over the affected rows alone.
+ * allTexts are the version texts those rows name anywhere; null reads them
+ * from rowsByCve. ownScorer gives back the urgent own CVEs (P1+ or P1 at the
+ * request's options); null leaves own_urgent null and skips the leave-the-line
+ * step, as the library does without a scorer. The answers carry own and
+ * own_urgent at the version the answer stands for (service.py,
+ * _repair_from_rows).
  */
 export function repairFromRows(rowsByCve, of, version, allRows = null, allTexts = null, ownScorer = null) {
   const repairedBy = new Map();
@@ -625,7 +652,7 @@ export function repairFromRows(rowsByCve, of, version, allRows = null, allTexts 
   let texts = allTexts;
   if (texts === null || texts === undefined) {
     const rows = [];
-    for (const list of rowsByCve.values()) rows.push(...list);
+    for (const list of rowsByCve.values()) for (const { row } of list) rows.push(row);
     texts = namedVersionTexts(rows);
   }
   // The affected rows of one version are asked for more than once (the walk,

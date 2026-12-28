@@ -22,8 +22,10 @@ test('two spellings of one version are read in text order, as the library reads 
     row('CVE-B', { end: '4.24.11M', end_incl: 1 }),
     row('CVE-C', { version: '4.24.10' }),
   ];
+  // The rows carry no product name, so every row of a CVE falls into one
+  // exact-version set, as the update cases of cases.json hold them.
   for (const given of [rows, [...rows].reverse()]) {
-    const byCve = new Map(given.map((r) => [r.cve, [r]]));
+    const byCve = new Map(given.map((r) => [r.cve, [{ row: r, key: null }]]));
     assert.deepEqual([...namedVersionTexts(given)], ['4.24.10', '4.24.11M', '4.24.11m']);
     assert.deepEqual(repairCandidates(byCve, '4.24.9').inclusive, ['4.24.11M', '4.24.11m']);
     assert.equal(repairFromRows(byCve, 3, '4.24.9').update.version, '4.24.11M');

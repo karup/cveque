@@ -435,6 +435,7 @@ The nine corrections of 22 December, after the checkpoint commit:
 
 ### Fixed
 
+- The exact versions of a CVE are counted per product name for the exception that clears a version a CVE lists only as a beginning: a CVE that lists 7 on one product and 7.6 on another (the long-support edition of a Linux, say) no longer lets the 7.6 of the second clear the 7.9 of the first, and 7.9 stays "check by hand". The names one joined group calls the very same product share one set, and the update advice counts the sets per product as the lookup does, so it never names a version as free of a CVE the lookup still calls "check by hand".
 - The bar under the drawing keeps the version: "nginx 1.25.3" adds nginx with its version, by Enter, by a press and by a drag. A version the data refuses is named.
 - "CVE-2021-44228/CVE-2020-1472" was read as a GitHub repo, and both CVEs were missing. CVE IDs with a slash between them are CVE IDs.
 - The row of a repo that is a product no longer calls the CVEs of its packages its own: "Flask itself: 4 to check by hand. Give a tag, like 1.2.3. 81 CVEs in its packages."

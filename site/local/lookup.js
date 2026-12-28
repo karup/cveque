@@ -27,7 +27,7 @@ import {
   patchSplit,
   patchedBases,
 } from './versions.js';
-import { repairFromRows, namedVersionTexts } from './repairs.js';
+import { repairFromRows, namedVersionTexts, exactSetKey } from './repairs.js';
 import { scoreList, metaOf, CVE_ID_RE } from './scores.js';
 import { prioritize, limitsOf } from './rules.js';
 
@@ -192,22 +192,34 @@ function publicPartOf(plan, cleanVersion = (version) => version) {
   };
 }
 
-// The exact versions each CVE names: the version field of the rows without a
-// range.
-function addExacts(exacts, rows) {
+// The exact versions the rows of one product name, per CVE: the version field
+// of the rows without a range, gathered under the key of the product (the
+// group id of the name, or the name itself), so one CVE holds one set per
+// product name and the names of one joined group share it.
+function addExacts(exacts, rows, key) {
   for (const row of rows) {
     if ((row.start || '').trim() || (row.end || '').trim()) continue;
     const field = typeof row.version === 'string' ? row.version.trim() : '';
     if (field === '' || field === '*' || field === '-') continue;
-    if (!exacts.has(row.cve)) exacts.set(row.cve, new Set());
-    exacts.get(row.cve).add(field);
+    let byKey = exacts.get(row.cve);
+    if (byKey === undefined) {
+      byKey = new Map();
+      exacts.set(row.cve, byKey);
+    }
+    let set = byKey.get(key);
+    if (set === undefined) {
+      set = new Set();
+      byKey.set(key, set);
+    }
+    set.add(field);
   }
 }
 
 // One pass over the rows of every CVE of a map, without building a list (the
-// kernel names hundreds of thousands of rows).
+// kernel names hundreds of thousands of rows). The entries are {row, key};
+// only the row is read here.
 function* rowsOfMap(rowsByCve) {
-  for (const rows of rowsByCve.values()) yield* rows;
+  for (const entries of rowsByCve.values()) for (const { row } of entries) yield row;
 }
 
 async function sha1Prefix(text) {
@@ -431,7 +443,9 @@ export function createLookup(options = {}) {
   // The update and the near of a set of rows on their own. The rows are the
   // affects rows of the affected CVEs, so every CVE the rows name is affected;
   // this is the very algorithm the lookup runs over the rows it judged, with
-  // the affected CVEs named instead of judged out of the rows. There is no
+  // the affected CVEs named instead of judged out of the rows. The rows carry
+  // no product name here (the update cases hold them so), so every row of a
+  // CVE falls into one exact-version set, as the library does. There is no
   // table of scores here, so own_urgent is null and the leave-the-line step
   // is skipped, as in the export cases, which carry no CVE metadata to score.
   // It gives the public part of the two answers, without the repaired sets;
@@ -442,7 +456,7 @@ export function createLookup(options = {}) {
     const rowsByCve = new Map();
     for (const row of rows) {
       if (!rowsByCve.has(row.cve)) rowsByCve.set(row.cve, []);
-      rowsByCve.get(row.cve).push(row);
+      rowsByCve.get(row.cve).push({ row, key: null });
     }
     const { update, near } = repairFromRows(rowsByCve, rowsByCve.size, version, null, null, null);
     return { update: publicPartOf(update), near: publicPartOf(near) };
@@ -582,13 +596,18 @@ export function createLookup(options = {}) {
       }
 
       // The rows of every known normal product, grouped by CVE; the exact
-      // versions one CVE names for the products of this system are the context
-      // of the precise-versions exception. The rows of every CVE of these
+      // versions one CVE names for the product of a row are the context of the
+      // precise-versions exception, gathered per CVE and per product key (the
+      // group id of the name, or the name itself), so the exception reads the
+      // exact versions of one product only. The rows of every CVE of these
       // products are kept for the update advice: the walk, the own counts and
-      // the next real version read them, the rejected ones included there. A
-      // name of a group that has no rows in the set is skipped, not an error.
+      // the next real version read them, the rejected ones included there;
+      // the advice keeps the very entries of the judging, so every row carries
+      // the key of its product and the advice gathers its exact versions per
+      // product as the lookup judges them. A name of a group that has no rows
+      // in the set is skipped, not an error.
       const rowsOf = new Map();
-      const exacts = new Map();
+      const exacts = new Map(); // CVE to product key to its exact versions
       const allRows = new Map();
       for (const p of normal) {
         if (!known.has(p)) continue;
@@ -597,22 +616,29 @@ export function createLookup(options = {}) {
         if (judgedRowsTotal > maxJudgedRows) {
           fail(ERROR_CODES.TOO_MANY_CVES, 'That lookup judges more rows than one answer may.');
         }
-        addExacts(exacts, rows);
+        const key = exactSetKey(p, joined ? joined.sameOf : null); // once per product, not per row
+        addExacts(exacts, rows, key);
         for (const row of rows) {
           if (!rowsOf.has(row.cve)) rowsOf.set(row.cve, []);
-          rowsOf.get(row.cve).push({ row, exacts: null, product: p });
+          const entry = { row, exacts: null, product: p, key };
+          rowsOf.get(row.cve).push(entry);
           if (!allRows.has(row.cve)) allRows.set(row.cve, []);
-          allRows.get(row.cve).push(row);
+          allRows.get(row.cve).push(entry);
         }
       }
-      for (const [cve, names] of exacts) for (const entry of rowsOf.get(cve)) entry.exacts = names;
+      for (const [cve, byKey] of exacts) {
+        for (const entry of rowsOf.get(cve)) entry.exacts = byKey.get(entry.key) ?? null;
+      }
 
       // The patched bases of every CVE, gathered from its exact rows like the
-      // exact versions, for the judge of a "base p<n>" version.
+      // exact versions, for the judge of a "base p<n>" version. The bases stay
+      // per CVE, over every product of the system.
       let patchedOf = null;
       if (needPatched) {
         patchedOf = new Map();
-        for (const [cve, rows] of allRows) patchedOf.set(cve, patchedBases(rows));
+        for (const [cve, entries] of allRows) {
+          patchedOf.set(cve, patchedBases(entries.map((entry) => entry.row)));
+        }
       }
 
       // The verdict of every CVE the rows name, the rejected ones left out.
@@ -641,6 +667,7 @@ export function createLookup(options = {}) {
       // below the version, counts nothing either (versions.fixedInLine).
       if (see.length > 0) {
         const seeEntries = new Map();
+        const seeExacts = new Map(); // CVE to product key to its exact versions
         for (const p of see) {
           if (!known.has(p)) continue;
           const rows = await productRows(index, p, signal);
@@ -648,14 +675,12 @@ export function createLookup(options = {}) {
           if (judgedRowsTotal > maxJudgedRows) {
             fail(ERROR_CODES.TOO_MANY_CVES, 'That lookup judges more rows than one answer may.');
           }
+          const key = exactSetKey(p, joined ? joined.sameOf : null); // once per product, not per row
+          addExacts(seeExacts, rows, key);
           for (const row of rows) {
             if (!seeEntries.has(row.cve)) seeEntries.set(row.cve, []);
-            seeEntries.get(row.cve).push({ row, product: p });
+            seeEntries.get(row.cve).push({ row, product: p, key });
           }
-        }
-        const seeExacts = new Map();
-        for (const entries of seeEntries.values()) {
-          addExacts(seeExacts, entries.map((entry) => entry.row));
         }
         // The patched bases of the see rows, gathered like their exact versions.
         let patchedSee = null;
@@ -678,14 +703,16 @@ export function createLookup(options = {}) {
           if (rej && rej.has(cve)) continue;
           if (judgmentOf.has(cve)) continue; // the normal verdict wins, a "no" included
           if (repaired.has(cve)) continue; // the repair in the version's own line counts nothing
+          const byKey = seeExacts.get(cve);
           const judged = [];
-          for (const { row, product } of entries) {
+          for (const { row, product, key } of entries) {
             const fit = usedBy.get(product);
             if (fit && !fit.ok) {
               judged.push({ verdict: 'maybe', why: 'version', fixed_in: null, last_affected: null });
             } else {
+              const precise = byKey === undefined ? null : (byKey.get(key) ?? null);
               judged.push(
-                judge(row, fit ? fit.used : given, seeExacts.get(cve) || null, false, patchedSee === null ? null : patchedSee.get(cve) || null)
+                judge(row, fit ? fit.used : given, precise, false, patchedSee === null ? null : patchedSee.get(cve) || null)
               );
             }
           }

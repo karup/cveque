@@ -643,6 +643,109 @@ test('a see target caps at a maybe, and a repair in the version line counts noth
   assert.deepEqual(b.maybe, [{ cve: 'CVE-2024-0002', why: 'version', fixed_in: null }]);
 });
 
+// The precise-versions exception counts per product name: the exact versions
+// of a CVE are gathered per product (names of one joined group share one
+// set), so the 7.6 of a long-support edition says nothing about the main
+// product. The sets are the hand-made ones above.
+
+const RHEL = ['redhat:enterprise_linux_server', 'redhat:enterprise_linux_server_aus'];
+
+test('the precise exception reads the exact versions of one product only', async () => {
+  const products = new Map([
+    ['redhat:enterprise_linux_server', [row('CVE-2024-0101', { version: '7' })]],
+    ['redhat:enterprise_linux_server_aus', [row('CVE-2024-0101', { version: '7.6' })]],
+  ]);
+  const { files } = await makeExport(products);
+  const lookup = createLookup({ files });
+  const answer = await lookup.lookup([
+    { ref: 'a', products: RHEL, version: '7.9' },
+    { ref: 'b', products: RHEL, version: '7.6' },
+    { ref: 'c', products: RHEL, version: '7' },
+    { ref: 'd', products: RHEL, version: '8.1' },
+  ]);
+  const [s79, s76, s7, s81] = answer.systems;
+  // 7.9 is checked by hand: the 7.6 of the edition says nothing about the 7
+  // of the main product
+  assert.deepEqual(s79.affected, []);
+  assert.deepEqual(s79.maybe, [{ cve: 'CVE-2024-0101', why: 'version', fixed_in: null }]);
+  // 7.6 and 7 are affected: each name holds its own exact version
+  assert.deepEqual(s76.affected.map((a) => a.cve), ['CVE-2024-0101']);
+  assert.deepEqual(s7.affected.map((a) => a.cve), ['CVE-2024-0101']);
+  // 8.1 is named by neither
+  assert.deepEqual(s81.affected, []);
+  assert.deepEqual(s81.maybe, []);
+  assert.equal(s81.not_affected, 1);
+});
+
+test('two exact versions on one name still clear the beginning', async () => {
+  const products = new Map([
+    [
+      'redhat:enterprise_linux_server',
+      [row('CVE-2024-0102', { version: '7' }), row('CVE-2024-0102', { version: '7.6' })],
+    ],
+  ]);
+  const { files } = await makeExport(products);
+  const lookup = createLookup({ files });
+  const answer = await lookup.lookup([{ ref: 'a', products: ['redhat:enterprise_linux_server'], version: '7.9' }]);
+  const s = answer.systems[0];
+  // The CVE lists the more precise 7.6 in the same line: 7.9 is not named
+  assert.deepEqual(s.affected, []);
+  assert.deepEqual(s.maybe, []);
+  assert.equal(s.not_affected, 1);
+});
+
+test('two names of one joined group share one set', async () => {
+  const products = new Map([
+    ['redhat:enterprise_linux_server', [row('CVE-2024-0103', { version: '7' })]],
+    ['redhat:enterprise_linux_server_aus', [row('CVE-2024-0103', { version: '7.6' })]],
+  ]);
+  const environment = {
+    products: [],
+    joined: { version: 1, joined: [{ id: 'redhat:enterprise_linux', same: RHEL, cves: 1 }] },
+  };
+  const { files } = await makeExport(products);
+  const lookup = createLookup({ files, environment });
+  const answer = await lookup.lookup([{ ref: 'a', products: ['redhat:enterprise_linux'], version: '7.9' }]);
+  const s = answer.systems[0];
+  // The group calls the two names the very same product: the 7.6 clears the 7
+  assert.deepEqual(s.affected, []);
+  assert.deepEqual(s.maybe, []);
+  assert.equal(s.not_affected, 1);
+});
+
+test('the update advice of the first case names no version free of a CVE the lookup calls check by hand', async () => {
+  // The first case with a range on the main product, so the advice has a
+  // candidate to judge: 5.0 up to 7.9, the exact 7 of the main product and
+  // the exact 7.6 of the edition.
+  const products = new Map([
+    [
+      'redhat:enterprise_linux_server',
+      [
+        row('CVE-2024-0104', { version: '7' }),
+        row('CVE-2024-0104', { start: '5.0', start_incl: true, end: '7.9', end_incl: false }),
+      ],
+    ],
+    ['redhat:enterprise_linux_server_aus', [row('CVE-2024-0104', { version: '7.6' })]],
+  ]);
+  const { files } = await makeExport(products);
+  const lookup = createLookup({ files });
+  const answer = await lookup.lookup([
+    { ref: 'a', products: RHEL, version: '7' },
+    { ref: 'b', products: RHEL, version: '7.9' },
+  ]);
+  const [at7, at79] = answer.systems;
+  // At 7 the CVE is affected; at 7.9 it is checked by hand
+  assert.deepEqual(at7.affected.map((a) => a.cve), ['CVE-2024-0104']);
+  assert.deepEqual(at79.maybe, [{ cve: 'CVE-2024-0104', why: 'version', fixed_in: null }]);
+  // The advice at 7 names no version as free of the CVE: its only candidate,
+  // 7.9, is checked by hand there, so it repairs nothing. The sets gathered
+  // per product keep the 7.6 of the edition out of the judgment of the 7 of
+  // the main product; under one set per CVE the edition would have cleared it
+  // and the advice would have named 7.9.
+  assert.equal(at7.update, null);
+  assert.equal(at7.near, null);
+});
+
 test('a malformed joined file is an error with a sentence', async () => {
   const products = new Map([['test:web', [row('CVE-2024-0001', { version: '1.5' })]]]);
   const { files } = await makeExport(products);

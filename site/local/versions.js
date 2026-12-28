@@ -521,8 +521,8 @@ function exactRowInside(text, field, precise, update) {
  * maybe (with why: platform, update or version) or no; why is null except for
  * a maybe. version is the text the user gave, already normalised, or null; it
  * is trimmed here again and empty is none. precise is the optional set of the
- * exact version texts the same CVE names for the products of the system, for
- * the exception above. above is for a candidate that is "the version just
+ * exact version texts the same CVE names for this product, for the exception
+ * above. above is for a candidate that is "the version just
  * after" its text: a range limit the candidate text lands exactly on reads as
  * above it, so an inclusive end is outside; the exact version field and the
  * two bounds of the answer (fixed_in, last_affected) read the candidate as it

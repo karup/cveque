@@ -3,6 +3,16 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: exact versions belong to one product name, 2026-12-28
+
+The page's twin of the same repair in the library.
+
+| Seat | Severity | Finding | Result |
+|---|---|---|---|
+| Product | High | Red Hat Enterprise Linux 7.9 was cleared of 781 CVEs, because the records also name a minor release of a long-support edition. That edition is another product name and says nothing about 7.9 | Fixed: every product name keeps its own exact versions, and joined names share them. RHEL 7.9 shows 1,820 CVEs to check by hand |
+| Security | None | No new data, nothing new asked or stored | Checked |
+| Code | None | 403 lookups over every product entry are equal to the library's, update advice included; the five that differed before were all Red Hat. Large lookups take the same time | Checked, 993 tests with real data |
+
 ## Unreleased: a name with a single digit, 2026-12-28
 
 | Seat | Severity | Finding | Result |
