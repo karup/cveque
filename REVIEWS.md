@@ -23,7 +23,7 @@ An independent review typed 20 products with versions and compared the answers w
 
 | Seat | Severity | Finding | Result |
 |---|---|---|---|
-| Product | High | ESXi 7.0.2 did not show CVE-2024-22252 to 22255, which are attacked: their records name 7.0 and 7.0.0, and the page took the second as "named more precisely" | Fixed, with the same rule as the library: the same version in another writing says nothing more. 7.0.2 shows them as "check by hand" |
+| Product | High | ESXi 7.0.2 did not show CVE-2024-22252 to 22255: their records name 7.0 and 7.0.0, and the page took the second as "named more precisely" | Fixed, with the same rule as the library: the same version in another writing says nothing more. 7.0.2 shows them as "check by hand" |
 | Product | High | "mikrotik" and Enter took a plugin with 1 CVE. 181 makers with a product of 10 CVEs or more began with a small product of somebody else | Fixed: the maker's three biggest products come first. Now none of 2,996 makers begins so |
 | Product | High | "windows 10" and Enter took the build of 2016 | Fixed: the newest release comes first |
 | Product | None | 240 common names tried on the page before and after: none begins with a worse product | Checked by hand |
