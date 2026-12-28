@@ -32,7 +32,7 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   (`cveque-env-form`, `cveque-env-arrange`) keep ruling the wide window only. The motion rests while the
   picture is scrolled out of sight.
 
-- The public site on GitHub Pages, built twice a day (`.github/workflows/site.yml`, `tools/build-site.mjs`).
+- The public site on GitHub Pages, built four times a day (`.github/workflows/site.yml`, `tools/build-site.mjs`).
   The packed data files go up under the plain names, 80 MB instead of 790 MB, and the finished folder must
   answer a few questions before it goes online. The page now asks for `index.json` afresh each time, so a
   copy in the browser's cache never names files of yesterday.

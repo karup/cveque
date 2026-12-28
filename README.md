@@ -6,7 +6,7 @@ systems you run. It is a static page: your browser works everything out from
 public data files, and what you type stays there, except the repos you ask
 GitHub and OSV about.
 
-**Use it: <https://karup.github.io/cveque/>**, with new data twice a day.
+**Use it: <https://karup.github.io/cveque/>**, with new data several times a day.
 
 - **Latest**: the newest CVEs. The first page is the levels view, how the CVEs
   get in and what they hit; beside it the ranked list, and tabs for the dot
@@ -145,8 +145,8 @@ bytes (about 14.1 MiB) in the full set (451,456 CVEs).
 
 ### The public site
 
-`.github/workflows/site.yml` builds <https://karup.github.io/cveque/> twice
-a day (03:23 and 15:23 UTC, sometimes later): it downloads the public data with the library, writes the files, puts
+`.github/workflows/site.yml` builds <https://karup.github.io/cveque/> four times
+a day (09:07, 12:37, 15:23 and 20:41 UTC, sometimes later): it downloads the public data with the library, writes the files, puts
 them beside the page (`tools/build-site.mjs`) and checks the finished folder
 with the page's own code. A run that fails publishes nothing; the last good
 site stays, and the page says so when its data is older than 48 hours. A

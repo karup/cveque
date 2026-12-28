@@ -1,14 +1,17 @@
 name: site
 
-# Builds the public site twice a day: today's data from the library's repo,
+# Builds the public site four times a day: today's data from the library's repo,
 # the page from this one. A run that fails publishes nothing, the last good
 # site stays, and the page says so when its data is older than 48 hours.
 on:
   schedule:
-    # 15:23 UTC: after the daily NVD files (about 08:15 UTC) and EPSS (early
-    # afternoon); 03:23 UTC: what the sources added during the American day.
-    # Not on the full hour, when GitHub is busiest; a run can still start late
-    - cron: "23 3,15 * * *"
+    # UTC, all after the daily NVD files (about 08:15). EPSS comes in the early
+    # afternoon. Four times, because GitHub may start a timed run hours late or
+    # leave it out; the next one then brings the data
+    - cron: "7 9 * * *"
+    - cron: "37 12 * * *"
+    - cron: "23 15 * * *"
+    - cron: "41 20 * * *"
   workflow_dispatch:
 
 permissions:
