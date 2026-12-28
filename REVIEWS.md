@@ -3,6 +3,16 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: the bar under the drawing keeps the version, 2026-12-28
+
+Found by a second short independent review.
+
+| Seat | Severity | Finding | Result |
+|---|---|---|---|
+| Product | High | "nginx 1.25.3" in the bar under the drawing added nginx without its version, by Enter, by a press and by a drag, and nothing said so | Fixed: the version goes through the same check as in the other fields. Eight names tried with real data |
+| Security | None | The version is written as text, and nothing new is stored or asked | Checked |
+| Code | None | One check and one place for the words of a refused version; the new checks fail without the repair | Checked |
+
 ## Unreleased: CVE IDs with a slash, and the packages of a product's repo, 2026-12-28
 
 From the same review.

@@ -62,6 +62,18 @@ export function failedSentence(n) {
 }
 
 /**
+ * The words that say a version the data refused, as a clause of the sentence of
+ * an add that carried it: ", but its version 1.2.3 does not look like the ones
+ * in the data". The version of an add goes through the one check of the version
+ * field (page.js, versionFor); the fields (page.js, addFromOption) and the
+ * drops of the dock (map.js, dropOnEmpty and dropOnTile) say a refused version
+ * with these words, so the words stand in one place and both use them.
+ */
+export function refusedVersionWords(refused) {
+  return ', but its version ' + refused + ' does not look like the ones in the data';
+}
+
+/**
  * The headline from the numbers, as a person would say it, in this
  * order: the certain P1+ or P1 ("Fix 14 first, then 25 more"); else the P1+
  * to check by hand ("Check 3 attacked CVEs by hand"); else the P1 to check

@@ -10,6 +10,7 @@ import {
   unnamedSentence,
   unknownSentence,
   failedSentence,
+  refusedVersionWords,
 } from '../site/env-page/sentences.js';
 
 // The first line of the effect line and its tail,
@@ -306,4 +307,18 @@ test('the headline says the first group nobody could check, in the order unnamed
   // without the groups, the headline is as it was
   assert.equal(numbersHeadline({}), 'Nothing to fix yet.');
   assert.equal(numbersHeadline({ not_affected: 12, systems: { ok: 1, failed: 1 } }), 'Nothing to fix yet.');
+});
+
+test('the words of a refused version stand once, for the fields and the dock', () => {
+  // the clause of the sentence of an add that carried a version the data
+  // refused: page.js (addFromOption) and map.js (dropOnEmpty, dropOnTile) say
+  // it with these words, so it stands in one place
+  assert.equal(
+    refusedVersionWords('1.2.3'),
+    ', but its version 1.2.3 does not look like the ones in the data'
+  );
+  assert.equal(
+    refusedVersionWords('8.0.40'),
+    ', but its version 8.0.40 does not look like the ones in the data'
+  );
 });

@@ -29,6 +29,7 @@ import {
 import { readStored, writeStored } from '../keys.js';
 import { specialReason } from '../words.js';
 import { priorityText } from '../logic.js';
+import { refusedVersionWords } from './sentences.js';
 import { updateText, repairsText } from '../version-text.js';
 import { versionChoice } from '../version-choice.js';
 import { createNotMineLine } from '../env/not-mine-line.js';
@@ -172,29 +173,40 @@ export function createMap(ctx) {
   };
 
   // A drop names the system from the knowledge ("Sign-in (IAM)", never the
-  // kind id "signin"), and the note starts with that name and a capital.
+  // kind id "signin"), and the note starts with that name and a capital. A
+  // chip carries its version: it goes through the one check of the page
+  // (ctx.versionFor, the check of addFromOption), before the change, and a
+  // version the data refuses is left empty and the sentence says it, with the
+  // words the fields say. A source that is only a kind (a text) has no
+  // version, and nothing changes for it.
   ctx.dropOnEmpty = (source) => {
     const data = sourceOf(source);
     const knowledge = ctx.store.state.knowledge;
     const name = data.name || kindName(knowledge, data.kind);
+    const { version, refused } = ctx.versionFor(data);
+    let text = name + ' added';
+    if (refused) text += refusedVersionWords(refused);
     const addedId = 't' + (ctx.store.state.drawing.seq + 1);
     ctx.setDrawing((drawing) => {
-      const added = addSystem(drawing, data.kind, { name, products: data.products || null });
+      const added = addSystem(drawing, data.kind, { name, products: data.products || null, version });
       return place(added, added.systems[added.systems.length - 1].id, knowledge);
-    }, name + ' added', { kind: 'add', systemId: addedId });
+    }, text, { kind: 'add', systemId: addedId });
   };
 
   ctx.dropOnTile = (source, tileId) => {
     const data = sourceOf(source);
     const knowledge = ctx.store.state.knowledge;
     const name = data.name || kindName(knowledge, data.kind);
+    const { version, refused } = ctx.versionFor(data);
+    let text = name + ' added';
+    if (refused) text += refusedVersionWords(refused);
     const addedId = 't' + (ctx.store.state.drawing.seq + 1);
     ctx.setDrawing((drawing) => {
-      const added = addSystem(drawing, data.kind, { name, products: data.products || null });
+      const added = addSystem(drawing, data.kind, { name, products: data.products || null, version });
       const guardId = added.systems[added.systems.length - 1].id;
       if (ctx.isGuard(data.kind)) return putInFront(added, guardId, [tileId]);
       return connect(added, tileId, guardId).drawing || added;
-    }, name + ' added', { kind: 'add', systemId: addedId });
+    }, text, { kind: 'add', systemId: addedId });
   };
 
   ctx.moveTile = (id, targetId) => {

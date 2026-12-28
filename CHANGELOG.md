@@ -435,6 +435,7 @@ The nine corrections of 22 December, after the checkpoint commit:
 
 ### Fixed
 
+- The bar under the drawing keeps the version: "nginx 1.25.3" adds nginx with its version, by Enter, by a press and by a drag. A version the data refuses is named.
 - "CVE-2021-44228/CVE-2020-1472" was read as a GitHub repo, and both CVEs were missing. CVE IDs with a slash between them are CVE IDs.
 - The row of a repo that is a product no longer calls the CVEs of its packages its own: "Flask itself: 4 to check by hand. Give a tag, like 1.2.3. 81 CVEs in its packages."
 - The tile of a repo and its row in "What you run" say the same as the list of the repos: a repo whose packages were checked says "No CVE found in what could be checked", and only a repo where no package had an exact version, or whose check failed, keeps "Could not be checked".

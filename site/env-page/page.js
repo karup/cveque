@@ -28,6 +28,7 @@ import {
   unnamedSentence,
   unknownSentence,
   failedSentence,
+  refusedVersionWords,
 } from './sentences.js';
 import { addedForText } from '../latest/model.js';
 import { captureFocus, restoreFocus, makeAnnouncer, el, glyph, fmtInt, fmtDate, plural, toast } from './dom.js';
@@ -112,6 +113,9 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld, 
     searchProducts,
     addFromOption,
     addMany,
+    // the one check of a version an add carries, for every door an add comes
+    // through (the drops of the dock, map.js): one function, not a second one
+    versionFor,
     showNote,
     loadExample: () => files.loadExample(),
     openFile: () => files.openFile(),
@@ -385,7 +389,7 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld, 
     // no suggestion equals the text: the page says what was made of it
     // ("Added WordPress for "wordpres"."), and the Undo stands beside it
     if (opts.typed) text = addedForText(name, opts.typed);
-    if (refused) text += ', but its version ' + refused + ' does not look like the ones in the data';
+    if (refused) text += refusedVersionWords(refused);
     setDrawing(
       (drawing) => {
         let next = withInternet(drawing);
