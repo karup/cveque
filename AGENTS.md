@@ -29,9 +29,11 @@ no dependencies; it talks to its own worker and public data files only.
 
 - No dependencies: Node built-ins for tools, browser standards for the page.
 - Nothing a user types leaves the browser: no calls beyond the public data
-  files under /data/, no analytics, no third-party requests. The one
-  exception is a press on "Check repos": it asks GitHub and OSV, through
-  `site/repos/ask.js` only.
+  files under /data/, no third-party requests. Two exceptions: a press on
+  "Check repos" asks GitHub and OSV, through `site/repos/ask.js` only; and
+  a build with a visit counter asks for one picture when the page opens
+  (`site/counter.js`), which says nothing about the visitor's list, systems
+  or views. The page of this repo has no counter.
 - No calls to NVD, EPSS or KEV: P1+ to P4 come from
   `site/local/`, the only place with the priority and version rules, which
   follow the data files exactly. Never invent or change a rule.

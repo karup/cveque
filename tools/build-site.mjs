@@ -9,7 +9,10 @@
 // the size. So the packed bytes (the .gz beside each file) go up under the
 // plain name, and the page unpacks them itself (site/local/files.js).
 // index.json stays plain. Only files the index names are copied.
-import { cpSync, copyFileSync, existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
+//
+// CVEQUE_COUNTER names the visit counter of the site (withCounter); a build
+// without it has none.
+import { cpSync, copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createDataFiles } from '../site/local/files.js';
@@ -27,11 +30,33 @@ const BASE = 'https://site.invalid/data/';
 const LEAST = { cves: 440000, epss: 415000, kev: 1750 };
 const MAX_EPSS_AGE_DAYS = 5;
 
+/**
+ * The page with a visit counter: its address in the head, and the picture it
+ * asks for in the content policy, nothing more. `code` is the name of a
+ * GoatCounter site; without one the page stays as it is, so a fork counts
+ * nothing until its owner names a counter of their own.
+ */
+export function withCounter(html, code) {
+  if (!code) return html;
+  if (!/^[a-z0-9][a-z0-9-]{0,49}$/.test(code)) throw new Error('CVEQUE_COUNTER is not the name of a GoatCounter site.');
+  const address = `https://${code}.goatcounter.com/count`;
+  const policy = "img-src 'self';";
+  const referrer = '<meta name="referrer" content="no-referrer">';
+  if (html.split(policy).length !== 2 || html.split(referrer).length !== 2) {
+    throw new Error('The head of the page has no place for the counter.');
+  }
+  return html
+    .replace(policy, `img-src 'self' ${address};`)
+    .replace(referrer, `${referrer}\n<meta name="visit-counter" content="${address}">`);
+}
+
 /** Copies the page and the data into a new folder: {files, bytes}. */
-export function assemble(dataDir, outDir) {
+export function assemble(dataDir, outDir, counter = '') {
   if (existsSync(outDir)) throw new Error('The new folder is already there: ' + outDir);
   const index = JSON.parse(readFileSync(path.join(dataDir, 'index.json'), 'utf8'));
   cpSync(SITE, outDir, { recursive: true });
+  const page = path.join(outDir, 'index.html');
+  writeFileSync(page, withCounter(readFileSync(page, 'utf8'), counter));
   const dataOut = path.join(outDir, 'data');
   mkdirSync(dataOut, { recursive: true });
   copyFileSync(path.join(dataDir, 'index.json'), path.join(dataOut, 'index.json'));
@@ -118,7 +143,7 @@ export async function verify(outDir) {
 
 async function main([dataDir, outDir]) {
   if (!dataDir || !outDir) throw new Error('usage: node tools/build-site.mjs <data folder> <new folder>');
-  const { files, bytes } = assemble(dataDir, outDir);
+  const { files, bytes } = assemble(dataDir, outDir, process.env.CVEQUE_COUNTER);
   if (bytes > MAX_BYTES) throw new Error('The data is ' + Math.round(bytes / 1e6) + ' MB, more than planned.');
   const index = await verify(outDir);
   console.log(`${files} data files, ${(bytes / 1e6).toFixed(1)} MB, ${index.counts.cves} CVEs, ` +

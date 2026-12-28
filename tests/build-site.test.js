@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { assemble, problemsOf, verify } from '../tools/build-site.mjs';
+import { assemble, problemsOf, verify, withCounter } from '../tools/build-site.mjs';
 
 function withSet(files, run) {
   const root = mkdtempSync(path.join(os.tmpdir(), 'build-site-'));
@@ -90,4 +90,24 @@ test('a folder whose index the page cannot read is refused', async () => {
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('only a build that names a counter has one, in the head and in the policy', () => {
+  const plain = readFileSync(new URL('../site/index.html', import.meta.url), 'utf8');
+  assert.ok(!plain.includes('goatcounter'), 'the page of the repo counts nothing');
+  withSet({ 'index.json': indexOf() }, (data, out) => {
+    assemble(data, out);
+    assert.equal(readFileSync(path.join(out, 'index.html'), 'utf8'), plain);
+  });
+  withSet({ 'index.json': indexOf() }, (data, out) => {
+    assemble(data, out, 'some-site');
+    const built = readFileSync(path.join(out, 'index.html'), 'utf8');
+    assert.ok(built.includes(`img-src 'self' https://some-site.goatcounter.com/count;`));
+    assert.ok(built.includes('<meta name="visit-counter" content="https://some-site.goatcounter.com/count">'));
+    // nothing else of the policy opens
+    assert.ok(built.includes(`script-src 'self';`));
+    assert.equal(built.split('goatcounter').length, 3);
+  });
+  for (const bad of ['a.b', 'A', 'x"y', 'https://x', '-a', 'a b']) assert.throws(() => withCounter(plain, bad), /not the name/);
+  assert.throws(() => withCounter('<head></head>', 'some-site'), /no place/);
 });

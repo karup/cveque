@@ -19,6 +19,7 @@ import { INTERNET, withInternet } from './env/graph.js';
 import { readStored, writeStored } from './keys.js';
 import { createNotMine, hideText, rowBelongs, hiddenSentence } from './env/not-mine.js';
 import { PRIVACY_NOTE } from './privacy.js';
+import { COUNTER_NOTE, counterOf, countVisit } from './counter.js';
 import { toFile, fromFile, environmentFileName } from './env/files.js';
 import { buildViewFile, readViewFile, isViewFile, viewFileName } from './viewfile.js';
 import { viewLimitsOf, limitsDiffer, limitsLine, askQuestion } from './view-limits.js';
@@ -3066,7 +3067,9 @@ function init() {
   }
   // the one privacy sentence, from the one constant
   const note = $('privacy-note');
-  if (note) note.textContent = PRIVACY_NOTE;
+  const counter = counterOf(document);
+  if (note) note.textContent = PRIVACY_NOTE + (counter ? COUNTER_NOTE : '');
+  countVisit(counter, navigator, () => new Image());
   // The how page tells the date of the data from the same source
   // as the header: whatever the header's date slot shows, the how page shows.
   // The header's line is "Data from <day>[, older than 48 hours]."; the

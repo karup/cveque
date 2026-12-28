@@ -59,6 +59,9 @@ jobs:
         run: python -m cveque_lib export export --data-dir data
       - name: Put the site together and check it
         run: node page/tools/build-site.mjs export _site
+        env:
+          # the visit counter; a fork has no such variable and counts nothing
+          CVEQUE_COUNTER: ${{ vars.CVEQUE_COUNTER }}
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: _site

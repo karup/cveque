@@ -63,7 +63,11 @@ copy (see Setup) if that matters to you. The
 footer says the first sentence, from one constant (`site/privacy.js`). The
 drawing stays in `localStorage` (`cveque-environment`), with your two
 limits (`cveque-thresholds`) and how the drawing is shown (`cveque-env-form`,
-`cveque-env-arrange`). There are no cookies and no analytics. The page makes no
+`cveque-env-arrange`). There are no cookies. The page of this repo has no visit counter.
+The public site counts visits with [GoatCounter](https://www.goatcounter.com/help/privacy):
+one small picture when the page opens, which says that somebody opened it and
+nothing about your list, your systems or the view. A browser that asks not to
+be tracked is not counted. Apart from that the page makes no
 third-party request except when you press a button that checks repos ("Check
 repos" on the list, "Check" on a repo system, the Check in the "+ Git repos"
 list), which asks GitHub and OSV about the repos you typed, with no cookies
@@ -130,7 +134,7 @@ Any static server does. It must send `index.json` with `cache-control:
 no-cache` (the set can change), may cache the other data files for good (their
 names carry a hash), and should send the security headers of `dev.mjs`:
 
-    Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'; object-src 'none'
+    Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://api.osv.dev; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'; object-src 'none'
     X-Content-Type-Options: nosniff
     Referrer-Policy: no-referrer
 
@@ -149,6 +153,10 @@ site stays, and the page says so when its data is older than 48 hours. A
 change to the page goes online with the next run, or at once with "Run
 workflow" on the Actions tab. GitHub switches timed runs off after 60 days
 without a change in the repository; the same tab switches them on again.
+
+The repository variable `CVEQUE_COUNTER` holds the name of the GoatCounter
+site that counts the visits. Without it, as in every fork, the site is built
+without a counter.
 
 GitHub Pages sends no headers of ours: the content policy stands in
 `index.html`, but another site could show this page in a frame.

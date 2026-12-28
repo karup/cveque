@@ -3,6 +3,17 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: a visit counter for the public site, 2026-12-28
+
+| Seat | Severity | Finding | Result |
+|---|---|---|---|
+| Product | High | The README and the footer promised that nobody else is asked | Both now name the counter; the footer says so only on a site that has one |
+| Product | Medium | A counter in the code would count the visits of every fork | The address is no part of the repo: the build of the public site adds it from a repository variable, which a fork does not have |
+| Product | Low | It counts that the page was opened, not the views or where people come from | On purpose |
+| Security | High | A counter's script could read the lists and systems a person types | No script of others: one picture is asked, and the content policy opens for that one address and for pictures only. A second address of the same host was tried in the browser and blocked |
+| Security | Low | GoatCounter sees the visitor's address while it answers | It says that it does not store it; a browser with Global Privacy Control or Do Not Track asks nothing |
+| Code | Low | Our own checks of the live site would count as visits | Browsers driven by a script are left out |
+
 ## Unreleased: the product with the typed name comes first, 2026-12-27
 
 An independent review typed "opera" and was offered Linux. 240 common product names were tried on the page before and after.
