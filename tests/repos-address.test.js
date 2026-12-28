@@ -178,6 +178,13 @@ test('an empty text and a broken input never throw', () => {
   assert.equal(out.rest, 'CVE-2021-44228');
   // a lone \r ends a line too
   assert.equal(readRepoLines('apache/log4j\rCVE-2021-44228').repos.length, 1);
+  // CVE ids with a slash between them, or the end of a range, are no repo
+  for (const line of ['CVE-2021-44228/CVE-2020-1472', 'cve-2021-44228/45046', 'CVE-2021-44228/log4j']) {
+    assert.deepEqual(readRepoLines(line), { repos: [], rest: line });
+  }
+  // a repo named after a CVE still is one, and so is a full address
+  assert.equal(readRepoLines('someone/CVE-2021-44228').repos.length, 1);
+  assert.equal(readRepoLines('https://github.com/CVE-2021-44228/poc').repos.length, 1);
   // a leading BOM does not hide the first line
   assert.equal(one('\ufeffapache/log4j').owner, 'apache');
 });

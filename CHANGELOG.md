@@ -435,6 +435,8 @@ The nine corrections of 22 December, after the checkpoint commit:
 
 ### Fixed
 
+- "CVE-2021-44228/CVE-2020-1472" was read as a GitHub repo, and both CVEs were missing. CVE IDs with a slash between them are CVE IDs.
+- The row of a repo that is a product no longer calls the CVEs of its packages its own: "Flask itself: 4 to check by hand. Give a tag, like 1.2.3. 81 CVEs in its packages."
 - The tile of a repo and its row in "What you run" say the same as the list of the repos: a repo whose packages were checked says "No CVE found in what could be checked", and only a repo where no package had an exact version, or whose check failed, keeps "Could not be checked".
 - A broken CVE number shows the whole word the person typed (up to 40 characters, then "..."), a box of plain lines is named ("Not recognised: phoenixframework. Type CVE IDs or repos as owner/name.", the first three and "and N more"), and the sentence under the headline stays out when no package of any repo was checked.
 - A repo with package lists the page cannot read is no longer shown as checked in full: the row and the card name them ("Not read: mix.lock (Elixir)."); one that holds only such lists says "Not read: Package.resolved (Swift), so nothing could be checked."

@@ -98,8 +98,9 @@ export function rowStateText(st, system) {
   return withUnread(repo.status === 'ok' ? cveText : cveText + ', not all checked');
 }
 
-// The row of a repo that is a product: the CVEs of the product and of the
-// check, each once, the attacked ones among the ones to check by hand, the tag
+// The row of a repo that is a product: the CVEs of the product, the attacked
+// ones among the ones to check by hand, then the CVEs of its packages with
+// their own words (a flaw of a package is none of the product), the tag
 // the version waits for, and the reason of a lookup that gave no answer. Pure.
 function productRowText(st, system, entry, product) {
   // the harmful package comes before everything, as in every row
@@ -110,14 +111,17 @@ function productRowText(st, system, entry, product) {
     return product.name + ' itself: could not be checked.';
   }
   // the numbers: the findings and the unsure of the system, each CVE once
+  // a finding of the product itself names no package (pkg is empty)
   const sure = new Set();
+  const inPackages = new Set();
   for (const row of st.findings || []) {
-    if (row.system === system.id) sure.add(row.cve);
+    if (row.system === system.id) (row.pkg ? inPackages : sure).add(row.cve);
   }
+  for (const cve of sure) inPackages.delete(cve);
   const hand = new Set();
   let attacked = 0;
   for (const row of st.unsure || []) {
-    if (row.system !== system.id || sure.has(row.cve) || hand.has(row.cve)) continue;
+    if (row.system !== system.id || sure.has(row.cve) || inPackages.has(row.cve) || hand.has(row.cve)) continue;
     hand.add(row.cve);
     if (row.priority === 'P1+') attacked += 1;
   }
@@ -128,7 +132,10 @@ function productRowText(st, system, entry, product) {
   // the packages of the repo were not checked: the row says so
   if (!entry.checked) parts.push('packages not checked');
   const example = tagExampleOf(st.environment && st.environment.products, product);
-  if (!parts.length) {
+  const packages = inPackages.size
+    ? fmtInt(inPackages.size) + (inPackages.size === 1 ? ' CVE' : ' CVEs') + ' in its packages.'
+    : '';
+  if (!parts.length && !packages) {
     if (!entry.checked) {
       const nothing = product.name + ' itself: packages not checked.';
       return product.version ? nothing : nothing + ' Give a tag, like ' + example + '.';
@@ -140,10 +147,11 @@ function productRowText(st, system, entry, product) {
       ? 'Nothing could be checked: no package has an exact version'
       : 'No CVE found in what could be checked';
   }
-  let text = product.name + ' itself: ' + parts.join(', ') + '.';
+  let text = parts.length ? product.name + ' itself: ' + parts.join(', ') + '.' : '';
   // a repo without a version waits for its tag, as every row of a product
   // without one does
-  if (!product.version) text += ' Give a tag, like ' + example + '.';
+  if (!product.version) text += (text ? ' ' : '') + 'Give a tag, like ' + example + '.';
+  if (packages) text += (text ? ' ' : '') + packages;
   return text;
 }
 

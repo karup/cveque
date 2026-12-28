@@ -140,6 +140,11 @@ function refFromPath(segments) {
   return { ref: null }; // issues, pull, wiki, and every other page
 }
 
+// Two CVE ids joined by a slash ("CVE-2021-44228/CVE-2020-1472"), or an id and
+// the end of a range, read like owner/name. The bare shape is then the ids,
+// never a repo; a full github.com address still names one.
+const CVE_OWNER_RE = /^cve-\d{4}-\d{4,}$/i;
+
 // owner/name, with an optional @ref. The bare shape has no path.
 function parseBare(line) {
   const at = line.indexOf('@');
@@ -154,7 +159,7 @@ function parseBare(line) {
   if (segments.length !== 2) return null;
   const owner = segments[0];
   let name = segments[1];
-  if (!validOwner(owner)) return null;
+  if (!validOwner(owner) || CVE_OWNER_RE.test(owner)) return null;
   if (/\.git$/i.test(name)) name = name.slice(0, -4);
   if (!validName(name)) return null;
   if (bothDigits(owner, name)) return null;
