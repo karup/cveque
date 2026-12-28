@@ -177,6 +177,35 @@ export function affects(advisory, pkg, otherVersion) {
 }
 
 /**
+ * harmfulSure(advisory, pkg) says whether the advisory of a harmful name
+ * really holds this exact version of this package: a versions list that names
+ * it, or a range with an end (fixed or last_affected) that holds it. A range
+ * without an end (a yarn alias: "introduced 0", no end) answers for every
+ * version and is never sure. It uses the range code of this file, never a
+ * second one. Pure.
+ */
+export function harmfulSure(advisory, pkg) {
+  const setup = setupOf(advisory, pkg, pkg && pkg.version);
+  if (!setup) return false;
+  // the versions list naming exactly this version
+  for (let i = 0; i < setup.blocks.length; i++) {
+    const versions = setup.blocks[i].versions;
+    if (!Array.isArray(versions)) continue;
+    for (let j = 0; j < versions.length; j++) {
+      if (typeof versions[j] !== 'string') continue;
+      if (compareVersions(versions[j], setup.version) === 0) return true;
+    }
+  }
+  // a range with an end that holds it; a stretch without an end proves nothing
+  for (let i = 0; i < setup.stretches.length; i++) {
+    const stretch = setup.stretches[i];
+    if (stretch.endType === null) continue;
+    if (stretchState(setup.version, stretch) === 'in') return true;
+  }
+  return false;
+}
+
+/**
  * cvesOf(result, advisories) gives the CVEs of one repo result: a Map from the
  * CVE to its rows [{ ecosystem, name, version, fixed, own }], each package
  * once per CVE, the fixed the higher one when two advisories differ. The Map

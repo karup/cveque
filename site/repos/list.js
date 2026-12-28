@@ -32,6 +32,27 @@ export function rowQuietText(repo) {
   return repo.owner + '/' + repo.name + ', ' + refText(repo);
 }
 
+// The short words of the harmful packages of a row: the sure ones by name,
+// and only when there is none, how many packages just have the name of a
+// harmful one. Two versions of one package are one name. Pure.
+function harmfulWords(malware, total) {
+  const cveText = total ? ', ' + fmtInt(total) + (total === 1 ? ' CVE' : ' CVEs') : '';
+  const list = Array.isArray(malware) ? malware : [];
+  const namesOf = (some) => [...new Set(some.map((m) => packageText(m && m.name)))];
+  const names = namesOf(list.filter((m) => !m || m.sure !== false));
+  if (names.length === 0) {
+    const count = namesOf(list).length;
+    return (
+      'Check ' +
+      fmtInt(count) +
+      (count === 1 ? ' package with the name of a harmful one' : ' packages with the names of harmful ones') +
+      cveText
+    );
+  }
+  const more = names.length - 1;
+  return 'Harmful package: ' + names[0] + (more ? ' and ' + fmtInt(more) + ' more' : '') + cveText;
+}
+
 // The state of a row: the CVEs of a checked repo, the clean sentence only when
 // the check was read in full and holds no flaw of any kind (the rule of isClean,
 // read on the drawing's own repo), the reason of a check that did not read, and
@@ -60,10 +81,7 @@ export function rowStateText(st, system) {
   }
   const cveText = fmtInt(total) + (total === 1 ? ' CVE' : ' CVEs');
   if (entry.malware.length) {
-    // two versions of one package are one name
-    const names = new Set(entry.malware.map((m) => packageText(m.name)));
-    const more = names.size - 1;
-    return 'Harmful package: ' + [...names][0] + (more ? ' and ' + fmtInt(more) + ' more' : '') + (total ? ', ' + cveText : '');
+    return harmfulWords(entry.malware, total);
   }
   if (total === 0) {
     // a product never reads as clean until the lookup answered with a version
@@ -86,12 +104,7 @@ export function rowStateText(st, system) {
 function productRowText(st, system, entry, product) {
   // the harmful package comes before everything, as in every row
   if (entry.malware.length) {
-    // two versions of one package are one name
-    const names = new Set(entry.malware.map((m) => packageText(m.name)));
-    const more = names.size - 1;
-    const total = entry.counts.total;
-    const cveText = fmtInt(total) + (total === 1 ? ' CVE' : ' CVEs');
-    return 'Harmful package: ' + [...names][0] + (more ? ' and ' + fmtInt(more) + ' more' : '') + (total ? ', ' + cveText : '');
+    return harmfulWords(entry.malware, entry.counts.total);
   }
   if (product.state === 'failed' || product.state === 'too_many') {
     return product.name + ' itself: could not be checked.';

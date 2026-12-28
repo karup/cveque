@@ -531,7 +531,7 @@ export function createStore({
     const cves = rows.length > MAX_REPO_CVES ? rows.slice(0, MAX_REPO_CVES) : rows;
     const step = bestStep(result, advisories, priorityOf);
     const harmful = malwareOf(result, advisories);
-    return {
+    const repo = {
       ...emptyRepo(
         String(result.owner),
         String(result.name),
@@ -551,6 +551,10 @@ export function createStore({
       cves,
       more: rows.length - cves.length,
     };
+    // GitHub's own list (the SBOM, read without a tag) gave the packages: the
+    // mark stays in the drawing, and only as the text 'github'
+    if (result.source === 'github') repo.source = 'github';
+    return repo;
   }
 
   // True when every CVE id of the repo has its result in the store.

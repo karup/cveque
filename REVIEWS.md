@@ -3,6 +3,18 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: the repo check says only what it knows, 2026-12-28
+
+An independent review checked twelve repos, `facebook/react` among them, and read the lock files itself.
+
+| Seat | Severity | Finding | Result |
+|---|---|---|---|
+| Product | High | "Harmful package: eslint-v7. Remove it." It is the real eslint under another name; a harmful package once had that name | Fixed: "Remove it" needs a record that names this version or ends after it. Else: check where it comes from. Tried with React: fsevents is still called harmful, the four others are to be checked |
+| Product | High | The attacked CVEs of React come from a test folder, and nothing said so | The page says that GitHub's lists also count test and example folders. The list names no folder, so no package is hidden |
+| Product | Medium | The first version still counted the harmless names in the short row | Fixed before the commit |
+| Security | Low | A saved file could carry a wrong mark | Only `false` and `github` are taken; a file without a mark reads as before |
+| Code | None | One rule for all places, with the range code that was there | Checked |
+
 ## Unreleased: a visit counter for the public site, 2026-12-28
 
 | Seat | Severity | Finding | Result |

@@ -669,6 +669,75 @@ test('a repo rides along in a saved file, and round-trips', () => {
   assert.equal('repo' in fromFile(toFile(d)).drawing.systems[0], false);
 });
 
+// --- task 114: the sure of a harmful package, the source of GitHub's list ----
+
+test('the sure of a harmful package and the source of GitHub’s list ride along', () => {
+  let d = addSystem(emptyDrawing(), 'internet', { name: 'Internet' });
+  const added = addRepoSystem(d, { owner: 'pallets', name: 'flask', ref: null });
+  const id = added.systems[added.systems.length - 1].id;
+  d = setRepoCheck(added, id, {
+    ...emptyRepo('pallets', 'flask', null),
+    checked: '2026-12-26T10:00:00.000Z',
+    status: 'ok',
+    notes: [],
+    packages: 2,
+    noVersion: 0,
+    without: 0,
+    harmful: [
+      { name: 'virus', version: '1.2.3', sure: true },
+      { name: 'eslint-v7', version: '7.32.0', sure: false },
+    ],
+    step: null,
+    cves: [],
+    more: 0,
+    source: 'github',
+  });
+  // the file writes only what is new: the sure as `false`, the source as the
+  // text 'github'; a sure true stands as it always did, without a word
+  const saved = JSON.parse(toFile(d));
+  assert.deepEqual(saved.systems[1].repo.harmful, [
+    { name: 'virus', version: '1.2.3' },
+    { name: 'eslint-v7', version: '7.32.0', sure: false },
+  ]);
+  assert.equal(saved.systems[1].repo.source, 'github');
+  // and it all comes back: the false stays, the first reads as sure (no word),
+  // and the source stands
+  const { drawing: back, notes } = fromFile(toFile(d));
+  assert.deepEqual(notes, []);
+  const repo = back.systems.find((s) => s.id === id).repo;
+  assert.deepEqual(repo.harmful, [
+    { name: 'virus', version: '1.2.3' },
+    { name: 'eslint-v7', version: '7.32.0', sure: false },
+  ]);
+  assert.notEqual(repo.harmful[0].sure, false, 'a file without the sure reads as sure');
+  assert.equal(repo.source, 'github');
+});
+
+test('an old file without the sure and the source reads as it always did', () => {
+  // the shape a file held before task 114: no sure, no source
+  const old = fromFile(file([repoRow('t1', checkedRepo({ harmful: [{ name: 'virus', version: '1.2.3' }] }))]));
+  assert.deepEqual(old.notes, []);
+  const repo = old.drawing.systems[0].repo;
+  assert.deepEqual(repo.harmful, [{ name: 'virus', version: '1.2.3' }]);
+  assert.notEqual(repo.harmful[0].sure, false, 'it reads as sure');
+  assert.equal('source' in repo, false);
+  // the source stands only as the text 'github'; anything else is dropped
+  const mark = fromFile(file([repoRow('t1', checkedRepo({ source: 'github' }))]));
+  assert.deepEqual(mark.notes, []);
+  assert.equal(mark.drawing.systems[0].repo.source, 'github');
+  const oddSource = fromFile(file([repoRow('t1', checkedRepo({ source: 'yes' }))]));
+  assert.deepEqual(oddSource.notes, []);
+  assert.equal('source' in oddSource.drawing.systems[0].repo, false);
+  // a wrong sure is refused as the other fields are: the check stays not
+  // checked yet, with a note
+  const oddSure = fromFile(
+    file([repoRow('t1', checkedRepo({ harmful: [{ name: 'v', version: '1', sure: 'false' }] }))])
+  );
+  assert.deepEqual(oddSure.drawing.systems[0].repo, emptyRepo('pallets', 'flask', null));
+  assert.equal(oddSure.notes.length, 1);
+  assert.ok(oddSure.notes[0].includes('not valid'), oddSure.notes[0]);
+});
+
 test('a drawing without repos writes as it always did, beside the example file', () => {
   const text = readFileSync(new URL('../site/env-page/example.json', import.meta.url), 'utf8');
   const { drawing } = fromFile(text);

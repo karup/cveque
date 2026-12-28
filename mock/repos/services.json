@@ -50,7 +50,10 @@
     "s/shop": { "sbom": ["pkg:npm/vite@8.3.0"] },
     "b/babel": { "sbom": ["pkg:npm/@babel/core@7.0.0"] },
     "d/deep": { "sbom": ["pkg:npm/lodash@4.17.20"] },
-    "u/curl": { "sha": "d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4" }
+    "u/curl": { "sha": "d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4" },
+    "k/alias": {
+      "sbom": ["pkg:npm/eslint-v7@7.32.0", "pkg:npm/scheduler-0-13@0.13.0"]
+    }
   },
   "vulns": {
     "npm|one|1.0.0": ["GHSA-test-one", "GHSA-test-two"],
@@ -64,6 +67,8 @@
     "npm|phoenix_html|2.13.3": ["GHSA-phx-1"],
     "npm|@babel/core|7.0.0": ["GHSA-babel"],
     "npm|lodash|4.17.20": ["GHSA-lodash"],
+    "npm|eslint-v7|7.32.0": ["MAL-2026-0002"],
+    "npm|scheduler-0-13|0.13.0": ["MAL-2026-0003"],
     "commit|d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4": ["GHSA-own"]
   },
   "advisories": {
@@ -195,6 +200,30 @@
           "package": { "ecosystem": "GIT", "name": "curl" },
           "ranges": [
             { "type": "GIT", "events": [ { "introduced": "0" } ] }
+          ]
+        }
+      ]
+    },
+    "MAL-2026-0002": {
+      "aliases": [],
+      "affected": [
+        {
+          "package": { "ecosystem": "npm", "name": "eslint-v7" },
+          "versions": ["4.0.0", "4.0.1", "9.9.9"],
+          "ranges": [
+            { "type": "SEMVER", "events": [ { "introduced": "0" } ] }
+          ]
+        }
+      ]
+    },
+    "MAL-2026-0003": {
+      "aliases": [],
+      "affected": [
+        {
+          "package": { "ecosystem": "npm", "name": "scheduler-0-13" },
+          "versions": [],
+          "ranges": [
+            { "type": "SEMVER", "events": [ { "introduced": "0" } ] }
           ]
         }
       ]

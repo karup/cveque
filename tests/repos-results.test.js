@@ -20,6 +20,8 @@ import {
   clock,
   packagesLine,
   unreadNoteText,
+  harmfulUnsureText,
+  githubListHolds,
 } from '../site/repos/results.js';
 
 // One advisory: its CVEs, its package and the version that repairs it.
@@ -231,7 +233,8 @@ test('the harmful packages of a repo are the findings of a malware advisory', ()
   const check = bigCheck();
   const model = repoModel(check, check.rows);
   const by = new Map(model.entries.map((e) => [e.repo.key, e]));
-  assert.deepEqual(by.get('v/virus').malware, [{ name: 'virus', version: '1.2.3' }]);
+  // the advisory holds the version in its range (0 to 9.9.9): sure (task 114)
+  assert.deepEqual(by.get('v/virus').malware, [{ name: 'virus', version: '1.2.3', sure: true }]);
   assert.deepEqual(malwareOf(repo('x/x', 'x', 'x', null, 'ok'), new Map()), []);
   assert.equal(canRest(repo('x/x', 'x', 'x', null, 'limit')), true);
   assert.equal(canRest(repo('x/x', 'x', 'x', null, 'failed')), true);
@@ -239,6 +242,219 @@ test('the harmful packages of a repo are the findings of a malware advisory', ()
   assert.equal(isChecked(repo('x/x', 'x', 'x', null, 'ok')), true);
   assert.equal(isChecked(repo('x/x', 'x', 'x', null, 'partial')), true);
   assert.equal(isChecked(repo('x/x', 'x', 'x', null, 'limit')), false);
+});
+
+// --- task 114: "harmful" only when it is known ---------------------------------
+
+// One malware advisory of any shape: its versions list and its ranges.
+function malwareAdvisory(id, ecosystem, name, extra) {
+  return {
+    id,
+    cves: [],
+    malware: true,
+    summary: null,
+    affected: [Object.assign({ package: { ecosystem, name } }, extra)],
+  };
+}
+
+test('a harmful name is sure only when the advisory holds this exact version', () => {
+  // the four real shapes of the task
+  // 1. a versions list without the version, and a range without an end: the
+  //    yarn-alias case, where OSV answers for every version: never sure
+  // 2. an empty list with an open range: nothing holds the version
+  // 3. a bounded range that holds it: "introduced 1.0.0, fixed 1.2.11"
+  // 4. the version in the list
+  const advisories = new Map([
+    [
+      'MAL-1',
+      malwareAdvisory('MAL-1', 'npm', 'eslint-v7', {
+        versions: ['4.0.0', '4.0.1', '9.9.9'],
+        ranges: [{ type: 'SEMVER', events: [{ introduced: '0' }] }],
+      }),
+    ],
+    [
+      'MAL-2',
+      malwareAdvisory('MAL-2', 'npm', 'scheduler-0-13', {
+        versions: [],
+        ranges: [{ type: 'SEMVER', events: [{ introduced: '0' }] }],
+      }),
+    ],
+    [
+      'MAL-3',
+      malwareAdvisory('MAL-3', 'npm', 'fsevents', {
+        ranges: [{ type: 'SEMVER', events: [{ introduced: '1.0.0' }, { fixed: '1.2.11' }] }],
+      }),
+    ],
+    [
+      'MAL-4',
+      malwareAdvisory('MAL-4', 'npm', 'one', {
+        versions: ['7.32.0'],
+        ranges: [{ type: 'SEMVER', events: [{ introduced: '0' }] }],
+      }),
+    ],
+  ]);
+  const of = (name, version, id) =>
+    malwareOf(
+      repo('x/x', 'x', 'x', null, 'ok', { findings: [finding('npm', name, version, id)] }),
+      advisories
+    );
+  assert.deepEqual(of('eslint-v7', '7.32.0', 'MAL-1'), [
+    { name: 'eslint-v7', version: '7.32.0', sure: false },
+  ]);
+  assert.deepEqual(of('scheduler-0-13', '0.13.0', 'MAL-2'), [
+    { name: 'scheduler-0-13', version: '0.13.0', sure: false },
+  ]);
+  assert.deepEqual(of('fsevents', '1.1.2', 'MAL-3'), [{ name: 'fsevents', version: '1.1.2', sure: true }]);
+  assert.deepEqual(of('one', '7.32.0', 'MAL-4'), [{ name: 'one', version: '7.32.0', sure: true }]);
+  // the ends of a bounded range: "fixed" is above the version, "last_affected"
+  // holds it as well; a version at or past the end is not held
+  const ends = new Map([
+    [
+      'MAL-5',
+      malwareAdvisory('MAL-5', 'npm', 'p', {
+        ranges: [{ type: 'SEMVER', events: [{ introduced: '1.0.0' }, { last_affected: '2.0.0' }] }],
+      }),
+    ],
+  ]);
+  const at = (version) =>
+    malwareOf(repo('x/x', 'x', 'x', null, 'ok', { findings: [finding('npm', 'p', version, 'MAL-5')] }), ends);
+  assert.deepEqual(at('2.0.0'), [{ name: 'p', version: '2.0.0', sure: true }]);
+  assert.deepEqual(at('2.0.1'), [{ name: 'p', version: '2.0.1', sure: false }]);
+});
+
+test('several advisories for one name and version: sure when one of them is', () => {
+  const advisories = new Map([
+    [
+      'MAL-6',
+      malwareAdvisory('MAL-6', 'npm', 'two', {
+        ranges: [{ type: 'SEMVER', events: [{ introduced: '0' }] }],
+      }),
+    ],
+    [
+      'MAL-7',
+      malwareAdvisory('MAL-7', 'npm', 'two', {
+        ranges: [{ type: 'SEMVER', events: [{ introduced: '0' }, { fixed: '2.0.0' }] }],
+      }),
+    ],
+  ]);
+  const both = repo('x/x', 'x', 'x', null, 'ok', {
+    findings: [finding('npm', 'two', '1.0.0', 'MAL-6'), finding('npm', 'two', '1.0.0', 'MAL-7')],
+  });
+  assert.deepEqual(malwareOf(both, advisories), [{ name: 'two', version: '1.0.0', sure: true }]);
+  // and the other way round: the unsure advisory first
+  const first = repo('x/x', 'x', 'x', null, 'ok', {
+    findings: [finding('npm', 'two', '1.0.0', 'MAL-7'), finding('npm', 'two', '1.0.0', 'MAL-6')],
+  });
+  assert.deepEqual(malwareOf(first, advisories), [{ name: 'two', version: '1.0.0', sure: true }]);
+});
+
+test('the words of the names that are not sure: one, three, four and five', () => {
+  assert.equal(
+    harmfulUnsureText([{ name: 'scheduler-0-13', version: '0.13.0', sure: false }]),
+    'scheduler-0-13 0.13.0 has the name of a harmful package. Check where it comes from.'
+  );
+  assert.equal(
+    harmfulUnsureText([
+      { name: 'eslint-v7', version: '7.32.0', sure: false },
+      { name: 'eslint-v9', version: '9.2.0', sure: false },
+    ]),
+    '2 packages have the names of harmful packages: eslint-v7 and eslint-v9. Check where they come from.'
+  );
+  assert.equal(
+    harmfulUnsureText([
+      { name: 'eslint-v7', version: '7.32.0', sure: false },
+      { name: 'eslint-v9', version: '9.2.0', sure: false },
+      { name: 'scheduler-0-13', version: '0.13.0', sure: false },
+    ]),
+    '3 packages have the names of harmful packages: eslint-v7, eslint-v9 and scheduler-0-13. Check where they come from.'
+  );
+  assert.equal(
+    harmfulUnsureText([
+      { name: 'eslint-v7', version: '7.32.0', sure: false },
+      { name: 'eslint-v9', version: '9.2.0', sure: false },
+      { name: 'scheduler-0-13', version: '0.13.0', sure: false },
+      { name: 'react-16', version: '16.13.1', sure: false },
+    ]),
+    '4 packages have the names of harmful packages: eslint-v7, eslint-v9, scheduler-0-13 and 1 more. Check where they come from.'
+  );
+  assert.equal(
+    harmfulUnsureText([
+      { name: 'eslint-v7', version: '7.32.0', sure: false },
+      { name: 'eslint-v9', version: '9.2.0', sure: false },
+      { name: 'scheduler-0-13', version: '0.13.0', sure: false },
+      { name: 'react-16', version: '16.13.1', sure: false },
+      { name: 'react-17', version: '17.0.2', sure: false },
+    ]),
+    '5 packages have the names of harmful packages: eslint-v7, eslint-v9, scheduler-0-13 and 2 more. Check where they come from.'
+  );
+  // two versions of one package are one name, and then no version is told
+  assert.equal(
+    harmfulUnsureText([
+      { name: 'eslint-v7', version: '7.32.0', sure: false },
+      { name: 'eslint-v7', version: '7.31.0', sure: false },
+    ]),
+    'eslint-v7 has the name of a harmful package. Check where it comes from.'
+  );
+  assert.equal(harmfulUnsureText([]), '');
+});
+
+test('a repo with only unsure names stands after the repos with attacked CVEs', () => {
+  const advisories = new Map([
+    [
+      'MAL-2026-0002',
+      malwareAdvisory('MAL-2026-0002', 'npm', 'eslint-v7', {
+        versions: ['4.0.0', '4.0.1', '9.9.9'],
+        ranges: [{ type: 'SEMVER', events: [{ introduced: '0' }] }],
+      }),
+    ],
+    ['GHSA-lib', advisory('GHSA-lib', ['CVE-2021-44228'], 'npm', 'lib', '2.0.0')],
+    ['MAL-2026-0001', advisory('MAL-2026-0001', [], 'npm', 'virus', '9.9.9')],
+  ]);
+  const check = {
+    repos: [
+      repo('k/alias', 'k', 'alias', null, 'ok', {
+        packages: [{ ecosystem: 'npm', name: 'eslint-v7', version: '7.32.0', files: [] }],
+        findings: [finding('npm', 'eslint-v7', '7.32.0', 'MAL-2026-0002')],
+      }),
+      repo('l/lib', 'l', 'lib', null, 'ok', {
+        packages: [{ ecosystem: 'npm', name: 'lib', version: '1.0.0', files: [] }],
+        findings: [finding('npm', 'lib', '1.0.0', 'GHSA-lib')],
+      }),
+      repo('v/virus', 'v', 'virus', null, 'ok', {
+        packages: [{ ecosystem: 'npm', name: 'virus', version: '1.2.3', files: [] }],
+        findings: [finding('npm', 'virus', '1.2.3', 'MAL-2026-0001')],
+      }),
+    ],
+    advisories,
+  };
+  const model = repoModel(check, [{ cve: 'CVE-2021-44228', priority: 'P1+' }]);
+  // the sure harmful package first, then the repo with the attacked CVE, and
+  // the unsure-only repo last of the three: never before a repo with attacked
+  // CVEs, and never calm
+  assert.deepEqual(
+    model.entries.map((e) => e.repo.key),
+    ['v/virus', 'l/lib', 'k/alias']
+  );
+  assert.deepEqual(headlineRepo(model.entries), { name: 'lib' });
+  const alias = model.entries.find((e) => e.repo.key === 'k/alias');
+  assert.equal(isClean(alias), false);
+  assert.equal(alias.first, null);
+});
+
+test('the quiet line of GitHub’s list: a repo of its own list with a CVE or a harmful name', () => {
+  const entry = (repo, extra) => Object.assign({ repo, counts: { total: 0 }, malware: [] }, extra || {});
+  // read from GitHub's own list, but nothing in it: no line
+  assert.equal(githubListHolds([entry({ source: 'github' })]), false);
+  // a CVE: the line
+  assert.equal(githubListHolds([entry({ source: 'github' }, { counts: { total: 1 } })]), true);
+  // a harmful name, sure or not: the line
+  assert.equal(
+    githubListHolds([entry({ source: 'github' }, { malware: [{ name: 'v', version: '1', sure: false }] })]),
+    true
+  );
+  // read from the files, even with a CVE: no line
+  assert.equal(githubListHolds([entry({}, { counts: { total: 1 } })]), false);
+  assert.equal(githubListHolds([]), false);
 });
 
 test('the quiet lines count the packages and the notes of a partial repo', () => {

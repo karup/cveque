@@ -260,11 +260,15 @@ export const REPO_STATUSES = Object.freeze([
  *   notes, limitUntil    as checkRepos gives them
  *   packages, noVersion  counts
  *   without              the number of flaws without a CVE number
- *   harmful              [{name, version}] of packages known as malware
+ *   harmful              [{name, version}] of packages known as malware; the
+ *                        optional `sure` stands only as `false`: a name that
+ *                        only shares its name with a harmful package
  *   step                 {name, version, to, clears} or null
  *   cves                 rows [cve, package, version, fixed]; own flaws have
  *                        package '' and fixed text or null
  *   more                 the rows left out over the limit
+ *   source               optional: 'github' when GitHub's own list (the SBOM,
+ *                        read without a tag) gave the packages
  */
 export function emptyRepo(owner, name, ref) {
   return {

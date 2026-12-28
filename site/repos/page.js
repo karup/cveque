@@ -6,7 +6,7 @@
 import { readRepoLines, accountOfLine } from './address.js';
 import { checkRepos } from './ask.js';
 import { mergeRepos } from './fix.js';
-import { ADVISORY_ID_RE, canRest, notCheckedText, packageText, packagesLine, refText } from './results.js';
+import { ADVISORY_ID_RE, canRest, notCheckedText, packageText, packagesLine, refText, harmfulUnsureText } from './results.js';
 import { moreText } from './product.js';
 import { el, glyph } from '../env-page/dom.js';
 import { extractCves, fmtInt, priorityText, PRIORITY_ORDER } from '../logic.js';
@@ -537,9 +537,23 @@ export function startRepoResults(ctx) {
     }
     line.append(counts);
     button.append(line);
+    // the harmful packages: the sure ones as today, one line each; the names
+    // that are not sure stand together as one line, and never say "Remove it"
+    //
+    const sureHarmful = [];
+    const unsureHarmful = [];
     for (const pkg of entry.malware) {
+      if (pkg && pkg.sure === false) unsureHarmful.push(pkg);
+      else sureHarmful.push(pkg);
+    }
+    for (const pkg of sureHarmful) {
       const bad = el('span', 'repo-first');
       bad.append(el('b', null, 'Harmful package: ' + packageText(pkg.name) + ' ' + pkg.version + '. Remove it.'));
+      button.append(bad);
+    }
+    if (unsureHarmful.length > 0) {
+      const bad = el('span', 'repo-first');
+      bad.append(el('b', null, harmfulUnsureText(unsureHarmful)));
       button.append(bad);
     }
     // the product line stands above the first update: what the repo is and

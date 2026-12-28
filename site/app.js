@@ -41,6 +41,7 @@ import {
   repoNameText,
   repoPartLines,
   summaryLine,
+  githubListHolds,
 } from './repos/results.js';
 import { cvesOf, mergeRepos } from './repos/fix.js';
 import { readRepoLines } from './repos/address.js';
@@ -814,6 +815,8 @@ function showNoCve(check) {
   if (waitingTotal > 0) sub += ' ' + waitingText(waitingTotal, waitingAttacked());
   $('subline').textContent = sub;
   $('invalid-line').hidden = true; // the rows of the panel give the reasons
+  // the quiet line of GitHub's list stands under the sub line
+  syncSourceLine();
   announce($('headline').textContent);
 }
 
@@ -1097,6 +1100,22 @@ function markDimmed() {
 
 // --- headline ---------------------------------------------------------
 
+// The quiet line under the sub line: GitHub's own list, the SBOM
+// read without a tag, also counts test and example folders, and does not say
+// which package comes from where, so the page says it once.
+const GITHUB_LIST_NOTE = "GitHub's lists also count test and example folders.";
+
+// The line under the sub line: it stands when at least one repo was read from
+// GitHub's own list and holds a CVE or a harmful name (githubListHolds), and
+// not otherwise.
+function syncSourceLine() {
+  const line = $('repo-source-line');
+  if (!line) return;
+  const on = !!(repoModelNow && githubListHolds(repoModelNow.entries));
+  line.hidden = !on;
+  line.textContent = on ? GITHUB_LIST_NOTE : '';
+}
+
 function headlineText() {
   const s = state.summary;
   if (!s) return '';
@@ -1165,6 +1184,8 @@ function renderHeadline() {
     invalidLine.hidden = true;
     invalidLine.textContent = '';
   }
+  // the quiet line of GitHub's list stands under the sub line
+  syncSourceLine();
 }
 
 // --- thresholds -------------------------------------------------------
@@ -2120,7 +2141,9 @@ function exportData() {
     // the text carries one line for the products whose CVEs wait for a check
     // by hand, or whose lookup gave no answer; the CSV carries the rows alone
     const hand = state.repoCheck ? productExportLines(state.repoCheck, dataProducts()) : [];
-    const text = tableText(header, body) + (hand.length ? '\n' + hand.join('\n') : '');
+    // and the quiet line of GitHub's own list stands once in the text
+    const sourceNote = repoModelNow && githubListHolds(repoModelNow.entries) ? '\n' + GITHUB_LIST_NOTE : '';
+    const text = tableText(header, body) + (hand.length ? '\n' + hand.join('\n') : '') + sourceNote;
     return { view, csv: toCsv(rows, extra), text, count: rows.length, noun: 'CVEs' };
   }
   if (view === 'latest' && latestPage) {

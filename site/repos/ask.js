@@ -411,6 +411,10 @@ async function askNoRef(ctx, repo, result) {
   if (sbom.status === 200) {
     const parsed = sbom.json !== null ? fromSbom(sbom.json) : { packages: [] };
     if (parsed.packages.length > 0) {
+      // GitHub's own list gave the packages: the result carries the mark, so
+      // the page can say that the list also counts test and example folders
+      //. A result read from the files carries nothing new.
+      result.source = 'github';
       if (!parsed.packages.some((pkg) => pkg.ecosystem === 'Go')) {
         result.packages = mergePackages([parsed.packages]);
       } else {

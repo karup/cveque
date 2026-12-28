@@ -14,6 +14,7 @@ import {
   isClean,
   nothingChecked,
   clock,
+  harmfulUnsureText,
 } from '../repos/results.js';
 import { tagExampleOf } from '../repos/product.js';
 import { setRepoRef } from '../env/graph.js';
@@ -339,14 +340,26 @@ export function bodyNodes(ctx, st, system, opts = {}) {
     }
     out.push(p);
   }
-  for (const h of repo.harmful || []) {
+  // the harmful packages: the sure ones as today, one line each and in red;
+  // the names that are not sure stand together as one line, and never say
+  // "Remove it"
+  const harmfulList = Array.isArray(repo.harmful) ? repo.harmful : [];
+  const unsureHarmful = [];
+  for (const h of harmfulList) {
+    if (h && h.sure === false) {
+      unsureHarmful.push(h);
+      continue;
+    }
     out.push(
       el(
         'p',
         'map-card-line repo-harmful',
-        'Harmful package: ' + packageText(h.name) + (h.version ? ' ' + h.version : '') + '. Remove it.'
+        'Harmful package: ' + packageText(h && h.name) + (h && h.version ? ' ' + h.version : '') + '. Remove it.'
       )
     );
+  }
+  if (unsureHarmful.length > 0) {
+    out.push(el('p', 'map-card-line repo-harmful', harmfulUnsureText(unsureHarmful)));
   }
   const entry = entryFor(st, system);
   const first = firstLineText(entry);
@@ -370,6 +383,15 @@ export function bodyNodes(ctx, st, system, opts = {}) {
   }
   if (entry.checked) {
     for (const text of quietLines(entry)) out.push(el('p', 'map-card-line repo-quiet', text));
+  }
+  // GitHub's own list (the SBOM, read without a tag) also counts test and
+  // example folders: the quiet line stands only when the repo has CVEs or a
+  // harmful name
+  if (
+    repo.source === 'github' &&
+    ((Array.isArray(repo.cves) && repo.cves.length > 0) || harmfulList.length > 0)
+  ) {
+    out.push(el('p', 'map-card-line repo-quiet', "GitHub's list also counts test and example folders."));
   }
   if (stateOf(st, system) === 'failed') {
     const p = el('p', 'map-card-line repo-quiet', 'Our own data gave no answer for its CVEs. ');

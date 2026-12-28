@@ -204,6 +204,45 @@ test('the SBOM without a package falls back to the files at HEAD', async () => {
   assert.deepEqual(out.repos[0].packages, []);
 });
 
+test('the SBOM carries the mark of GitHub’s list, the files carry none', async () => {
+  const sha = 'cccccccccccccccccccccccccccccccccccccccc';
+  const { fetch } = fakeFetch([
+    // no ref, the SBOM gives the packages: the mark stands
+    sbomOf('sr0', ['pkg:npm/left-pad@1.0.0']),
+    emptyTreeOf('sr0'),
+    // a ref: the commits, the tree at the sha and the file
+    (url) => (url === 'https://api.github.com/repos/sr1/repo/commits/v1' ? answer(200, sha) : null),
+    (url) =>
+      url === 'https://api.github.com/repos/sr1/repo/git/trees/' + sha + '?recursive=1'
+        ? answer(200, { tree: [treeBlob('package.json')], truncated: false })
+        : null,
+    (url) =>
+      url === 'https://raw.githubusercontent.com/sr1/repo/' + sha + '/package.json'
+        ? answer(200, '{"dependencies":{"left-pad":"1.0.0"}}')
+        : null,
+    // no ref, the SBOM holds no package: the files at HEAD, no mark
+    sbomOf('sr2', []),
+    (url) =>
+      url === 'https://api.github.com/repos/sr2/repo/git/trees/HEAD?recursive=1'
+        ? answer(200, { tree: [], truncated: false })
+        : null,
+    osvEmpty(),
+  ]);
+  const out = await checkRepos([repo('sr0', 'repo'), repo('sr1', 'repo', 'v1'), repo('sr2', 'repo')], {
+    fetch,
+    sleep: noWait,
+  });
+  // the repo read from GitHub's own list carries the mark (task 114)
+  assert.equal(out.repos[0].status, 'ok');
+  assert.equal(out.repos[0].source, 'github');
+  // the repo read from the files at a ref carries nothing new
+  assert.equal(out.repos[1].status, 'ok');
+  assert.equal('source' in out.repos[1], false);
+  // the repo whose SBOM was empty and whose files gave nothing: no mark
+  assert.equal(out.repos[2].status, 'no-packages');
+  assert.equal('source' in out.repos[2], false);
+});
+
 test('a missing repo in the fallback is not-found', async () => {
   const { fetch } = fakeFetch([
     (url) => (url.endsWith('/dependency-graph/sbom') ? answer(404, {}) : null),

@@ -240,6 +240,63 @@ test('a harmful package comes before every number, and a running check is said',
   assert.equal(rowStateText(st, st.drawing.systems[0]), 'Being checked…');
 });
 
+test('names that are not sure say to check where they come from (task 114)', () => {
+  // only unsure ones: the row tells to check, never "Harmful package", and the
+  // CVEs stand behind
+  const unsure = stWith(
+    repoOf('k', 'alias', null, {
+      status: 'ok',
+      cves: [['CVE-2024-0001', 'one', '1.0.0', '2.0.0']],
+      harmful: [
+        { name: 'eslint-v7', version: '7.32.0', sure: false },
+        { name: 'scheduler-0-13', version: '0.13.0', sure: false },
+      ],
+    })
+  );
+  assert.equal(
+    rowStateText(unsure, unsure.drawing.systems[0]),
+    'Check 2 packages with the names of harmful ones, 1 CVE'
+  );
+  // one: the singular words, and no CVEs behind
+  const one = stWith(
+    repoOf('k', 'alias', null, {
+      status: 'ok',
+      harmful: [{ name: 'scheduler-0-13', version: '0.13.0', sure: false }],
+    })
+  );
+  assert.equal(
+    rowStateText(one, one.drawing.systems[0]),
+    'Check 1 package with the name of a harmful one'
+  );
+  // with a sure one among them: the sure names only, never the harmless ones
+  const mixed = stWith(
+    repoOf('v', 'virus', null, {
+      status: 'ok',
+      harmful: [
+        { name: 'virus', version: '1.2.3', sure: true },
+        { name: 'eslint-v7', version: '7.32.0', sure: false },
+      ],
+    })
+  );
+  assert.equal(rowStateText(mixed, mixed.drawing.systems[0]), 'Harmful package: virus');
+  // two versions of one package are one name
+  const twice = stWith(
+    repoOf('k', 'alias', null, {
+      status: 'ok',
+      harmful: [
+        { name: 'eslint-v7', version: '7.32.0', sure: false },
+        { name: 'eslint-v7', version: '7.31.0', sure: false },
+      ],
+    })
+  );
+  assert.equal(rowStateText(twice, twice.drawing.systems[0]), 'Check 1 package with the name of a harmful one');
+  // a file without the sure reads as sure, as it always did
+  const oldFile = stWith(
+    repoOf('v', 'virus', null, { status: 'ok', harmful: [{ name: 'virus', version: '1.2.3' }] })
+  );
+  assert.equal(rowStateText(oldFile, oldFile.drawing.systems[0]), 'Harmful package: virus');
+});
+
 // --- the rows of a repo that is a product -------------------------------------
 
 // A state of a product repo: the drawing's own shape, the store's info with
@@ -326,6 +383,21 @@ test('a product whose lookup failed says it could not be checked', () => {
     {}
   );
   assert.equal(rowStateText(harmful, harmful.drawing.systems[0]), 'Harmful package: virus');
+});
+
+test('the product row reads the same rule for the names that are not sure (task 114)', () => {
+  const st = productSt(
+    repoOf('php', 'php-src', null, {
+      status: 'ok',
+      harmful: [{ name: 'scheduler-0-13', version: '0.13.0', sure: false }],
+    }),
+    phpInfo(phpProduct({ state: 'failed' })),
+    {}
+  );
+  assert.equal(
+    rowStateText(st, st.drawing.systems[0]),
+    'Check 1 package with the name of a harmful one'
+  );
 });
 
 test('"No known CVEs" stands on a product repo only when it answered with a version and holds nothing', () => {

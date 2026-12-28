@@ -182,6 +182,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Changed
 
+- The repo check says "Harmful package, remove it" only when that exact version is known to be harmful. A package that only has the name of one is to be checked.
+- The repo check says that GitHub's own list also counts test and example folders.
 - The license: AGPL 3.0 or later, before it was BSD 3-Clause (copies published until then stay under it). The footer links
   to the source code. `NOTICE` says no to AI training, and every
   copy must keep that notice.

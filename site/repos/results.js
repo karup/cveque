@@ -3,7 +3,7 @@
 // functions, no DOM and no fetch; page.js builds the rows and app.js draws the
 // headline, the table and the counts.
 
-import { cvesOf, bestStep } from './fix.js';
+import { cvesOf, bestStep, harmfulSure } from './fix.js';
 import { versionName, repairsText, ownText } from '../version-text.js';
 import { fmtInt } from '../logic.js';
 import { UNREAD_NOTE_MARK } from './packages.js';
@@ -117,10 +117,14 @@ export function countsOf(repo, advisories, priorityOf) {
 }
 
 // The harmful packages of one repo: the findings whose advisory is marked as
-// malware, each name and version once. Pure.
+// malware, each name and version once. Every entry carries `sure`: whether the
+// advisory's own entries hold this exact version (harmfulSure in fix.js), so
+// the page never calls a harmless package that only shares a name with a
+// harmful one attacked. Several advisories for one name and version: sure when
+// one of them is. Pure.
 export function malwareOf(repo, advisories) {
   const out = [];
-  const seen = new Set();
+  const at = new Map();
   const findings = repo && Array.isArray(repo.findings) ? repo.findings : [];
   for (let i = 0; i < findings.length; i++) {
     const finding = findings[i];
@@ -128,11 +132,58 @@ export function malwareOf(repo, advisories) {
     const advisory = advisories && typeof advisories.get === 'function' ? advisories.get(finding.advisory) : null;
     if (!advisory || advisory.malware !== true) continue;
     const key = String(finding.name) + '\u0000' + String(finding.version);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push({ name: finding.name, version: finding.version });
+    const sure = harmfulSure(advisory, finding);
+    if (at.has(key)) {
+      if (sure) out[at.get(key)].sure = true;
+      continue;
+    }
+    at.set(key, out.length);
+    out.push({ name: finding.name, version: finding.version, sure });
   }
   return out;
+}
+
+// The line of the harmful names of one repo that are not sure: one name says
+// itself ("scheduler-0-13 0.13.0 has the name of a harmful package. Check
+// where it comes from."), several stand together as one line with three names
+// and the count of the rest ("4 packages have the names of harmful packages:
+// eslint-v7, eslint-v9, scheduler-0-13 and 1 more. Check where they come
+// from."). Pure, so the row of "Your list" and the card read the one rule.
+export function harmfulUnsureText(entries) {
+  // two versions of one package are one name
+  const byName = new Map();
+  for (const m of Array.isArray(entries) ? entries : []) {
+    const name = packageText(m && m.name);
+    byName.set(name, byName.has(name) ? '' : (m && m.version) || '');
+  }
+  const list = [...byName.keys()];
+  if (list.length === 0) return '';
+  if (list.length === 1) {
+    const version = byName.get(list[0]);
+    return (
+      list[0] + (version ? ' ' + version : '') + ' has the name of a harmful package. Check where it comes from.'
+    );
+  }
+  const shown = list.slice(0, 3);
+  const more = list.length - shown.length;
+  const names =
+    more > 0
+      ? shown.join(', ') + ' and ' + fmtInt(more) + ' more'
+      : shown.slice(0, -1).join(', ') + ' and ' + shown[shown.length - 1];
+  return fmtInt(list.length) + ' packages have the names of harmful packages: ' + names + '. Check where they come from.';
+}
+
+// Whether a check holds a repo that GitHub's own list gave (the SBOM, read
+// without a tag: the result carries source 'github') and that has a
+// CVE or a harmful name: the results then say that GitHub's lists also count
+// test and example folders. Pure.
+export function githubListHolds(entries) {
+  for (const entry of Array.isArray(entries) ? entries : []) {
+    const repo = entry && entry.repo;
+    if (!repo || repo.source !== 'github') continue;
+    if ((entry.counts && entry.counts.total > 0) || (entry.malware && entry.malware.length > 0)) return true;
+  }
+  return false;
 }
 
 const moreUrgent = (a, b) => (a['P1+'] - b['P1+'] || a.P1 - b.P1) > 0;
@@ -313,9 +364,12 @@ function entryOf(repo, check, priorityOf) {
   return entry;
 }
 
-// The order of the rows: the harmful packages first of all, then the known
-// repos by most P1+, then P1, then P2, then the name, and the repos that are
-// neither known last by their name. Pure, so a test holds the order.
+// The order of the rows: the sure harmful packages first of all, then the
+// known repos by most P1+, then P1, then P2, then the name, and the repos that
+// are neither known last by their name. A repo with only names that are not
+// sure stands among the known repos, never before a repo with attacked CVEs:
+// its names may be harmless ones that only share a name. Pure, so a
+// test holds the order.
 export function orderEntries(entries) {
   const byName = (a, b) =>
     String(a.repo.name).toLowerCase() < String(b.repo.name).toLowerCase()
@@ -325,9 +379,10 @@ export function orderEntries(entries) {
         : String(a.key) < String(b.key)
           ? -1
           : 1;
-  const harmful = entries.filter((e) => e.malware.length > 0).sort(byName);
+  const sureHarmful = (e) => e.malware.some((m) => m && m.sure !== false);
+  const harmful = entries.filter(sureHarmful).sort(byName);
   const checked = entries
-    .filter((e) => e.known && e.malware.length === 0)
+    .filter((e) => e.known && !sureHarmful(e))
     .sort(
       (a, b) =>
         b.counts['P1+'] - a.counts['P1+'] ||

@@ -156,9 +156,13 @@ export function toFile(drawing) {
   return JSON.stringify(file, null, 2) + '\n';
 }
 
-// The repo of one row, every list copied, in the shape of emptyRepo.
+// The repo of one row, every list copied, in the shape of emptyRepo. Two
+// fields are optional and stand only when they say something new:
+// the `sure` of a harmful package, only as `false` (a file without it reads as
+// sure, what it meant when it was saved), and the `source` of GitHub's own
+// list, only as the text 'github'.
 function repoToFile(repo) {
-  return {
+  const out = {
     owner: repo.owner,
     name: repo.name,
     ref: repo.ref === undefined ? null : repo.ref,
@@ -170,10 +174,14 @@ function repoToFile(repo) {
     noVersion: repo.noVersion || 0,
     without: repo.without || 0,
     harmful: Array.isArray(repo.harmful)
-      ? repo.harmful.map((h) => ({
-          name: h && h.name,
-          version: h && h.version === undefined ? null : h && h.version,
-        }))
+      ? repo.harmful.map((h) => {
+          const entry = {
+            name: h && h.name,
+            version: h && h.version === undefined ? null : h && h.version,
+          };
+          if (h && h.sure === false) entry.sure = false;
+          return entry;
+        })
       : [],
     step:
       repo.step && typeof repo.step === 'object'
@@ -194,6 +202,8 @@ function repoToFile(repo) {
       : [],
     more: repo.more || 0,
   };
+  if (repo.source === 'github') out.source = 'github';
+  return out;
 }
 
 // The file name a drawing saves under, with the local day:
@@ -407,7 +417,9 @@ function readRepo(raw, id, notes) {
     if (!Number.isInteger(value) || value < 0) return bad();
     repo[key] = value;
   }
-  // harmful: at most MAX_HARMFUL packages of {name, version}
+  // harmful: at most MAX_HARMFUL packages of {name, version}, and the
+  // optional `sure`: only `false` is written, a file without it
+  // reads as sure, and a wrong type is refused as the other fields are
   if (raw.harmful !== undefined && raw.harmful !== null) {
     if (!Array.isArray(raw.harmful) || raw.harmful.length > MAX_HARMFUL) return bad();
     const list = [];
@@ -418,7 +430,11 @@ function readRepo(raw, id, notes) {
       if (version !== null && (typeof version !== 'string' || version.length > MAX_REPO_TEXT)) {
         return bad();
       }
-      list.push({ name: entry.name, version });
+      if (entry.sure !== undefined && entry.sure !== true && entry.sure !== false) return bad();
+      const read = { name: entry.name, version };
+      if (entry.sure === false) read.sure = false;
+      else if (entry.sure === true) read.sure = true;
+      list.push(read);
     }
     repo.harmful = list;
   }
@@ -460,6 +476,9 @@ function readRepo(raw, id, notes) {
     }
     repo.cves = rows;
   }
+  // source: the mark of GitHub's own list; only the text 'github'
+  // is taken, anything else is dropped
+  if (raw.source === 'github') repo.source = 'github';
   // a check has a status and a time; one without the other, or CVEs without a
   // check, is no result to trust
   if ((repo.status === null) !== (repo.checked === null)) return bad();

@@ -887,7 +887,11 @@ test('the repo holds the counts, the harmful packages and the step of the check'
   assert.equal(repo.repo.packages, 3);
   assert.equal(repo.repo.noVersion, 1, 'django without a version');
   assert.equal(repo.repo.without, 1, 'the MAL advisory has no CVE number');
-  assert.deepEqual(repo.repo.harmful, [{ name: 'virus', version: '1.0.0' }]);
+  // the advisory's range ends at 1.0.0 and does not hold the version: the
+  // name is only suspected, never sure (task 114)
+  assert.deepEqual(repo.repo.harmful, [{ name: 'virus', version: '1.0.0', sure: false }]);
+  // the SBOM gave the packages: the mark of GitHub's own list stays (task 114)
+  assert.equal(repo.repo.source, 'github');
   assert.deepEqual(repo.repo.step, { name: 'left-pad', version: '1.0.0', to: '2.0.0', clears: 1 });
   assert.deepEqual(repo.repo.cves, [['CVE-2024-0101', 'left-pad', '1.0.0', '2.0.0']]);
   // the info carries what clean.js reads, and the tick is withheld
