@@ -36,4 +36,5 @@ Please include:
 
 ## Supported versions
 
-The project is pre-release. Fixes land on the current main branch only.
+Only the latest version is supported. Fixes land on the main branch, which is
+what the public site shows.

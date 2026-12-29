@@ -5,11 +5,26 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.0.0] - 2026-12-29
+
+The first release. CVEQue answers "which CVEs should I fix first?" in the
+browser, at <https://karup.github.io/cveque/>:
+
+- **Latest**: the newest CVEs, ranked by known attacks (CISA), likelihood
+  (EPSS) and severity (CVSS), in several drawings and a list.
+- **Your environment**: draw what you run, with versions, and see which CVEs
+  apply and what to fix first.
+- **GitHub repos**: check public repos, also at a tag or commit, after a press
+  of a button.
+- **Your list** and **Compare**: rank your own CVE IDs or a scanner's report.
+- What you type stays in your browser, except the repos you ask GitHub and OSV
+  about. What cannot be decided is "check by hand", never "safe".
+
+Everything below is the full list of what was built and repaired on the way.
 
 ### Added
 
-- A visit counter for the public site (GoatCounter): one small picture when the page opens, no cookies, nothing about your list, systems or views, and none for a browser that asks not to be tracked. Only a build with `CVEQUE_COUNTER` has it; forks and copies count nothing.
+- A visit counter that a build can switch on (GoatCounter), off on the public site: one small picture when the page opens, no cookies, nothing about your list, systems or views, and none for a browser that asks not to be tracked. Only a build with `CVEQUE_COUNTER` has it; forks and copies count nothing.
 - Versions with a patch, like OpenSSH "9.7p1", NTP "4.2.8p15" and Adobe Commerce "2.4.7-p3", are compared as the library does. Far fewer of their CVEs are left to "check by hand"; a patch below the one a CVE names still is.
 - Task 104, "Your list" says that a checked repo is a product: after the answer of the ask and of "Check the rest", before the ranking, the repos that are products go to the lookup of the data (`productAsks` and `withProducts` are called at last): our own data, nobody outside, the progress stays while it runs, Stop or another text drops it, and a failed lookup ranks the answer of the repos with `product.failed` and never loses it. The row of the repo names the product and what its CVEs wait for ("PHP itself, version 8.1.10." / "PHP itself: 34 CVEs depend on the version. Give a tag, like php/php-src@php-1.2.3." / "PHP itself could not be checked."), the urgent CVEs to check by hand stand as buttons that open the CVE panel with the priorities of the lookup, the certain CVEs of a product with a version join the table, the counts, the chart, the filter and the exports as the project itself, the headline may not be calm while attacked ones wait ("3 attacked CVEs may hit php/php-src: check by hand."), the text export carries one line for the ones to check by hand, and "Add to your repos" keeps the packages while the environment finds the product itself.
 - A repo that is a product brings the product's CVEs, in `site/repos/product.js` and `site/env/store.js`: the data names the repos that hold a product's own code ("repos") and what may stand before the version in its release tags ("repo_tags"); a repo system that is a product goes to the lookup with the product's names and the version its tag holds, apart from the state of the repo check, its certain CVEs stand as findings of the project itself and the rows of the repo keep the check alone; "Your list" gains `productAsks` and `withProducts` for the next task, `cvesOf` ranks the sure CVEs as own rows and `isClean` never lets a product that failed or holds a maybe through. No page yet.

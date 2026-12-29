@@ -17,7 +17,7 @@ the worker, `start.js` itself), on a desktop and a phone width.
 | Code | Medium | A stylesheet that fails after the page has started could make the page load itself again and again | Fixed: the one reload is forgotten only after the load event, and only when nothing failed |
 | Security | None | The content policy is unchanged, nothing more is sent, one time is kept in the storage of the tab and only until the page has started | No change |
 
-## Unreleased: a system that cannot be checked says so, 2026-12-28
+## 1.0.0: a system that cannot be checked says so, 2026-12-28
 
 Found by the maintainer while trying Linux names with real data.
 
@@ -29,7 +29,7 @@ Found by the maintainer while trying Linux names with real data.
 | Security | None | Fixed texts, no new data and no new question to anybody | Checked |
 | Code | Low | Two comments said the opposite of what they meant; one text stood in three wordings | Corrected; one constant |
 
-## Unreleased: exact versions belong to one product name, 2026-12-28
+## 1.0.0: exact versions belong to one product name, 2026-12-28
 
 The page's twin of the same repair in the library.
 
@@ -39,7 +39,7 @@ The page's twin of the same repair in the library.
 | Security | None | No new data, nothing new asked or stored | Checked |
 | Code | None | 403 lookups over every product entry are equal to the library's, update advice included; the five that differed before were all Red Hat. Large lookups take the same time | Checked, 993 tests with real data |
 
-## Unreleased: a name with a single digit, 2026-12-28
+## 1.0.0: a name with a single digit, 2026-12-28
 
 | Seat | Severity | Finding | Result |
 |---|---|---|---|
@@ -47,7 +47,7 @@ The page's twin of the same repair in the library.
 | Security | None | No new data and no new question to anybody | Checked |
 | Code | None | One rule for a version and for a single digit | Checked, 989 tests with real data |
 
-## Unreleased: the bar under the drawing keeps the version, 2026-12-28
+## 1.0.0: the bar under the drawing keeps the version, 2026-12-28
 
 Found by a second short independent review.
 
@@ -57,7 +57,7 @@ Found by a second short independent review.
 | Security | None | The version is written as text, and nothing new is stored or asked | Checked |
 | Code | None | One check and one place for the words of a refused version; the new checks fail without the repair | Checked |
 
-## Unreleased: CVE IDs with a slash, and the packages of a product's repo, 2026-12-28
+## 1.0.0: CVE IDs with a slash, and the packages of a product's repo, 2026-12-28
 
 From the same review.
 
@@ -68,7 +68,7 @@ From the same review.
 | Security | None | Nothing new is asked or stored | Checked |
 | Code | None | Both rules stand in one place each, with tests | Checked |
 
-## Unreleased: maker and product typed together, and a name with its version, 2026-12-28
+## 1.0.0: maker and product typed together, and a name with its version, 2026-12-28
 
 Found by the last short independent review; the second row by the check of its repair.
 
@@ -80,7 +80,7 @@ Found by the last short independent review; the second row by the check of its r
 | Security | None | No new data and no new question to anybody; names are written as text | Checked |
 | Code | Low | The rule exists twice, in the library and here | The library writes its answers into the data, and a test here compares them |
 
-## Unreleased: four sentences that were not true, 2026-12-28
+## 1.0.0: four sentences that were not true, 2026-12-28
 
 From the same independent review.
 
@@ -94,7 +94,7 @@ From the same independent review.
 | Security | None | Typed text stays text on the page; long words and lines are cut | Checked |
 | Code | None | 2.8 million random texts, whole and in two pieces: no CVE ID is read differently than before | Checked |
 
-## Unreleased: a maker's products, the newest Windows, and 7.0.0 is 7.0, 2026-12-28
+## 1.0.0: a maker's products, the newest Windows, and 7.0.0 is 7.0, 2026-12-28
 
 An independent review typed 20 products with versions and compared the answers with the makers' own pages.
 
@@ -107,7 +107,7 @@ An independent review typed 20 products with versions and compared the answers w
 | Security | None | No new data and no new question to anybody; names are written as text | Checked |
 | Code | Low | The order exists twice, in the library and here | The library writes its first ten hits for eleven makers into the data, and a test here compares them |
 
-## Unreleased: the repo check says only what it knows, 2026-12-28
+## 1.0.0: the repo check says only what it knows, 2026-12-28
 
 An independent review checked twelve repos, `facebook/react` among them, and read the lock files itself.
 
@@ -119,7 +119,7 @@ An independent review checked twelve repos, `facebook/react` among them, and rea
 | Security | Low | A saved file could carry a wrong mark | Only `false` and `github` are taken; a file without a mark reads as before |
 | Code | None | One rule for all places, with the range code that was there | Checked |
 
-## Unreleased: a visit counter for the public site, 2026-12-28
+## 1.0.0: a visit counter for the public site, 2026-12-28
 
 | Seat | Severity | Finding | Result |
 |---|---|---|---|
@@ -130,7 +130,7 @@ An independent review checked twelve repos, `facebook/react` among them, and rea
 | Security | Low | GoatCounter sees the visitor's address while it answers | It says that it does not store it; a browser with Global Privacy Control or Do Not Track asks nothing |
 | Code | Low | Our own checks of the live site would count as visits | Browsers driven by a script are left out |
 
-## Unreleased: the product with the typed name comes first, 2026-12-27
+## 1.0.0: the product with the typed name comes first, 2026-12-27
 
 An independent review typed "opera" and was offered Linux. 240 common product names were tried on the page before and after.
 
@@ -142,7 +142,7 @@ An independent review typed "opera" and was offered Linux. 240 common product na
 | Security | None | No new data and no new question to anybody; names are written as text | Checked |
 | Code | Low | One order for every field, two small pure decisions | Unit tests, the real names, and a real Enter in the browser |
 
-## Unreleased: a repo check names what it cannot read, 2026-12-27
+## 1.0.0: a repo check names what it cannot read, 2026-12-27
 
 An independent review checked `phoenixframework/phoenix`: 10 CVEs from npm, and not a word about its Elixir packages.
 
@@ -154,7 +154,7 @@ An independent review checked `phoenixframework/phoenix`: 10 CVEs from npm, and 
 | Security | Low | One more question to GitHub for each repo | The same host, only after the press, and after the packages of all repos are read, so the hourly limit never costs a repo its packages |
 | Code | None | Ten real repos tried: phoenix, Signal-iOS and flutter/samples name their lists; express, juice-shop, jellyfin, spring-petclinic and Alamofire stay complete | Checked |
 
-## Unreleased: saved views and systems nobody could check, 2026-12-27
+## 1.0.0: saved views and systems nobody could check, 2026-12-27
 
 Found by the last review before 1.0. Tried on the page with real data: a view with five attacked CVEs over a list of two harmless ones, and docker-compose files with services of one's own, at 1440 and 390 px.
 
@@ -165,7 +165,7 @@ Found by the last review before 1.0. Tried on the page with real data: a view wi
 | Security | None | The name of the opened file stands on the page | Checked: set as text; no new request, a view with repos still asks nobody |
 | Code | Low | A view without a list, opened while a ranking ran, ended that ranking and left "Ranking ..." on an empty screen | Fixed in the review, with a browser check that fails without it |
 
-## Unreleased: versions with a patch, 2026-12-27
+## 1.0.0: versions with a patch, 2026-12-27
 
 Tried on the page with real data: OpenSSH 9.7p1 and 10.6P2, NTP 4.2.8p15, sudo 1.9.5p1.
 
@@ -178,7 +178,7 @@ Tried on the page with real data: OpenSSH 9.7p1 and 10.6P2, NTP 4.2.8p15, sudo 1
 | Code | Low | The kernel lookup may not get slower | Measured by the developer: 421 ms before, 425 ms after |
 | Code | Low | Three recorded comparisons in the test fixtures were older than the rule (like "2.0b1" and "2.6") | Renewed from the library |
 
-## Unreleased: "Your list" says that a repo is a product, 2026-12-27
+## 1.0.0: "Your list" says that a repo is a product, 2026-12-27
 
 Tried with real data and the real answers of GitHub and OSV: `php/php-src` without a tag, `php-8.1.10`, nginx 1.24.0 and Juice Shop together, at 1440 and 390 px.
 
@@ -190,7 +190,7 @@ Tried with real data and the real answers of GitHub and OSV: `php/php-src` witho
 | Security | None | Our own data only, no new request; the names are set as text; Stop and a new text drop a late answer | Checked |
 | Code | Low | The Linux kernel has 12,000 CVEs | Measured: 0.2 s for the whole way |
 
-## Unreleased: repairs from two independent reviews, 2026-12-27
+## 1.0.0: repairs from two independent reviews, 2026-12-27
 
 Two reviewers read the code and used the live page with different questions. Eleven sentences or counts misled and are repaired. Trying
 the repairs with real data and quick typing showed two older mistakes that no review and no check had found.
@@ -204,7 +204,7 @@ the repairs with real data and quick typing showed two older mistakes that no re
 | Security | None | The typed text is shown as text; no new request | Checked |
 | Code | Low | The Enter key of the browser checks never submitted a form, so no check pressed Enter in the first field | Fixed in the helper |
 
-## Unreleased: the environment page says that a repo is a product, 2026-12-27
+## 1.0.0: the environment page says that a repo is a product, 2026-12-27
 
 Tried with real data: `php/php-src` without a tag names 5 attacked CVEs to check by hand and asks for a tag, `php-8.1.10` gives
 63 CVEs, 9 of them to fix first; ten repos equal the same product, a fork says nothing about PHP.
@@ -217,7 +217,7 @@ Tried with real data: `php/php-src` without a tag names 5 attacked CVEs to check
 | Security | None | All texts are set as text; adding a repo and giving a tag ask nobody outside, checked in the browser | Checked |
 | Code | Low | Opening the card of any repo moved the focus into its tag field | Fixed: only the button that asks for a tag does |
 
-## Unreleased: every added system stands on the internet, 2026-12-26
+## 1.0.0: every added system stands on the internet, 2026-12-26
 
 | Seat | Severity | Finding | Result |
 |---|---|---|---|
@@ -225,7 +225,7 @@ Tried with real data: `php/php-src` without a tag names 5 attacked CVEs to check
 | Security | None | No input, no request | Checked |
 | Code | Low | The browser check of "PHP added from the bar" used the field, so it could not see this | Fixed: it presses the bar |
 
-## Unreleased: a repo that is a product, the model, 2026-12-26
+## 1.0.0: a repo that is a product, the model, 2026-12-26
 
 A tester added `php/php-src` and read "No CVE found". Tried with real data: ten repos (PHP with and without a tag, nginx, OpenSSL,
 OpenSSH, PostgreSQL, the Linux kernel, ImageMagick, Redis, Jenkins) give exactly the CVEs and priorities of the same product at the
@@ -237,7 +237,7 @@ same version, a fork gives none, and nobody outside is asked. The last 100 tags 
 | Security | None | Repo names are compared, never built into an address; no new request | Checked |
 | Code | Low | A product without a name to look up stood as checked | Fixed: it stands as failed |
 
-## Unreleased: what waits for a version is said first, 2026-12-26
+## 1.0.0: what waits for a version is said first, 2026-12-26
 
 Found by a tester on the live page, not by our reviews: PHP without a version read "Nothing urgent", with one P4, while five
 attacked CVEs waited for a check by hand. Tried again with real data: the list now leads with these five.
@@ -252,7 +252,7 @@ attacked CVEs waited for a check by hand. Tried again with real data: the list n
 | Security | None | The account name reaches the page as text and passes the owner rule; no new request | Checked |
 | Code | None | The choice of the rows is one pure module, `site/env-page/rows.js` | Checked |
 
-## Unreleased: "Next up" on the first page, 2026-12-26
+## 1.0.0: "Next up" on the first page, 2026-12-26
 
 Maintainer review from the three seats, tried with real data in light at 1440 px and dark at 390 px: in week, month and year the
 40 rows, their order, the total and the line below are the ones of the data (206, 870 and 7,516 CVEs).
@@ -267,7 +267,7 @@ Maintainer review from the three seats, tried with real data in light at 1440 px
 | Security | None | No new request; names of products reach the page as text, held by a browser check with HTML in a name | Checked |
 | Code | Medium | Opening "Fix first" made the rows of "Next up" forget the pointer | Fixed: each list keeps its own rows; held by a browser check |
 
-## Unreleased: the button "+ Git repos" on every page, 2026-12-26
+## 1.0.0: the button "+ Git repos" on every page, 2026-12-26
 
 Maintainer review from the three seats of `site/repos/list.js`, tried with real data: four real repos added, checked, shown,
 removed and brought back through the button, beside nginx 1.24.0. All 822 findings have the priority the library gives, "Show
@@ -287,7 +287,7 @@ from 320 px to 1280 px.
 | Code | Medium | Undo of a replaced list also set the drawing back to what it was then | Fixed: only the list comes back |
 | Security | None | The field goes through the one strict reader of addresses, rows are text nodes, nothing is asked before "Check"; the request proof covers the button | Held by checks |
 
-## Unreleased: repos on the page "Your environment", 2026-12-26
+## 1.0.0: repos on the page "Your environment", 2026-12-26
 
 Maintainer review from the three seats, tried with real data at 1440 px and 390 px, light and dark: nginx 1.24.0 and four real
 repos (Juice Shop, WebGoat, Flask 2.2.0, Rails 6.0.0). All 822 findings have the priority the library gives, none is out of
@@ -306,7 +306,7 @@ order, "Your list" names the same CVEs with the same priorities, removing one re
 | Code | Medium | "Add to your repos" loaded the saved drawing again each time, which loses changes when the storage is full | Fixed |
 | Security | None | Names, tags and packages are text nodes; the link goes to github.com with encoded parts; opening, adding and changing a tag ask nobody | Held by browser checks and the request proof |
 
-## Unreleased: repos as systems of "Your environment", the model, 2026-12-26
+## 1.0.0: repos as systems of "Your environment", the model, 2026-12-26
 
 Maintainer review from the three seats of `site/env/` and `site/env-page/clean.js`. Nothing of it is on the page yet; the page
 is the next part, with its own review and a check with real repos.
@@ -321,7 +321,7 @@ is the next part, with its own review and a check with real repos.
 | Security | Medium | A file from someone else with half a check (a status without a time, CVEs without a status) could make a repo look clean | Fixed: such a repo stays "not checked yet", with a note |
 | Security | Low | Harmful packages, or CVEs beyond the limit, that stand only in a file did not withhold the green tick | Fixed |
 
-## Unreleased: the package of each CVE in the table and the exports, 2026-12-26
+## 1.0.0: the package of each CVE in the table and the exports, 2026-12-26
 
 Maintainer review from the three seats, tried with four real repos (Juice Shop, WebGoat, Flask 2.2.0, Rails 6.0.0) and five typed
 CVEs: 737 CVEs, a letter in the filter takes 3 ms at most.
@@ -335,7 +335,7 @@ CVEs: 737 CVEs, a letter in the filter takes 3 ms at most.
 | Security | None | Package names starting with `=` or `@` go through the guard of the CSV cell; the repo lines of an opened view are read by the same strict reader and nothing is asked | Held by tests |
 | Code | None | Packages and search text are worked out once per answer | Checked with real data |
 
-## Unreleased: the results of a repo check, 2026-12-26
+## 1.0.0: the results of a repo check, 2026-12-26
 
 Maintainer review from the three seats of `site/repos/results.js` and the panel "Your repos", tried with real data and six real
 repos at 1440 px and 390 px.
@@ -351,7 +351,7 @@ repos at 1440 px and 390 px.
 | Code | Low | A raw NUL character in a source file, so tools took it for a binary file | Fixed |
 | Security | None | Names and versions are text, never markup; links go only to osv.dev with a checked id; pressing a row, the switch and the limits ask nobody | Held by browser checks |
 
-## Unreleased: the start screen of the repo check, 2026-12-26
+## 1.0.0: the start screen of the repo check, 2026-12-26
 
 Maintainer review from the three seats of `site/repos/page.js` and its place in "Your list", tried with real data and six real
 repos at 1440 px and 390 px. The results with repos are the next part.
@@ -366,7 +366,7 @@ repos at 1440 px and 390 px. The results with repos are the next part.
 | Product | Medium | GitHub's hourly limit was given as a day | Fixed: the time of day |
 | Code | Low | After the press the keyboard had no place; the old button text stayed after a file | Fixed: it goes to Stop and back; the text follows the box |
 
-## Unreleased: asking GitHub and OSV about repos, 2026-12-26
+## 1.0.0: asking GitHub and OSV about repos, 2026-12-26
 
 Maintainer review from the three seats of `site/repos/ask.js` and `site/repos/fix.js`, tried with ten public repos, some at old
 tags. Nothing on the page uses it yet.
@@ -380,7 +380,7 @@ tags. Nothing on the page uses it yet.
 | Code | Medium | GitHub's hourly limit was only seen at the first question | Fixed: one place sees it, and the rest of the run stops asking |
 | Security | Low | Names and ids from outside go into addresses | Every part is encoded, advisory ids must match a pattern, three fixed hosts, no cookies, no referrer |
 
-## Unreleased: reading GitHub addresses and package lists, 2026-12-26
+## 1.0.0: reading GitHub addresses and package lists, 2026-12-26
 
 Maintainer review from the three seats of `site/repos/`, checked with the files of 18 public repos against the lists GitHub
 itself makes of them. Nothing on the page uses these readers yet.
@@ -393,7 +393,7 @@ itself makes of them. Nothing on the page uses these readers yet.
 | Security | Medium | A file made to be slow took seconds | Fixed: every reader takes one pass, odd files of 240 KB take about a millisecond |
 | Code | Medium | A general TOML and YAML reader for six fields | Fixed: readers line by line, one table from file name to reader |
 
-## Unreleased: the drawing on a phone, 2026-12-26
+## 1.0.0: the drawing on a phone, 2026-12-26
 
 Maintainer review from the three seats, tried with real data and a finger at 360 and 390 px, and at 844 x 390 for a
 phone on its side.
@@ -408,7 +408,7 @@ phone on its side.
 | Code | Medium | A second resize (a phone's address bar hiding is one) cut the label of a counter that had taken the whole row | Fixed: each counter is measured in its own column, held by a browser check |
 | Security | None | No new data, no new request, nothing stored on a phone | Checked |
 
-## Unreleased: "Show less" for opened lists, 2026-12-26
+## 1.0.0: "Show less" for opened lists, 2026-12-26
 
 Maintainer review from the three seats, tried on a phone width with real data (810 rows open).
 
@@ -419,7 +419,7 @@ Maintainer review from the three seats, tried on a phone width with real data (8
 | Code | Medium | The page gets thousands of pixels shorter when a list closes, and the reader would land somewhere else | Fixed: the head of the list comes into view and the cursor stands on the button that opens it again; held by browser checks at 390 and 1440 px |
 | Security | None | No new data, no new request, text only as text nodes | Checked |
 
-## Unreleased: the public site, built once a day, 2026-12-26
+## 1.0.0: the public site, built once a day, 2026-12-26
 
 `.github/workflows/site.yml` and `tools/build-site.mjs`. Product pass by the maintainer; security and code by an
 independent reviewer that read the change and the library, then a maintainer check of each finding and fix.
@@ -441,7 +441,7 @@ too early on a slow machine. Seen again here with late answers, with seven more;
 One more check failed under load and was right: a field clicked before the data was there never opened the common
 stacks. Fixed in the page: its search waits for the data.
 
-## Unreleased: "How this works, and what it cannot tell you", task 79, 2026-12-25
+## 1.0.0: "How this works, and what it cannot tell you", task 79, 2026-12-25
 
 Task 79, the how page: `#how` opens one column of plain text, static and readable before any data is there: the
 order and its rule with the signs of every view, what the page does with your systems, what it cannot tell you,
@@ -509,7 +509,7 @@ same place in the list, an attacked and a P2 CVE show their links and the senten
   foot link first, no sideways scroll.
 - Not tested in Firefox or Safari.
 
-## Unreleased: the order inside P2, task 78, 2026-12-25
+## 1.0.0: the order inside P2, task 78, 2026-12-25
 
 Task 78, the order inside P2: CISA's two answers, "the attack can be automated" and "total control", pick the P2
 rows that are attacked later out better than EPSS does. Those come first inside P2, with the quiet label "Easy to
@@ -572,7 +572,7 @@ self-review from the three seats.
   sideways scroll and the ink colour.
 - Not tested in Firefox or Safari.
 
-## Unreleased: "I don't have PHP", task 72, 2026-12-25
+## 1.0.0: "I don't have PHP", task 72, 2026-12-25
 
 A list of the products a person does not have, kept in this browser only under its own localStorage key
 (`cveque-not-mine`, `site/env/not-mine.js`). "I don't have PHP" stands beside "I run this" in the CVE panel of
@@ -624,7 +624,7 @@ a toast with Undo. The rules live in the one pure module; every view asks it.
   the limits question, and the view file's tests. Said in the report, as the task asks.
 - Not tested in Firefox or Safari.
 
-## Unreleased: the second review of "I don't have PHP", task 72, 2026-12-25
+## 1.0.0: the second review of "I don't have PHP", task 72, 2026-12-25
 
 The review of the first pass found seven things in the hidden-list feature: an Undo that could roll back a later
 edit, an empty page that stopped following the list, a world list on a blank drawing that still showed the hidden
@@ -676,7 +676,7 @@ Found by the final review and fixed by the maintainer:
   Escape and the outside press, and the none-in-list line on the week.
 - Not tested in Firefox or Safari.
 
-## Unreleased: the levels first page, task 76, 2026-12-25
+## 1.0.0: the levels first page, task 76, 2026-12-25
 
 The first page is now the levels view: three floors (Outside, How they get in, What they hit), a tile for every
 way and place that holds a CVE, lines from the outside to the way and from the way to the place, the signs of the
@@ -735,7 +735,7 @@ three seats.
 | Medium | Two checks of the drag could not fail | Replaced: the tile stays where it was dropped, the neighbour is pulled and springs back, Tidy up, a press after a drag |
 | Low | "Nothing urgent this week." for the month and the year too; the phone sizes were never switched on; names touched on phones | Fixed; the box check now covers names, tiles, the edge of the picture and four in a row, at 7 widths and 3 periods |
 
-## Unreleased: the browser tests in parts, task 75, 2026-12-25
+## 1.0.0: the browser tests in parts, task 75, 2026-12-25
 
 The e2e run was one function of about 5,100 lines running the 546 checks one after another in about 6 minutes. Task 75 cuts it along its own comment heads into 33 parts under `tests/e2e/parts/`, each opening its own pages and relying on nothing an earlier part left behind, with the shared helpers in `tests/e2e/helpers.mjs`. The runner (`tests/e2e/run.mjs`) starts the shared servers once, then runs the parts in separate node processes, at most `E2E_JOBS` (default 4) at once and the longest first, and prints their lines together in part order. No product code changed.
 
@@ -765,7 +765,7 @@ The e2e run was one function of about 5,100 lines running the 546 checks one aft
 - npm test: 537 tests, 519 pass, 0 fail, 18 skipped. Windows.
 - Two full e2e runs at 4 jobs (101.7 s and 101.8 s) and one at 1 job (384.1 s): all "e2e: all checks passed", 546 PASS, 0 FAIL. requests.mjs all passed.
 
-## Unreleased: the six small repairs of "Your environment", task 74, 2026-12-25
+## 1.0.0: the six small repairs of "Your environment", task 74, 2026-12-25
 
 The real data (export7) showed six small things on "Your environment": a pressed
 counter left the open card's list as it was ("Its CVEs 7,037" stayed while
@@ -846,7 +846,7 @@ circle of "check by hand". Developer self-review from the three seats.
   phone-cmp.mjs); the two dev servers were stopped after the run.
 - Not tested in Firefox or Safari.
 
-## Unreleased: the three things the new product data showed, task 73, 2026-12-25
+## 1.0.0: the three things the new product data showed, task 73, 2026-12-25
 
 The new product data (export7) showed three things on "Your environment": 4,285 of the
 6,570 CVEs of Linux kernel 6.12.100 carry no severity and no counter named them; rows
@@ -914,7 +914,7 @@ one row per system and the hand heading says both numbers when the counter says 
   the run.
 - Not tested in Firefox or Safari.
 
-## Unreleased: "Show mine" offers common stacks, task 71, 2026-12-25
+## 1.0.0: "Show mine" offers common stacks, task 71, 2026-12-25
 
 On a phone the hint of "Show mine" squeezed the first page to a strip: the narrow rule of the hero reset the headline,
 the field, the lede and the line under it to the one column, but not the hint, so the hint opened a second column. It
@@ -987,7 +987,7 @@ inside the window and the first screen of the environment shows the sentence and
   one of them attacked), and under them "What to fix first" with the nginx CVEs to check by hand.
 - Not tested in Firefox or Safari.
 
-## Unreleased: the notice about old data stands, task 70, 2026-12-25
+## 1.0.0: the notice about old data stands, task 70, 2026-12-25
 
 The old-data notice ("The data is from 22 Dec 2026 and is older than 48 hours.") was a message, not a state:
 `hideBanner`, the `onSuccess` of the first page, took it away when the list landed, so a person with old data saw
@@ -1050,7 +1050,7 @@ the flag 512 is added to the year's P1 row in the scores. Developer self-review 
   set verified all 269 named files after the rebuild).
 - Not tested in Firefox or Safari.
 
-## Unreleased: the label "Public exploit", task 69, 2026-12-25
+## 1.0.0: the label "Public exploit", task 69, 2026-12-25
 
 A severe CVE that nobody attacks yet is P2, also when anybody can download a working exploit (the task's example:
 CVE-2026-145930, Dirty Wrap). The priority stays; the page shows the fact beside it. The data delivers the fact in
@@ -1110,7 +1110,7 @@ unchanged. Developer self-review from the three seats.
   verifies the sha256, and a script over the packed set verified all 269 files after the patch).
 - Not tested in Firefox or Safari.
 
-## Unreleased: every CVE opens, and what could be yours stays in sight, 2026-12-23
+## 1.0.0: every CVE opens, and what could be yours stays in sight, 2026-12-23
 
 From the owner's try-out: CVEs could not be opened, the environment began without any, and the CVEs of a layout vanished
 on the way into the drawing. A design review of every screen followed, with one test: CVEs by priority first, and the
@@ -1153,7 +1153,7 @@ A code review by a developer who had not written the change found six of these; 
 
 502 unit tests with real data and 491 browser checks pass.
 
-## Unreleased: the CVE leads its row, and an image is what its own name says, 2026-12-23
+## 1.0.0: the CVE leads its row, and an image is what its own name says, 2026-12-23
 
 The owner looked at the first page and asked why the product is bold and the CVE slim. The page counts and ranks CVEs, so
 the CVE now stands first in bold and the product beside it. The run-through on real data found the second part.
@@ -1167,7 +1167,7 @@ the CVE now stands first in bold and the product beside it. The run-through on r
 
 497 unit tests with real data and 484 browser checks pass.
 
-## Unreleased: files from other people, and a page that protects itself, task 62, 2026-12-23
+## 1.0.0: files from other people, and a page that protects itself, task 62, 2026-12-23
 
 The findings of an independent security review of the page, each fixed and proven. A saved view no longer changes the
 limits for good: its limits hold for that view only, are never written to localStorage, the page says so in a line
@@ -1225,7 +1225,7 @@ workflow actions are pinned by commit hash.
   commit hash.
 - Not tested in Firefox or Safari. Linux, macOS and Node 22 run in CI only and have not run yet.
 
-## Unreleased: the page shows what the new answers say, task 64, 2026-12-23
+## 1.0.0: the page shows what the new answers say, task 64, 2026-12-23
 
 Task 63 gave `update` and `near` their `own` and `own_urgent` counts and the product search its joined `also`
 names, but the page did not show them. Now it does. `ownText` in `site/version-text.js` is the one place the
@@ -1286,7 +1286,7 @@ as typed. Developer self-review from the three seats.
   product (the developer had checked them in a script that is not kept). All 464 browser checks pass.
 - Looked at on data built today: the example and nine systems of the accuracy review, light, dark and phone.
 
-## Unreleased: the Fix queue is out of the page, task 65, 2026-12-22
+## 1.0.0: the Fix queue is out of the page, task 65, 2026-12-22
 
 The owner wants the demo simple, so on main the Fix queue goes away completely: the menu link,
 `#queue-view` in `site/index.html`, `site/queue/` and everything `site/app.js` holds for it (the
@@ -1343,7 +1343,7 @@ row holds the four. Developer self-review from the three seats.
   in `viewfile.js`, the `queue` variables of the algorithm in `env/brain.js`, `graph.js` and
   `files.js`, and `drawQueued` in `app.js`; each is explained in the report.
 
-## Unreleased: the browser answers like the library again, task 63, 2026-12-22
+## 1.0.0: the browser answers like the library again, task 63, 2026-12-22
 
 The browser had the library's old version rules, so it said "not affected" to people who were affected: a
 version in another numbering (a build number such as ServiceDesk Plus `11305` against a small version, a year
@@ -1430,7 +1430,7 @@ rule moves one kernel CVE from a wrong "no" to a "maybe", the fix for the larges
   verdicts, no difference. The slowest request (6 large systems at once) took 1.5 seconds.
 - npm test with the real data: 489 pass, 0 fail, 0 skipped. npm run e2e: all checks passed.
 
-## Unreleased: no CVE is lost, and small untruths, task 61, 2026-12-22
+## 1.0.0: no CVE is lost, and small untruths, task 61, 2026-12-22
 
 An independent review tried the page with real use and found seven things; all are fixed. The CVE ID scan now
 reads every dash form (U+2010 to U+2015, the minus sign, the small em dash, the small hyphen, the fullwidth
@@ -1493,7 +1493,7 @@ drawing before they show a note. Developer self-review from the three seats.
 - 35 spellings tried by hand. npm test with the real data: 462 pass, 0 fail, 0 skipped. npm run e2e: 493 checks
   pass, and the request proof.
 
-## Unreleased: a CVE to check by hand keeps its priority, task 60, 2026-12-22
+## 1.0.0: a CVE to check by hand keeps its priority, task 60, 2026-12-22
 
 A maybe (a CVE whose affected status the data cannot settle) used to lose everything at the "check by hand" list:
 "Unscored", "fix within 14 days", even when it is attacked and due in 3 days, and a system whose CVEs are all
@@ -1567,7 +1567,7 @@ Tried on the full data with Ivanti Connect Secure 22.7R2.3 (77 to check, 8 attac
 
 Again after this: 434 unit tests with real data, all 482 browser checks.
 
-## Unreleased: the words say what is true now, task 53, 2026-12-22
+## 1.0.0: the words say what is true now, task 53, 2026-12-22
 
 The page works everything out in the browser and loads only public data
 files, but many texts still said things are sent to a server. The footer's one
@@ -1633,7 +1633,7 @@ The table above describes the state the developer handed over; these points were
 
 Unit tests with real data after these changes: 422 passed. The browser checks: all 450 passed.
 
-## Unreleased: the one load shows itself, task 55, 2026-12-22
+## 1.0.0: the one load shows itself, task 55, 2026-12-22
 
 The first list or the first lookup of a visit loads a few large files from
 `/data/`, and on a slow line the page stood still without a word. Now the
@@ -1688,7 +1688,7 @@ self-review from the three seats.
 Watched with the full data packed at 1 MB a second, 1440 px light and dark and 390 px: the first list loads
 4.0 MB, the line stands from half a second to the end (about 7 s) and follows the bytes, no console errors.
 
-## Unreleased: the dock search finds every product, task 54, 2026-12-22
+## 1.0.0: the dock search finds every product, task 54, 2026-12-22
 
 The "Add a system" field of the drawing now finds what the fields of the lists
 find. The built-in things answer at once from the knowledge (no waiting, no
@@ -1753,7 +1753,7 @@ dock stands exactly as it was. Developer self-review from the three seats.
 Checked with the full export: zyxel, onlyoffice, moodle, http server and an unknown word, light and dark, no
 console errors. npm test 410 pass with real data; npm run e2e passes.
 
-## Unreleased: the page works out everything itself, task 43, 2026-12-22
+## 1.0.0: the page works out everything itself, task 43, 2026-12-22
 
 The page reads its data in the module worker now: `site/app.js` builds
 `createLocalApi({baseUrl: 'data/'})`, `site/api.js` is gone and `ApiError`
@@ -1818,7 +1818,7 @@ Checked with the full export (451,456 CVEs): every view in light, dark and phone
 GET, no console errors. npm test 401 pass with real data (387 pass, 14 skipped without). npm run e2e: 407
 checks and the 18 of the request proof.
 
-## Unreleased: one object that answers like the server, without the server, task 42, 2026-12-22
+## 1.0.0: one object that answers like the server, without the server, task 42, 2026-12-22
 
 The local API joins the finished parts of `site/local/` into one object:
 `site/local/worker.js` is the module worker that holds the data and does all
@@ -1899,7 +1899,7 @@ review follows with the page.
   crypto.subtle, DecompressionStream and TextDecoder, standard in current
   browsers and in node 24.
 
-## Unreleased: the same look in every view, and room for the eye, task 48, 2026-12-22
+## 1.0.0: the same look in every view, and room for the eye, task 48, 2026-12-22
 
 The eleven points of the design review on the look of the page: the first page
 says what CVEQue ranks and every view has its own title; the period is a choice
@@ -1975,7 +1975,7 @@ check are below.
 - `npm run e2e`: all checks pass. The failing run before each fix failed exactly the new checks: 12 (points 1-4), 21 (points 5-8), 11 (points 9-11).
 - `npm run shots`: written to `docs/screens/`; the first page, the queue, the compare, the environment and its arrangements were looked at in light and dark at 1440, 768 and 390.
 
-## Unreleased: the compare that explains itself and one word for one thing, task 47, 2026-12-22
+## 1.0.0: the compare that explains itself and one word for one thing, task 47, 2026-12-22
 
 The six points of the design review on the compare and on the page's words: the
 axes are the built-in ones only, each once, with tick labels and no axis of
@@ -2045,7 +2045,7 @@ independent review is still due.
 - `npm run shots`: written to `docs/screens/`; the compare was looked at in light and dark at 1440, 768 and 390, and the first page and the environment at 1440 and 390 in both themes.
 - The phone compare page is now taller than Chrome can capture whole (the list runs with the page, as point 4 asks), so its 390 shot is a view shot; the end-to-end check measures the order and the scroll instead.
 
-## Unreleased: the page flow, task 46, 2026-12-22
+## 1.0.0: the page flow, task 46, 2026-12-22
 
 The seven findings of the design review on the page flow: the first system
 opens its card with the focus in its Version field and an example that fits
@@ -2128,7 +2128,7 @@ real data (below); the independent review is still due.
   the right; no overlap and no sideways scroll.
 - Not tested in Firefox or Safari.
 
-## Unreleased: the page repairs, task 45, 2026-12-22
+## 1.0.0: the page repairs, task 45, 2026-12-22
 
 The six repairs of the design review: "Start again" with its Undo, the compare
 that follows its axes, the header from 601 to 1440, the phone drawing bar, the
@@ -2192,7 +2192,7 @@ swap.
 
 An independent review (product, security, code) is still due before a release.
 
-## Unreleased: the browser lookup, task 41, 2026-12-22
+## 1.0.0: the browser lookup, task 41, 2026-12-22
 
 ### Lead check, after the developer's review below
 
@@ -2278,7 +2278,7 @@ compared are a maybe, never a false "not affected").
 - Not tested in Firefox or Safari. The lookup uses fetch, crypto.subtle and
   TextEncoder, standard in current browsers and node 24.
 
-## Unreleased: the local reader, task 40, 2026-12-22
+## 1.0.0: the local reader, task 40, 2026-12-22
 
 The local reader (`site/local/`): the priority rules, the reader of the export
 files, the scores table, the product search and the one error class. Nothing in
@@ -2341,7 +2341,7 @@ address (one test watches every request of a whole session).
   DecompressionStream, Blob and ReadableStream, all standard in current
   browsers and in node 24.
 
-## Unreleased: the local reader in the form of POST /score, format 2, 2026-12-22
+## 1.0.0: the local reader in the form of POST /score, format 2, 2026-12-22
 
 The second half of task 40: the answer takes the exact form of POST /score,
 the reader reads format 2 (exact EPSS, the percentile, "awaiting analysis",
@@ -2400,7 +2400,7 @@ index).
   until the format 2 export exists.
 - Not tested in Firefox or Safari.
 
-## Unreleased: the ten corrections and the stranger self-review, 2026-12-22
+## 1.0.0: the ten corrections and the stranger self-review, 2026-12-22
 
 Maintainer check: 273 unit tests pass, the end-to-end checks pass (including
 the environment CSV's columns and check-by-hand rows, the green tick withheld
@@ -2448,7 +2448,7 @@ seen on the example either (it is unit-tested and works). An independent review
 | Medium | A tile says "nothing urgent" for a system whose product is unknown or not chosen | Open, next round |
 | Low | Phone header moves in Fix queue and Compare; one attacked CVE of 350 is not visible in GitLab's bar; dock icons without names | Open, next round |
 
-## Unreleased: the nine corrections, 2026-12-22
+## 1.0.0: the nine corrections, 2026-12-22
 
 Maintainer check: 281 unit tests pass, the end-to-end checks pass (including the
 map card's Fix storing the version as text and lowering the count, and the logo
@@ -2472,7 +2472,7 @@ The nine findings of the checkpoint, and what was done:
 
 An independent review (product, security, code) is still due before a release.
 
-## Unreleased: the seven corrections, the repaired_by rule and the export, 2026-12-22
+## 1.0.0: the seven corrections, the repaired_by rule and the export, 2026-12-22
 
 Maintainer check: 260 unit tests pass, the end-to-end checks pass (including
 saving a view, starting again and opening the file — the same screen back, and
@@ -2492,7 +2492,7 @@ dark at 1440 and 390.
 
 An independent review (product, security, code) is still due before a release.
 
-## Unreleased: the layouts of the first page and the name CVEQue, 2026-12-22
+## 1.0.0: the layouts of the first page and the name CVEQue, 2026-12-22
 
 Maintainer check: 225 unit tests pass in a separate run, all six views opened on the real data (124,803 CVEs of the year) at 1440 and 390 pixels, light and dark, without console errors or sideways scroll. What was saved under the old name still opens.
 
@@ -2505,7 +2505,7 @@ Maintainer check: 225 unit tests pass in a separate run, all six views opened on
 
 An independent review (product, security, code) is still due before a release.
 
-## Unreleased: the fix queue and the compare, 2026-12-22
+## 1.0.0: the fix queue and the compare, 2026-12-22
 
 Maintainer check: 237 unit tests pass, the end-to-end checks pass, the
 performance harness holds 60 fps with 40 systems and about a thousand
@@ -2521,7 +2521,7 @@ findings. The queue and the compare were looked at in light and dark at
 
 An independent review (product, security, code) is still due before a release.
 
-## Unreleased: the queue and the compare on real data, 2026-12-22
+## 1.0.0: the queue and the compare on real data, 2026-12-22
 
 Maintainer check: 241 unit tests pass, the end-to-end checks pass with the real
 request and answer of the example company (13 systems, 865 CVEs), and the
