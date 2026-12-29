@@ -70,7 +70,10 @@ export default async function ({ open, check, servers, ports }) {
       const errRetry = await errEnv.ev(`!document.getElementById('env-banner-retry').hidden`);
       check('the environment error offers Retry', errRetry);
       await errEnv.ev(`document.getElementById('env-banner-retry').click()`);
-      await sleep(800);
+      // the retry asks the data once more after a moment (the 500 and the one
+      // more ask), so the error comes back a little later than it used to;
+      // the wait is for the banner to stand again, not for a fixed sleep
+      await waitFor(errEnv, `!document.getElementById('env-banner').hidden`, 8000);
       check('Retry keeps the error while the backend is down', (await errEnv.ev(`!document.getElementById('env-banner').hidden`)) === true);
     } finally {
       errEnv.close();

@@ -130,6 +130,10 @@ a.btn:not(.main){color:var(--ink)}
 /* banners for loading, error, no data and stale states */
 .banner{display:flex;flex-wrap:wrap;gap:.6rem 1rem;align-items:center;background:var(--panel);border-radius:var(--r);padding:.8rem 1.2rem;margin-block:1rem}
 .banner p{color:var(--ink-2)}
+/* part of the page did not load: the line and the button of site/start.js.
+   They are readable without this sheet; here they look like a banner. */
+.start-failed{display:flex;flex-wrap:wrap;gap:.6rem 1rem;align-items:center;background:var(--panel);border-radius:var(--r);padding:.8rem 1.2rem;margin-block:1rem}
+.start-failed p{color:var(--ink-2);margin:0}
 
 /* work area */
 .work{display:grid;gap:1rem}

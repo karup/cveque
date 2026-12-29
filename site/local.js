@@ -2,7 +2,9 @@
 // worked out in a module worker from the export files of the site. This file
 // only sends messages: no fetch, no parsing of the data, no rules. The worker
 // is site/local/worker.js, which starts from a file of the site (script-src
-// 'self', no blob, no eval).
+// 'self', no blob, no eval). A worker whose script did not load is started
+// once more by itself, with its waiting calls; a worker that dies after it
+// has spoken gives its error, as before.
 //
 // getSources and the metrics of lookup are not here: the page does not use
 // them.
@@ -45,8 +47,14 @@ export function createLocalApi({ baseUrl, makeWorker } = {}) {
   let nextId = 1;
   const pending = new Map(); // id to the waiting call
   const progressListeners = new Set(); // the onProgress listeners of the page
+  // Did the worker in hand send a message at least once, and is it already
+  // the one a dead worker was started again as. Both belong to the worker in
+  // hand: a new worker starts with both false.
+  let workerSpoke = false;
+  let workerAgain = false;
 
   function onMessage(event) {
+    workerSpoke = true;
     const message = event && event.data;
     if (!message || typeof message !== 'object') return;
     if (Object.prototype.hasOwnProperty.call(message, 'progress')) {
@@ -106,6 +114,39 @@ export function createLocalApi({ baseUrl, makeWorker } = {}) {
   }
 
   function onWorkerError() {
+    // A worker that dies before it ever sent a message (its script did not
+    // load) is started once more by itself, and the waiting calls go to the
+    // new one: they were never answered, so nothing is done twice. A worker
+    // that dies after it has spoken, and a second death before any message,
+    // are the error of today. Calls that were aborted meanwhile are already
+    // gone from the waiting ones, so they are not sent again.
+    if (!workerSpoke && !workerAgain) {
+      const gone = worker;
+      worker = null;
+      workerSpoke = false;
+      workerAgain = true;
+      if (gone) {
+        gone.removeEventListener('message', onMessage);
+        gone.removeEventListener('messageerror', onMessageError);
+        gone.removeEventListener('error', onWorkerError);
+        try {
+          gone.terminate();
+        } catch {
+          // already gone
+        }
+      }
+      try {
+        const fresh = ensureWorker();
+        for (const call of [...pending.values()]) {
+          fresh.postMessage({ id: call.id, fn: call.fn, args: call.args });
+        }
+      } catch {
+        // The new worker could not take the messages either: the error of
+        // today goes to every waiting call.
+        stopWorker();
+      }
+      return;
+    }
     stopWorker();
   }
 
@@ -114,6 +155,8 @@ export function createLocalApi({ baseUrl, makeWorker } = {}) {
   function stopWorker() {
     const gone = worker;
     worker = null;
+    workerSpoke = false;
+    workerAgain = false;
     if (gone) {
       gone.removeEventListener('message', onMessage);
       gone.removeEventListener('messageerror', onMessageError);
@@ -137,6 +180,7 @@ export function createLocalApi({ baseUrl, makeWorker } = {}) {
   function ensureWorker() {
     if (worker) return worker;
     worker = make({ baseUrl: base });
+    workerSpoke = false;
     worker.addEventListener('message', onMessage);
     worker.addEventListener('messageerror', onMessageError);
     worker.addEventListener('error', onWorkerError);
@@ -149,6 +193,9 @@ export function createLocalApi({ baseUrl, makeWorker } = {}) {
       const id = nextId;
       nextId += 1;
       const call = {
+        id,
+        fn,
+        args,
         resolve,
         reject,
         shell: null,

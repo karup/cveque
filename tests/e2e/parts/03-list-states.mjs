@@ -40,7 +40,10 @@ export default async function ({ open, check, servers, ports }) {
       })()`);
       check('the failed load leaves no line', errBar === true, String(errBar));
       await errPage.ev(`document.querySelector('#banner-retry').click()`);
-      await sleep(600);
+      // the retry asks the data once more after a moment (the 500 and the one
+      // more ask), so the error comes back a little later than it used to;
+      // the wait is for the banner to stand again, not for a fixed sleep
+      await waitFor(errPage, `!document.querySelector('#banner').hidden`, 8000);
       check('Retry keeps the error while the backend is down', (await errPage.ev(`!document.querySelector('#banner').hidden`)) === true);
     } finally {
       errPage.close();

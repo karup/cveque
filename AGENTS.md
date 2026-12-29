@@ -13,6 +13,7 @@ no dependencies; it talks to its own worker and public data files only.
 
 ## Where things are
 
+    site/start.js      a small classic script: a file that did not load brings the page back once
     site/app.js        the list view's DOM code and the switch between views
     site/local.js      the local API: messages to the worker, nothing else
     site/local/        the worker and the rules of the data: files, versions, priority, scores

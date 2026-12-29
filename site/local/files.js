@@ -5,7 +5,7 @@
 // product, a version or a count (one test watches every request). A file with
 // a wrong checksum or a wrong size is never used.
 
-import { ERROR_CODES, fail, checkNotAborted } from './errors.js';
+import { ERROR_CODES, fail, checkNotAborted, abortError } from './errors.js';
 
 // A name in index.json is a plain relative file name: letters, digits, dot,
 // underscore, slash and dash, starting with a letter or digit. Nothing else:
@@ -17,6 +17,19 @@ const SHA256_RE = /^[0-9a-f]{64}$/;
 // scores.bin at under 7 MB; the cap is a guard against a wrong or hostile
 // index, not a format limit.
 const MAX_FILE_BYTES = 64 * 1024 * 1024;
+
+// The wait before the one more ask of a file that did not load. It comes in
+// as an option of createDataFiles (a number of milliseconds or a function), so
+// the tests need no real second; the page waits about 800 ms.
+const DEFAULT_RETRY_WAIT = 800;
+
+// 429 and the 5xx answers are the host saying "not now": the next ask may go
+// through. A 404 keeps its own way and is never asked again; a file with a
+// wrong size or checksum is not asked again either (that is checked after the
+// bytes arrive, in fetchChecked).
+function retryableStatus(status) {
+  return status === 429 || (status >= 500 && status <= 599);
+}
 
 function checkName(name) {
   if (typeof name !== 'string' || !NAME_RE.test(name) || name.includes('..')) {
@@ -195,6 +208,11 @@ async function maybeGunzip(bytes, maxFileBytes) {
  *   name carries their hash.
  * - maxFileBytes: the largest file the reader takes; the default is the cap
  *   of the set (64 MB), a smaller one is for tests.
+ * - retryWait: the wait before the one more ask of a file the server refused
+ *   with a 429 or a 5xx answer, or that it could not reach. A number of
+ *   milliseconds (the default is about 800) or a function the tests bring, so
+ *   no real second passes. An abort during the wait ends at once with the
+ *   abort error.
  * - onProgress: an optional function, called for every piece the reader reads
  *   of a file the index names: ({name, loaded, total}), where total is the
  *   unpacked size the index names (files[name].bytes). The reader gets the
@@ -208,12 +226,16 @@ async function maybeGunzip(bytes, maxFileBytes) {
  * - getJson(name, signal) and getText(name, signal): the same, decoded.
  * A 404 reads index.json again once, takes the new name and tries once more;
  * then it is an error. An abort signal is passed to every fetch and honored.
+ * A 429 or a 5xx answer, and a server that cannot be reached, are asked once
+ * more after the wait; then the error of today. No file name is asked more
+ * than twice in a row.
  */
 export function createDataFiles({
   fetch: fetchImpl = globalThis.fetch,
   baseUrl,
   cache = null,
   maxFileBytes = MAX_FILE_BYTES,
+  retryWait = DEFAULT_RETRY_WAIT,
   onProgress = null,
 } = {}) {
   if (typeof fetchImpl !== 'function') fail(ERROR_CODES.VALIDATION, 'No fetch was given.');
@@ -222,6 +244,13 @@ export function createDataFiles({
   }
   if (!Number.isSafeInteger(maxFileBytes) || maxFileBytes <= 0) {
     fail(ERROR_CODES.VALIDATION, 'The file cap is wrong.');
+  }
+  if (typeof retryWait === 'number') {
+    if (!Number.isFinite(retryWait) || retryWait < 0) {
+      fail(ERROR_CODES.VALIDATION, 'The retry wait is wrong.');
+    }
+  } else if (typeof retryWait !== 'function') {
+    fail(ERROR_CODES.VALIDATION, 'The retry wait is wrong.');
   }
   if (onProgress !== null && typeof onProgress !== 'function') {
     fail(ERROR_CODES.VALIDATION, 'The progress listener is not a function.');
@@ -243,24 +272,53 @@ export function createDataFiles({
     return new URL(name, trimmedBase).href;
   }
 
+  // The wait before the one more ask. An abort during the wait ends at once
+  // with the abort error, also when the wait itself never ends (the tests
+  // bring one that does not).
+  function waitBeforeRetry(signal) {
+    const base =
+      typeof retryWait === 'function'
+        ? Promise.resolve(retryWait())
+        : new Promise((resolve) => setTimeout(resolve, retryWait));
+    if (!signal) return base;
+    return new Promise((resolve, reject) => {
+      const onAbort = () => reject(abortError());
+      if (signal.aborted) {
+        reject(abortError());
+        return;
+      }
+      signal.addEventListener('abort', onAbort, { once: true });
+      base.then(resolve, reject).finally(() => signal.removeEventListener('abort', onAbort));
+    });
+  }
+
   async function readBytes(url, signal, name) {
     checkNotAborted(signal);
-    let res;
-    try {
-      // The index keeps its name when the set changes, so the browser asks for
-      // it each time; the old one from its cache would name files that are
-      // gone. Every other name carries the hash of its content.
-      const ask = { method: 'GET', signal };
-      if (name === 'index.json') ask.cache = 'no-cache';
-      res = await fetchImpl(url, ask);
-    } catch (err) {
-      if (err && err.name === 'AbortError') throw err;
-      fail(ERROR_CODES.NETWORK, 'Could not reach the data server.');
-    }
-    checkNotAborted(signal);
-    if (res.status === 404) return null;
-    if (!res.ok) {
-      fail(ERROR_CODES.NETWORK, 'The data server answered ' + res.status + '.');
+    let res = null;
+    // No file name is asked more than twice in a row: the first ask and,
+    // after the wait, one more. The loop ends at the first answer that is
+    // not a refusal to ask again.
+    for (let asked = 0; ; asked += 1) {
+      try {
+        // The index keeps its name when the set changes, so the browser asks for
+        // it each time; the old one from its cache would name files that are
+        // gone. Every other name carries the hash of its content.
+        const ask = { method: 'GET', signal };
+        if (name === 'index.json') ask.cache = 'no-cache';
+        res = await fetchImpl(url, ask);
+      } catch (err) {
+        if (err && err.name === 'AbortError') throw err;
+        res = null; // the server could not be reached
+      }
+      checkNotAborted(signal);
+      if (asked === 0 && (res === null || retryableStatus(res.status))) {
+        await waitBeforeRetry(signal);
+        continue;
+      }
+      if (res === null) fail(ERROR_CODES.NETWORK, 'Could not reach the data server.');
+      if (res.status === 404) return null;
+      if (!res.ok) fail(ERROR_CODES.NETWORK, 'The data server answered ' + res.status + '.');
+      break;
     }
     // Lengths are checked before reading: when the server says the body is
     // already too large, nothing is pulled; and when it says nothing, the body

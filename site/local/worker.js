@@ -148,6 +148,9 @@ function memoise(slot, body) {
  *   the tables are held once read, the lookup keeps its own limited store, and
  *   the rest is in the cache of the browser. A store without a limit grew to
  *   hundreds of megabytes after many lookups.
+ * - retryWait: goes to the reader of files.js (a number of milliseconds or a
+ *   function); the default there is about 800 ms, and a test brings its own so
+ *   no real second passes.
  * - onProgress: an optional function the worker tells of the loads of the
  *   data: ({loaded, total, files}) at most every PROGRESS_LIMIT_MS while files
  *   load, and null when nothing is being loaded any more, also after an error
@@ -164,6 +167,7 @@ export function createWorker(options = {}) {
     now = () => Date.now(),
     cache = null,
     onProgress = null,
+    retryWait = undefined,
   } = options;
 
   // --- the progress of the loads ----------------------------------------
@@ -273,7 +277,13 @@ export function createWorker(options = {}) {
   let files = null;
   function reader() {
     if (!files) {
-      const raw = createDataFiles({ fetch: fetchImpl, baseUrl, cache, onProgress: noteProgress });
+      const raw = createDataFiles({
+        fetch: fetchImpl,
+        baseUrl,
+        cache,
+        onProgress: noteProgress,
+        retryWait,
+      });
       files = {
         loadIndex(signal) {
           return trackedRead('index.json', raw.loadIndex(signal));

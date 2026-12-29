@@ -3,6 +3,20 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## One file that does not load (29 December 2026)
+
+Found on the public site: one script answered 503, and the visitor got an empty page without a word. Three reviews by the
+maintainer; walked with the real data through eight failures (an imported script, the stylesheet quick and late, data files,
+the worker, `start.js` itself), on a desktop and a phone width.
+
+| Review | Severity | Finding | Result |
+|---|---|---|---|
+| Product | Medium | Without the stylesheet the message stood far below the logos of the header, then just above the screen | Fixed: first of all, and in view |
+| Product | Low | The button did not look like the page's buttons | Fixed |
+| Code | Medium | The tests let only `app.js` itself fail; on the site it was a script `app.js` imports | Fixed: tested with an imported script |
+| Code | Medium | A stylesheet that fails after the page has started could make the page load itself again and again | Fixed: the one reload is forgotten only after the load event, and only when nothing failed |
+| Security | None | The content policy is unchanged, nothing more is sent, one time is kept in the storage of the tab and only until the page has started | No change |
+
 ## Unreleased: a system that cannot be checked says so, 2026-12-28
 
 Found by the maintainer while trying Linux names with real data.

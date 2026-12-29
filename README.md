@@ -180,6 +180,8 @@ run only the parts whose name holds it (`node tests/e2e/run.mjs stacks`), and
 ## The folder layout
 
     site/index.html    the page skeleton; data only ever lands as text nodes
+    site/start.js      a small classic script: a file that did not load brings
+                       the page back once, then the line and the button
     site/styles.css    design tokens and layout, light and dark
     site/app.js        the list view's DOM code and the switch between views
     site/local.js      the local API: messages to the worker, nothing else

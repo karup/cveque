@@ -60,12 +60,17 @@ export async function getFreePort() {
 // Start a dev server and wait until it answers. The build date is a value of
 // the test server: it replaces only built_at in the served index, so
 // no result depends on the day the run happens. A server without it serves the
-// packed date.
-export async function startServer(mode, port, builtAt) {
+// packed date. extraEnv, when given, goes into the server's environment (for
+// example CVEQUE_FAIL_FILES, which makes named files answer 503 a given
+// number of times).
+export async function startServer(mode, port, builtAt, extraEnv) {
   const args = [path.join(REPO, 'dev.mjs'), '--port=' + port];
   if (mode) args.push('--mock' + (mode === 'plain' ? '' : '=' + mode));
   if (builtAt) args.push('--built-at=' + builtAt);
-  const child = spawn(process.execPath, args, { stdio: 'ignore' });
+  const child = spawn(process.execPath, args, {
+    stdio: 'ignore',
+    env: { ...process.env, ...(extraEnv || {}) },
+  });
   for (let i = 0; i < 60; i++) {
     try {
       await fetch('http://127.0.0.1:' + port + '/data/index.json');

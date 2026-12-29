@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
-import { createDevServer, safeJoin, SLOW_MS } from '../dev.mjs';
+import { createDevServer, safeJoin, parseFailFiles, SLOW_MS } from '../dev.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -303,10 +303,43 @@ test('without --mock and without CVEQUE_EXPORT there is no data set', async () =
   }
 });
 
+test('named files answer 503 the given number of times, then the file as usual', async () => {
+  const srv = await start({ mock: true, failFiles: { 'app.js': 1, 'index.json': 2 } });
+  try {
+    const first = await srv.get('/app.js');
+    assert.equal(first.status, 503);
+    const second = await srv.get('/app.js');
+    assert.equal(second.status, 200, 'the count is used up: the file serves as usual');
+    for (let i = 0; i < 2; i++) {
+      assert.equal((await srv.get('/data/index.json')).status, 503);
+    }
+    assert.equal((await srv.get('/data/index.json')).status, 200);
+    // a name that is not named is never failed, and a worker script path
+    // fails like a site file
+    assert.equal((await srv.get('/logic.js')).status, 200);
+    const worker1 = await srv.raw('GET', '/local/worker.js?base=http://x/', undefined, {});
+    assert.equal(worker1.status, 200);
+  } finally {
+    await srv.close();
+  }
+});
+
+test('the fail files come from the environment as name:count pairs', async () => {
+  const files = parseFailFiles('app.js:2,/local/worker.js:1');
+  assert.deepEqual([...files], [
+    ['app.js', 2],
+    ['local/worker.js', 1],
+  ]);
+  assert.throws(() => parseFailFiles('app.js'), /name:count/);
+  assert.throws(() => parseFailFiles('app.js:0'), /name:count/);
+  assert.throws(() => parseFailFiles('app.js:x'), /name:count/);
+});
+
 test('site/ stays compatible with a strict CSP and frame-ancestors none', () => {
   const dir = path.resolve(REPO, 'site');
   const files = [
     'index.html',
+    'start.js',
     'app.js',
     'logic.js',
     'styles.css',

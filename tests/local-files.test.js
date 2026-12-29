@@ -233,6 +233,7 @@ test('a network failure is a plain sentence, not exception text', async () => {
       throw new TypeError('fetch failed ECONNREFUSED 10.0.0.1:8765 secret');
     },
     baseUrl: BASE,
+    retryWait: 0,
   });
   await assert.rejects(files.loadIndex(), (err) => {
     assert.ok(err instanceof LocalError);
@@ -248,6 +249,7 @@ test('a server error is an error with the status, nothing more', async () => {
   const files = createDataFiles({
     fetch: async () => new Response(null, { status: 503 }),
     baseUrl: BASE,
+    retryWait: 0,
   });
   await assert.rejects(files.loadIndex(), (err) => {
     assert.equal(err.code, 'network');
@@ -519,4 +521,173 @@ test('getJson reads a JSON file of the set', async () => {
   const files2 = createDataFiles({ fetch: server2.fetch, baseUrl: BASE });
   await files2.loadIndex();
   await assert.rejects(files2.getJson(badName), isLocal('validation'));
+});
+
+// --- the one more ask of a file that did not load ----------------------------
+//
+// A 429 or a 5xx answer, and a server that cannot be reached: the reader
+// waits a moment (the wait comes in as an option, so no real second passes)
+// and asks once more; then the error of today. A 404 keeps its own way and a
+// wrong checksum or size is never asked again.
+
+test('a 429 or a 5xx answer is asked once more after a moment, and the good answer stands', async () => {
+  for (const status of [429, 500, 503]) {
+    const { scores, scoresName, server } = await fixtureSet();
+    const asked = [];
+    let refused = true;
+    const files = createDataFiles({
+      baseUrl: BASE,
+      retryWait: 0,
+      fetch: async (url, init) => {
+        asked.push(String(url));
+        if (refused && String(url).endsWith('.bin')) {
+          refused = false;
+          return new Response(null, { status });
+        }
+        return server.fetch(url, init);
+      },
+    });
+    await files.loadIndex();
+    const bytes = await files.getFile(scoresName);
+    assert.deepEqual(bytes, scores, 'status ' + status + ' once, then the good answer');
+    assert.equal(
+      asked.filter((u) => u.endsWith('.bin')).length,
+      2,
+      'the name was asked twice in a row: the refusal and the one more ask'
+    );
+  }
+});
+
+test('a refusal twice is the error of today, and never a third ask', async () => {
+  const { scoresName, server } = await fixtureSet();
+  const asked = [];
+  const files = createDataFiles({
+    baseUrl: BASE,
+    retryWait: 0,
+    fetch: async (url, init) => {
+      asked.push(String(url));
+      if (String(url).endsWith('.bin')) return new Response(null, { status: 503 });
+      return server.fetch(url, init);
+    },
+  });
+  await files.loadIndex();
+  await assert.rejects(files.getFile(scoresName), (err) => {
+    assert.ok(err instanceof LocalError);
+    assert.equal(err.code, 'network');
+    assert.equal(err.message, 'The data server answered 503.');
+    return true;
+  });
+  assert.equal(asked.filter((u) => u.endsWith('.bin')).length, 2, 'twice in a row, never more');
+});
+
+test('a server that cannot be reached is asked once more, then the error of today', async () => {
+  const { scores, scoresName, server } = await fixtureSet();
+  const asked = [];
+  let down = true;
+  const reach = async (url, init) => {
+    asked.push(String(url));
+    if (down && String(url).endsWith('.bin')) {
+      throw new TypeError('fetch failed');
+    }
+    return server.fetch(url, init);
+  };
+  const files = createDataFiles({ baseUrl: BASE, retryWait: 0, fetch: reach });
+  await files.loadIndex();
+  down = false;
+  const bytes = await files.getFile(scoresName);
+  assert.deepEqual(bytes, scores, 'the second ask stands');
+
+  const other = await fixtureSet();
+  const asked2 = [];
+  const files2 = createDataFiles({
+    baseUrl: BASE,
+    retryWait: 0,
+    fetch: async (url, init) => {
+      asked2.push(String(url));
+      if (String(url).endsWith('.bin')) throw new TypeError('fetch failed');
+      return other.server.fetch(url, init);
+    },
+  });
+  await files2.loadIndex();
+  await assert.rejects(files2.getFile(scoresName), (err) => {
+    assert.equal(err.code, 'network');
+    assert.equal(err.message, 'Could not reach the data server.');
+    assert.ok(!err.message.includes('fetch failed'), 'the sentence carries no detail');
+    return true;
+  });
+  assert.equal(asked2.filter((u) => u.endsWith('.bin')).length, 2, 'twice in a row, never more');
+});
+
+test('a 404 keeps its own way and is not asked again', async () => {
+  const asked = [];
+  const files = createDataFiles({
+    baseUrl: BASE,
+    retryWait: 0,
+    fetch: async (url) => {
+      asked.push(String(url));
+      return new Response(null, { status: 404 });
+    },
+  });
+  await assert.rejects(files.loadIndex(), isLocal('not_found'));
+  assert.equal(asked.length, 1, 'the 404 ended it after the one ask');
+});
+
+test('a wrong checksum is not asked again', async () => {
+  const { scores, scoresName, server } = await fixtureSet();
+  const wrong = new Uint8Array(scores);
+  wrong[wrong.length - 1] ^= 0xff;
+  server.put(scoresName, wrong);
+  const asked = [];
+  const files = createDataFiles({
+    baseUrl: BASE,
+    retryWait: 0,
+    fetch: async (url, init) => {
+      asked.push(String(url));
+      return server.fetch(url, init);
+    },
+  });
+  await files.loadIndex();
+  await assert.rejects(files.getFile(scoresName), isLocal('validation'));
+  assert.equal(asked.filter((u) => u.endsWith('.bin')).length, 1, 'one ask: the bytes were whole, the checksum is not');
+});
+
+test('an abort during the wait ends at once with the abort error', async () => {
+  const { scoresName, server } = await fixtureSet();
+  const controller = new AbortController();
+  const asked = [];
+  const files = createDataFiles({
+    baseUrl: BASE,
+    // a wait that never ends by itself: only the abort can end it
+    retryWait: () => new Promise(() => {}),
+    fetch: async (url, init) => {
+      asked.push(String(url));
+      if (String(url).endsWith('.bin')) return new Response(null, { status: 503 });
+      return server.fetch(url, init);
+    },
+  });
+  await files.loadIndex();
+  const call = files.getFile(scoresName, controller.signal);
+  // let the first ask fail and the wait begin
+  for (let i = 0; i < 100 && asked.filter((u) => u.endsWith('.bin')).length < 1; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  assert.equal(asked.filter((u) => u.endsWith('.bin')).length, 1, 'the name was asked once');
+  controller.abort();
+  await assert.rejects(call, (err) => err.name === 'AbortError');
+  assert.equal(asked.filter((u) => u.endsWith('.bin')).length, 1, 'no second ask after the abort');
+});
+
+test('the wait is a number or a function, and nothing else', () => {
+  for (const bad of ['soon', -1, NaN, {}]) {
+    assert.throws(
+      () => createDataFiles({ baseUrl: BASE, retryWait: bad }),
+      /retry wait/,
+      'refused: ' + String(bad)
+    );
+  }
+  // the number and the function both stand
+  const okNumber = createDataFiles({ baseUrl: BASE, retryWait: 0 });
+  assert.ok(okNumber);
+  const okFunction = createDataFiles({ baseUrl: BASE, retryWait: () => Promise.resolve() });
+  assert.ok(okFunction);
 });

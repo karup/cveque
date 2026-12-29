@@ -617,14 +617,16 @@ test('a failed load is not remembered: the next call tries again', async () => {
     }
     return server.fetch(url, init);
   };
-  const worker = createWorker({ fetch: flakyFetch, baseUrl: BASE });
+  const worker = createWorker({ fetch: flakyFetch, baseUrl: BASE, retryWait: 0 });
   const ids = [['CVE-2024-0001'], null];
   await assert.rejects(worker.dispatch('score', ids), isWorkerError(0, 'network'));
   failScores = false;
   const answer = await worker.dispatch('score', ids);
   assert.deepEqual(answer.results.map((r) => r.cve), ['CVE-2024-0001']);
-  // the scores file was asked for twice: the failure was not kept
-  assert.equal(scoreAttempts, 2);
+  // The scores file was asked for three times: the first call asked twice in a
+  // row (the 500 and the one more ask), the failure was not kept, and the
+  // second call asked once and got the file.
+  assert.equal(scoreAttempts, 3);
 });
 
 test('a new set while the page is open: every table loads again, no mixing', async () => {

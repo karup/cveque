@@ -219,12 +219,15 @@ test('abort rejects at once and the answer of the worker is dropped', async () =
   assert.equal(w0.sent.length, sent);
 });
 
-test('a worker that dies gives one ApiError to all waiting calls, then starts again', async () => {
+test('a worker that dies after it has spoken gives one ApiError to all waiting calls, then starts again', async () => {
   const factory = fakeFactory();
   const api = apiOf(factory);
   const a = api.getHealth();
   const b = api.getMeta();
   const first = factory.workers[0];
+  // it has spoken: a progress message came from it, so a death now is the
+  // error of today, not a start once more
+  first.emit({ progress: { loaded: 1, total: 2, files: 1 } });
   first.die();
   const [errA, errB] = await Promise.all([
     a.catch((e) => e),
@@ -243,6 +246,76 @@ test('a worker that dies gives one ApiError to all waiting calls, then starts ag
   assert.equal(second.sent.length, 1);
   second.emit(ok(second.sent[0].id, { status: 'ok', refreshing: false }));
   assert.deepEqual(await again, { status: 'ok', refreshing: false });
+});
+
+test('a worker that dies before it ever sent a message is started once more, and the same answers come', async () => {
+  const factory = fakeFactory();
+  const api = apiOf(factory);
+  const a = api.getHealth();
+  const b = api.getMeta();
+  const first = factory.workers[0];
+  assert.equal(first.sent.length, 2, 'both calls went to the first worker');
+  first.die(); // its script did not load: no message ever came from it
+  // no error came out; the worker is started once more by itself and the
+  // waiting calls go to the new one, with the same ids
+  const second = factory.workers[1];
+  assert.ok(second, 'the worker is started once more by itself');
+  assert.deepEqual(second.sent, [
+    { id: 1, fn: 'getHealth', args: [] },
+    { id: 2, fn: 'getMeta', args: [] },
+  ]);
+  assert.equal(first.terminated, true);
+  second.emit(ok(1, { status: 'ok', refreshing: false }));
+  second.emit(ok(2, { built_at: 'x' }));
+  assert.deepEqual(await a, { status: 'ok', refreshing: false });
+  assert.deepEqual(await b, { built_at: 'x' });
+  // the worker that answered stands; no third is made
+  const again = api.getHealth();
+  assert.equal(factory.workers.length, 2);
+  second.emit(ok(second.sent.at(-1).id, { status: 'ok', refreshing: false }));
+  assert.deepEqual(await again, { status: 'ok', refreshing: false });
+});
+
+test('a worker that dies twice before a message gets the error of today', async () => {
+  const factory = fakeFactory();
+  const api = apiOf(factory);
+  const a = api.getHealth();
+  factory.workers[0].die(); // started once more by itself
+  const second = factory.workers[1];
+  assert.ok(second, 'the worker is started once more by itself');
+  second.die(); // the second dies before a message too: the error of today
+  await assert.rejects(
+    a,
+    (err) => err instanceof ApiError && err.code === 'network' && err.status === 0
+  );
+  assert.equal(second.terminated, true);
+  // the next call starts a worker again, and that one answers as usual
+  const again = api.getHealth();
+  const third = factory.workers[2];
+  assert.ok(third, 'a new worker was made');
+  third.emit(ok(third.sent[0].id, { status: 'ok', refreshing: false }));
+  assert.deepEqual(await again, { status: 'ok', refreshing: false });
+});
+
+test('an aborted call is not sent again to the new worker', async () => {
+  const factory = fakeFactory();
+  const api = apiOf(factory);
+  const controller = new AbortController();
+  const a = api.getHealth(controller.signal);
+  const b = api.getMeta();
+  const first = factory.workers[0];
+  controller.abort(); // a rejects at once and leaves the waiting calls
+  first.die(); // started once more by itself
+  const second = factory.workers[1];
+  assert.ok(second);
+  assert.deepEqual(
+    second.sent,
+    [{ id: 2, fn: 'getMeta', args: [] }],
+    'only the call that still waits goes to the new worker'
+  );
+  await assert.rejects(a, (err) => err.name === 'AbortError');
+  second.emit(ok(2, { built_at: 'x' }));
+  assert.deepEqual(await b, { built_at: 'x' });
 });
 
 test('score with no ids sends nothing, as createApi does', async () => {

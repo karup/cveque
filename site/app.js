@@ -3270,6 +3270,10 @@ function init() {
       rankCurrent();
     }
   });
+
+  // The page has started, every import has run: site/start.js may forget its
+  // one reload.
+  window.__cvequeStart?.started();
 }
 
 // the table needs an id for the invoker commands

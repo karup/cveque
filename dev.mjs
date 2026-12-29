@@ -16,6 +16,12 @@
 // instead of the mock set. The page reads the data in its worker
 // (site/local.js); there is no /api/ here any more, it answers 404.
 //
+// CVEQUE_FAIL_FILES names files the server answers 503 for a given number of
+// times, for the end-to-end checks of a file that does not load:
+// "app.js:2,local/worker.js:1" fails the first ask of each and then serves
+// the files as usual. The names are the ones of the address: a site file like
+// "app.js" or "local/worker.js", a data file like "index.json".
+//
 // Every ask of /data/ is a GET or HEAD of index.json or of a name index.json
 // holds. index.json answers no-cache (the set can change); the hashed names
 // answer immutable (their name carries their content). An unknown name is 404.
@@ -146,13 +152,19 @@ export function createDevServer(options = {}) {
     root = REPO,
     record = false,
     builtAt = null,
+    failFiles = null,
   } = options;
   const site = path.join(root, 'site');
   const data = createDataSource(root, exportDir, mock);
   // the request log for the end-to-end proof: every ask the server sees, the
   // page's and the worker's alike, is kept here and read at /__recorded. It is
   // opt-in so an ordinary dev server does not keep a log.
-  const ctx = { site, root, mock, mockMode, data, builtAt, requests: record ? [] : null };
+  // failures: the files that answer 503 while their count lasts, for the
+  // checks of a file that does not load (CVEQUE_FAIL_FILES).
+  const failures = new Map(
+    failFiles instanceof Map ? failFiles : Object.entries(failFiles || {})
+  );
+  const ctx = { site, root, mock, mockMode, data, builtAt, requests: record ? [] : null, failures };
 
   const server = http.createServer((req, res) => {
     respond(req, res, ctx).catch((err) => {
@@ -173,6 +185,16 @@ function hostIsLoopback(header) {
   if (!h) return false;
   const name = h.replace(/:\d+$/, '');
   return name === '127.0.0.1' || name === 'localhost' || name === '[::1]';
+}
+
+// Answers 503 for a named file while its count lasts, for the checks of a
+// file that does not load. True when this ask is one of them; the count goes
+// down, so the file serves as usual once the count is used up.
+function takeFailure(ctx, name) {
+  const left = ctx.failures.get(name);
+  if (!left) return false; // absent or none left
+  ctx.failures.set(name, left - 1);
+  return true;
 }
 
 async function respond(req, res, ctx) {
@@ -211,7 +233,7 @@ async function respond(req, res, ctx) {
     serveStatic(req, res, pathname.slice('/shots'.length), path.join(ctx.root, 'tests', 'e2e', 'shots'));
     return;
   }
-  serveStatic(req, res, pathname, ctx.site);
+  serveStatic(req, res, pathname, ctx.site, ctx);
 }
 
 // The data files of the set. GET and HEAD only; the modes shape the answer:
@@ -222,6 +244,11 @@ async function serveData(req, res, ctx, rel) {
     sendJson(res, 405, { error: { code: 'method_not_allowed', message: 'method not allowed' } });
     return;
   }
+  const name = rel.replace(/^\/+/, '');
+  if (takeFailure(ctx, name)) {
+    sendJson(res, 503, { error: { code: 'internal', message: 'the file did not answer' } });
+    return;
+  }
   if (mockMode === 'error') {
     sendJson(res, 500, { error: { code: 'internal', message: 'mock error mode: the data failed' } });
     return;
@@ -230,7 +257,6 @@ async function serveData(req, res, ctx, rel) {
   if (mockMode === 'slow') {
     await sleep(SLOW_MS);
   }
-  const name = rel.replace(/^\/+/, '');
   if (name === '' || name.includes('/') && name.split('/').some((s) => s === '')) {
     // an empty name or a double slash is not a file of the set
     sendJson(res, 404, { error: { code: 'not_found', message: 'not found' } });
@@ -264,9 +290,13 @@ async function serveData(req, res, ctx, rel) {
   res.end(req.method === 'HEAD' ? undefined : bytes);
 }
 
-function serveStatic(req, res, pathname, site) {
+function serveStatic(req, res, pathname, site, ctx) {
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     sendJson(res, 405, { error: { code: 'method_not_allowed', message: 'method not allowed' } });
+    return;
+  }
+  if (ctx && takeFailure(ctx, pathname.replace(/^\/+/, ''))) {
+    sendJson(res, 503, { error: { code: 'internal', message: 'the file did not answer' } });
     return;
   }
   let full = safeJoin(site, pathname);
@@ -347,6 +377,26 @@ function parseArgs(argv) {
   return options;
 }
 
+// CVEQUE_FAIL_FILES, "name:count,name:count": the files that answer 503 for
+// their first asks, for the end-to-end checks of a file that does not load.
+// The count is a whole number of asks; a name may stand with a leading slash.
+// A wrong value throws; the caller on the command line turns it into an exit.
+export function parseFailFiles(text) {
+  const files = new Map();
+  for (const part of String(text).split(',')) {
+    const entry = part.trim();
+    if (!entry) continue;
+    const at = entry.lastIndexOf(':');
+    const name = at === -1 ? entry : entry.slice(0, at).replace(/^\/+/, '');
+    const count = at === -1 ? NaN : Number(entry.slice(at + 1));
+    if (!name || !Number.isSafeInteger(count) || count < 1) {
+      throw new Error('CVEQUE_FAIL_FILES is name:count pairs, like "app.js:2": ' + entry);
+    }
+    files.set(name, count);
+  }
+  return files;
+}
+
 const invokedDirectly =
   process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
 
@@ -360,7 +410,16 @@ if (invokedDirectly) {
   const exportDir = process.env.CVEQUE_EXPORT || null;
   const record = process.env.CVEQUE_DEV_RECORD === '1';
   const builtAt = options.builtAt || process.env.CVEQUE_BUILT_AT || null;
-  const server = createDevServer({ ...options, exportDir, record, builtAt });
+  let failFiles = null;
+  if (process.env.CVEQUE_FAIL_FILES) {
+    try {
+      failFiles = parseFailFiles(process.env.CVEQUE_FAIL_FILES);
+    } catch (err) {
+      console.error(err.message);
+      process.exit(2);
+    }
+  }
+  const server = createDevServer({ ...options, exportDir, record, builtAt, failFiles });
   server.listen(options.port, '127.0.0.1', () => {
     const mode = options.mock ? 'mock' + (options.mockMode ? '=' + options.mockMode : '') : 'plain';
     console.log(
