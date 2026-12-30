@@ -300,7 +300,9 @@ export default async function ({ open, check, servers, ports }) {
   );
   await page.send('Page.reload');
   await waitFor(page, `!document.getElementById('start-screen').hidden && document.getElementById('results-screen').hidden`);
-  await sleep(400);
+  // the start screen stands in the HTML before the script listens to the
+  // field: a file handed over earlier is lost, so wait for the whole load
+  await waitFor(page, `document.readyState === 'complete'`, 30000);
   await page.file('#file-input', file);
   check('file ranks without another click', await waitFor(page, `!document.querySelector('#results-screen').hidden`));
   // the screen opens before the ranking is done: the rows are the end
