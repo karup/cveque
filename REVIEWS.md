@@ -3,7 +3,7 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
-## Unreleased: ask instead of guessing, 2026-12-30
+## 1.0.2: ask instead of guessing, 2026-12-30
 
 Tried with the real data in every field: 11 unclear names ask, 21 typed names and all 173 products of ours still go in with one Enter.
 
