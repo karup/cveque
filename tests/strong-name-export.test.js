@@ -15,8 +15,7 @@ import { createDataFiles } from '../site/local/files.js';
 import { makeKnowledge } from '../site/env/knowledge.js';
 import { parseProductNames, searchProductNames } from '../site/local/product-names.js';
 import { parseJoined } from '../site/local/lookup.js';
-import { productAnswer, versionOptions, editionOptions } from '../site/env-page/options.js';
-import { versionWord, loneDigitTail, editionCut } from '../site/logic.js';
+import { productAnswer, fieldAnswers } from '../site/env-page/options.js';
 import { diskFetch } from './fixtures/local/bins.mjs';
 
 const EXPORT = process.env.CVEQUE_EXPORT;
@@ -37,11 +36,11 @@ const WANTS = [
   ['flash', 'adobe:flash_player'],
   ['git', 'git-scm:git'],
   ['go', 'golang:go'],
-  ['vault', 'hashicorp:vault'],
+  ['vault', 'hashicorp_vault'],
   // a maker's name finds the maker's products, the big ones first
   ['mikrotik', 'mikrotik:routeros'],
   ['canonical', 'canonical:ubuntu_linux'],
-  ['juniper', 'juniper:junos'],
+  ['juniper', 'juniper_junos'],
   // our own entry keeps its place when it is the product, or its name holds
   // the typed words
   ['kernel', 'linux_kernel'],
@@ -199,10 +198,13 @@ const WITH_VERSION = [
   ['postgres 16', 'postgres', '16'],
   ['apache tomcat 9', 'tomcat', null],
   ['log4j 2', 'log4j', null],
-  // the edition word without a digit behind it is untouched: nothing found,
-  // as today; "windows 10 pro 22h2" finds nothing today and stays that way
-  ['gitlab enterprise', null, null],
-  ['windows 10 pro 22h2', null, null],
+  // edition words before the version, or with no version at all
+  ['gitlab enterprise', 'gitlab', null],
+  ['gitlab enterprise edition 16.5.1', 'gitlab', '16.5.1'],
+  ['windows 10 pro 22h2', 'windows_10_22h2', null],
+  ['windows server standard 2019', 'windows_server_2019', null],
+  ['office professional plus 2019', 'ms_office', '2019'],
+  ['ubuntu server 22.04 lts', 'ubuntu', '22.04'],
   // no version at the end: the plain answers
   ['red hat enterprise linux', 'rhel', null],
   ['windows server', 'windows_server_2025', null],
@@ -223,23 +225,70 @@ test('a name with a version leads with its product', SKIP, async () => {
   const rows = parseProductNames(await files.getText(named('products.', '.txt')));
   const joined = parseJoined(env);
   const ask = (text) => productAnswer(knowledge, searchProductNames(rows, text, 20, joined), text).options;
-  // The answers of one text as the field gives them, the way searchProducts
-  // works them out: the edition words at the end fall away and the text
-  // without them is asked with the whole machinery, then the version at the
-  // end.
-  const answerText = (text) => {
-    const tail = versionWord(text) || loneDigitTail(text);
-    if (!tail) return ask(text);
-    const read = versionWord(text) ? tail : { word: null, rest: tail.rest };
-    return versionOptions(ask(text), ask(read.rest), read);
-  };
-  const answer = (text) => {
-    const edition = editionCut(text);
-    if (edition) return editionOptions(ask(text), answerText(edition.rest));
-    return answerText(text);
-  };
   for (const [text, want, version] of WITH_VERSION) {
-    const first = answer(text)[0] || null;
+    const first = (await fieldAnswers(text, ask))[0] || null;
+    assert.equal(first && first.value, want, text + ' leads with');
+    assert.equal(first ? first.data.version ?? null : null, version, text + ' version');
+  }
+});
+
+// Task 132: the names people type that find nothing, and the cut after a
+// company word. The typed text and the answer the field must give: the first
+// option's value and the version it carries (null: none). The filler words
+// fall away only when the whole text, with the version and the edition the
+// field already tries, finds nothing at all; a text that finds something keeps
+// exactly its answer.
+const WORD_ANSWERS = [
+  // the filler word at the end falls away, and the text without it answers
+  // with the whole machinery
+  ['wordpress core', 'wordpress', null],
+  ['d-link dir-820 router', 'dlink:dir-820l_firmware', null],
+  ['apache activemq classic', 'activemq', null],
+  ['nginx server', 'nginx', null],
+  ['android os', 'android', null],
+  ['sonarqube community build', 'sonarsource:sonarqube', null],
+  // a version behind the filler words stays with its product
+  ['wordpress core 6.4.2', 'wordpress', '6.4.2'],
+  ['sonarqube community build 26.12.0.136340', 'sonarsource:sonarqube', '26.12.0.136340'],
+  // the cut after a company word stays, for the exact product: "microsoft
+  // project" finds Microsoft Project, and our Office entry holds that id
+  ['microsoft project', 'ms_office', null],
+  // makers with no such product keep today's answers
+  ['juniper networks', 'juniper:junos', null],
+  ['arista networks', 'arista:eos', null],
+  ['veeam software', 'veeam:veeam_backup_&_replication', null],
+  ['red hat inc', 'redhat:enterprise_linux', null],
+  ['php group php', 'php', null],
+  ['trend micro apex one', 'trendmicro:apex_one', null],
+  // texts that find something today keep exactly today's answer
+  ['mysql server', 'mysql', null],
+  ['sql server', 'sql_server', null],
+  ['jenkins server', 'jenkins', null],
+  ['cisco router', 'cisco_asa', null],
+  ['docker desktop', 'docker', null],
+  ['apache tomcat server', 'tomcat', null],
+  ['apache tomcat server 9.0.80', 'tomcat', '9.0.80'],
+  ['gitlab server', 'gitlab', null],
+  ['grafana server', 'grafana', null],
+  ['debian server', 'debian', null],
+  ['web server', 'webserver', null],
+  ['unifi os', 'unifi_os', null],
+  ['cisco ios', 'cisco_ios', null],
+  ['fortigate firewall', 'fortinet', null],
+  ['hp printer', 'hp:easy_printer_care_software', null],
+];
+
+test('the names people type that find nothing answer with the product', SKIP, async () => {
+  const files = createDataFiles({ fetch: diskFetch(EXPORT), baseUrl: BASE });
+  const index = await files.loadIndex();
+  const named = (start, end) => Object.keys(index.files).find((n) => n.startsWith(start) && n.endsWith(end));
+  const env = await files.getJson(named('environment.', '.json'));
+  const knowledge = makeKnowledge(env);
+  const rows = parseProductNames(await files.getText(named('products.', '.txt')));
+  const joined = parseJoined(env);
+  const ask = (text) => productAnswer(knowledge, searchProductNames(rows, text, 20, joined), text).options;
+  for (const [text, want, version] of WORD_ANSWERS) {
+    const first = (await fieldAnswers(text, ask))[0] || null;
     assert.equal(first && first.value, want, text + ' leads with');
     assert.equal(first ? first.data.version ?? null : null, version, text + ' version');
   }

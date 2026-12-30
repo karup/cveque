@@ -13,6 +13,9 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - The iPhone entry of the knowledge is named "iPhone (iOS)" with the aliases "apple ios", "ios" and "iphone os", as the library names it: "ios" now finds the iPhone, and "cisco ios" still finds Cisco IOS.
 - A year behind a product name now reaches our own entry with the version: "office 2019" and "sql server 2019" offer Microsoft Office or SQL Server with the year set, and every CVE of the entry applies instead of the few of the side product of its own.
 - Edition words at the end of a text ("lts", "pro", "datacenter", "bookworm" and the rest of the small list) fall away when a digit stands before them, so "ubuntu 22.04 lts", "windows 11 pro" and "debian 12 bookworm" answer like the text without them; "gitlab enterprise" and "red hat enterprise linux" are untouched.
+- Small words behind a product name no longer hide it: "nginx server", "wordpress core 6.4.2", "ubuntu server 22.04 lts", "office professional plus 2019", "gitlab enterprise edition 16.5.1" and "windows 10 pro 22h2" find the product, with the version. "jenkins server" and "apache tomcat server" lead with Jenkins and Tomcat instead of a small side product. A name that holds such a word itself ("sql server", "mysql server", "web server") keeps its answer.
+- "vault" leads with HashiCorp Vault, not with the general "Secrets vault".
+- A name that ends in a company word is read as the maker and the product, not as the maker alone: "microsoft project" leads with Microsoft Project, and our Microsoft Office entry that holds it, instead of the maker's biggest Windows products. The cut counts only for an exact product, never for a part, so "juniper networks", "arista networks", "veeam software" and "red hat inc" keep today's answers, because no such product exists under them.
 
 ## [1.0.0] - 2026-12-29
 

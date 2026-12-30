@@ -5,7 +5,7 @@
 
 import { whyOf, strongEntry, strongProduct, normalize, STRONG_PRODUCT_MIN_CVES } from '../env/search.js';
 import { hitMatch, wordsOf } from '../local/product-names.js';
-import { fmtInt } from '../logic.js';
+import { fmtInt, versionWord, loneDigitTail, editionCut, fillerCut } from '../logic.js';
 import { prettyName, idName, joinedNamesText } from './names.js';
 import { readRepoLines } from '../repos/address.js';
 import { refText } from '../repos/results.js';
@@ -157,6 +157,7 @@ export function productAnswer(knowledge, hits, text) {
       !!option.strong ||
       strongEntry({ name: option.label, aliases: entry.aliases, cpe: entry.cpe }, text) ||
       same.length > 0;
+    option.exact = same.length > 0;
     for (const p of same) p.strong = false;
   }
   return { options: orderOptions(ours, products), labels };
@@ -211,8 +212,9 @@ function isOurs(option) {
  * The order of the two groups of an add field, with the group heads of the
  * box: the knowledge's options and the products of the lookup, each in the
  * order it came. A strong product stands before our weak entries and after
- * our strong ones (productAnswer decides); with no strong product the list is
- * the plain one: the knowledge first, then the products. The heads follow
+ * our strong ones (productAnswer decides); with no strong product the
+ * knowledge stands first, the entry that holds the product of exactly this
+ * name (`exact`) before the weak ones, then the products. The heads follow
  * the combobox, which draws a head on the first option of a group and lets it
  * cover the options after it until the next head: no head stands twice, and
  * no entry of ours stands under "More products". Pure.
@@ -223,8 +225,12 @@ export function orderOptions(ours, products) {
   const productList = products.map(strip);
   const strong = productList.filter((option) => option.strong);
   const rest = productList.filter((option) => !option.strong);
-  // no strong product: the list is exactly the one of today
   if (!strong.length) {
+    // the entry that holds the product of exactly this name comes before our
+    // weak ones: "vault" is HashiCorp Vault, not the general secrets vault
+    const weakAt = ourList.findIndex((option) => !option.strong);
+    const exactAt = ourList.findIndex((option) => option.exact);
+    if (weakAt >= 0 && exactAt > weakAt) ourList.splice(weakAt, 0, ...ourList.splice(exactAt, 1));
     if (ourList.length) ourList[0].groupLabel = 'Common systems';
     if (productList.length) productList[0].groupLabel = 'More products';
     return [...ourList, ...productList];
@@ -338,6 +344,67 @@ export function editionOptions(whole, cut) {
   if (keeps) return whole;
   const own = new Set(cut.map((option) => option.value));
   return [...cut, ...whole.filter((option) => !own.has(option.value))];
+}
+
+/**
+ * The answers of a text with small words in it ("nginx server", "ubuntu server
+ * 22.04 lts"): `whole` are the answers of the whole text, `cut` those of the
+ * text without them, which plainText made. A whole text that finds nothing
+ * gives way. So does one that finds only side products of the maker, when the
+ * cut text leads with the product itself: "jenkins server" is Jenkins, not its
+ * plug-in for Bitbucket. Then the first strong answers of the cut text stand
+ * before the others. A whole text that finds an entry of ours or a product by
+ * its own name keeps its list ("sql server", "mysql server", "web server").
+ * Pure.
+ */
+export function fillerOptions(whole, cut) {
+  if (!whole.length) return cut;
+  if (whole.some((option) => option.strong || isOurs(option))) return whole;
+  const lead = cut.filter((option) => option.strong || option.named).slice(0, CUT_OPTIONS);
+  if (!lead.length) return whole;
+  const own = new Set(lead.map((option) => option.value));
+  // the first ones carry no group head, so no head stands twice
+  return [
+    ...lead.map((option) => ({ ...option, groupLabel: '' })),
+    ...whole.filter((option) => !own.has(option.value)),
+  ];
+}
+
+// The text without the small words behind the name, the version kept at its
+// end: "ubuntu server 22.04 lts" is "ubuntu 22.04", "windows 10 pro 22h2" is
+// "windows 10 22h2", "wordpress core 6.4.2" is "wordpress 6.4.2". null when
+// no small word stands there.
+function plainText(text) {
+  const given = editionCut(text)?.rest ?? text;
+  const tail = versionWord(given) || loneDigitTail(given);
+  const cut = fillerCut(tail ? tail.rest : given);
+  if (!cut) return null;
+  return tail ? cut.rest + ' ' + tail.word : cut.rest;
+}
+
+/**
+ * The answers of one typed text, the one chain behind every add field. `ask`
+ * gives the options of a text (productAnswer), at once or as a promise. The
+ * whole text, the text without the version at its end (versionOptions), the
+ * edition words at its end (editionOptions) and the small words behind the
+ * name (fillerOptions) each have their say.
+ */
+export async function fieldAnswers(text, ask) {
+  const withVersion = async (t) => {
+    const whole = await ask(t);
+    const version = versionWord(t);
+    const tail = version || loneDigitTail(t);
+    if (!tail) return whole;
+    // a lone digit ("log4j 2") is no version: the page asks for it
+    const read = version || { word: null, rest: tail.rest };
+    return versionOptions(whole, await ask(read.rest), read);
+  };
+  const edition = editionCut(text);
+  const out = edition
+    ? editionOptions(await ask(text), await withVersion(edition.rest))
+    : await withVersion(text);
+  const plain = plainText(text);
+  return plain ? fillerOptions(out, await withVersion(plain)) : out;
 }
 
 // Does the name of one option, its maker included, hold every word of a text

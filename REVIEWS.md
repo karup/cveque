@@ -3,6 +3,19 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: names that found nothing or a side product, 2026-12-30
+
+Every product name of two public lists typed into the search. 1,029 unit tests with the real data, 1,364 browser checks; every product of ours at one to four versions gives the same CVEs as the library.
+
+| Seat | Severity | Finding | Result |
+|---|---|---|---|
+| Product | High | "nginx server", "ubuntu server 22.04 lts", "office professional plus 2019" and "windows 10 pro 22h2" found nothing | Fixed: small words behind a name fall away, the version stays |
+| Product | High | "jenkins server", "gitlab server" and "apache tomcat server" took a small side product with a few CVEs | Fixed: the product itself comes first. Found in the review of the first version, whose tests held the side product as right |
+| Product | Medium | "vault" took the general "Secrets vault", which has no CVEs | Fixed: HashiCorp Vault comes first |
+| Code | Medium | The steps of the search stood in the page and again in two tests, so a test could pass while the page did something else | Fixed: one function, used by the page and the tests |
+| Code | Low | A first try moved all our strong entries up: "cloud" and "directory" got worse | Narrowed before the commit, compared for 750 names |
+| Security | None | Closed lists of words, nothing more is asked or sent to anybody | Checked |
+
 ## Unreleased: the version of a package, and iOS, 2026-12-30
 
 The page's twin of the same repair in the library. 1,016 unit tests with the real data, 1,359 browser checks, 213,008 random answers equal the library.

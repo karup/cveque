@@ -23,6 +23,7 @@ import {
   versionWord,
   loneDigitTail,
   editionCut,
+  fillerCut,
   priorityText,
   leadsP2,
   DEFAULT_OVERLAP,
@@ -586,6 +587,45 @@ test('editionCut takes the edition words off the end, only behind a digit', () =
   assert.equal(editionCut('lts'), null);
   assert.equal(editionCut(''), null);
   assert.equal(editionCut(null), null);
+});
+
+// Task 132: the filler words at the end of a text fall away, and at least one
+// word stays. The field asks the text without them only when the whole text
+// finds nothing at all; here the pure cut itself.
+test('fillerCut takes the filler words off the end, and one word stays', () => {
+  // the names people type that find nothing: the filler word falls away
+  assert.deepEqual(fillerCut('nginx server'), { rest: 'nginx' });
+  assert.deepEqual(fillerCut('android os'), { rest: 'android' });
+  assert.deepEqual(fillerCut('wordpress core'), { rest: 'wordpress' });
+  assert.deepEqual(fillerCut('d-link dir-820 router'), { rest: 'd-link dir-820' });
+  assert.deepEqual(fillerCut('apache activemq classic'), { rest: 'apache activemq' });
+  assert.deepEqual(fillerCut('hp printer'), { rest: 'hp' });
+  assert.deepEqual(fillerCut('fortigate firewall'), { rest: 'fortigate' });
+  // more than one at the end: they all fall away
+  assert.deepEqual(fillerCut('sonarqube community build'), { rest: 'sonarqube' });
+  assert.deepEqual(fillerCut('nginx server router'), { rest: 'nginx' });
+  assert.deepEqual(fillerCut('device appliance switch'), { rest: 'device' });
+  // case does not matter, and the rest keeps the typing
+  assert.deepEqual(fillerCut('NGINX SERVER'), { rest: 'NGINX' });
+  assert.deepEqual(fillerCut('WordPress Core'), { rest: 'WordPress' });
+  // a version at the end is no filler word: the whole text stands
+  assert.equal(fillerCut('wordpress core 6.4.2'), null);
+  // a filler word in the middle is no cut: only the end falls away
+  assert.equal(fillerCut('server core nginx'), null);
+  // the edition words are filler words too, with no digit before them
+  assert.deepEqual(fillerCut('gitlab enterprise'), { rest: 'gitlab' });
+  assert.deepEqual(fillerCut('office professional plus'), { rest: 'office' });
+  // the last word is no filler word
+  assert.equal(fillerCut('red hat enterprise linux'), null);
+  // one word that is a filler word: no cut, at least one word stays
+  assert.equal(fillerCut('server'), null);
+  assert.equal(fillerCut('os'), null);
+  assert.equal(fillerCut('build'), null);
+  // no filler word at the end, one word, nothing: null
+  assert.equal(fillerCut('nginx'), null);
+  assert.equal(fillerCut('mysql server 26.12'), null);
+  assert.equal(fillerCut(''), null);
+  assert.equal(fillerCut(null), null);
 });
 
 test('priorityText says "Not rated yet" on the screen and keeps the rest', () => {

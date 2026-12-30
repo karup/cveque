@@ -274,7 +274,7 @@ export default async function ({ open, check }) {
       }
     }
 
-    // --- what stays: the edition word without a digit behind it -------------
+    // --- an edition word with no digit before it falls away too ------------
     {
       const pg = await open(base + '/?theme=light#latest', { w: 1360, h: 1000 });
       try {
@@ -282,14 +282,14 @@ export default async function ({ open, check }) {
         await pg.ev(
           `(() => { const q = document.getElementById('latest-q'); q.focus(); q.value = 'gitlab enterprise'; q.dispatchEvent(new Event('input', { bubbles: true })); })()`
         );
-        const note = await waitFor(
+        const found = await waitFor(
           pg,
-          `/Nothing found for gitlab enterprise\\./.test(document.getElementById('latest-note').textContent)`,
+          `/^GitLab/.test((document.querySelector('#latest-listbox [role=option]') || { textContent: '' }).textContent.trim())`,
           8000
         );
         check(
-          'the edition word without a digit behind it is untouched',
-          note,
+          '"gitlab enterprise" leads with GitLab',
+          found,
           await pg.ev(`document.getElementById('latest-note').textContent`)
         );
       } finally {

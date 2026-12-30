@@ -7,7 +7,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-import { parseProductNames, searchKey, searchProductNames } from '../site/local/product-names.js';
+import { parseProductNames, searchKey, searchProductNames, hitMatch } from '../site/local/product-names.js';
 import { parseJoined } from '../site/local/lookup.js';
 
 const TEXT = [
@@ -300,6 +300,75 @@ test('a text of company words only makes no maker row', () => {
   const rows = parseProductNames(['acme systems software:widget\t50', 'x:software systems\t5', ''].join('\n'));
   assert.deepEqual(searchProductNames(rows, 'software systems', 20).map((p) => p.id), [
     'x:software systems', // the product holds the text; the vendor is no maker of it
+  ]);
+});
+
+// Task 132: a cut after which only company words stand ("microsoft project",
+// "juniper networks") stays, with all the words after it, and counts only for
+// an exact product, never for a part.
+
+test('a company word at the end of the text cuts to its exact product, not to the maker', () => {
+  const rows = parseProductNames(
+    [
+      'microsoft:project\t30',
+      'microsoft:windows_server_2019\t7499',
+      'microsoft:windows_server_2016\t7305',
+      'microsoft:project_server\t5',
+      '',
+    ].join('\n')
+  );
+  // the exact product of the maker stands first, before the maker's big ones
+  assert.deepEqual(searchProductNames(rows, 'microsoft project', 20).map((p) => p.id), [
+    'microsoft:project', // 0: exact by the cut that stays, big
+    'microsoft:windows_server_2019', // 1: the maker's products
+    'microsoft:windows_server_2016',
+    'microsoft:project_server', // 5: the rest; the cut never counts for a part
+  ]);
+  // hitMatch goes through the same function and agrees
+  assert.equal(hitMatch({ id: 'microsoft:project', vendor: 'microsoft', product: 'project', cves: 30 }, 'microsoft project'), 'exact');
+  assert.equal(hitMatch({ id: 'microsoft:project_server', vendor: 'microsoft', product: 'project_server', cves: 5 }, 'microsoft project'), 'maker', 'the cut never counts for a part');
+});
+
+test('a maker with no such product keeps its maker answer', () => {
+  const rows = parseProductNames(
+    [
+      'juniper:junos\t500',
+      'juniper:junos_space\t30',
+      'juniper:networks_tool\t8',
+      'juniper:sdn_x\t9',
+      '',
+    ].join('\n')
+  );
+  // "juniper networks" is the maker; the cut stays for an exact product only,
+  // and no juniper product glues to "networks", so the maker's answer stands
+  assert.deepEqual(searchProductNames(rows, 'juniper networks', 20).map((p) => p.id), [
+    'juniper:junos', // 1: the maker's products, the most CVEs first
+    'juniper:junos_space',
+    'juniper:sdn_x', // 5: the rest, the most CVEs first
+    'juniper:networks_tool', // the cut never counts for a part, so no jump up
+  ]);
+  assert.equal(hitMatch({ id: 'juniper:junos', vendor: 'juniper', product: 'junos', cves: 500 }, 'juniper networks'), 'maker');
+  assert.equal(hitMatch({ id: 'juniper:networks_tool', vendor: 'juniper', product: 'networks_tool', cves: 8 }, 'juniper networks'), 'maker');
+});
+
+test('"veeam software" and "red hat inc" keep the maker answers', () => {
+  const rows = parseProductNames(
+    [
+      'veeam:veeam_backup_&_replication\t74',
+      'veeam:veeam_agent\t20',
+      'redhat:enterprise_linux\t500',
+      'redhat:enterprise_linux_workstation\t30',
+      '',
+    ].join('\n')
+  );
+  // no such product exists under the makers, so the maker's big products lead
+  assert.deepEqual(searchProductNames(rows, 'veeam software', 20).map((p) => p.id), [
+    'veeam:veeam_backup_&_replication',
+    'veeam:veeam_agent',
+  ]);
+  assert.deepEqual(searchProductNames(rows, 'red hat inc', 20).map((p) => p.id), [
+    'redhat:enterprise_linux',
+    'redhat:enterprise_linux_workstation',
   ]);
 });
 

@@ -4,7 +4,11 @@
 // product stand for it: the query cut at a place where its first words glue
 // into a form of the vendor, and the words after the cut, without their
 // company words at the beginning, equal the product's words glued (exact) or
-// every one of them is the beginning of some word of the product (part). The
+// every one of them is the beginning of some word of the product (part). A
+// cut after which only company words stand stays too, with all the words
+// after it, and counts only for an exact product, never for a part: "microsoft
+// project" finds microsoft:project as exact, and "juniper networks" keeps its
+// maker answer, because no such product exists under the maker. The
 // groups, the first that fits ("big" is the row's own `cves` at least
 // MIN_CVES): the big product equal to the query or exact by the rule, then
 // the three big products of the maker with the most CVEs (equal counts: the
@@ -98,7 +102,13 @@ function vendorFormsOf(vendor) {
  * words after the cut, without their company words at the beginning, are not
  * empty: "trend micro apex one" cuts at 2 ("trendmicro", "apex one" after
  * it), "php group php" at 1 ("php", "group php" after it, whose "group" falls
- * away at the beginning).
+ * away at the beginning). A cut after which only company words stand stays
+ * too, with ALL the words after it, and counts only for an exact product,
+ * never for a part: "microsoft project" cuts at 1 ("microsoft", "project"
+ * after it), so it finds microsoft:project as exact and never a part of the
+ * maker's other products; "juniper networks", "arista networks", "veeam
+ * software" and "red hat inc" keep their maker answers, because no such
+ * product exists under them.
  */
 function preparedOf(query) {
   const words = wordsOf(query);
@@ -106,9 +116,15 @@ function preparedOf(query) {
   for (let k = 1; k < words.length; k++) {
     let at = k;
     while (at < words.length && COMPANY_WORDS.has(words[at])) at += 1;
-    if (at >= words.length) continue;
+    if (at >= words.length) {
+      // every word after the cut is a company word: the cut stays with all
+      // the words after it, and counts only for an exact product
+      const rest = words.slice(k);
+      cuts.push({ prefix: glue(words.slice(0, k)), words: rest, glue: glue(rest), exactOnly: true });
+      continue;
+    }
     const rest = words.slice(at);
-    cuts.push({ prefix: glue(words.slice(0, k)), words: rest, glue: glue(rest) });
+    cuts.push({ prefix: glue(words.slice(0, k)), words: rest, glue: glue(rest), exactOnly: false });
   }
   return { forms: formsOfWords(words), cuts };
 }
@@ -132,7 +148,8 @@ function isMakerOf(forms, vforms) {
 // cut, 'part' when every word after a cut is the beginning of some word of
 // the product ("virtualbox" in vm_virtualbox, "idrac" in idrac9_firmware),
 // else null. One exact cut is enough for exact; else one part cut is enough
-// for part.
+// for part. A cut that stands after only company words ("microsoft project")
+// never counts for a part, only for an exact.
 function ruleOf(cuts, vforms, product) {
   if (vforms === null || cuts.length === 0) return null;
   let pWords = null;
@@ -146,7 +163,7 @@ function ruleOf(cuts, vforms, product) {
       pGlue = glue(pWords);
     }
     if (!exact && cut.glue === pGlue) exact = true;
-    else if (!part && cut.words.every((t) => pWords.some((p) => p.startsWith(t)))) part = true;
+    else if (!part && !cut.exactOnly && cut.words.every((t) => pWords.some((p) => p.startsWith(t)))) part = true;
     if (exact && part) break;
   }
   return exact ? 'exact' : part ? 'part' : null;

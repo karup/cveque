@@ -373,6 +373,33 @@ export function editionCut(text) {
   return { rest: words.slice(0, end).join(' ') };
 }
 
+// The filler words people type behind a product name ("nginx server",
+// "android os", "sonarqube community build"), the edition words included
+// ("office professional plus"). The closed list lives in this one place: a
+// word outside it never falls away.
+const FILLER_WORDS = new Set(
+  [...EDITION_WORDS].concat(('core software server router routers device devices appliance appliances ' +
+    'switch switches camera cameras printer printers firewall series os ' +
+    'application app plugin classic framework community edition build').split(' '))
+);
+
+/**
+ * The text without the filler words at its end: "nginx server" is "nginx",
+ * "sonarqube community build" is "sonarqube" and "d-link dir-820 router" is
+ * "d-link dir-820". One or more words of the closed list above fall away from
+ * the end, but at least one word stays, so "server" alone is no cut and the
+ * whole text always comes first (options.js, fillerOptions). Case does not
+ * matter. Gives {rest} when something falls away, null for anything else.
+ * Pure, no DOM.
+ */
+export function fillerCut(text) {
+  const words = String(text ?? '').trim().split(/\s+/).filter(Boolean);
+  let end = words.length;
+  while (end > 1 && FILLER_WORDS.has(words[end - 1].toLowerCase())) end -= 1;
+  if (end === words.length) return null;
+  return { rest: words.slice(0, end).join(' ') };
+}
+
 // The limits of a list of products: 2 to 20 parts, each at most 64
 // characters. Outside them the text is one word, not a list.
 const MIN_PARTS = 2;
