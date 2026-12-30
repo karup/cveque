@@ -3,7 +3,7 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
-## Unreleased: a model number is not a version, 2026-12-30
+## 1.0.1: a model number is not a version, 2026-12-30
 
 The page's twin of the same repair in the library. 1,049 unit tests with the real data, 1,382 browser checks; 834 random versions of 417 systems give the same answer as the library.
 
@@ -13,7 +13,7 @@ The page's twin of the same repair in the library. 1,049 unit tests with the rea
 | Code | Checked | The rows are read for the rule only when the text could be a model number, so other lookups cost the same | Nothing to do |
 | Security | None | A pattern of fixed length, nothing more is asked or sent | Checked |
 
-## Unreleased: names copied from a command or a label, 2026-12-30
+## 1.0.1: names copied from a command or a label, 2026-12-30
 
 1,037 unit tests with the real data, 1,373 browser checks. The first answers for 871 names of our own list compared before and after: three changed, none lost its product.
 
@@ -26,7 +26,7 @@ The page's twin of the same repair in the library. 1,049 unit tests with the rea
 | Product | Low | "QNAP TS-453" became version 453 of another model | Fixed: only a number with a dot is taken off a name |
 | Security | Low | A pasted text of 100,000 signs kept the page busy for 3.5 seconds | Fixed: names over 200 signs are not taken apart |
 
-## Unreleased: names that found nothing or a side product, 2026-12-30
+## 1.0.1: names that found nothing or a side product, 2026-12-30
 
 Every product name of two public lists typed into the search. 1,029 unit tests with the real data, 1,364 browser checks; every product of ours at one to four versions gives the same CVEs as the library.
 
@@ -39,7 +39,7 @@ Every product name of two public lists typed into the search. 1,029 unit tests w
 | Code | Low | A first try moved all our strong entries up: "cloud" and "directory" got worse | Narrowed before the commit, compared for 750 names |
 | Security | None | Closed lists of words, nothing more is asked or sent to anybody | Checked |
 
-## Unreleased: the version of a package, and iOS, 2026-12-30
+## 1.0.1: the version of a package, and iOS, 2026-12-30
 
 The page's twin of the same repair in the library. 1,016 unit tests with the real data, 1,359 browser checks, 213,008 random answers equal the library.
 
@@ -50,7 +50,7 @@ The page's twin of the same repair in the library. 1,016 unit tests with the rea
 | Code | High | The first rule would have misread dates (2024-10-05) and makers' own hyphens (13.1-51.15) | Corrected before the commit, in the library and here |
 | Security | None | Only the comparison of two texts, nothing more is asked or sent | Checked |
 
-## Unreleased: a year, an edition or "LTS" behind a name, 2026-12-30
+## 1.0.1: a year, an edition or "LTS" behind a name, 2026-12-30
 
 Found by a review of names and versions after 1.0.0. Tried with 58 texts on the real data and 24 more typed on the page.
 
