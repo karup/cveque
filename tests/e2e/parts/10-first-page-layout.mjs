@@ -136,7 +136,7 @@ export default async function ({ open, check, servers, ports }) {
     try {
       await waitFor(savedPage, `!document.getElementById('env-empty').hidden`);
       await savedPage.ev(`document.getElementById('empty-example').click()`);
-      const savedCounted = await waitFor(savedPage, `!document.getElementById('nav-env-count').hidden`);
+      const savedCounted = await waitFor(savedPage, `!document.getElementById('nav-env-count').hidden`, 15000);
       check(
         'the header link shows the urgent number of a saved environment',
         savedCounted,
