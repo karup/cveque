@@ -30,6 +30,19 @@ const SEPARATORS = /[._+\-~()\\]+/;
 // _BASE_PATCH_RE). A backslash in the base stays part of the base.
 const PATCH_SEPARATORS = /[._+\-~()]/;
 
+// A hyphen that is followed by a digit: the mark of a package version, where
+// the part from the hyphen on is the number of the package, not of the
+// program ("2.4.52-1ubuntu4", "2.4.52-3.el9", "2.4.52-1~deb12u1"). The
+// library's _PACKAGE_HYPHEN_RE, with \p{Nd} for its \d, the digits of this
+// file are read the same way.
+const PACKAGE_HYPHEN_RE = /-(?=\p{Nd})/u;
+
+// A date at the beginning ("2024-10-05", an Android patch level): its hyphens
+// are part of it, and the search for a package hyphen starts after it. The
+// library's _DATE_RE. When a digit stands right after the day, the date stops
+// before it ("2026-02-051" is the date "2026-02" and the package "051").
+const DATE_RE = /^\p{Nd}{4}-\p{Nd}{2}(?:-\p{Nd}{2})?(?!\p{Nd})/u;
+
 // A digit token longer than this is not a number the page reads (the limit of
 // Python's int(), which the library compares with), so it is "anything else".
 const MAX_DIGITS = 4300;
@@ -516,6 +529,27 @@ function exactRowInside(text, field, precise, update) {
 }
 
 /**
+ * packageBase(text) gives the version before the first hyphen that is followed
+ * by a digit, or null when the text holds no such hyphen: "2.4.52-1ubuntu4"
+ * gives "2.4.52". A patch mark ("2.4.7-p3", a letter after the hyphen), a
+ * longer number ("5.2.14.1"), a letter ("1.0.2k") and a date ("2024-10-05")
+ * give none. The search starts after a date at the beginning of the text, so
+ * the hyphens of "2024-10-05" stay part of it. Not text is null; never raises.
+ */
+export function packageBase(text) {
+  if (typeof text !== 'string') return null;
+  const date = DATE_RE.exec(text);
+  const from = date !== null ? date[0].length : 0;
+  // the first hyphen that is followed by a digit, in what stands after the
+  // date; the base is what stands before it, trimmed, and nothing when the
+  // text begins with that hyphen
+  const at = text.slice(from).search(PACKAGE_HYPHEN_RE);
+  if (at === -1) return null;
+  const base = text.slice(0, from + at).trim();
+  return base === '' ? null : base;
+}
+
+/**
  * judge(row, version, precise, above, patched) answers what one affects row says about
  * one version: {verdict, why, fixed_in, last_affected}. verdict is affected,
  * maybe (with why: platform, update or version) or no; why is null except for
@@ -528,7 +562,17 @@ function exactRowInside(text, field, precise, update) {
  * two bounds of the answer (fixed_in, last_affected) read the candidate as it
  * is, as the library's judge does. patched is the optional set of the bases
  * the exact rows of the same CVE name a patch of (patched_bases), read only
- * by a "base p<n>" version against an exact row without an update. Never raises.
+ * by a "base p<n>" version against an exact row without an update.
+ *
+ * A version that carries a package part ("2.4.52-1ubuntu4": the part from
+ * the first hyphen before a digit on is the number of the package, not of
+ * the program) is never outside a row that holds the version it packages:
+ * whether the package holds the repair cannot be known, so the answer is a
+ * maybe, reason update. A row the packaged version is outside of (it ends
+ * before it) stays a no, and an above judgement knows no package part. A
+ * row that writes the same version with such a hyphen ("before 13.1-49.15",
+ * NetScaler, or "7.1.1-15", ImageMagick) counts it as its maker does: it
+ * decides. Never raises.
  */
 export function judge(row, version, precise = null, above = false, patched = null) {
   if (!row || typeof row !== 'object') {
@@ -655,6 +699,24 @@ export function judge(row, version, precise = null, above = false, patched = nul
   let verdict;
   let why = null;
   if (inside === 'out') {
+    // A package version is not outside a row that holds the version it
+    // packages, see the note above; only this one step, the base has no
+    // package part. The row that writes the packaged version itself with
+    // such a hyphen decides, and the packaged version outside of the row
+    // keeps the "no".
+    const packaged = above ? null : packageBase(text);
+    if (
+      packaged !== null &&
+      !['version', 'end'].some((name) => compareVersions(packaged, packageBase(storedText(row[name]))) === 0) &&
+      judge(row, packaged, precise, above, patched).verdict !== 'no'
+    ) {
+      return {
+        verdict: 'maybe',
+        why: platform ? 'platform' : 'update',
+        fixed_in: fixedIn,
+        last_affected: lastAffected,
+      };
+    }
     verdict = 'no';
     fixedIn = null;
     lastAffected = null;

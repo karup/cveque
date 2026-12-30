@@ -201,7 +201,7 @@ test('the full cases.json answers exactly as the fixture says', SKIP, async () =
   const cases = await files.getJson('cases.json');
   assert.equal(cases.format, 1);
   assert.equal(cases.priorities.cases.length, 2000);
-  assert.equal(cases.search.cases.length, 119);
+  assert.equal(cases.search.cases.length, 122);
   const { cvss_threshold, epss_threshold } = cases.priorities;
   assert.equal(cvss_threshold, 6.0);
   assert.equal(epss_threshold, 0.2);

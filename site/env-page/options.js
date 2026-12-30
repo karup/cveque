@@ -62,7 +62,7 @@ export function knowledgeOptions(knowledge, text) {
  * whose cpe list holds the product, or null when no entry holds it - the mark
  * versionOptions and editionOptions read to tell which entry a product of
  * the lookup stands in the cpe list of. When an entry of ours stands for the
- * strong product itself ("jdk" is Java, "ios" is Cisco IOS), the entry is the
+ * strong product itself ("jdk" is Java, "ios" is iPhone (iOS)), the entry is the
  * strong one: it brings the good name, the role and every product id. For a
  * text of two or more words, a hit the maker-and-product rule found (exact or
  * part) that stands in the cpe list of one of our entries gives that entry

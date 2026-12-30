@@ -7,6 +7,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
   strongEntry,
   strongProduct,
@@ -14,6 +15,8 @@ import {
 } from '../site/env/search.js';
 import { hitMatch } from '../site/local/product-names.js';
 import { productAnswer, versionOptions, editionOptions } from '../site/env-page/options.js';
+import { makeKnowledge } from '../site/env/knowledge.js';
+import { versionWord } from '../site/logic.js';
 
 // An entry of the knowledge, in the shape knowledge.js gives: the fields the
 // search and whyOf read.
@@ -729,4 +732,55 @@ test('an entry found through a record name never stands before the entry the tex
   // without an entry of that name the order of the hits stays
   const other = answer([firewall, center], [firewall], hits, 'cisco secure');
   assert.equal(other[0].value, 'cisco_fmc');
+});
+
+// --- the knowledge of the fixture: "ios" is the iPhone now ------------------
+
+// The knowledge the page builds from the fixture of the export: the entities
+// and products of tests/fixtures/local/environment-knowledge.json, with a
+// complete deadline table (the fixture holds none, and makeKnowledge asks for
+// one). The iPhone entry is named "iPhone (iOS)" with the aliases "apple ios",
+// "ios" and "iphone os", as the library names it.
+const knowledgeFixture = JSON.parse(
+  readFileSync(new URL('./fixtures/local/environment-knowledge.json', import.meta.url), 'utf8')
+);
+const deadlineTable = {
+  rows: [true, false].flatMap((exposed) =>
+    [true, false].flatMap((kev) =>
+      [true, false].flatMap((automatable) =>
+        ['total', 'partial'].map((impact) => ({ exposed, kev, automatable, impact, days: 3, triage: false }))
+      )
+    )
+  ),
+};
+const realKnowledge = makeKnowledge({ ...knowledgeFixture, decision: deadlineTable });
+
+test('"ios 17.4" leads with the iPhone, through the functions the add fields use', () => {
+  // the field asks the whole text and the text without its version, and the
+  // version rides on the option of the cut text (page.js, versionAnswers)
+  assert.deepEqual(versionWord('ios 17.4'), { word: '17.4', rest: 'ios' });
+  const whole = productAnswer(realKnowledge, [], 'ios 17.4').options;
+  assert.deepEqual(whole, [], 'the whole text with the version finds nothing');
+  const cut = productAnswer(realKnowledge, [], 'ios').options;
+  assert.equal(cut[0].value, 'iphone', 'the one word "ios" finds the iPhone first');
+  assert.equal(cut[0].label, 'iPhone (iOS)');
+  const out = versionOptions(whole, cut, { word: '17.4', rest: 'ios' });
+  assert.equal(out[0].value, 'iphone');
+  assert.equal(out[0].label, 'iPhone (iOS) 17.4');
+  assert.equal(out[0].data.version, '17.4');
+  assert.equal(out[0].data.kind, 'iphone');
+  // Cisco IOS stands after the iPhone for the one word "ios"
+  assert.ok(out.some((o) => o.value === 'cisco_ios'));
+});
+
+test('"cisco ios 15.2" leads with Cisco IOS, through the same functions', () => {
+  assert.deepEqual(versionWord('cisco ios 15.2'), { word: '15.2', rest: 'cisco ios' });
+  const whole = productAnswer(realKnowledge, [], 'cisco ios 15.2').options;
+  const cut = productAnswer(realKnowledge, [], 'cisco ios').options;
+  assert.equal(cut[0].value, 'cisco_ios');
+  assert.equal(cut[0].label, 'Cisco IOS');
+  const out = versionOptions(whole, cut, { word: '15.2', rest: 'cisco ios' });
+  assert.equal(out[0].value, 'cisco_ios');
+  assert.equal(out[0].label, 'Cisco IOS 15.2');
+  assert.equal(out[0].data.version, '15.2');
 });

@@ -3,6 +3,17 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: the version of a package, and iOS, 2026-12-30
+
+The page's twin of the same repair in the library. 1,016 unit tests with the real data, 1,359 browser checks, 213,008 random answers equal the library.
+
+| Seat | Severity | Finding | Result |
+|---|---|---|---|
+| Product | High | "2.4.52-1ubuntu4" was read as newer than 2.4.52, so three CVEs of level P1 vanished without a word | Fixed: they stand as "check by hand", because the package may carry the repair |
+| Product | High | "ios 17.4" took Cisco IOS | Fixed: "ios" finds the iPhone, "cisco ios" still finds Cisco IOS |
+| Code | High | The first rule would have misread dates (2024-10-05) and makers' own hyphens (13.1-51.15) | Corrected before the commit, in the library and here |
+| Security | None | Only the comparison of two texts, nothing more is asked or sent | Checked |
+
 ## Unreleased: a year, an edition or "LTS" behind a name, 2026-12-30
 
 Found by a review of names and versions after 1.0.0. Tried with 58 texts on the real data and 24 more typed on the page.

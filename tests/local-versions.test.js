@@ -28,6 +28,7 @@ import {
   patchSplit,
   patchUpdate,
   patchedBases,
+  packageBase,
 } from '../site/local/versions.js';
 
 const fixture = JSON.parse(
@@ -675,4 +676,103 @@ test('judge reads a version with a patch against the rows', () => {
   assert.equal(judge(platBelow, '4.2.8p1').why, 'platform');
   const platAbove = { version: '4.2.8', version_update: 'p6', start: '', start_incl: false, end: '', end_incl: false, platform: true };
   assert.equal(judge(platAbove, '4.2.8p15').verdict, 'no');
+});
+
+test('packageBase reads the version before a package hyphen', () => {
+  // a hyphen followed by a digit: the part from it on is the number of the
+  // package, not of the program
+  assert.equal(packageBase('2.4.52-1ubuntu4'), '2.4.52');
+  assert.equal(packageBase('2.4.52-1ubuntu4.7'), '2.4.52');
+  assert.equal(packageBase('2.4.52-1'), '2.4.52');
+  assert.equal(packageBase('2.4.52-2+deb11u1'), '2.4.52');
+  assert.equal(packageBase('2.4.52-3.el9_1.2'), '2.4.52');
+  assert.equal(packageBase('2.4.52-1~deb12u1'), '2.4.52');
+  assert.equal(packageBase('8.9p1-3ubuntu0.6'), '8.9p1');
+  assert.equal(packageBase('13.1-49.15'), '13.1');
+  // a patch mark (a letter after the hyphen), a longer number, a letter and a
+  // plain version give none
+  assert.equal(packageBase('2.4.7-p3'), null);
+  assert.equal(packageBase('5.2.14.1'), null);
+  assert.equal(packageBase('1.0.2k'), null);
+  assert.equal(packageBase('2.4.52'), null);
+  // a date at the beginning: its hyphens are part of it; when a digit stands
+  // right after the day, the date stops before it ("2026-02-051")
+  assert.equal(packageBase('2024-10-05'), null);
+  assert.equal(packageBase('2024-10'), null);
+  assert.equal(packageBase('2026-02-051'), '2026-02');
+  // "2024.1-2" carries no date and gives 2024.1
+  assert.equal(packageBase('2024.1-2'), '2024.1');
+  // a text that begins with the hyphen has no base, one that ends in it has
+  // no hyphen before a digit, and not text is null
+  assert.equal(packageBase('-1ubuntu4'), null);
+  assert.equal(packageBase('2.4.52-'), null);
+  assert.equal(packageBase(null), null);
+  assert.equal(packageBase(5), null);
+});
+
+// The table of the library: the versions of 2.4.52 against its three rows. The
+// packaged versions (the part from the first hyphen before a digit on is the
+// number of the package) are a maybe with reason update at the inclusive end
+// and at the exact row, and a no at the exclusive end; "2.4.52-1" is the one
+// whose extension is a whole number, so the exact row leaves it a maybe,
+// reason version. The texts without a package part answer as before.
+const tableEndIncl = { version: '', version_update: '', start: '', start_incl: false, end: '2.4.52', end_incl: true, platform: false };
+const tableEndExcl = { version: '', version_update: '', start: '', start_incl: false, end: '2.4.52', end_incl: false, platform: false };
+const tableExact = { version: '2.4.52', version_update: '', start: '', start_incl: false, end: '', end_incl: false, platform: false };
+
+test('the judge answers the library table of the package versions', () => {
+  const rows = [
+    // [text, at the inclusive end, at the exclusive end, at the exact row]
+    ['2.4.52-1ubuntu4', ['maybe', 'update'], ['no', null], ['maybe', 'update']],
+    ['2.4.52-1ubuntu4.7', ['maybe', 'update'], ['no', null], ['maybe', 'update']],
+    ['2.4.52-1', ['maybe', 'update'], ['no', null], ['maybe', 'version']],
+    ['2.4.52-2+deb11u1', ['maybe', 'update'], ['no', null], ['maybe', 'update']],
+    ['2.4.52-3.el9_1.2', ['maybe', 'update'], ['no', null], ['maybe', 'update']],
+    ['2.4.52-1~deb12u1', ['maybe', 'update'], ['no', null], ['maybe', 'update']],
+    ['2.4.52', ['affected', null], ['no', null], ['affected', null]],
+    ['2.4.52.1', ['no', null], ['no', null], ['maybe', 'version']],
+    ['2.4.52a', ['no', null], ['no', null], ['no', null]],
+    ['2.4.51-9', ['affected', null], ['affected', null], ['no', null]],
+    ['2.4.53-1', ['no', null], ['no', null], ['no', null]],
+  ];
+  for (const [text, incl, excl, exactWant] of rows) {
+    const a = judge(tableEndIncl, text);
+    assert.deepEqual([a.verdict, a.why], incl, text + ' at the inclusive end');
+    const b = judge(tableEndExcl, text);
+    assert.deepEqual([b.verdict, b.why], excl, text + ' at the exclusive end');
+    const c = judge(tableExact, text);
+    assert.deepEqual([c.verdict, c.why], exactWant, text + ' at the exact row');
+  }
+  // a platform row answers the package rule with the platform reason
+  const plat = { ...tableEndIncl, platform: true };
+  assert.deepEqual([judge(plat, '2.4.52-1ubuntu4').verdict, judge(plat, '2.4.52-1ubuntu4').why], ['maybe', 'platform']);
+});
+
+test('the judge answers the rows that write a version with a package hyphen', () => {
+  // NetScaler: from 13.1 to before 13.1-49.15; the row writes the packaged
+  // version with such a hyphen, and it counts as its maker does: it decides
+  const netscaler = { version: '', version_update: '', start: '13.1', start_incl: true, end: '13.1-49.15', end_incl: false, platform: false };
+  assert.equal(judge(netscaler, '13.1-49.13').verdict, 'affected');
+  assert.equal(judge(netscaler, '13.1-51.15').verdict, 'no');
+  // ImageMagick: end 7.1.1-15 inclusive; 7.1.1-20 packages the version the
+  // row names with the hyphen, and it stands above it: a no
+  const imagemin = { version: '', version_update: '', start: '', start_incl: false, end: '7.1.1-15', end_incl: true, platform: false };
+  assert.equal(judge(imagemin, '7.1.1-20').verdict, 'no');
+  // Synology: from 7.1 to before 7.1.1-42962; the packaged 7.1 is inside, the
+  // packaged 7.1.1 is the end the row writes, and 7.2 is above both
+  const synology = { version: '', version_update: '', start: '7.1', start_incl: true, end: '7.1.1-42962', end_incl: false, platform: false };
+  const syn = judge(synology, '7.1-42661');
+  assert.deepEqual([syn.verdict, syn.why], ['maybe', 'update']);
+  assert.equal(judge(synology, '7.1.1-42962').verdict, 'no');
+  assert.equal(judge(synology, '7.2-64570').verdict, 'no');
+});
+
+test('a date carries no package base and an above judgement knows none', () => {
+  // "2024-10-05" is a date and its hyphens are part of it: the row answers as
+  // before the rule
+  const range = { version: '', version_update: '', start: '2023', start_incl: true, end: '2024', end_incl: true, platform: false };
+  assert.equal(judge(range, '2024-10-05').verdict, 'no');
+  // an above judgement knows no package part: the packaged version at the
+  // candidate is outside the inclusive end, as before
+  assert.equal(judge(tableEndIncl, '2.4.52-1ubuntu4', null, true).verdict, 'no');
 });

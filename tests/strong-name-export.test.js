@@ -45,7 +45,11 @@ const WANTS = [
   // our own entry keeps its place when it is the product, or its name holds
   // the typed words
   ['kernel', 'linux_kernel'],
-  ['ios', 'cisco_ios'],
+  // the iPhone entry is named "iPhone (iOS)" with the aliases "apple ios",
+  // "ios" and "iphone os", as the library names it: "ios" leads with the
+  // iPhone, and "cisco ios" with Cisco IOS
+  ['ios', 'iphone'],
+  ['cisco ios', 'cisco_ios'],
   ['ios xe', 'cisco_ios_xe'],
   ['jdk', 'java'],
   // the newest release of the family first
