@@ -5,7 +5,7 @@
 
 import { whyOf, strongEntry, strongProduct, normalize, STRONG_PRODUCT_MIN_CVES } from '../env/search.js';
 import { hitMatch, wordsOf } from '../local/product-names.js';
-import { fmtInt, versionWord, loneDigitTail, editionCut, fillerCut } from '../logic.js';
+import { fmtInt, versionWord, loneDigitTail, editionCut, fillerCut, splitProducts, cleanedName, modelDevice } from '../logic.js';
 import { prettyName, idName, joinedNamesText } from './names.js';
 import { readRepoLines } from '../repos/address.js';
 import { refText } from '../repos/results.js';
@@ -346,6 +346,12 @@ export function editionOptions(whole, cut) {
   return [...cut, ...whole.filter((option) => !own.has(option.value))];
 }
 
+// Does this option keep the list it stands in: a product with exactly the
+// typed name, or an entry of ours by its own name?
+function keepsList(option) {
+  return !!option.strong || (isOurs(option) && !!option.named);
+}
+
 /**
  * The answers of a text with small words in it ("nginx server", "ubuntu server
  * 22.04 lts"): `whole` are the answers of the whole text, `cut` those of the
@@ -353,13 +359,13 @@ export function editionOptions(whole, cut) {
  * gives way. So does one that finds only side products of the maker, when the
  * cut text leads with the product itself: "jenkins server" is Jenkins, not its
  * plug-in for Bitbucket. Then the first strong answers of the cut text stand
- * before the others. A whole text that finds an entry of ours or a product by
- * its own name keeps its list ("sql server", "mysql server", "web server").
- * Pure.
+ * before the others. A whole text that finds an entry of ours by its own name
+ * keeps its list ("sql server", "mysql server", "web server"); one that finds
+ * it by a tag does not ("python3" finds our general "Library"). Pure.
  */
 export function fillerOptions(whole, cut) {
   if (!whole.length) return cut;
-  if (whole.some((option) => option.strong || isOurs(option))) return whole;
+  if (whole.some(keepsList)) return whole;
   const lead = cut.filter((option) => option.strong || option.named).slice(0, CUT_OPTIONS);
   if (!lead.length) return whole;
   const own = new Set(lead.map((option) => option.value));
@@ -382,12 +388,17 @@ function plainText(text) {
   return tail ? cut.rest + ' ' + tail.word : cut.rest;
 }
 
+// A repo address goes to its own choice (repoAddOption), never to the cleaned
+// step.
+const REPO_ADDRESS_RE = /github\.com[:/]/;
+
 /**
  * The answers of one typed text, the one chain behind every add field. `ask`
  * gives the options of a text (productAnswer), at once or as a promise. The
  * whole text, the text without the version at its end (versionOptions), the
- * edition words at its end (editionOptions) and the small words behind the
- * name (fillerOptions) each have their say.
+ * edition words at its end (editionOptions), the small words behind the name
+ * (fillerOptions) and the text as a person would have typed it (cleanedName)
+ * each have their say.
  */
 export async function fieldAnswers(text, ask) {
   const withVersion = async (t) => {
@@ -395,16 +406,30 @@ export async function fieldAnswers(text, ask) {
     const version = versionWord(t);
     const tail = version || loneDigitTail(t);
     if (!tail) return whole;
-    // a lone digit ("log4j 2") is no version: the page asks for it
-    const read = version || { word: null, rest: tail.rest };
+    // a lone digit ("log4j 2") is no version: the page asks for it, and so it
+    // does for the number of a phone ("iPhone 13", modelDevice)
+    const read = version && !modelDevice(t) ? version : { word: null, rest: tail.rest };
     return versionOptions(whole, await ask(read.rest), read);
   };
+  // the version at the end and the small words behind the name: the two cuts
+  // a typed text goes through, as the chain itself gives them
+  const answersOf = async (t) => {
+    const out = await withVersion(t);
+    const plain = plainText(t);
+    return plain ? fillerOptions(out, await withVersion(plain)) : out;
+  };
   const edition = editionCut(text);
-  const out = edition
+  let out = edition
     ? editionOptions(await ask(text), await withVersion(edition.rest))
     : await withVersion(text);
   const plain = plainText(text);
-  return plain ? fillerOptions(out, await withVersion(plain)) : out;
+  if (plain) out = fillerOptions(out, await withVersion(plain));
+  // the last step: the text without the marks a command, a banner or a label
+  // leaves ("php7.4", "openssh-server"). A list with commas answers part by
+  // part, and a repo address goes to its own choice.
+  const cleaned = splitProducts(text) || REPO_ADDRESS_RE.test(text) ? null : cleanedName(text);
+  if (!cleaned || out.some(keepsList)) return out;
+  return fillerOptions(out, await answersOf(cleaned));
 }
 
 // Does the name of one option, its maker included, hold every word of a text

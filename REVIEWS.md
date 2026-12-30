@@ -3,6 +3,19 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: names copied from a command or a label, 2026-12-30
+
+1,037 unit tests with the real data, 1,373 browser checks. The first answers for 871 names of our own list compared before and after: three changed, none lost its product.
+
+| Seat | Severity | Finding | Result |
+|---|---|---|---|
+| Product | High | "php7.4", "openssh-server", "VMware ESXi 7.0 U3" and "macOS Ventura 13.4" found nothing | Fixed: the marks of a tool fall away when the whole text finds nothing better |
+| Product | High | "iPhone 13" was judged as iOS 13, with 73 attacked CVEs to fix first | Fixed: the number is the phone, the page asks for the version. The first version also took the 17.4 of "iphone 17.4" away, corrected in the review |
+| Product | Medium | "nginx/1.18.0", the way a server names itself, was offered as a GitHub repo | Fixed where addresses are read: a name with a version in second place is no repo |
+| Code | Low | The rule which answers stay stood in two places | Fixed: one function |
+| Product | Low | "QNAP TS-453" became version 453 of another model | Fixed: only a number with a dot is taken off a name |
+| Security | Low | A pasted text of 100,000 signs kept the page busy for 3.5 seconds | Fixed: names over 200 signs are not taken apart |
+
 ## Unreleased: names that found nothing or a side product, 2026-12-30
 
 Every product name of two public lists typed into the search. 1,029 unit tests with the real data, 1,364 browser checks; every product of ours at one to four versions gives the same CVEs as the library.

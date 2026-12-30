@@ -159,3 +159,56 @@ test('the filler never invents an answer where the shorter text finds nothing', 
   assert.equal(first(await answer('gitlab enterprise')).value, 'gitlab');
   assert.deepEqual(await answer(''), []);
 });
+
+// Names copied from a command, a banner or a label. The marks the
+// tool leaves fall away (cleanedName), and the text a person would have typed
+// answers with the whole machinery, as the small words do.
+test('the marks a command, a banner or a label leave fall away', async () => {
+  // "nginx/1.18.0" is "nginx 1.18.0", with the version behind the name
+  const nginx = first(await answer('nginx/1.18.0'));
+  assert.equal(nginx && nginx.value, 'nginx');
+  assert.equal(nginx && nginx.data.version, '1.18.0');
+  // "php7.4" is "php 7.4"
+  const php = first(await answer('php7.4'));
+  assert.equal(php && php.value, 'php');
+  assert.equal(php && php.data.version, '7.4');
+  // "openssh-server" is "openssh server", and the small word falls away
+  const ssh = first(await answer('openssh-server'));
+  assert.equal(ssh && ssh.value, 'openssh');
+  assert.equal(ssh ? ssh.data.version ?? null : null, null);
+  // "python3" is "python 3": the lone digit sets no version, and the general
+  // "Library" entry does not keep the answer any more
+  const py = first(await answer('python3'));
+  assert.equal(py && py.value, 'python');
+  assert.equal(py ? py.data.version ?? null : null, null);
+  // the macOS release name behind its number falls away, as the other small
+  // words do
+  const mac = first(await answer('macOS Ventura 13.4'));
+  assert.equal(mac && mac.value, 'macos');
+  assert.equal(mac && mac.data.version, '13.4');
+});
+
+// The number of an iPhone or an iPad is the model of the device and
+// no version; "ios" and "ipados" keep their version.
+test('the number of an iPhone or an iPad is its model, not a version', async () => {
+  const iphone = first(await answer('iPhone 13'));
+  assert.equal(iphone && iphone.value, 'iphone');
+  assert.equal(iphone ? iphone.data.version ?? null : null, null);
+  const ipad = first(await answer('iPad 9'));
+  assert.equal(ipad && ipad.value, 'ipad');
+  assert.equal(ipad ? ipad.data.version ?? null : null, null);
+  // "ios 17.4" keeps its version
+  const ios = first(await answer('ios 17.4'));
+  assert.equal(ios && ios.value, 'iphone');
+  assert.equal(ios && ios.data.version, '17.4');
+});
+
+// A repo address and a list with commas never reach the cleaned
+// step: the repo goes to its own choice, and a list answers part by part.
+test('a repo address and a list with commas never reach the cleaned step', async () => {
+  assert.deepEqual(await answer('github.com/nginx/nginx'), []);
+  assert.deepEqual(await answer('nginx, redis'), []);
+  // "nginx 1.18.0, redis 7.2" is a list, and the cleaned step would read it
+  // as "nginx 1.18.0": it never does
+  assert.deepEqual(await answer('nginx 1.18.0, redis 7.2'), []);
+});

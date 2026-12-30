@@ -24,6 +24,8 @@ import {
   loneDigitTail,
   editionCut,
   fillerCut,
+  cleanedName,
+  modelDevice,
   priorityText,
   leadsP2,
   DEFAULT_OVERLAP,
@@ -589,7 +591,7 @@ test('editionCut takes the edition words off the end, only behind a digit', () =
   assert.equal(editionCut(null), null);
 });
 
-// Task 132: the filler words at the end of a text fall away, and at least one
+// The filler words at the end of a text fall away, and at least one
 // word stays. The field asks the text without them only when the whole text
 // finds nothing at all; here the pure cut itself.
 test('fillerCut takes the filler words off the end, and one word stays', () => {
@@ -626,6 +628,71 @@ test('fillerCut takes the filler words off the end, and one word stays', () => {
   assert.equal(fillerCut('mysql server 26.12'), null);
   assert.equal(fillerCut(''), null);
   assert.equal(fillerCut(null), null);
+});
+
+// Names copied from a command, a banner or a label. The marks a
+// tool leaves fall away, and the text a person would have typed stands; when
+// nothing changes, null, so the whole text always comes first.
+test('cleanedName reads the marks a command, a banner or a label leaves', () => {
+  // the brackets with what is in them fall away, nested ones too
+  assert.equal(cleanedName('Mozilla Firefox (x64 en-US) 115.0'), 'Mozilla Firefox 115.0');
+  assert.equal(cleanedName('7-Zip 23.01 (x64)'), '7-Zip 23.01');
+  assert.equal(cleanedName('Apache httpd 2.4.41 ((Ubuntu))'), 'Apache httpd 2.4.41');
+  // a "/" or ":" directly before a digit, or before a "v" and a digit,
+  // becomes a space; behind a ":" the text is an image tag, and its ending of
+  // "-" and letters falls away
+  assert.equal(cleanedName('nginx/1.18.0'), 'nginx 1.18.0');
+  assert.equal(cleanedName('nginx:1.25-alpine'), 'nginx 1.25');
+  assert.equal(cleanedName('redis:7.2'), 'redis 7.2');
+  assert.equal(cleanedName('postgres:15.3'), 'postgres 15.3');
+  assert.equal(cleanedName('nginx:v1.25'), 'nginx v1.25');
+  // a word of three or more letters with a number glued behind it is taken
+  // apart when it is the last word
+  assert.equal(cleanedName('php7.4'), 'php 7.4');
+  assert.equal(cleanedName('python3.11'), 'python 3.11');
+  assert.equal(cleanedName('python3'), 'python 3');
+  assert.equal(cleanedName('struts2'), 'struts 2');
+  // a "-" or "_" between two letters, or between a letter and a digit,
+  // becomes a space
+  assert.equal(cleanedName('openssh-server'), 'openssh server');
+  assert.equal(cleanedName('mariadb-server-10.6'), 'mariadb server 10.6');
+  assert.equal(cleanedName('log4j-core 2.14.1'), 'log4j core 2.14.1');
+  // but never inside a version
+  assert.equal(cleanedName('1.0-rc1'), null);
+  assert.equal(cleanedName('2.4.52-1ubuntu4'), null);
+  // everything behind the first version word falls away, but an update "U"
+  // with its number stays glued to it; the first word is never a version word
+  assert.equal(cleanedName('OpenSSH 8.9p1 Ubuntu 3ubuntu0.6'), 'OpenSSH 8.9p1');
+  assert.equal(cleanedName('Exchange 2016 CU23'), 'Exchange 2016');
+  assert.equal(cleanedName('VMware ESXi 7.0 U3'), 'VMware ESXi 7.0u3');
+  // the small words and the edition words are not this step's: the filler cut
+  // takes them, and the text stands here
+  assert.equal(cleanedName('macOS Ventura 13.4'), null);
+  assert.equal(cleanedName('PuTTY release 0.78'), null);
+  assert.equal(cleanedName('Nextcloud Hub 27'), null);
+  // a text a person already types: nothing changes
+  assert.equal(cleanedName('ubuntu 22.04'), null);
+  assert.equal(cleanedName('nginx'), null);
+  assert.equal(cleanedName('log4j2'), null);
+  assert.equal(cleanedName('7zip'), null);
+  assert.equal(cleanedName('c++'), null);
+  assert.equal(cleanedName(''), null);
+  assert.equal(cleanedName(null), null);
+});
+
+test('cleanedName leaves a model number and a very long text alone', () => {
+  assert.equal(cleanedName('QNAP TS-453'), null);
+  assert.equal(cleanedName('D-Link DIR-820'), 'D Link DIR-820');
+  assert.equal(cleanedName('-a'.repeat(50000) + ':1!'), null);
+});
+
+// The number of an iPhone or an iPad is the model of the device, not
+// a version; "ios" and "ipados" keep their version.
+test('modelDevice reads the two devices whose number is the model', () => {
+  for (const text of ['iPhone 13', 'iPad 9', 'apple iphone 16']) assert.equal(modelDevice(text), true, text);
+  for (const text of ['iphone 17.4', 'iphone', '13', 'ios 17', 'ipados 17', 'cisco ios 15', '', null]) {
+    assert.equal(modelDevice(text), false, String(text));
+  }
 });
 
 test('priorityText says "Not rated yet" on the screen and keeps the rest', () => {

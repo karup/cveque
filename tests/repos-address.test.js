@@ -13,6 +13,14 @@ function one(text) {
   return out.repos[0];
 }
 
+test('a name and its version from a banner is no repo', () => {
+  for (const line of ['nginx/1.18.0', 'OpenSSH/9.6p1', 'Apache/2.4.41', 'app/v1.2']) {
+    assert.deepEqual(readRepoLines(line).repos, [], line);
+  }
+  assert.equal(one('gabrielecirulli/2048').key, 'gabrielecirulli/2048');
+  assert.equal(one('github.com/a/1.18.0').name, '1.18.0');
+});
+
 test('a bare owner/name is a repo and the ref is null', () => {
   const r = one('apache/log4j');
   assert.equal(r.owner, 'apache');

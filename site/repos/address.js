@@ -145,6 +145,11 @@ function refFromPath(segments) {
 // never a repo; a full github.com address still names one.
 const CVE_OWNER_RE = /^cve-\d{4}-\d{4,}$/i;
 
+// A name and its version, as a server's banner writes them ("nginx/1.18.0",
+// "OpenSSH/9.6p1"), read like owner/name too. A name with a dot between its
+// digits is the version; a full github.com address still names a repo.
+const VERSION_NAME_RE = /^v?\d+\.\d[A-Za-z0-9._-]*$/i;
+
 // owner/name, with an optional @ref. The bare shape has no path.
 function parseBare(line) {
   const at = line.indexOf('@');
@@ -162,7 +167,7 @@ function parseBare(line) {
   if (!validOwner(owner) || CVE_OWNER_RE.test(owner)) return null;
   if (/\.git$/i.test(name)) name = name.slice(0, -4);
   if (!validName(name)) return null;
-  if (bothDigits(owner, name)) return null;
+  if (bothDigits(owner, name) || VERSION_NAME_RE.test(name)) return null;
   return { owner, name, ref };
 }
 

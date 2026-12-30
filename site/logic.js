@@ -374,14 +374,31 @@ export function editionCut(text) {
 }
 
 // The filler words people type behind a product name ("nginx server",
-// "android os", "sonarqube community build"), the edition words included
-// ("office professional plus"). The closed list lives in this one place: a
-// word outside it never falls away.
+// "android os", "sonarqube community build", "apache httpd", "nextcloud hub",
+// "putty release"), the edition words included ("office professional plus"),
+// and the names of the macOS releases behind their numbers ("macos ventura").
+// The closed list lives in this one place: a word outside it never falls away.
 const FILLER_WORDS = new Set(
   [...EDITION_WORDS].concat(('core software server router routers device devices appliance appliances ' +
     'switch switches camera cameras printer printers firewall series os ' +
-    'application app plugin classic framework community edition build').split(' '))
+    'application app plugin classic framework community edition build ' +
+    'version ver release httpd client hub ' +
+    'catalina monterey ventura sonoma sequoia tahoe').split(' '))
 );
+
+// The two devices whose number is their model: "iPhone 13" is the phone 13, not
+// iOS 13. "ios" and "ipados" are not of them.
+const MODEL_DEVICES = new Set(['iphone', 'ipad']);
+
+/**
+ * Does the text end in one of the two devices above and a whole number: "iPhone
+ * 13", "Apple iPad 9"? Then the number is the model and the page asks for the
+ * version. "iPhone 17.4" is a version. Pure, no DOM.
+ */
+export function modelDevice(text) {
+  const words = String(text ?? '').trim().toLowerCase().split(/\s+/);
+  return words.length > 1 && /^\d+$/.test(words[words.length - 1]) && MODEL_DEVICES.has(words[words.length - 2]);
+}
 
 /**
  * The text without the filler words at its end: "nginx server" is "nginx",
@@ -398,6 +415,77 @@ export function fillerCut(text) {
   while (end > 1 && FILLER_WORDS.has(words[end - 1].toLowerCase())) end -= 1;
   if (end === words.length) return null;
   return { rest: words.slice(0, end).join(' ') };
+}
+
+// The brackets with what is in them fall away, nested ones too: "((Ubuntu))"
+// leaves nothing. An unmatched "(" stands. Pure.
+function dropBrackets(text) {
+  let s = text;
+  for (;;) {
+    const open = s.lastIndexOf('(');
+    if (open === -1) return s;
+    const close = s.indexOf(')', open);
+    if (close === -1) return s;
+    s = s.slice(0, open) + s.slice(close + 1);
+  }
+}
+
+/**
+ * The text as a person would have typed it, for the marks a command, a banner
+ * or a label leaves: the brackets with what is in them fall away, nested ones
+ * too ("Mozilla Firefox (x64 en-US) 115.0" is "Mozilla Firefox 115.0"); a "/"
+ * or ":" directly before a digit, or before a "v" and a digit, becomes a space
+ * ("nginx/1.18.0", "postgres:15.3"), and behind a ":" the text is an image tag,
+ * whose ending of "-" and letters falls away ("nginx:1.25-alpine" is
+ * "nginx 1.25"); a word of three or more letters with a number glued behind it
+ * is taken apart when it is the last word ("php7.4" is "php 7.4", "python3" is
+ * "python 3", "struts2" is "struts 2"); a "-" or "_" between two letters, or
+ * between a letter and a version with a dot, becomes a space ("openssh-server"
+ * is "openssh server", "mariadb-server-10.6" is "mariadb server 10.6"; the
+ * number of "TS-453" is a model and stays), but never inside a version word ("1.0-rc1" and "2.4.52-1ubuntu4" stand); and everything
+ * behind the first version word falls away ("OpenSSH 8.9p1 Ubuntu 3ubuntu0.6"
+ * is "OpenSSH 8.9p1", "Exchange 2016 CU23" is "Exchange 2016"), but an update
+ * "U" with its number stays glued to it ("VMware ESXi 7.0 U3" is
+ * "VMware ESXi 7.0u3"). "Version word" is what versionWord calls one; the
+ * first word of the text is never one. The result goes through withVersion and
+ * the small words like any typed text (options.js, fieldAnswers). Gives the
+ * cleaned text, or null when nothing changes, so the whole text always comes
+ * first. Pure, no DOM.
+ */
+export function cleanedName(text) {
+  const given = String(text ?? '').trim();
+  // no name is that long, and the patterns below are for names
+  if (!given || given.length > 200) return null;
+  let s = dropBrackets(given);
+  // a "/" or ":" directly before a digit, or before a "v" and a digit,
+  // becomes a space; behind a ":" the text is an image tag
+  const tagged = /:(?=[vV]?\d)/.test(s);
+  s = s.replace(/[:/](?=[vV]?\d)/g, ' ');
+  if (tagged) s = s.replace(/(?:-[A-Za-z]+)+$/, '');
+  let words = s.split(/\s+/).filter(Boolean);
+  // a word of three or more letters with a number glued behind it is taken
+  // apart when it is the last word
+  if (words.length) {
+    const glued = /^([A-Za-z]{3,})(\d[\d.]*)$/.exec(words[words.length - 1]);
+    if (glued) words[words.length - 1] = glued[1] + ' ' + glued[2];
+  }
+  // a "-" or "_" between two letters, or before a version with a dot,
+  // becomes a space, but never inside a version word
+  words = words.map((word) =>
+    looksLikeVersion(word) ? word : word.replace(/([A-Za-z])[-_](?=[A-Za-z]|\d+\.\d)/g, '$1 ')
+  );
+  // everything behind the first version word falls away, but an update "U"
+  // with its number stays glued to it; the first word is never a version word
+  for (let i = 1; i < words.length; i++) {
+    if (!looksLikeVersion(words[i])) continue;
+    const kept = words.slice(0, i + 1);
+    const update = words[i + 1];
+    if (update && /^u\d+$/i.test(update)) kept[kept.length - 1] += update.toLowerCase();
+    words = kept;
+    break;
+  }
+  s = words.join(' ');
+  return s === given ? null : s;
 }
 
 // The limits of a list of products: 2 to 20 parts, each at most 64

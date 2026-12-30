@@ -16,6 +16,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - Small words behind a product name no longer hide it: "nginx server", "wordpress core 6.4.2", "ubuntu server 22.04 lts", "office professional plus 2019", "gitlab enterprise edition 16.5.1" and "windows 10 pro 22h2" find the product, with the version. "jenkins server" and "apache tomcat server" lead with Jenkins and Tomcat instead of a small side product. A name that holds such a word itself ("sql server", "mysql server", "web server") keeps its answer.
 - "vault" leads with HashiCorp Vault, not with the general "Secrets vault".
 - A name that ends in a company word is read as the maker and the product, not as the maker alone: "microsoft project" leads with Microsoft Project, and our Microsoft Office entry that holds it, instead of the maker's biggest Windows products. The cut counts only for an exact product, never for a part, so "juniper networks", "arista networks", "veeam software" and "red hat inc" keep today's answers, because no such product exists under them.
+- Names copied from a command, a banner or a label find their product: "nginx/1.18.0", "redis:7.2", "php7.4", "openssh-server", "OpenSSH 8.9p1 Ubuntu 3ubuntu0.6", "VMware ESXi 7.0 U3", "macOS Ventura 13.4", "Mozilla Firefox (x64 en-US) 115.0".
+- "iPhone 13" was read as iOS 13. The number is the phone, so the page asks for the version; "iPhone 17.4" and "iOS 17.4" keep theirs.
 
 ## [1.0.0] - 2026-12-29
 

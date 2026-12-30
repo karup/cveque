@@ -232,7 +232,7 @@ test('a name with a version leads with its product', SKIP, async () => {
   }
 });
 
-// Task 132: the names people type that find nothing, and the cut after a
+// The names people type that find nothing, and the cut after a
 // company word. The typed text and the answer the field must give: the first
 // option's value and the version it carries (null: none). The filler words
 // fall away only when the whole text, with the version and the edition the
@@ -288,6 +288,79 @@ test('the names people type that find nothing answer with the product', SKIP, as
   const joined = parseJoined(env);
   const ask = (text) => productAnswer(knowledge, searchProductNames(rows, text, 20, joined), text).options;
   for (const [text, want, version] of WORD_ANSWERS) {
+    const first = (await fieldAnswers(text, ask))[0] || null;
+    assert.equal(first && first.value, want, text + ' leads with');
+    assert.equal(first ? first.data.version ?? null : null, version, text + ' version');
+  }
+});
+
+// Names copied from a command, a banner or a label. The typed text
+// and the answer the field must give: the first option's value and the version
+// it carries (null: none, and null leads with nothing). The marks the tool
+// leaves fall away (cleanedName), the number of an iPhone or an iPad is its
+// model and no version, and a text that already answers keeps exactly its
+// answer. A repo address and a list with commas keep their answers: they never
+// reach the cleaned step.
+const COPIED_NAMES = [
+  // the marks a command, a banner or a label leaves
+  ['nginx/1.18.0', 'nginx', '1.18.0'],
+  ['nginx:1.25-alpine', 'nginx', '1.25'],
+  ['redis:7.2', 'redis', '7.2'],
+  ['postgres:15.3', 'postgres', '15.3'],
+  ['php7.4', 'php', '7.4'],
+  ['python3.11', 'python', '3.11'],
+  ['python3', 'python', null],
+  ['struts2', 'apache:struts', null],
+  ['openssh-server', 'openssh', null],
+  ['mariadb-server-10.6', 'mariadb', '10.6'],
+  ['log4j-core 2.14.1', 'log4j', '2.14.1'],
+  ['OpenSSH 8.9p1 Ubuntu 3ubuntu0.6', 'openssh', '8.9p1'],
+  ['Mozilla Firefox (x64 en-US) 115.0', 'firefox', '115.0'],
+  ['7-Zip 23.01 (x64)', '7-zip:7-zip', '23.01'],
+  ['PuTTY release 0.78', 'putty:putty', '0.78'],
+  ['VMware ESXi 7.0 U3', 'esxi', '7.0u3'],
+  ['Exchange 2016 CU23', 'exchange', '2016'],
+  ['macOS Ventura 13.4', 'macos', '13.4'],
+  ['Nextcloud Hub 27', 'nextcloud:nextcloud_server', '27'],
+  ['Apache httpd 2.4.41 ((Ubuntu))', 'apache', '2.4.41'],
+  // the number of an iPhone or an iPad is its model, not a version: the
+  // product is offered without a version, and the page asks for it
+  ['iPhone 13', 'iphone', null],
+  ['iPhone 13 Pro', 'iphone', null],
+  ['iphone 17.4', 'iphone', '17.4'],
+  ['iPad 9', 'ipad', null],
+  // "ios" and "ipados" keep their version
+  ['ios 17.4', 'iphone', '17.4'],
+  ['ipados 17.4', 'apple:ipados', '17.4'],
+  // texts that answer today keep exactly today's answer
+  ['ubuntu 22.04 lts', 'ubuntu', '22.04'],
+  ['sql server 2019', 'sql_server', '2019'],
+  ['windows server 2012 r2', 'microsoft:windows_server_2012_r2', null],
+  ['log4j2', 'log4j', null],
+  ['apache2', 'apache', null],
+  ['7zip', '7-zip:7-zip', null],
+  ['d-link dir-820 router', 'dlink:dir-820l_firmware', null],
+  ['idrac9', 'dell:idrac9_firmware', null],
+  ['cisco ios 15.2(5)E', 'cisco_ios', '15.2(5)E'],
+  ['microsoft project', 'ms_office', null],
+  ['web server', 'webserver', null],
+  ['asp.net core', 'microsoft:asp.net_core', null],
+  ['c++', 'mongodb:c++', null],
+  // a repo address and a list with commas keep their answers
+  ['github.com/nginx/nginx', null, null],
+  ['nginx, redis', null, null],
+];
+
+test('the names copied from a command, a banner or a label answer with the product', SKIP, async () => {
+  const files = createDataFiles({ fetch: diskFetch(EXPORT), baseUrl: BASE });
+  const index = await files.loadIndex();
+  const named = (start, end) => Object.keys(index.files).find((n) => n.startsWith(start) && n.endsWith(end));
+  const env = await files.getJson(named('environment.', '.json'));
+  const knowledge = makeKnowledge(env);
+  const rows = parseProductNames(await files.getText(named('products.', '.txt')));
+  const joined = parseJoined(env);
+  const ask = (text) => productAnswer(knowledge, searchProductNames(rows, text, 20, joined), text).options;
+  for (const [text, want, version] of COPIED_NAMES) {
     const first = (await fieldAnswers(text, ask))[0] || null;
     assert.equal(first && first.value, want, text + ' leads with');
     assert.equal(first ? first.data.version ?? null : null, version, text + ' version');
