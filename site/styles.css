@@ -627,7 +627,7 @@ body[data-view] header.bar{padding-inline:32px;width:100%;max-width:none}
 .combo{position:relative}
 .combo input{width:100%;min-height:44px;border:1px solid var(--edge);border-radius:10px;background:var(--panel);padding:.4rem .8rem;color:inherit}
 .combo input::placeholder{color:var(--ink-2)}
-.listbox{position:absolute;top:calc(100% + 4px);left:0;right:0;z-index:30;margin:0;padding:.3rem;list-style:none;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 4px 18px rgb(0 0 0 / .16);max-height:17rem;overflow:auto}
+.listbox{position:absolute;top:calc(100% + 4px);left:0;right:0;z-index:30;margin:0;padding:.3rem;list-style:none;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 4px 18px rgb(0 0 0 / .16);max-height:17rem;overflow:auto;text-align:start}
 .listbox [role=option]{padding:.5rem .7rem;border-radius:8px;cursor:pointer;min-height:40px;display:flex;justify-content:space-between;gap:1rem;align-items:center}
 .listbox [role=option][aria-selected=true]{background:var(--sunk)}
 .listbox .detail{color:var(--ink-2);font-size:.85rem;white-space:nowrap}
@@ -635,6 +635,10 @@ body[data-view] header.bar{padding-inline:32px;width:100%;max-width:none}
 .listbox .opt-main{display:flex;flex-direction:column;gap:1px;min-width:0}
 .listbox .opt-also{color:var(--ink-2);font-size:.8rem;overflow-wrap:anywhere}
 .listbox .combo-group{padding:.45rem .7rem .2rem;font-size:.75rem;letter-spacing:.04em;text-transform:uppercase;color:var(--ink-2)}
+/* the question of a guess: the first line of the listbox, above the group
+   heads. The page's own ink, the weight of the rows a step more, aligned with
+   them and no smaller; it covers no row and fits at 360 px. */
+.listbox .combo-ask{padding:.5rem .7rem;color:var(--ink);font-weight:600;overflow-wrap:anywhere}
 
 /* the tag filter beside "Add a system", and the reader's own tags */
 .run-filter{display:flex;gap:.5rem;align-items:center;flex:1 1 18rem;min-width:0;max-width:28rem}
@@ -755,7 +759,7 @@ body.no-motion .tile,body.no-motion .tile-sugg{animation:none}
    label wraps under the id when there is no room. The span rules below would
    grey and cut the label, so the line resets them here */
 .map-first-mid .map-first-idline{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0;color:inherit;font-size:inherit;overflow:visible;text-overflow:clip;white-space:normal}
-.map-first-mid .map-first-idline .tag-exploit{color:var(--ink);font-size:12px;overflow:visible;text-overflow:clip}
+.map-first-mid .map-first-idline .tag-exploit{color:var(--ink);font-size:12px;overflow:visible;text-overflow:clip;white-space:normal;flex:0 1 auto;border-radius:12px}
 .map-first-mid span{color:var(--ink-2);font-size:.8125rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .map-first-pc{text-align:right;font-weight:650;font-variant-numeric:tabular-nums;line-height:1.25}
 .map-first-pc small{display:block;font-weight:400;font-size:.75rem;color:var(--ink-2)}
@@ -786,6 +790,7 @@ body.no-motion .tile,body.no-motion .tile-sugg{animation:none}
 /* the urgent part of the own sentence, in the P1 colour */
 .own-urgent{color:var(--p1);font-weight:650}
 .dock-q{min-height:40px;border:1px solid var(--edge);border-radius:10px;background:var(--panel);padding:.3rem .7rem;color:inherit;flex:none;width:9rem}
+.dock-ask{flex:none;align-self:center;font-weight:600;color:var(--ink);max-width:9rem;line-height:1.25}
 .dock-items{display:flex;gap:.7rem;flex:none}
 .dock-chip{display:inline-flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:1px;border:0;background:transparent;padding:.2rem .3rem;min-width:64px;min-height:40px;cursor:grab;color:inherit;font:inherit}
 .dock-chip svg{width:24px;height:24px}
@@ -793,6 +798,8 @@ body.no-motion .tile,body.no-motion .tile-sugg{animation:none}
    name is the chip's title, so the alike icons are told apart */
 .dock-name{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;max-width:64px;font-size:12px;line-height:1.25;color:var(--ink-2);white-space:normal;overflow:hidden;text-overflow:ellipsis}
 /* while typing, the names tell the chips apart: "Usg Flex 100w Firmware (Zyxel)" */
+/* the strip cuts what stands outside it, so the focus frame stands inside */
+.map-dock .dock-chip:focus-visible{outline-offset:-3px}
 .map-dock.typing .dock-chip{flex:none;flex-direction:row;align-items:center;gap:.45rem;padding:.2rem .5rem}
 .map-dock.typing .dock-name{width:max-content;max-width:150px;text-align:left}
 .drag-ghost{position:fixed;width:44px;height:44px;margin:-22px;border-radius:14px;background:var(--panel);box-shadow:0 8px 24px rgb(0 0 0 / .3);pointer-events:none;z-index:60}

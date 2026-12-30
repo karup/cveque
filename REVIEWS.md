@@ -3,6 +3,18 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: ask instead of guessing, 2026-12-30
+
+Tried with the real data in every field: 11 unclear names ask, 21 typed names and all 173 products of ours still go in with one Enter.
+
+| Seat | Severity | Finding | Result |
+|---|---|---|---|
+| Product | High | "Hikvision" or "SCOM" and Enter added a product nobody chose, and its CVEs stood as the person's own | Fixed: the first Enter asks, the second adds the marked row |
+| Product | High | On the first page the open list covered the question, and only a screen reader had it; in the dock nobody could see it | Fixed: above the rows, and beside the field; the checks now ask what is on top at that place |
+| Product | Medium | Enter right after a paste did nothing | Fixed, with a check |
+| Code | Medium | A quick Enter in the dock could still add an answer found by a tag, before the data had answered | Fixed: a guess waits for the whole answer |
+| Security | None | The question holds fixed words and the typed text, set as text | Checked |
+
 ## 1.0.1: a model number is not a version, 2026-12-30
 
 The page's twin of the same repair in the library. 1,049 unit tests with the real data, 1,382 browser checks; 834 random versions of 417 systems give the same answer as the library.

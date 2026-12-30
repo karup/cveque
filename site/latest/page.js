@@ -10,6 +10,7 @@ import { createLevels } from './levels.js';
 import { buildLevels, filterItems } from './levels-model.js';
 import { createNotMineLine } from '../env/not-mine-line.js';
 import { optionRows } from '../env-page/combobox.js';
+import { askWhich, askSentence, partsAnswers } from '../env-page/options.js';
 import { rowIconNode, SVG_NS, exploitTag, lessButton, backToHead } from '../env-page/dom.js';
 import { logoForName } from '../env-page/icons.js';
 import {
@@ -50,10 +51,10 @@ const $ = (id) => document.getElementById(id);
  * period}) is called by the router on every hash change; it loads the period
  * when it changes and renders the view. env is the environment page, for the
  * product logos, the line icons; search(text) gives the suggestions of the
- * field. onChoose(option) joins one suggestion, onChooseMany(hits, misses)
- * joins a typed list of products in one step. notMine is the list of the
- * products a person does not have: the rows of those products are out of the
- * tiles, the counts,
+ * field. onChoose(option) joins one suggestion, onChooseMany(hits, misses,
+ * unclear) joins a typed list of products in one step. notMine is the list of
+ * the products a person does not have: the rows of those products are out of
+ * the tiles, the counts,
  * the list and the exports, and the line under the list heading says how many
  * and offers them back.
  */
@@ -76,6 +77,7 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
   let active = -1;
   let suggestTimer = 0;
   let suggestedFor = null; // the text the suggestions answer, null for none
+  let question = null; // the question above the suggestions, null for none
   let suggestPromise = null;
   let arrowOpens = false; // the arrow asked for the list: the first option highlights
   let hotEls = new Map(); // cve -> the marks and paths of its row
@@ -414,6 +416,7 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
   function hideSuggest() {
     suggestions = [];
     suggestedFor = null;
+    question = null;
     active = -1;
     const box = $('latest-listbox');
     const input = $('latest-q');
@@ -429,6 +432,7 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
     const items = optionRows(suggestions, {
       active,
       idPrefix: 'latest',
+      question,
       onOption: (li, _option, i) => {
         li.addEventListener('pointerdown', (ev) => {
           ev.preventDefault();
@@ -469,6 +473,7 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
         if (!query && document.activeElement !== $('latest-q')) return;
         suggestions = found || [];
         suggestedFor = query;
+        question = null;
         if (arrowOpens) {
           arrowOpens = false;
           active = suggestions.length ? 0 : -1;
@@ -544,11 +549,29 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
     }
     if (trimmed && suggestions.length > 0) {
       // a product whose name equals the text (without case) wins over one
-      // that only begins alike; when none equals it the first is added, and
-      // the page says what was made of the text
+      // that only begins alike; when none equals it and the first is a guess,
+      // Enter adds nothing: the list stays open with the first row marked, the
+      // question stands above it and is said, and the next Enter or press
+      // of "Show mine" takes the marked row (active >= 0 does it). The mark
+      // does not carry over to another text: a new key drops it. When the
+      // first is no guess, it is added, and the page says what was made of
+      // the text.
       const exact = exactSuggestionAt(suggestions, trimmed);
       if (exact >= 0) chooseSuggestion(exact);
-      else chooseSuggestion(0, trimmed);
+      else {
+        question = askWhich(suggestions);
+        if (question) {
+          active = 0;
+          renderSuggest();
+          // the box shows its top, so the question is seen; the note under
+          // the field would stand behind the open list
+          $('latest-listbox').scrollTop = 0;
+          showNote('');
+          if (onSay) onSay(question);
+          return;
+        }
+        chooseSuggestion(0, trimmed);
+      }
       return;
     }
     if (trimmed) {
@@ -566,33 +589,32 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
     $('latest-q').focus();
   }
 
-  // The parts of a typed list: each takes the first hit the field
-  // takes today for that word; the hits go to the environment in one step,
-  // with one Undo, and the parts without a hit are named in its sentence. No
-  // hit at all says today's note, with all the parts in it.
+  // The parts of a typed list: each part takes the first hit the field takes
+  // today for that word when it is no guess; the hits go to the environment in
+  // one step, with one Undo. A part whose first hit is a guess is NOT added
+  // and is named, and a part without a hit is named too. When no part is sure,
+  // nothing is added and the note asks which ones it has. Every part ends up
+  // in exactly one of: added, not found, unclear; none is dropped in silence.
   async function addParts(parts) {
-    const hits = [];
-    const misses = [];
-    for (const part of parts) {
-      let found = [];
-      try {
-        found = (await search(part)) || [];
-      } catch {
-        found = [];
-      }
-      if (found.length) hits.push(found[0]);
-      else misses.push(part);
-    }
-    if (!hits.length) {
+    const { added, misses, unclear } = await partsAnswers(parts, async (p) => search(p));
+    if (!added.length && !unclear.length) {
       const ask = 'Nothing found for ' + parts.join(', ') + '.';
       showNote(ask);
       if (onSay) onSay(ask);
       return;
     }
+    if (!added.length) {
+      // no part is sure: nothing is added, and the note asks the question
+      let note = askSentence(unclear);
+      if (misses.length) note += ' Not found: ' + misses.join(', ') + '.';
+      showNote(note);
+      if (onSay) onSay(note);
+      return;
+    }
     hideSuggest();
     showNote('');
     $('latest-q').value = '';
-    if (onChooseMany) onChooseMany(hits, misses);
+    if (onChooseMany) onChooseMany(added, misses, unclear);
   }
 
   // --- the rows ---------------------------------------------------------------

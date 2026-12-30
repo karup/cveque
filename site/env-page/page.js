@@ -8,7 +8,7 @@
 // here belongs to #environment.
 
 import { createStore, BROKEN_KEY } from '../env/store.js';
-import { productAnswer, fieldAnswers, freeOption, stackOptions, chipSource, repoAddOption } from './options.js';
+import { productAnswer, fieldAnswers, freeOption, stackOptions, chipSource, repoAddOption, askSentence } from './options.js';
 import { systemProduct } from './names.js';
 import { stacksFor } from '../env/stacks.js';
 import { INTERNET, addSystem, withInternet, connect, changeKind, setProducts, rename, removeSystem, restoreSystem, putInFront } from '../env/graph.js';
@@ -473,12 +473,13 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld, 
 
   // Add several systems in one step, with one Undo: the adds of addFromOption
   // for every option at once, each on the internet. The sentence names what
-  // was added, and the parts without a hit ("Not found: foo, bar.")
-  // when there are any. The versions the options bring go through the same
-  // check as the single add, and the parts whose version the data
-  // refuses are named in the sentence. The cursor goes to the version of the
-  // last one.
-  function addMany(options, misses) {
+  // was added, the parts without a hit ("Not found: foo, bar.") when there
+  // are any, and the parts whose first hit was a guess ("Which foo do you
+  // have? Add it by its model.") after them. The versions the options bring go
+  // through the same check as the single add, and the parts whose version the
+  // data refuses are named in the sentence. The cursor goes to the version of
+  // the last one.
+  function addMany(options, misses, unclear) {
     const adds = (options || []).map((option) => {
       const add = chipSource(option);
       const checked = versionFor(add);
@@ -491,6 +492,8 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld, 
     if (missing.length) text += '. Not found: ' + missing.join(', ') + '.';
     const refused = adds.filter(({ refused }) => refused).map(({ add }) => add.name);
     if (refused.length) text += '. Not a version the data knows: ' + refused.join(', ') + '.';
+    const unclearWords = (unclear || []).filter(Boolean);
+    if (unclearWords.length) text += '. ' + askSentence(unclearWords);
     // the products of the list take their entry off the list
     for (const { add } of adds) {
       const product = systemProduct(

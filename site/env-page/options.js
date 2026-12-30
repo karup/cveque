@@ -3,7 +3,7 @@
 // chips and rows from the same helpers, so a word gives the same answers in
 // every field and no field holds a second table of its own. No DOM, no fetch.
 
-import { whyOf, strongEntry, strongProduct, normalize, STRONG_PRODUCT_MIN_CVES } from '../env/search.js';
+import { whyOf, strongEntry, strongProduct, ownName, normalize, STRONG_PRODUCT_MIN_CVES } from '../env/search.js';
 import { hitMatch, wordsOf } from '../local/product-names.js';
 import { fmtInt, versionWord, loneDigitTail, editionCut, fillerCut, splitProducts, cleanedName, modelDevice } from '../logic.js';
 import { prettyName, idName, joinedNamesText } from './names.js';
@@ -160,7 +160,53 @@ export function productAnswer(knowledge, hits, text) {
     option.exact = same.length > 0;
     for (const p of same) p.strong = false;
   }
+  // `sure`: is the first answer what the text names? askWhich reads it, and a
+  // guess (an explicit false) is never added by Enter alone. An entry of ours
+  // is sure when it is strong, named or exact, or when its name, an alias, its
+  // id or the text in its brackets equals the text or begins with it ("postg"
+  // finds PostgreSQL). An entry found only by a tag, a role or a typing error
+  // fails that test and stays a guess. A product of the lookup is sure when it
+  // is strong (an entry of ours that stands for it takes that mark, and the
+  // entry is sure beside it), when its own product name, or one id of its
+  // joined group in `also`, equals the text (as strongProduct compares them,
+  // but without the least number of CVEs), or when the maker and product rule
+  // calls it exact. A maker alone and a part are not sure. Pure.
+  for (const option of ours) {
+    const entry = (knowledge && knowledge.get(option.value)) || {};
+    option.sure =
+      !!option.strong ||
+      !!option.named ||
+      !!option.exact ||
+      namesOf(entry, option).some((name) => {
+        const x = normalize(name);
+        return !!asked && (x === asked || x.startsWith(asked));
+      });
+  }
+  for (let i = 0; i < products.length; i++) {
+    const source = sources[i];
+    products[i].sure =
+      !!products[i].strong ||
+      hitMatch(source, text) === 'exact' ||
+      (!!asked &&
+        [source && source.id, ...((source && source.also) || [])].some((name) => ownName(name) === asked));
+  }
   return { options: orderOptions(ours, products), labels };
+}
+
+// The names of one entry of ours: its name, its id, its aliases and the text
+// in its brackets, which are names of their own ("iPhone (iOS)" answers
+// "ios"). The option's label and value stand in for an entry the knowledge
+// does not give.
+function namesOf(entry, option) {
+  const e = entry || {};
+  const brackets = String(e.name || '').match(/\(([^)]+)\)/g) || [];
+  return [
+    option.label,
+    option.value,
+    e.id,
+    ...(e.aliases || []),
+    ...brackets.map((g) => g.replace(/[()]/g, '')),
+  ];
 }
 
 // Is the text the name, the id ("rhel") or another name of a product we look
@@ -478,6 +524,84 @@ export function freeOption(text, knownNames) {
 // The mark of the free option: its value carries the prefix.
 export function isFreeOption(option) {
   return String((option && option.value) || '').indexOf('__add__') === 0;
+}
+
+// The kind of an option's data: "stack" for a common stack, "repo" for a repo
+// line, the knowledge's kind or "box" for the rest.
+function kindOf(option) {
+  return (option && option.data && option.data.kind) || null;
+}
+
+/**
+ * The question of an Enter on the first answer, or null when Enter may add it.
+ * The first option is free ("Add '…' without a product"), a common stack, a
+ * repo line, or not a guess (`sure !== false`: only an explicit false is a
+ * guess, so the options of other callers keep today's way): null. Else the
+ * question counts the answers that are not free, not a stack and not a repo:
+ * two or more say "Which one do you have?", exactly one "Is it this one?".
+ * Pure.
+ */
+export function askWhich(options) {
+  const list = options || [];
+  const first = list[0];
+  if (!first) return null;
+  if (isFreeOption(first) || kindOf(first) === 'stack' || kindOf(first) === 'repo') return null;
+  if (first.sure !== false) return null;
+  let counted = 0;
+  for (const option of list) {
+    if (isFreeOption(option)) continue;
+    const kind = kindOf(option);
+    if (kind === 'stack' || kind === 'repo') continue;
+    counted += 1;
+  }
+  return counted >= 2 ? 'Which one do you have?' : 'Is it this one?';
+}
+
+/**
+ * The question of a typed list whose parts are guesses, the words as the
+ * person typed them: "Which hikvision do you have? Add it by its model." for
+ * one part, "Which hikvision and zyxel do you have? Add them by their model."
+ * for two. Pure.
+ */
+export function askSentence(words) {
+  const list = (words || []).filter(Boolean);
+  if (!list.length) return '';
+  const names =
+    list.length === 1 ? list[0] : list.slice(0, -1).join(', ') + ' and ' + list[list.length - 1];
+  return list.length === 1
+    ? 'Which ' + names + ' do you have? Add it by its model.'
+    : 'Which ' + names + ' do you have? Add them by their model.';
+}
+
+/**
+ * The parts of a typed list ("nginx, hikvision"), each asked on its own: the
+ * parts whose first answer is no guess go to `added` (the first answer of the
+ * part), the parts that find nothing at all to `misses`, and the parts that
+ * are a guess to `unclear`, as the person typed them. Every part ends up in
+ * exactly one of the three; none is dropped in silence. Pure.
+ */
+export async function partsAnswers(parts, ask) {
+  const added = [];
+  const misses = [];
+  const unclear = [];
+  for (const part of parts || []) {
+    let found = [];
+    try {
+      found = (await ask(part)) || [];
+    } catch {
+      found = [];
+    }
+    if (!found.length) {
+      misses.push(part);
+      continue;
+    }
+    if (askWhich(found)) {
+      unclear.push(part);
+      continue;
+    }
+    added.push(found[0]);
+  }
+  return { added, misses, unclear };
 }
 
 /**

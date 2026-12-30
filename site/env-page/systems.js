@@ -12,6 +12,7 @@ import { createCombobox } from './combobox.js';
 import { INTERNET, changeKind, rename, setProducts, setTags, usersOf } from '../env/graph.js';
 import { influence, reachOf } from '../env/brain.js';
 import { kindName, productField, notLookedUp, reachText, versionField, chipGroup, helpNode, addGuard, removeButton, NOT_LOOKED_UP_TEXT } from './details.js';
+import { askWhich } from './options.js';
 import { isClean, CLEAN_TEXT } from './clean.js';
 import { branchIcon, displayName as repoName, refField, stateLine, entryFor, headLines as repoHeadLines, bodyNodes as repoBodyNodes } from './repo.js';
 
@@ -54,6 +55,9 @@ export function createSystems(ctx) {
       addCombo.close();
     },
     minChars: 1,
+    // Enter asks which product it is when the first answer is a guess
+    ask: askWhich,
+    announce: ctx.say,
   });
 
   // the tag filter of the list: every keystroke renders again

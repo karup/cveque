@@ -5,6 +5,17 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- Enter in an "Add a system" field never adds a guess: when the first answer is not what the text names (a maker's name, a part of a longer name, a match found by a tag, a role or a typing error), the first Enter adds nothing and asks "Which one do you have?", or "Is it this one?" when one answer stands. The question stands above the rows of the list, and beside the field of the dock, and the next Enter, or a click, adds the row that is marked. A typed list adds its sure parts and names the guesses: "Which hikvision do you have? Add it by its model."
+
+### Fixed
+
+- A name pasted into an "Add a system" field with Enter right after it was ignored; it is added now, or asked about.
+- In the side panel of the drawing a long label ("Easy to automate, full control") covered the likelihood beside it.
+
 ## [1.0.1] - 2026-12-30
 
 Repairs of names and versions that led to the wrong product or to a false

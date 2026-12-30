@@ -8,6 +8,7 @@ import { el, plural } from './dom.js';
 import { INTERNET, connect, disconnect, putInFront, addSystem, removeSystem, setVersion, changeKind, setProducts } from '../env/graph.js';
 import { kindName } from '../env/knowledge.js';
 import { createCombobox } from './combobox.js';
+import { askWhich } from './options.js';
 import { whatWouldHelp } from '../env/brain.js';
 
 // The plain name of a kind, for sentences: the one of env/knowledge.js, kept
@@ -110,6 +111,9 @@ export function productField(ctx, system, opts = {}) {
     listbox: box,
     search: (text) => ctx.searchProducts(text),
     minChars: 1,
+    // Enter asks which product it is when the first answer is a guess
+    ask: askWhich,
+    announce: ctx.say,
     pick: (option) => {
       const data = option.data || {};
       if (!data.kind) return;

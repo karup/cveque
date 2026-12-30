@@ -14,7 +14,7 @@
 // (options.js) the lists' fields use.
 
 import { el, iconNode } from './dom.js';
-import { knowledgeOptions, freeOption, isFreeOption, capOptions, foundText, chipSource } from './options.js';
+import { productAnswer, freeOption, isFreeOption, capOptions, foundText, chipSource, askWhich } from './options.js';
 
 // The things most people run, shown first in this order; the kinds that exist
 // in the library. The rest of the dock follows, by group.
@@ -139,10 +139,11 @@ export function createDock(ctx) {
     shownKnowledge = ctx.store.state.knowledge;
     if (!text) {
       shownOptions = null;
-      if (found) found.textContent = '';
+      say('');
       render(ctx.store.state);
       return;
     }
+    if (found && found.classList.contains('dock-ask')) say('');
     shownOptions = capOptions(immediate(text));
     render(ctx.store.state);
     const mine = searchSeq;
@@ -152,10 +153,19 @@ export function createDock(ctx) {
     }, 150);
   }
 
+  // The status line: a count is for screen readers only, a question stands on
+  // the screen too, between the field and the chips it asks about.
+  function say(text, question = false) {
+    if (!found) return;
+    found.className = question ? 'dock-ask' : 'visually-hidden';
+    found.textContent = text;
+  }
+
   // The options that answer at once: the knowledge's, in its order, and the
   // "without a product" chip, so a word nobody has still stands a way in.
   function immediate(text) {
-    const { options, labels } = knowledgeOptions(ctx.store.state.knowledge, text);
+    // no hits yet: the same answer, with the mark that tells a name from a guess
+    const { options, labels } = productAnswer(ctx.store.state.knowledge, [], text);
     const out = [...options];
     const last = freeOption(text, labels);
     if (last) out.push(last);
@@ -186,7 +196,7 @@ export function createDock(ctx) {
     // said aloud once per answer, not on every key: the "without a product"
     // chip is a way in, not a find
     const counted = answer.filter((option) => !isFreeOption(option)).length;
-    if (found) found.textContent = foundText(counted);
+    say(foundText(counted));
     return shownOptions;
   }
 
@@ -201,15 +211,17 @@ export function createDock(ctx) {
     clearTimeout(askTimer);
     askTimer = null;
     searchSeq += 1;
-    if (found) found.textContent = '';
+    say('');
   }
 
   // --- the keys of the field -------------------------------------------------
 
-  // Enter adds the first chip; ArrowDown goes to the first chip; Escape
-  // empties the field. Enter before the data has answered, with no built-in
-  // thing yet, waits for the answer of that text and then adds its first
-  // chip; something for an older text is never added.
+  // Enter adds the first chip, unless the first chip is a guess: then nothing
+  // is added, the question stands in the line the reader hears, and the focus
+  // goes to the first chip, as ArrowDown does; Enter on the chip adds it.
+  // ArrowDown goes to the first chip; Escape empties the field. Enter before
+  // the data has answered, with no built-in thing yet or only a guess, waits for the answer of
+  // that text and then works on it; something for an older text is never added.
   function onKey(ev) {
     if (ev.key === 'Enter') {
       ev.preventDefault();
@@ -235,9 +247,9 @@ export function createDock(ctx) {
     const text = input.value.trim();
     if (!text) return;
     let options = shownOptions || [];
-    if (!shownSettled && !options.some((option) => !isFreeOption(option))) {
-      // no built-in thing yet and the data has not answered: wait for the
-      // answer of that text, then add its first chip
+    if (!shownSettled && (!options.some((option) => !isFreeOption(option)) || askWhich(options))) {
+      // no built-in thing yet, or only a guess, and the data has not answered: wait for the
+      // answer of that text, then work on its first chip
       clearTimeout(askTimer);
       askTimer = null;
       const mine = ++searchSeq;
@@ -248,7 +260,21 @@ export function createDock(ctx) {
       options = shownOptions || [];
     }
     const first = options[0];
-    if (first) addChip(chipSource(first));
+    if (!first) return;
+    const question = askWhich(options);
+    if (question) {
+      // Enter never adds a guess: the question stands in the status line the
+      // reader hears, and the focus goes to the first chip, as ArrowDown does
+      say(question, true);
+      const chips = [...items.querySelectorAll('.dock-chip')];
+      if (chips.length) {
+        dockAt = 0;
+        chips[0].focus();
+        chips[0].scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      }
+      return;
+    }
+    addChip(chipSource(first));
   }
 
   // --- the adding -------------------------------------------------------------

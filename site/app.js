@@ -2885,12 +2885,13 @@ function runOptionInEnv(option, typed) {
   if (envPage && envPage.ctx) envPage.ctx.addFromOption(option, { firstPage: true, typed: typed || null });
 }
 
-// A typed list of products: every first hit in one step, with one
-// Undo, and the parts without a hit named in the sentence. The same door as a
-// single suggestion: the environment, and the hash says it.
-function runManyInEnv(options, misses) {
+// A typed list of products: every first hit that is no guess in one step, with
+// one Undo, and the parts without a hit and the parts that are a guess named
+// in the sentence. The same door as a single suggestion: the environment, and
+// the hash says it.
+function runManyInEnv(options, misses, unclear) {
   window.location.hash = '#environment';
-  if (envPage && envPage.ctx) envPage.ctx.addMany(options, misses);
+  if (envPage && envPage.ctx) envPage.ctx.addMany(options, misses, unclear);
 }
 
 // "I run something like this": the starting drawing the layout brings, with

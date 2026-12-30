@@ -10,9 +10,18 @@
 // The option rows of one search answer, as both fields draw them: a group
 // header when the group changes (the header is not an option, so the arrow
 // keys step over it), and one <li> per option with its quiet second line and
-// its detail. The caller adds its own keys, listeners and aria on top.
-export function optionRows(options, { active = -1, idPrefix = '', onOption = null } = {}) {
+// its detail. A question ("Which one do you have?") is the first line, above
+// the group heads and no option. The caller adds its own keys, listeners and
+// aria on top.
+export function optionRows(options, { active = -1, idPrefix = '', onOption = null, question = null } = {}) {
   const items = [];
+  if (question) {
+    const askLine = document.createElement('li');
+    askLine.setAttribute('role', 'presentation');
+    askLine.className = 'combo-ask';
+    askLine.textContent = question;
+    items.push(askLine);
+  }
   let lastGroup = null;
   options.forEach((option, i) => {
     const group = option.groupLabel || null;
@@ -55,13 +64,29 @@ export function optionRows(options, { active = -1, idPrefix = '', onOption = nul
   return items;
 }
 
-export function createCombobox({ input, listbox, search, pick, minChars = 0, debounceMs = 150 }) {
+export function createCombobox({
+  input,
+  listbox,
+  search,
+  pick,
+  minChars = 0,
+  debounceMs = 150,
+  ask = null,
+  announce = null,
+}) {
   let options = [];
   let shownFor = null; // the text the options answer
   let active = -1;
   let isOpen = false;
   let timer = null;
   let seq = 0;
+  // the person moved the mark with an arrow, Home or End since the list was
+  // set: Enter then picks the marked row at once. Without it the first Enter
+  // asks when the first answer is a guess (ask(options) gives a text), and the
+  // next Enter picks the row that stands marked.
+  let chosen = false;
+  // the question of a guess: the first line of the listbox, or null
+  let question = null;
 
   function setOpen(open) {
     isOpen = open && options.length > 0;
@@ -70,6 +95,9 @@ export function createCombobox({ input, listbox, search, pick, minChars = 0, deb
     if (!isOpen) {
       input.removeAttribute('aria-activedescendant');
       active = -1;
+      // the question goes away with the list
+      chosen = false;
+      question = null;
     }
   }
 
@@ -78,8 +106,10 @@ export function createCombobox({ input, listbox, search, pick, minChars = 0, deb
   }
 
   function render() {
-    const items = optionRows(options, { active, idPrefix: listbox.id });
+    const items = optionRows(options, { active, idPrefix: listbox.id, question });
     listbox.replaceChildren(...items);
+    // the box shows its top, so the question is seen and not a row far below
+    if (question) listbox.scrollTop = 0;
     if (isOpen && active >= 0) input.setAttribute('aria-activedescendant', optionId(active));
     else input.removeAttribute('aria-activedescendant');
   }
@@ -136,7 +166,36 @@ export function createCombobox({ input, listbox, search, pick, minChars = 0, deb
     pick(option);
   }
 
+  // Enter on the marked row. The row the person chose with an arrow, Home or
+  // End, and the question that already stands, go at once; else a guess (ask
+  // gives a text) is asked instead of added: nothing is added, the list stays
+  // open with the first row still marked, the question stands as the first
+  // line of the list and is said aloud, and the next Enter picks the marked
+  // row. Without an `ask` the field keeps its way: Enter picks.
+  function enter() {
+    if (question || chosen || !ask) {
+      pickAt(active);
+      return;
+    }
+    const text = ask(options);
+    if (text) {
+      question = text;
+      render();
+      if (announce) announce(text);
+      return;
+    }
+    pickAt(active);
+  }
+
   input.addEventListener('input', () => {
+    // a new text drops the choice of the older list, and the question belongs
+    // to the text before: it goes away with it, and the new text is asked
+    // again when Enter comes
+    chosen = false;
+    if (question) {
+      question = null;
+      render();
+    }
     // the common stacks of an empty field never stand beside words
     // that are not their own; between two words the list stays, so it does
     // not blink at every key
@@ -152,6 +211,8 @@ export function createCombobox({ input, listbox, search, pick, minChars = 0, deb
   input.addEventListener('keydown', (event) => {
     if (event.key === 'ArrowDown') {
       event.preventDefault();
+      // an arrow, Home or End is a choice: Enter then picks at once
+      chosen = true;
       if (!isOpen) {
         clearTimeout(timer);
         update();
@@ -160,28 +221,40 @@ export function createCombobox({ input, listbox, search, pick, minChars = 0, deb
       }
     } else if (event.key === 'ArrowUp') {
       event.preventDefault();
+      chosen = true;
       if (isOpen && options.length) setActive(Math.max(active - 1, 0));
     } else if (event.key === 'Home' && isOpen) {
       event.preventDefault();
+      chosen = true;
       setActive(0);
     } else if (event.key === 'End' && isOpen) {
       event.preventDefault();
+      chosen = true;
       setActive(options.length - 1);
     } else if (event.key === 'Enter') {
       // only when a suggestion is highlighted: otherwise the form submits
       if (isOpen && active >= 0) {
         event.preventDefault();
         if (shownFor === input.value.trim()) {
-          pickAt(active);
+          enter();
         } else {
           // Enter right after the last key: the list still answers an older
-          // text, so the text as it stands is asked first
+          // text, so the text as it stands is asked first, and the rule above
+          // works on the answer of this text
           clearTimeout(timer);
           const text = input.value.trim();
           update().then(() => {
-            if (isOpen && active >= 0 && shownFor === text && input.value.trim() === text) pickAt(active);
+            if (isOpen && active >= 0 && shownFor === text && input.value.trim() === text) enter();
           });
         }
+      } else if (!isOpen && input.value.trim() && shownFor !== input.value.trim()) {
+        // a name pasted or typed so fast that no list came yet: the same way
+        event.preventDefault();
+        clearTimeout(timer);
+        const text = input.value.trim();
+        update().then(() => {
+          if (isOpen && active >= 0 && shownFor === text && input.value.trim() === text) enter();
+        });
       }
     } else if (event.key === 'Escape') {
       if (isOpen) {

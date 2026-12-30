@@ -141,8 +141,10 @@ function exactName(entry, q) {
 export const STRONG_PRODUCT_MIN_CVES = 10;
 
 // The product part of an id ("adobe:flash_player" reads "flash player"), the
-// whole id when it carries no colon, with `_` read as a space.
-function ownName(id) {
+// whole id when it carries no colon, with `_` read as a space. Exported for
+// the `sure` decision of an option (env-page/options.js), which compares it
+// like strongProduct does, but without the least number of CVEs.
+export function ownName(id) {
   const text = String(id ?? '');
   const colon = text.indexOf(':');
   const part = colon === -1 ? text : text.slice(colon + 1);

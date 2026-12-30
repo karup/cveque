@@ -15,7 +15,7 @@ import { createDataFiles } from '../site/local/files.js';
 import { makeKnowledge } from '../site/env/knowledge.js';
 import { parseProductNames, searchProductNames } from '../site/local/product-names.js';
 import { parseJoined } from '../site/local/lookup.js';
-import { productAnswer, fieldAnswers } from '../site/env-page/options.js';
+import { productAnswer, fieldAnswers, askWhich } from '../site/env-page/options.js';
 import { diskFetch } from './fixtures/local/bins.mjs';
 
 const EXPORT = process.env.CVEQUE_EXPORT;
@@ -364,5 +364,87 @@ test('the names copied from a command, a banner or a label answer with the produ
     const first = (await fieldAnswers(text, ask))[0] || null;
     assert.equal(first && first.value, want, text + ' leads with');
     assert.equal(first ? first.data.version ?? null : null, version, text + ' version');
+  }
+});
+
+// Task 136: Enter never adds a guess. The texts whose first answer is a guess,
+// and the question the field asks for them (askWhich, on the answers of
+// fieldAnswers, the chain the page itself runs). "Windows Phone" finds one
+// answer only, and says "Is it this one?".
+const ASKS = [
+  ['Hikvision', 'Which one do you have?'],
+  ['HP LaserJet', 'Which one do you have?'],
+  ['Zyxel', 'Which one do you have?'],
+  ['Xerox', 'Which one do you have?'],
+  ['Dahua', 'Which one do you have?'],
+  ['SCOM', 'Which one do you have?'],
+  ['Wonderware', 'Which one do you have?'],
+  ['Siemens S7-1200', 'Which one do you have?'],
+  ['DrayTek', 'Which one do you have?'],
+  ['MikroTik', 'Which one do you have?'],
+  ['Windows Phone', 'Is it this one?'],
+];
+
+test('the names that are a guess ask which product it is', SKIP, async () => {
+  const files = createDataFiles({ fetch: diskFetch(EXPORT), baseUrl: BASE });
+  const index = await files.loadIndex();
+  const named = (start, end) => Object.keys(index.files).find((n) => n.startsWith(start) && n.endsWith(end));
+  const env = await files.getJson(named('environment.', '.json'));
+  const knowledge = makeKnowledge(env);
+  const rows = parseProductNames(await files.getText(named('products.', '.txt')));
+  const joined = parseJoined(env);
+  const ask = (text) => productAnswer(knowledge, searchProductNames(rows, text, 20, joined), text).options;
+  for (const [text, want] of ASKS) {
+    const out = await fieldAnswers(text, ask);
+    assert.equal(askWhich(out), want, text + ' asks "' + askWhich(out) + '"');
+  }
+});
+
+// The names that are added with one Enter, as today: every name of our own
+// products, read from the export and not typed, and the names people type that
+// name a product of ours or of the lookup. None of them may ask.
+const ADDS = [
+  'nodejs',
+  'postg',
+  'nginx 1.18.0',
+  'nginx/1.18.0',
+  'virtualbox',
+  'veeam backup & replication',
+  'mikrotik routeros',
+  'hmailserver',
+  'gitea 1.21',
+  '7-zip 23.01',
+  'office 2019',
+  'windows server 2012 r2',
+  'ubuntu 22.04 lts',
+  'ios 17.4',
+  'fortigate 60f',
+  'firefox esr 115',
+  'microsoft project',
+  'firewall',
+  'database',
+  'php7.4',
+  'libssl3',
+];
+
+test('every own product name and the typed names are added with one Enter', SKIP, async () => {
+  const files = createDataFiles({ fetch: diskFetch(EXPORT), baseUrl: BASE });
+  const index = await files.loadIndex();
+  const named = (start, end) => Object.keys(index.files).find((n) => n.startsWith(start) && n.endsWith(end));
+  const env = await files.getJson(named('environment.', '.json'));
+  const knowledge = makeKnowledge(env);
+  const rows = parseProductNames(await files.getText(named('products.', '.txt')));
+  const joined = parseJoined(env);
+  // the 173 names of our own products, read from the export
+  for (const product of env.products) {
+    const hits = searchProductNames(rows, product.name, 20, joined);
+    const { options } = productAnswer(knowledge, hits, product.name);
+    assert.equal(askWhich(options), null, product.name + ' asks');
+  }
+  // the typed names, through the chain of the field
+  const ask = (text) => productAnswer(knowledge, searchProductNames(rows, text, 20, joined), text).options;
+  for (const text of ADDS) {
+    const out = await fieldAnswers(text, ask);
+    assert.equal(askWhich(out), null, text + ' asks "' + askWhich(out) + '"');
   }
 });

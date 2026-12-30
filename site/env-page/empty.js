@@ -5,6 +5,7 @@
 
 import { fmtInt } from './dom.js';
 import { createCombobox } from './combobox.js';
+import { askWhich } from './options.js';
 
 export function createEmpty(ctx) {
   const $ = (id) => document.getElementById(id);
@@ -12,6 +13,8 @@ export function createEmpty(ctx) {
   // The one field: a product search that adds the first system. The empty
   // field opens the common stacks, so minChars is 0 and a focus on
   // an empty field asks for them; picking a stack adds the whole stack.
+  // `ask` makes Enter ask which product it is when the first answer is a
+  // guess, and the question is said aloud in the live region the page has.
   const combo = createCombobox({
     input: $('empty-q'),
     listbox: $('empty-listbox'),
@@ -22,6 +25,8 @@ export function createEmpty(ctx) {
       combo.close();
     },
     minChars: 0,
+    ask: askWhich,
+    announce: ctx.say,
   });
 
   // the empty field opens the list of the common stacks on focus

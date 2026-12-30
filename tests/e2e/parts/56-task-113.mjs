@@ -3,8 +3,9 @@
 // with the maker's Document Server (21 CVEs), not with the small product
 // onlyoffice:onlyoffice (4 CVEs) that the old order put first because its
 // product name equals the word. The mock set holds both rows already, so no
-// set is extended. The check types the maker's name, presses Enter and reads
-// which system stands in the drawing. No check touches the network.
+// set is extended. The check types the maker's name, presses Enter (which asks,
+// task 136: a maker alone is a guess), presses Enter again and reads which
+// system stands in the drawing. No check touches the network.
 // estimate: 30 seconds
 
 import { waitFor } from '../helpers.mjs';
@@ -45,12 +46,22 @@ export default async function ({ open, check, servers }) {
       box.heads.join(',') === 'More products',
       JSON.stringify(box.heads)
     );
-    // Enter takes the first suggestion, and the drawing holds the product
+    // Task 136: the maker's name is a guess, so Enter never adds it alone. The
+    // first Enter asks which product it is and adds nothing; the second takes
+    // the first suggestion, and the drawing holds the product.
+    await pg.key('Enter');
+    const asked = await waitFor(
+      pg,
+      `(() => { const line = document.querySelector('#empty-listbox .combo-ask'); return !!line && line.textContent === 'Which one do you have?'; })()`,
+      8000
+    );
+    const untouched = await pg.ev(`(() => !document.getElementById('env-empty').hidden)()`);
+    check('the first Enter on the maker asks which product it is', asked && untouched);
     await pg.key('Enter');
     const joined = await waitFor(pg, `!document.getElementById('env-work').hidden`, 9000);
     const names = await pg.ev(`[...document.querySelectorAll('#run-list .sys-name')].map((n) => n.textContent)`);
     check(
-      'Enter puts the maker\'s Document Server in the drawing, not the small product',
+      'the second Enter puts the maker\'s Document Server in the drawing, not the small product',
       joined && names.includes('Document Server') && !names.includes('Onlyoffice'),
       JSON.stringify(names)
     );
