@@ -26,6 +26,9 @@ import {
   fixedInLine,
   patchSplit,
   patchedBases,
+  isModelNumber,
+  tokenize,
+  tokenInfo,
 } from './versions.js';
 import { repairFromRows, namedVersionTexts, exactSetKey } from './repairs.js';
 import { scoreList, metaOf, CVE_ID_RE } from './scores.js';
@@ -220,6 +223,29 @@ function addExacts(exacts, rows, key) {
 // only the row is read here.
 function* rowsOfMap(rowsByCve) {
   for (const entries of rowsByCve.values()) for (const { row } of entries) yield row;
+}
+
+// The model rule's "known": the first token of a version text, when it is a
+// whole number, as its canonical digit string, or null. The first token of
+// "8.0.1" is "8"; of "2019" it is "2019"; of "abc" or "" it is none.
+function firstWholeDigits(text) {
+  if (typeof text !== 'string') return null;
+  const trimmed = text.trim();
+  if (trimmed === '') return null;
+  const tokens = tokenize(trimmed);
+  if (tokens.length === 0) return null;
+  const info = tokenInfo(tokens[0]);
+  return info.kind === 'n' ? info.digits : null;
+}
+
+// The bigger of two canonical digit strings: both are canonical, so the longer
+// is the larger and equal lengths compare as text (the way compareDigits reads
+// them). null is smaller than any string.
+function biggerDigits(a, b) {
+  if (a === null) return b;
+  if (b === null) return a;
+  if (a.length !== b.length) return a.length > b.length ? a : b;
+  return a > b ? a : b;
 }
 
 async function sha1Prefix(text) {
@@ -551,6 +577,10 @@ export function createLookup(options = {}) {
       let formOk = true;
       let example = null;
       let where = null;
+      // a product declares a version form (it has starts) and the version fits
+      // it: the version is a real one the data knows, and the model rule is off
+      // for the whole system.
+      let declaredFit = false;
       const usedBy = new Map(); // product to the version judged, null: no fit
       const completions = new Set();
       const normalSet = new Set(normal);
@@ -559,6 +589,7 @@ export function createLookup(options = {}) {
         if (!form) continue;
         const fit = versionFormFit(given, form);
         usedBy.set(p, fit);
+        if (form.starts.length > 0 && fit.ok) declaredFit = true;
         if (!normalSet.has(p)) continue;
         if (!fit.ok) {
           if (formOk) {
@@ -570,6 +601,14 @@ export function createLookup(options = {}) {
       }
       const completed = completions.size === 1 ? [...completions][0] : null;
       const judgedVersion = completed ?? given;
+
+      // A model number is not a version: a version that reads as a model of the
+      // box rather than a version the data knows is judged as unknown, unless it
+      // fits a declared version form (declaredFit). Worked out only when the
+      // version could be a model at all (isModelNumber with known 0), so no
+      // other lookup pays for the pass over the rows; the biggest first number
+      // of the rows (knownFirst below) then decides it.
+      const modelMaybe = given !== null && isModelNumber(given, 0) && !declaredFit;
 
       // The products: the ones the snapshot does not know and no joined group
       // knows are named back.
@@ -609,6 +648,10 @@ export function createLookup(options = {}) {
       const rowsOf = new Map();
       const exacts = new Map(); // CVE to product key to its exact versions
       const allRows = new Map();
+      // the biggest first number over the version, start and end texts of every
+      // row of the normal products (the model rule's "known"); gathered only
+      // when the version could be a model at all, so no other lookup pays
+      let knownFirst = null;
       for (const p of normal) {
         if (!known.has(p)) continue;
         const rows = await productRows(index, p, signal);
@@ -619,6 +662,11 @@ export function createLookup(options = {}) {
         const key = exactSetKey(p, joined ? joined.sameOf : null); // once per product, not per row
         addExacts(exacts, rows, key);
         for (const row of rows) {
+          if (modelMaybe) {
+            knownFirst = biggerDigits(knownFirst, firstWholeDigits(row.version));
+            knownFirst = biggerDigits(knownFirst, firstWholeDigits(row.start));
+            knownFirst = biggerDigits(knownFirst, firstWholeDigits(row.end));
+          }
           if (!rowsOf.has(row.cve)) rowsOf.set(row.cve, []);
           const entry = { row, exacts: null, product: p, key };
           rowsOf.get(row.cve).push(entry);
@@ -626,6 +674,10 @@ export function createLookup(options = {}) {
           allRows.get(row.cve).push(entry);
         }
       }
+      // The model rule answers: the version is a model of the box when its first
+      // number is more than twice the biggest first number the records name and
+      // at least 20 above it. No rows means no known, and no model.
+      const modelVersion = modelMaybe && isModelNumber(given, knownFirst === null ? null : Number(knownFirst));
       for (const [cve, byKey] of exacts) {
         for (const entry of rowsOf.get(cve)) entry.exacts = byKey.get(entry.key) ?? null;
       }
@@ -647,13 +699,19 @@ export function createLookup(options = {}) {
         if (rej && rej.has(cve)) continue;
         const judged = [];
         for (const entry of entries) {
-          const fit = usedBy.get(entry.product);
-          if (fit && !fit.ok) {
+          if (modelVersion) {
+            // a model number: every row of the system is a maybe with reason
+            // version, as for a version that fits no declared form
             judged.push({ verdict: 'maybe', why: 'version', fixed_in: null, last_affected: null });
           } else {
-            judged.push(
-              judge(entry.row, fit ? fit.used : given, entry.exacts, false, patchedOf === null ? null : patchedOf.get(cve) || null)
-            );
+            const fit = usedBy.get(entry.product);
+            if (fit && !fit.ok) {
+              judged.push({ verdict: 'maybe', why: 'version', fixed_in: null, last_affected: null });
+            } else {
+              judged.push(
+                judge(entry.row, fit ? fit.used : given, entry.exacts, false, patchedOf === null ? null : patchedOf.get(cve) || null)
+              );
+            }
           }
         }
         judgmentOf.set(cve, bestOf(judged));
@@ -706,14 +764,20 @@ export function createLookup(options = {}) {
           const byKey = seeExacts.get(cve);
           const judged = [];
           for (const { row, product, key } of entries) {
-            const fit = usedBy.get(product);
-            if (fit && !fit.ok) {
+            if (modelVersion) {
+              // a model number: every row judges as a maybe with reason version,
+              // and the see cap below stands as it does today
               judged.push({ verdict: 'maybe', why: 'version', fixed_in: null, last_affected: null });
             } else {
-              const precise = byKey === undefined ? null : (byKey.get(key) ?? null);
-              judged.push(
-                judge(row, fit ? fit.used : given, precise, false, patchedSee === null ? null : patchedSee.get(cve) || null)
-              );
+              const fit = usedBy.get(product);
+              if (fit && !fit.ok) {
+                judged.push({ verdict: 'maybe', why: 'version', fixed_in: null, last_affected: null });
+              } else {
+                const precise = byKey === undefined ? null : (byKey.get(key) ?? null);
+                judged.push(
+                  judge(row, fit ? fit.used : given, precise, false, patchedSee === null ? null : patchedSee.get(cve) || null)
+                );
+              }
             }
           }
           const best = bestOf(judged);
@@ -801,7 +865,10 @@ export function createLookup(options = {}) {
         ref: system.ref,
         unknown_products: unknownProducts,
         not_affected: notAffected,
-        version_form: formOk ? 'ok' : 'unknown',
+        // a model number is a version the data does not know, like a version
+        // that fits no declared form: the example and where stay null unless a
+        // declared form gives them
+        version_form: !modelVersion && formOk ? 'ok' : 'unknown',
         version_example: answerVersion(example),
         version_where: where,
         version_used: completed,

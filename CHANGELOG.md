@@ -9,6 +9,7 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- A model number is not a version: "FortiGate 60F" was read as FortiOS 60, newer than every repair, so the page said that nothing applies. A single number far above every version the records name now puts every CVE under "check by hand", and the page says that it does not know this version.
 - A version that carries a package part ("2.4.52-1ubuntu4") is no longer read as newer than the version it packages: a CVE that reaches up to the packaged version, or names it alone, now stands as "check by hand" instead of vanishing, and a row that names the packaged version with such a hyphen ("before 13.1-49.15") still decides.
 - The iPhone entry of the knowledge is named "iPhone (iOS)" with the aliases "apple ios", "ios" and "iphone os", as the library names it: "ios" now finds the iPhone, and "cisco ios" still finds Cisco IOS.
 - A year behind a product name now reaches our own entry with the version: "office 2019" and "sql server 2019" offer Microsoft Office or SQL Server with the year set, and every CVE of the entry applies instead of the few of the side product of its own.

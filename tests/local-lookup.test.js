@@ -842,3 +842,137 @@ test('the update walk moves the answer to the newest version of its line', async
   assert.deepEqual(s.affected.map((a) => a.cve), ['CVE-2024-0020']);
   assert.deepEqual(s.affected[0].repaired_by, { update: true, near: false });
 });
+// A model number is not a version: the lookup judges a version that reads as a
+// model of the box (not a version the data knows) as unknown, every row a maybe,
+// unless the version fits a declared form. Over a small made-up set, as the
+// other tests of this file do it.
+
+// A firewall whose rows are 7.x and 8.x: the biggest first number (known) is 8,
+// so a model-shaped version above it (60f) is a model and 7.2.5 is a version.
+const FW = new Map([
+  [
+    'test:fw',
+    [
+      row('CVE-2024-0001', { start: '6.4.0', start_incl: true, end: '7.0.18', end_incl: false }),
+      row('CVE-2024-0002', { start: '7.2.0', start_incl: true, end: '7.2.12', end_incl: false }),
+      row('CVE-2024-0003', { version: '7.4.1' }),
+    ],
+  ],
+]);
+
+test('a model number makes every CVE a maybe, unknown, with no update', async () => {
+  const { files } = await makeExport(FW);
+  const lookup = createLookup({ files });
+  // 60f against the known 8: more than twice (16) and at least 20 above (52)
+  const s = (await lookup.lookup([{ ref: 's1', products: ['test:fw'], version: '60f' }])).systems[0];
+  assert.equal(s.version_form, 'unknown');
+  assert.equal(s.version_example, null);
+  assert.equal(s.version_where, null);
+  assert.equal(s.version_used, null);
+  assert.deepEqual(s.affected, []);
+  assert.equal(s.not_affected, 0);
+  assert.deepEqual(
+    s.maybe.map((m) => m.cve).sort(),
+    ['CVE-2024-0001', 'CVE-2024-0002', 'CVE-2024-0003']
+  );
+  assert.ok(s.maybe.every((m) => m.why === 'version' && m.fixed_in === null));
+  assert.equal(s.update, null);
+  assert.equal(s.near, null);
+});
+
+test('a version is still a version beside a model number', async () => {
+  const { files } = await makeExport(FW);
+  const lookup = createLookup({ files });
+  // 7.2.5 is a version: inside the 7.2.0-7.2.12 range, above the other two
+  const s = (await lookup.lookup([{ ref: 's1', products: ['test:fw'], version: '7.2.5' }])).systems[0];
+  assert.equal(s.version_form, 'ok');
+  assert.deepEqual(s.affected.map((a) => a.cve), ['CVE-2024-0002']);
+  assert.equal(s.not_affected, 2);
+  assert.deepEqual(s.maybe, []);
+});
+
+test('a product with year versions keeps a year a version and a big number a model', async () => {
+  const products = new Map([
+    [
+      'test:year',
+      [row('CVE-2024-0010', { version: '2019' }), row('CVE-2024-0011', { version: '2016' })],
+    ],
+  ]);
+  const { files } = await makeExport(products);
+  const lookup = createLookup({ files });
+  // the known is 2019; "2023" is a year and no model, so it is judged as a
+  // version: above both exact years, a no
+  const year = (await lookup.lookup([{ ref: 's1', products: ['test:year'], version: '2023' }])).systems[0];
+  assert.equal(year.version_form, 'ok');
+  assert.deepEqual(year.affected, []);
+  assert.equal(year.not_affected, 2);
+  // "5000" is more than twice 2019 and at least 20 above: a model
+  const model = (await lookup.lookup([{ ref: 's2', products: ['test:year'], version: '5000' }])).systems[0];
+  assert.equal(model.version_form, 'unknown');
+  assert.deepEqual(model.affected, []);
+  assert.equal(model.not_affected, 0);
+  assert.deepEqual(
+    model.maybe.map((m) => m.cve).sort(),
+    ['CVE-2024-0010', 'CVE-2024-0011']
+  );
+});
+
+test('a declared version form that fits turns the model rule off', async () => {
+  const environment = {
+    products: [{ cpe: ['test:fw'], versions: { starts: ['60'], example: '60x', where: 'the model line' } }],
+  };
+  const { files } = await makeExport(FW);
+  const lookup = createLookup({ files, environment });
+  // the known is 8, so 60f would be a model, but it fits the declared form
+  // (starts with "60"), so the rule is off and it is judged as the version it
+  // is: above the 7.x range and the exact 7.4.1, a no for all
+  const s = (await lookup.lookup([{ ref: 's1', products: ['test:fw'], version: '60F' }])).systems[0];
+  assert.equal(s.version_form, 'ok');
+  assert.deepEqual(s.maybe, []);
+  assert.equal(s.not_affected, 3);
+});
+
+test('a joined group whose other name holds the bigger number keeps the version a version', async () => {
+  const environment = {
+    products: [],
+    joined: { version: 1, joined: [{ id: 'test:grp', same: ['test:a', 'test:b'], cves: 2 }] },
+  };
+  const products = new Map([
+    ['test:a', [row('CVE-2024-0050', { start: '7.0', start_incl: true, end: '8.0', end_incl: false })]],
+    ['test:b', [row('CVE-2024-0051', { version: '100.0' })]],
+  ]);
+  const { files } = await makeExport(products);
+  const lookup = createLookup({ files, environment });
+  // asking test:a widens to the group; the known is the biggest first number
+  // over both, 100, so 60F is no model (60 is not more than 200) and is judged
+  // as a version: above the 7.0-8.0 range and the exact 100.0, a no for both
+  const s = (await lookup.lookup([{ ref: 's1', products: ['test:a'], version: '60F' }])).systems[0];
+  assert.equal(s.version_form, 'ok');
+  assert.deepEqual(s.maybe, []);
+  assert.equal(s.not_affected, 2);
+});
+
+test('a see product of a model version is capped as today', async () => {
+  const environment = {
+    products: [],
+    joined: { version: 1, joined: [{ id: 'test:ask', see: ['test:see'], cves: 1 }] },
+  };
+  const products = new Map([
+    ['test:normal', [row('CVE-2024-0060', { start: '7.0', start_incl: true, end: '8.0', end_incl: false })]],
+    ['test:see', [row('CVE-2024-0061', { start: '7.0', start_incl: true, end: '8.0', end_incl: false })]],
+  ]);
+  const { files } = await makeExport(products);
+  const lookup = createLookup({ files, environment });
+  // 60F is a model (the known is 8 from the normal product); the normal CVE and
+  // the see CVE are both maybes with reason version, and the see is capped
+  const s = (await lookup.lookup([{ ref: 's1', products: ['test:normal', 'test:ask'], version: '60F' }])).systems[0];
+  assert.equal(s.version_form, 'unknown');
+  assert.deepEqual(s.affected, []);
+  assert.deepEqual(
+    s.maybe.map((m) => m.cve).sort(),
+    ['CVE-2024-0060', 'CVE-2024-0061']
+  );
+  assert.ok(s.maybe.every((m) => m.why === 'version'));
+  assert.equal(s.update, null);
+  assert.equal(s.near, null);
+});

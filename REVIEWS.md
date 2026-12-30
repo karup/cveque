@@ -3,6 +3,16 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: a model number is not a version, 2026-12-30
+
+The page's twin of the same repair in the library. 1,049 unit tests with the real data, 1,382 browser checks; 834 random versions of 417 systems give the same answer as the library.
+
+| Seat | Severity | Finding | Result |
+|---|---|---|---|
+| Product | High | "FortiGate 60F" was read as FortiOS 60, and the page said "Nothing urgent" | Fixed: all to check by hand, "This version does not look like the ones in the data." |
+| Code | Checked | The rows are read for the rule only when the text could be a model number, so other lookups cost the same | Nothing to do |
+| Security | None | A pattern of fixed length, nothing more is asked or sent | Checked |
+
 ## Unreleased: names copied from a command or a label, 2026-12-30
 
 1,037 unit tests with the real data, 1,373 browser checks. The first answers for 871 names of our own list compared before and after: three changed, none lost its product.

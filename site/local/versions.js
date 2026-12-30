@@ -473,6 +473,42 @@ export function foreignNumbering(candidate, version) {
   return false;
 }
 
+// The shape of a model number: one number of 2 to 6 digits, at most two letters
+// directly behind it and at most "-" and one letter after that ("60F", "9300",
+// "410", "2000s", "5506-x"). A dot, a second number or another sign makes it a
+// version ("9.0", "22h2", "8u351", "2024-10-05").
+const MODEL_NUMBER_RE = /^[0-9]{2,6}[a-zA-Z]{0,2}(?:-[a-zA-Z])?$/;
+
+/**
+ * isModelNumber(version, known) is true when version is a model of the box and
+ * no version: "FortiGate 60F" holds the model 60F, and the newest FortiOS in
+ * the records is 8.x, so 60 is "newer than every repair" and the page would say
+ * that nothing applies - a wrong all-clear. The text, trimmed and without a
+ * leading v or V (the normalizeVersion helper strips it), is ONE number of 2 to
+ * 6 digits, with at most two letters a-z directly behind it and at most "-" and
+ * one letter after that; a dot, a second number or another sign makes it a
+ * version. A bare number from 1990 to 2100 is a year and no model ("2023";
+ * "2000s" with its letter is a model form). And known, the biggest first number
+ * of the versions the records name for the product, is a number, the first
+ * number is more than twice known, and at least 20 above it ("60" against 8 is
+ * a model; "19c" against 23, "170" against 159 and "30" against 21 are
+ * versions). Not text is false; never raises.
+ */
+export function isModelNumber(version, known) {
+  if (typeof version !== 'string') return false;
+  const text = normalizeVersion(version);
+  if (text === null || !MODEL_NUMBER_RE.test(text)) return false;
+  const digits = /^[0-9]+/.exec(text)[0];
+  // a bare number from 1990 to 2100 is a year and no model
+  if (text === digits) {
+    const year = Number(digits);
+    if (year >= 1990 && year <= 2100) return false;
+  }
+  if (typeof known !== 'number' || !Number.isFinite(known)) return false;
+  const first = Number(digits);
+  return first > 2 * known && first - known >= 20;
+}
+
 function boundOf(text, incl) {
   const trimmed = typeof text === 'string' ? text.trim() : '';
   if (trimmed === '') return null;

@@ -22,6 +22,7 @@ import {
   inVersionLine,
   otherNumbering,
   foreignNumbering,
+  isModelNumber,
   sameWalkLine,
   fixedInLine,
   answerVersion,
@@ -775,4 +776,87 @@ test('a date carries no package base and an above judgement knows none', () => {
   // an above judgement knows no package part: the packaged version at the
   // candidate is outside the inclusive end, as before
   assert.equal(judge(tableEndIncl, '2.4.52-1ubuntu4', null, true).verdict, 'no');
+});
+
+// A model number is not a version: the rule of the library, word for word.
+// The shape, the year, the known comparison and the edges.
+
+test('isModelNumber reads the shape of a model number', () => {
+  // one number of 2 to 6 digits, at most two letters behind it and at most "-"
+  // and one letter after that: these are models (known 8, a small first number)
+  for (const text of ['60F', '9300', '410', '2000s', '5506-x', '61F-b', '100f', '30E']) {
+    assert.equal(isModelNumber(text, 8), true, text + ' is a model');
+  }
+  // a dot, a second number or another sign makes it a version
+  for (const text of ['9.0', '22h2', '8u351', '2024-10-05', '1.2.3', '8.0.1', '7p1', '10.0.26100.1000']) {
+    assert.equal(isModelNumber(text, 8), false, text + ' is a version');
+  }
+  // one digit is no model number of 2 to 6 digits
+  assert.equal(isModelNumber('7', 8), false);
+  assert.equal(isModelNumber('0', 8), false);
+});
+
+test('isModelNumber reads a bare number from 1990 to 2100 as a year', () => {
+  // a bare number in the range is a year and no model, whatever the known
+  for (const text of ['2023', '1990', '2100', '2019', '2000']) {
+    assert.equal(isModelNumber(text, 8), false, text + ' is a year');
+    assert.equal(isModelNumber(text, 0), false, text + ' is a year at the gate');
+  }
+  // the same number with a letter is a model form, not a year
+  assert.equal(isModelNumber('2000s', 8), true);
+  assert.equal(isModelNumber('2023a', 8), true);
+  // just outside the range is no year
+  assert.equal(isModelNumber('1989', 0), true); // 1989 >= 20 at the gate
+  assert.equal(isModelNumber('2101', 8), true); // subject to the known below
+});
+
+test('isModelNumber compares the first number with the known', () => {
+  // 60 against 8 is a model: more than twice (16) and at least 20 above
+  assert.equal(isModelNumber('60', 8), true);
+  assert.equal(isModelNumber('60F', 8), true);
+  // 19c against 23, 170 against 159 and 30 against 21 are versions
+  assert.equal(isModelNumber('19c', 23), false);
+  assert.equal(isModelNumber('170', 159), false);
+  assert.equal(isModelNumber('30', 21), false);
+  // the boundary: 28 against 8 is a model (28 - 8 = 20), 27 against 8 is not
+  assert.equal(isModelNumber('28', 8), true);
+  assert.equal(isModelNumber('27', 8), false);
+  // more than twice, but less than 20 above: 25 against 10 (25 - 10 = 15)
+  assert.equal(isModelNumber('25', 10), false);
+  // a known that is not a number is no model
+  assert.equal(isModelNumber('60F', null), false);
+  assert.equal(isModelNumber('60F', undefined), false);
+  assert.equal(isModelNumber('60F', '8'), false);
+});
+
+test('isModelNumber strips a leading v with the normalizeVersion helper', () => {
+  assert.equal(isModelNumber('v100f', 8), true);
+  assert.equal(isModelNumber('V60F', 8), true);
+  assert.equal(isModelNumber('v60F', 8), true);
+});
+
+test('isModelNumber answers false for no text, empty and a huge digit run', () => {
+  assert.equal(isModelNumber(null, 8), false);
+  assert.equal(isModelNumber(undefined, 8), false);
+  assert.equal(isModelNumber(123, 8), false);
+  assert.equal(isModelNumber('', 8), false);
+  assert.equal(isModelNumber('   ', 8), false);
+  // a 5,000 digit text is no number of 2 to 6 digits, and it never raises
+  const huge = '9'.repeat(5000);
+  assert.equal(isModelNumber(huge, 8), false);
+  assert.equal(isModelNumber(huge, 0), false);
+  // never raises on odd known values
+  assert.equal(isModelNumber('60F', NaN), false);
+  assert.equal(isModelNumber('60F', Infinity), false);
+});
+
+test('isModelNumber at the gate (known 0) is the cheap shape and year check', () => {
+  // the gate passes a model-shaped text of 20 or more and no year
+  assert.equal(isModelNumber('60F', 0), true);
+  assert.equal(isModelNumber('27', 0), true);
+  assert.equal(isModelNumber('2000s', 0), true);
+  assert.equal(isModelNumber('7', 0), false); // one digit
+  assert.equal(isModelNumber('9.0', 0), false); // a version
+  assert.equal(isModelNumber('2023', 0), false); // a year
+  assert.equal(isModelNumber('15', 0), false); // below 20
 });
