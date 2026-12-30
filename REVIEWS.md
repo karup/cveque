@@ -3,6 +3,18 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: a year, an edition or "LTS" behind a name, 2026-12-30
+
+Found by a review of names and versions after 1.0.0. Tried with 58 texts on the real data and 24 more typed on the page.
+
+| Seat | Severity | Finding | Result |
+|---|---|---|---|
+| Product | High | "office 2019" took a product of its own with 294 CVEs to check; 505 CVEs that apply for certain were not shown. "sql server 2019" the same with 19 | Fixed: Microsoft Office or SQL Server with the year as version |
+| Product | High | "ubuntu 22.04 lts" took a side product with 7 CVEs; "ubuntu 22.04" has 48, six attacked | Fixed: edition words behind a version fall away |
+| Product | Medium | "windows 11 pro", "windows server 2022 datacenter" and "debian 12 bookworm" found nothing | Fixed the same way |
+| Code | Medium | A test held the wrong answer for "sql server 2019" as the right one | Corrected |
+| Security | None | A closed list of words, no new question to anybody | Checked |
+
 ## One file that does not load (29 December 2026)
 
 Found on the public site: one script answered 503, and the visitor got an empty page without a word. Three reviews by the

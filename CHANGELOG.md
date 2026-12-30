@@ -5,6 +5,13 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- A year behind a product name now reaches our own entry with the version: "office 2019" and "sql server 2019" offer Microsoft Office or SQL Server with the year set, and every CVE of the entry applies instead of the few of the side product of its own.
+- Edition words at the end of a text ("lts", "pro", "datacenter", "bookworm" and the rest of the small list) fall away when a digit stands before them, so "ubuntu 22.04 lts", "windows 11 pro" and "debian 12 bookworm" answer like the text without them; "gitlab enterprise" and "red hat enterprise linux" are untouched.
+
 ## [1.0.0] - 2026-12-29
 
 The first release. CVEQue answers "which CVEs should I fix first?" in the

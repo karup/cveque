@@ -8,13 +8,13 @@
 // here belongs to #environment.
 
 import { createStore, BROKEN_KEY } from '../env/store.js';
-import { productAnswer, versionOptions, freeOption, stackOptions, chipSource, repoAddOption } from './options.js';
+import { productAnswer, versionOptions, editionOptions, freeOption, stackOptions, chipSource, repoAddOption } from './options.js';
 import { systemProduct } from './names.js';
 import { stacksFor } from '../env/stacks.js';
 import { INTERNET, addSystem, withInternet, connect, changeKind, setProducts, rename, removeSystem, restoreSystem, putInFront } from '../env/graph.js';
 import { removeStored } from '../keys.js';
 import { OFFLINE_LINE } from '../words.js';
-import { versionWord, loneDigitTail } from '../logic.js';
+import { versionWord, loneDigitTail, editionCut } from '../logic.js';
 import { normalizeVersion, versionFormFit } from '../local/versions.js';
 import {
   checkLine,
@@ -266,20 +266,18 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld, 
     // A field somebody clicked before the data came waits for it, so the
     // common stacks still open.
     if (!store.state.knowledge && store.state.loading) await store.start();
-    let { options: out, labels } = await productOptions(text);
-    // the version in one text: "linux kernel 6.12.100" is no product name. When
-    // the last word is a version, the text without it is asked too, and its
-    // hits carry the version behind their names; versionOptions decides which
-    // of the two stand in the list. "Windows 11" and "Office 2019" name their
-    // product with the whole text and keep it. A lone digit at the end ("log4j
-    // 2") is no version and no part of a product name: the hits of the text
-    // without it come with no version set, so the sentence asks for it.
-    const tail = versionWord(text) || loneDigitTail(text);
-    if (tail) {
-      const read = versionWord(text) ? tail : { word: null, rest: tail.rest };
-      const found = await productOptions(read.rest);
-      out = versionOptions(out, found.options, read);
-    }
+    const asked = await productOptions(text);
+    // The edition words at the end of the text fall away, and the text without
+    // them is asked with the whole machinery: its answers stand first, then
+    // those of the whole text without doubles (editionOptions). "gitlab
+    // enterprise" and "red hat enterprise linux" are untouched: the words fall
+    // away only when the word that then stands last holds a digit. With no
+    // edition word the text goes as it always did, the version at its end cut
+    // off and asked again (versionAnswers).
+    const edition = editionCut(text);
+    const out = edition
+      ? editionOptions(asked.options, await answerText(edition.rest))
+      : await versionAnswers(text, asked.options);
     // the common stacks: the whole list on an empty field, the
     // stacks the text matches while typing, after the exact products and the
     // other groups, and before the "without a product" way in
@@ -297,10 +295,34 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld, 
       }
       // the last group: add the text as a system without a product, unless the
       // text is a name we already know. Only for the environment's add fields.
-      const last = freeOption(text, labels);
+      const last = freeOption(text, asked.labels);
       if (last) out.push(last);
     }
     return out;
+  }
+
+  // The answers of one text with the version at its end cut off: "linux kernel
+  // 6.12.100" is no product name. When the last word is a version, the text
+  // without it is asked too, and its hits carry the version behind their
+  // names; versionOptions decides which of the two stand in the list, and when
+  // the entry of ours leads the cut text it gives way to the entry with the
+  // version ("sql server 2019", "office 2019"). A lone digit at the end
+  // ("log4j 2") is no version and no part of a product name: the hits of the
+  // text without it come with no version set, so the sentence asks for it.
+  async function versionAnswers(text, whole) {
+    const tail = versionWord(text) || loneDigitTail(text);
+    if (!tail) return whole;
+    const read = versionWord(text) ? tail : { word: null, rest: tail.rest };
+    const found = await productOptions(read.rest);
+    return versionOptions(whole, found.options, read);
+  }
+
+  // The answers of one text as the field gives them: the product answers, and
+  // the version at its end when the text carries one. The text without its
+  // edition words is asked this way too, before editionOptions puts it first.
+  async function answerText(text) {
+    const asked = await productOptions(text);
+    return versionAnswers(text, asked.options);
   }
 
   // The product and knowledge hits of one text, the groups of the field: the

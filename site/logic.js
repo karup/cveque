@@ -330,8 +330,9 @@ export function versionWord(text) {
  * digit that is no version (versionWord wants a separator or two or more
  * digits) and no product name of its own. Gives {word, rest} when the last
  * word is one digit and something stands before it; null for anything else,
- * so "Windows 11" and "Office 2019" (whose whole text is a product) and every
- * other text never reach the search that uses it. Pure, no DOM.
+ * so "Windows 11" and "Office 2019" (two or more digits at the end, which
+ * versionWord takes) and every other text never reach the search that uses
+ * it. Pure, no DOM.
  */
 export function loneDigitTail(text) {
   const s = String(text ?? '').trim();
@@ -341,6 +342,35 @@ export function loneDigitTail(text) {
   const rest = s.slice(0, at).trim();
   if (!word || !rest || !/^\d$/.test(word)) return null;
   return { word, rest };
+}
+
+// The edition words that stand behind a product name and a version, and the
+// names of the Debian and Ubuntu releases that stand behind their numbers.
+// The closed list lives in this one place: a word outside it never falls
+// away, so "gitlab enterprise" and "red hat enterprise linux" are untouched.
+const EDITION_WORDS = new Set(
+  ('lts esm pro professional plus home education enterprise standard datacenter ' +
+    'express essentials x64 x86 64-bit 32-bit (64-bit) ' +
+    'buster bullseye bookworm trixie bionic focal jammy noble').split(' ')
+);
+
+/**
+ * The text without the edition words at its end: "ubuntu 22.04 lts" is
+ * "ubuntu 22.04" and "windows 11 pro" is "windows 11". One or more words of
+ * the closed list above fall away from the end, but only when the word that
+ * then stands last holds a digit ("22.04", "11", "2022"); "gitlab enterprise"
+ * (the word that then stands last holds no digit) and "red hat enterprise
+ * linux" (the word does not stand at the end) are untouched. Gives {rest}
+ * when something falls away, null for anything else, so the whole text
+ * always comes first. Pure, no DOM.
+ */
+export function editionCut(text) {
+  const words = String(text ?? '').trim().split(/\s+/).filter(Boolean);
+  let end = words.length;
+  while (end > 1 && EDITION_WORDS.has(words[end - 1].toLowerCase())) end -= 1;
+  if (end === words.length) return null;
+  if (!/\d/.test(words[end - 1])) return null;
+  return { rest: words.slice(0, end).join(' ') };
 }
 
 // The limits of a list of products: 2 to 20 parts, each at most 64

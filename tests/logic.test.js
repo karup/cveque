@@ -22,6 +22,7 @@ import {
   epssFromPosition,
   versionWord,
   loneDigitTail,
+  editionCut,
   priorityText,
   leadsP2,
   DEFAULT_OVERLAP,
@@ -546,7 +547,8 @@ test('loneDigitTail finds the single digit at the end of a field text', () => {
   assert.equal(loneDigitTail('postgres 16'), null);
   assert.equal(loneDigitTail('nginx 1.25.3'), null);
   // "Windows 11" and "Office 2019" end in more than one digit, so they never
-  // reach the lone-digit path and stay unchanged
+  // reach the lone-digit path; versionWord takes their tail, and the field
+  // works their version out as it does every version
   assert.equal(loneDigitTail('Windows 11'), null);
   assert.equal(loneDigitTail('Office 2019'), null);
   // no digit at the end, a lone digit with nothing before it, or nothing
@@ -557,6 +559,33 @@ test('loneDigitTail finds the single digit at the end of a field text', () => {
   // a last word that is not one digit: no tail
   assert.equal(loneDigitTail('log4j 2a'), null);
   assert.equal(loneDigitTail('tomcat nine'), null);
+});
+
+// Task 127, part 2: the edition words at the end of a text fall away, but only
+// when the word that then stands last holds a digit.
+test('editionCut takes the edition words off the end, only behind a digit', () => {
+  // the edition words and the release names fall away behind a version
+  assert.deepEqual(editionCut('ubuntu 22.04 lts'), { rest: 'ubuntu 22.04' });
+  assert.deepEqual(editionCut('ubuntu 24.04 LTS'), { rest: 'ubuntu 24.04' });
+  assert.deepEqual(editionCut('windows 11 pro'), { rest: 'windows 11' });
+  assert.deepEqual(editionCut('windows server 2022 datacenter'), { rest: 'windows server 2022' });
+  assert.deepEqual(editionCut('sql server 2019 standard'), { rest: 'sql server 2019' });
+  assert.deepEqual(editionCut('debian 12 bookworm'), { rest: 'debian 12' });
+  assert.deepEqual(editionCut('ubuntu 20.04 focal'), { rest: 'ubuntu 20.04' });
+  assert.deepEqual(editionCut('windows server 2019 (64-bit)'), { rest: 'windows server 2019' });
+  // more than one at the end: they all fall away
+  assert.deepEqual(editionCut('ubuntu 22.04 lts x64'), { rest: 'ubuntu 22.04' });
+  // the word that then stands last holds no digit: nothing falls away
+  assert.equal(editionCut('gitlab enterprise'), null);
+  // the word does not stand at the end
+  assert.equal(editionCut('red hat enterprise linux'), null);
+  // the last word is no edition word
+  assert.equal(editionCut('windows 10 pro 22h2'), null);
+  // no edition word at the end, one word, nothing: null
+  assert.equal(editionCut('office 2019'), null);
+  assert.equal(editionCut('lts'), null);
+  assert.equal(editionCut(''), null);
+  assert.equal(editionCut(null), null);
 });
 
 test('priorityText says "Not rated yet" on the screen and keeps the rest', () => {

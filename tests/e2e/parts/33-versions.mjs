@@ -112,7 +112,9 @@ export default async function ({ open, check, servers, ports }) {
     // the field offers the hits of the text without the digit, with no
     // version set. The press adds the system with no version, and the
     // sentence asks for the version as for any system without one. "Windows
-    // 11" and "Office 2019" find their whole text and never reach this path.
+    // 11" and "Office 2019" end in two or more digits, so they never reach
+    // this path; versionWord takes their tail and the field answers them
+    // with the version behind the name.
     const pg73c = await open(servers.main + '/?theme=light&debug#latest', { w: 1360, h: 1000 });
     try {
       await waitFor(pg73c, `document.querySelectorAll('#latest-rows .lt-row').length > 0`);

@@ -13,7 +13,7 @@ import {
   STRONG_PRODUCT_MIN_CVES,
 } from '../site/env/search.js';
 import { hitMatch } from '../site/local/product-names.js';
-import { productAnswer, versionOptions } from '../site/env-page/options.js';
+import { productAnswer, versionOptions, editionOptions } from '../site/env-page/options.js';
 
 // An entry of the knowledge, in the shape knowledge.js gives: the fields the
 // search and whyOf read.
@@ -368,6 +368,17 @@ test('a text with a version follows the same rule with the version cut off', () 
 
 // One product option as productAnswer makes it, and what versionWord reads.
 const opt = (value, label, cves, strong = false) => ({ value, label, cves, strong, groupLabel: '', data: { products: [value] } });
+// One option of ours as productAnswer makes it: the data carries the kind of
+// the entry, never "box", and a product option may carry `holds`, the id of
+// the entry whose cpe list holds it.
+const ours = (value, label, extra = {}) => ({
+  value,
+  label,
+  cves: null,
+  groupLabel: '',
+  data: { kind: value, name: label, products: null },
+  ...extra,
+});
 const values = (options) => options.map((option) => option.value);
 
 test('a small side product does not hide the product with its version', () => {
@@ -389,16 +400,59 @@ test('a small side product does not hide the product with its version', () => {
   assert.equal(versionOptions(side, many, { word: '24.04', rest: 'x' }).length, 4);
 });
 
-test('the whole text keeps its list when it names its product or a device', () => {
+// Task 127 changed this test. It used to say "sql server 2019 keeps its whole
+// list" with a cut text that leads with the product of the lookup and no entry
+// of ours; on the real data the cut text leads with our entry, and the entry
+// with the version stands first. What must stay stays: the device keeps its
+// number, a strong product that does not belong to the entry keeps its place,
+// an entry named by the whole text keeps its list, and a whole text without an
+// answer takes the cut one.
+test('our entry gives way to the entry with the version; the device keeps its number', () => {
   const read = { word: '2019', rest: 'sql server' };
-  const cut = [opt('microsoft:sql_server', 'SQL Server (Microsoft)', 108, true)];
+  // the cut text leads with our SQL Server entry, strong and named
+  const cut = [ours('sql_server', 'SQL Server', { strong: true, named: true })];
+  // the whole text found an id of the cpe list of that entry, and one small
+  // product of no entry: the entry with the version stands first, then the
+  // rest of the whole list without doubles
+  const held = [
+    { ...opt('microsoft:sql_server_2019', 'SQL Server 2019', 332, true), holds: 'sql_server' },
+    opt('microsoft:sql_server_2019_integration_services', 'SQL Server 2019 Integration Services', 1),
+  ];
+  const out = versionOptions(held, cut, read);
+  assert.deepEqual(values(out), ['sql_server', 'microsoft:sql_server_2019_integration_services']);
+  assert.equal(out[0].label, 'SQL Server 2019');
+  assert.equal(out[0].data.version, '2019');
+  assert.equal(out[0].groupLabel, '', 'the entry carries no group head');
+  // "microsoft sql server 2019": the whole text holds the entry itself,
+  // standing there for an id of its cpe list
+  const standing = [ours('sql_server', 'SQL Server', { strong: true }), opt('x:other', 'Other', 1)];
+  const stand = versionOptions(standing, cut, read);
+  assert.deepEqual(values(stand), ['sql_server', 'x:other']);
+  assert.equal(stand[0].data.version, '2019');
+  // a strong product of the whole text that does NOT belong to the entry, and
+  // a device, keep their place: the whole text keeps its list
   for (const whole of [
-    [opt('microsoft:sql_server_2019', 'SQL Server 2019', 332, true)], // strong
+    [
+      { ...opt('microsoft:sql_server_2019', 'SQL Server 2019', 332, true), holds: 'sql_server' },
+      opt('other:sql_tool', 'SQL Tool (Other)', 50, true), // a strong product of no entry
+    ],
     [opt('cisco:asa_5525-x_firmware', 'Asa 5525-x Firmware', 24)], // enough CVEs of its own
     [opt('cisco:nexus_3064_firmware', 'Nexus 3064 Firmware', 3)], // a device
   ]) {
     assert.equal(versionOptions(whole, cut, read), whole);
   }
+  // an entry of ours whose own name IS the whole text keeps its place:
+  // nothing is cut there ("windows server 2019")
+  const namedWhole = [ours('windows_server_2019', 'Windows Server 2019', { strong: true, named: true })];
+  assert.equal(versionOptions(namedWhole, cut, read), namedWhole);
+  // "windows 11": the whole text holds an entry of ours that the entry the cut
+  // leads with does not hold, and a product of no entry: the whole text keeps
+  // its list
+  const windows = [
+    ours('windows_11_26h2', 'Windows 11 26H2', { strong: true }),
+    { ...opt('microsoft:windows_11_26h2', 'Windows 11 26H2 (Microsoft)', 80), holds: null },
+  ];
+  assert.equal(versionOptions(windows, [ours('windows', 'Windows', { strong: true })], { word: '11', rest: 'windows' }), windows);
   // the cut text leads with nothing, with a small one, a device or another word
   const whole = [opt('market360:market_360_viewer', 'Market 360 Viewer (Market360)', 1)];
   const word = { word: '360', rest: 'market' };
@@ -414,6 +468,44 @@ test('the whole text keeps its list when it names its product or a device', () =
   const only = versionOptions([], [opt('oracle:marketing', 'Marketing (Oracle)', 83)], word);
   assert.equal(only[0].label, 'Marketing (Oracle) 360');
   assert.equal(only[0].data.version, '360');
+});
+
+// Task 127, part 2: the edition words at the end fall away, and the answers of
+// the text without them stand first, then those of the whole text without
+// doubles - unless the whole text finds an entry of ours by its own name, or a
+// strong product that is not one of an entry's ids.
+test('the edition answers stand first, then the whole text without doubles', () => {
+  const ubuntu = ours('ubuntu', 'Ubuntu', { strong: true, named: true });
+  const side = { ...opt('canonical:ubuntu_22.04_lts', 'Ubuntu 22.04 Lts (Canonical)', 7), holds: null };
+  // "ubuntu 22.04 lts": the whole text finds the side product, and the text
+  // without "lts" answers with our Ubuntu entry, the side product among its
+  // answers: the cut answers stand, and the double of the whole text stands
+  // no more than once
+  assert.deepEqual(values(editionOptions([side], [ubuntu, side])), ['ubuntu', 'canonical:ubuntu_22.04_lts']);
+  // an answer of the whole text that is no double stands after the cut ones
+  const extra = { ...opt('canonical:ubuntu_core', 'Ubuntu Core (Canonical)', 4), holds: null };
+  assert.deepEqual(values(editionOptions([side, extra], [ubuntu])), [
+    'ubuntu',
+    'canonical:ubuntu_22.04_lts',
+    'canonical:ubuntu_core',
+  ]);
+  // a strong product that stands in an entry's cpe list does not keep the
+  // whole text: the cut answers stand first, and the product joins after them
+  const heldStrong = { ...opt('microsoft:office_2019', 'Office 2019 (Microsoft)', 294, true), holds: 'ms_office' };
+  assert.deepEqual(values(editionOptions([heldStrong], [ours('ms_office', 'Microsoft Office', { strong: true })])), [
+    'ms_office',
+    'microsoft:office_2019',
+  ]);
+  // an entry of ours by its own name, or a strong product that is not one of
+  // an entry's ids: the whole text keeps its list
+  const named = ours('windows_server_2022', 'Windows Server 2022', { strong: true, named: true });
+  const winCut = [ours('windows_server', 'Windows Server', { strong: true })];
+  const namedWhole = [named];
+  assert.equal(editionOptions(namedWhole, winCut), namedWhole);
+  const foreign = [{ ...opt('other:thing', 'Thing (Other)', 50, true), holds: null }];
+  assert.equal(editionOptions(foreign, winCut), foreign);
+  // with no cut answer the whole text stands
+  assert.deepEqual(editionOptions([side], []), [side]);
 });
 
 test('a single digit is no version, and its side product hides nothing either', () => {

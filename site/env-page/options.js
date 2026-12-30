@@ -58,17 +58,22 @@ export function knowledgeOptions(knowledge, text) {
  * then the products of the lookup (the hits of the product search, in the
  * order the search gives them), in the order of the field (orderOptions).
  * Every option carries `strong`, the decision of strongEntry or strongProduct.
- * When an entry of ours stands for the strong product itself ("jdk" is Java,
- * "ios" is Cisco IOS), the entry is the strong one: it brings the good name,
- * the role and every product id. For a text of two or more words, a hit the
- * maker-and-product rule found (exact or part) that stands in the cpe list of
- * one of our entries gives that entry its place, as strong, also when the
- * knowledge search did not find it ("oracle mysql" gives our MySQL); once only
- * per entry. A one-word text keeps the order of today. Pure: no DOM, no fetch.
+ * Every product option carries `holds`: the id of the first entry of ours
+ * whose cpe list holds the product, or null when no entry holds it - the mark
+ * versionOptions and editionOptions read to tell which entry a product of
+ * the lookup stands in the cpe list of. When an entry of ours stands for the
+ * strong product itself ("jdk" is Java, "ios" is Cisco IOS), the entry is the
+ * strong one: it brings the good name, the role and every product id. For a
+ * text of two or more words, a hit the maker-and-product rule found (exact or
+ * part) that stands in the cpe list of one of our entries gives that entry
+ * its place, as strong, also when the knowledge search did not find it
+ * ("oracle mysql" gives our MySQL); once only per entry. A one-word text
+ * keeps the order of today. Pure: no DOM, no fetch.
  */
 export function productAnswer(knowledge, hits, text) {
   const { options: ours, labels } = knowledgeOptions(knowledge, text);
   const seen = new Set(ours.map((option) => option.value));
+  const holders = holdersOf(knowledge);
   const products = [];
   const sources = []; // the hit each product option was made from
   for (const p of hits || []) {
@@ -88,6 +93,8 @@ export function productAnswer(knowledge, hits, text) {
       also: joinedNamesText(p),
       groupLabel: '',
       strong: strongProduct(p, text),
+      // the entry of ours whose cpe list holds this product, when one does
+      holds: holders.get(p.id) ?? null,
       // the system on the drawing gets the readable name too, and keeps
       // the id of the hit as its product, never the other names
       data: { kind: 'box', name: prettyName(p.product), products: [p.id] },
@@ -175,6 +182,31 @@ function entryHolding(knowledge, id) {
   return null;
 }
 
+// The first entry of the knowledge whose cpe list holds each product id, by
+// id: the map the `holds` mark of a product option is read from, with the
+// same order as entryHolding. One pass over the kinds, so a field answer
+// costs one walk of the data and not one per hit. Without a knowledge, or
+// without its kinds (a test stand-in), the map stays empty.
+function holdersOf(knowledge) {
+  const out = new Map();
+  if (!knowledge || !knowledge.kinds) return out;
+  for (const kind of knowledge.kinds()) {
+    const entry = knowledge.get(kind);
+    for (const cpe of (entry && entry.cpe) || []) {
+      if (!out.has(cpe)) out.set(cpe, kind);
+    }
+  }
+  return out;
+}
+
+// An option of ours: a knowledge option, whose data carries the kind of the
+// entry. A product of the lookup carries the kind "box", and so does the
+// free way in; the stacks and the repo lines come later, outside these two.
+function isOurs(option) {
+  const kind = option && option.data && option.data.kind;
+  return !!kind && kind !== 'box';
+}
+
 /**
  * The order of the two groups of an add field, with the group heads of the
  * box: the knowledge's options and the products of the lookup, each in the
@@ -225,15 +257,26 @@ const CUT_OPTIONS = 3;
  * what versionWord or loneDigitTail made of the text. With no answer for the whole text the
  * others stand, each with the version behind its name. A single digit is no
  * version (`word` is null then): "drupal 7" offers Drupal without a version,
- * and the page asks for it.
+ * and the page asks for it; what a lone digit does today stays, and the rule
+ * of the entry below works only with a version.
  *
- * "ubuntu 24.04" does find a side product by its whole text, one with 7 CVEs of
- * its own, and that one must not hide Ubuntu Linux 24.04 with thousands. So
- * the first answers of the cut text stand before the others when they lead
- * with the product the text names, and the whole text names nothing strong,
- * nothing with enough CVEs of its own and no device, whose number is its model
- * and no version ("asa 5525", "nexus 3064"). In every other case the whole
- * text keeps its list ("sql server 2019"). Pure.
+ * When the cut text leads with an entry of ours that is strong or named, and
+ * every answer of the whole text that holds its list stands in the cpe list
+ * of that same entry - the entry itself, standing there for one of the ids,
+ * or a product of the list - the entry with the version stands first, then
+ * the rest of the whole list without doubles ("sql server 2019" gives our
+ * SQL Server with the version 2019, "office 2019" our Microsoft Office).
+ * Two things keep the whole list: an entry of ours whose own name, id or
+ * alias IS the whole text ("windows server 2019", "windows 11", "cisco
+ * secure firewall"), and a strong product of the whole text that does NOT
+ * belong to the entry, and a device, whose number is its model and no
+ * version ("asa 5525", "nexus 3064").
+ *
+ * With no answer that holds the list, the first answers of the cut text stand
+ * before the others when they lead with the product the text names, and the
+ * whole text names nothing strong, nothing with enough CVEs of its own and no
+ * device ("ubuntu 22.04"). In every other case the whole text keeps its
+ * list. Pure.
  */
 export function versionOptions(whole, cut, read) {
   const withVersion = !read.word
@@ -246,7 +289,28 @@ export function versionOptions(whole, cut, read) {
   if (!whole.length) return withVersion;
   const enough = (option) => option.cves >= STRONG_PRODUCT_MIN_CVES;
   const device = (option) => /_firmware$/.test(option.value);
-  if (whole.some((option) => option.strong || enough(option) || device(option))) return whole;
+  const holds = (option) => option.strong || enough(option) || device(option);
+  if (read.word && whole.some(holds) && !whole.some((option) => isOurs(option) && option.named)) {
+    // The entry of ours the cut text leads with: an entry of ours of the cut
+    // that is strong or named, and that holds every answer of the whole text
+    // that holds its list. Then the entry with the version stands first, and
+    // the rest of the whole list without doubles; the entry carries no group
+    // head, so no head stands twice.
+    const entry = cut.find(
+      (option) =>
+        isOurs(option) &&
+        (option.strong || option.named) &&
+        whole.filter(holds).every((o) => o.value === option.value || o.holds === option.value)
+    );
+    if (entry) {
+      const rest = whole.filter((option) => option.value !== entry.value && option.holds !== entry.value);
+      return [
+        { ...entry, label: entry.label + ' ' + read.word, data: { ...entry.data, version: read.word }, groupLabel: '' },
+        ...rest,
+      ];
+    }
+  }
+  if (whole.some(holds)) return whole;
   const first = cut[0];
   const leads =
     first &&
@@ -256,6 +320,24 @@ export function versionOptions(whole, cut, read) {
   const near = withVersion.filter((option) => !own.has(option.value)).slice(0, CUT_OPTIONS);
   // the first ones carry no group head, so no head stands twice
   return [...near.map((option) => ({ ...option, groupLabel: '' })), ...whole];
+}
+
+/**
+ * The answers of a text whose end carries edition words ("ubuntu 22.04 lts"):
+ * `whole` are the answers of the whole text, `cut` those of the text without
+ * the words, which editionCut made. The cut answers stand first, then those
+ * of the whole text without doubles - unless the whole text finds an entry of
+ * ours by its own name, or a strong product that is not one of an entry's
+ * ids: then the whole text keeps its list. Pure.
+ */
+export function editionOptions(whole, cut) {
+  if (!cut.length) return whole;
+  const keeps = whole.some(
+    (option) => (isOurs(option) && option.named) || (!isOurs(option) && option.strong && option.holds == null)
+  );
+  if (keeps) return whole;
+  const own = new Set(cut.map((option) => option.value));
+  return [...cut, ...whole.filter((option) => !own.has(option.value))];
 }
 
 // Does the name of one option, its maker included, hold every word of a text

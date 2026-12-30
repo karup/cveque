@@ -15,8 +15,8 @@ import { createDataFiles } from '../site/local/files.js';
 import { makeKnowledge } from '../site/env/knowledge.js';
 import { parseProductNames, searchProductNames } from '../site/local/product-names.js';
 import { parseJoined } from '../site/local/lookup.js';
-import { productAnswer, versionOptions } from '../site/env-page/options.js';
-import { versionWord, loneDigitTail } from '../site/logic.js';
+import { productAnswer, versionOptions, editionOptions } from '../site/env-page/options.js';
+import { versionWord, loneDigitTail, editionCut } from '../site/logic.js';
 import { diskFetch } from './fixtures/local/bins.mjs';
 
 const EXPORT = process.env.CVEQUE_EXPORT;
@@ -133,20 +133,81 @@ test('the names keep every answer of today, only in the new order', SKIP, async 
   }
 });
 
-// A name with a version, the first answer it must lead with, and the version
-// that answer brings (null: the number is part of the name).
+// A name with a version, an edition or a year: the first answer it must lead
+// with (null: nothing found), and the version that answer brings (null: the
+// number is part of the name, or nothing leads). Task 127: "office 2019" and
+// "sql server 2019" used to lead with the product of the lookup and no
+// version; our entry with the version leads now, and the edition words at the
+// end fall away when a digit stands before them.
 const WITH_VERSION = [
+  // our entry with the version, when the whole text found only ids of its
+  // cpe list (or the entry itself, standing there for such an id)
+  ['office 2019', 'ms_office', '2019'],
+  ['office 2016', 'ms_office', '2016'],
+  ['sql server 2019', 'sql_server', '2019'],
+  ['microsoft sql server 2019', 'sql_server', '2019'],
+  ['microsoft office 2021', 'ms_office', '2021'],
+  ['sql server 2019 standard', 'sql_server', '2019'],
+  // the edition words at the end fall away, and the text without them answers
+  ['ubuntu 22.04 lts', 'ubuntu', '22.04'],
+  ['ubuntu 24.04 lts', 'ubuntu', '24.04'],
+  ['ubuntu 20.04 focal', 'ubuntu', '20.04'],
+  ['debian 12 bookworm', 'debian', '12'],
+  ['debian 12.5 bookworm', 'debian', '12.5'],
+  ['windows 11 pro', 'windows_11_26h2', null],
+  ['windows server 2016 standard', 'windows_server_2016', null],
+  ['windows server 2022 datacenter', 'windows_server_2022', null],
+  ['windows server 2019 datacenter', 'windows_server_2019', null],
   // the same entry leads, with the version behind it
   ['canonical ubuntu 24.04', 'ubuntu', '24.04'],
   ['exchange server 2016', 'microsoft:exchange_server', '2016'],
   ['.net 8.0', 'dotnet', '8.0'],
   ['haproxy 2.6', 'haproxy', '2.6'],
-  ['sql server 2019', 'microsoft:sql_server_2019', null],
-  ['office 2019', 'microsoft:office_2019', null],
   ['nginx 1.25.3', 'nginx', '1.25.3'],
   ['rhel 7', 'rhel', null],
   ['drupal 7', 'drupal', null],
   ['windows 7', 'microsoft:windows_7', null],
+  // the entry named by the whole text keeps its place; the device keeps its
+  // number; a lone digit sets no version and stays as it is
+  ['windows server 2019', 'windows_server_2019', null],
+  ['cisco secure firewall', 'cisco_secure_firewall', null],
+  ['windows 11', 'windows_11_26h2', null],
+  ['windows 10', 'windows_10_22h2', null],
+  ['asa 5525', 'cisco:asa_5525-x_firmware', null],
+  ['nexus 3064', 'cisco:nexus_3064-t_firmware', null],
+  ['java 8', 'java', null],
+  ['red hat enterprise linux 9', 'rhel', null],
+  // the product leads when no entry of ours holds what the whole text found
+  ['jdk 17', 'java', '17'],
+  ['mysql 8.0', 'mysql', '8.0'],
+  ['openssh 9.7p1', 'openssh', '9.7p1'],
+  ['rhel 7.9', 'rhel', '7.9'],
+  ['debian 12.5', 'debian', '12.5'],
+  ['debian 12', 'debian', '12'],
+  ['ubuntu 24.04', 'ubuntu', '24.04'],
+  ['ubuntu 22.04', 'ubuntu', '22.04'],
+  ['ubuntu 20.04', 'ubuntu', '20.04'],
+  ['debian 11', 'debian', '11'],
+  ['exchange server 2019', 'microsoft:exchange_server', '2019'],
+  ['sharepoint server 2019', 'microsoft:sharepoint_server', '2019'],
+  ['visual studio 2022', 'microsoft:visual_studio_2022', null],
+  ['exchange 2019', 'exchange', '2019'],
+  ['postgres 16', 'postgres', '16'],
+  ['apache tomcat 9', 'tomcat', null],
+  ['log4j 2', 'log4j', null],
+  // the edition word without a digit behind it is untouched: nothing found,
+  // as today; "windows 10 pro 22h2" finds nothing today and stays that way
+  ['gitlab enterprise', null, null],
+  ['windows 10 pro 22h2', null, null],
+  // no version at the end: the plain answers
+  ['red hat enterprise linux', 'rhel', null],
+  ['windows server', 'windows_server_2025', null],
+  ['oracle mysql', 'mysql', null],
+  ['canonical ubuntu', 'ubuntu', null],
+  ['microsoft exchange', 'exchange', null],
+  ['linux kernel', 'linux_kernel', null],
+  ['kernel', 'linux_kernel', null],
+  ['jdk', 'java', null],
 ];
 
 test('a name with a version leads with its product', SKIP, async () => {
@@ -158,10 +219,24 @@ test('a name with a version leads with its product', SKIP, async () => {
   const rows = parseProductNames(await files.getText(named('products.', '.txt')));
   const joined = parseJoined(env);
   const ask = (text) => productAnswer(knowledge, searchProductNames(rows, text, 20, joined), text).options;
+  // The answers of one text as the field gives them, the way searchProducts
+  // works them out: the edition words at the end fall away and the text
+  // without them is asked with the whole machinery, then the version at the
+  // end.
+  const answerText = (text) => {
+    const tail = versionWord(text) || loneDigitTail(text);
+    if (!tail) return ask(text);
+    const read = versionWord(text) ? tail : { word: null, rest: tail.rest };
+    return versionOptions(ask(text), ask(read.rest), read);
+  };
+  const answer = (text) => {
+    const edition = editionCut(text);
+    if (edition) return editionOptions(ask(text), answerText(edition.rest));
+    return answerText(text);
+  };
   for (const [text, want, version] of WITH_VERSION) {
-    const read = versionWord(text) || { word: null, rest: loneDigitTail(text).rest };
-    const [first] = versionOptions(ask(text), ask(read.rest), read);
-    assert.equal(first && first.value, want, text);
-    assert.equal(first.data.version ?? null, version, text);
+    const first = answer(text)[0] || null;
+    assert.equal(first && first.value, want, text + ' leads with');
+    assert.equal(first ? first.data.version ?? null : null, version, text + ' version');
   }
 });
