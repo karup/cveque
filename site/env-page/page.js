@@ -904,10 +904,13 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld, 
       if (lastChange.kind === 'add' && lastChange.systemId) {
         const sys = st.drawing.systems.find((s) => s.id === lastChange.systemId);
         if (sys && !sys.version) {
-          addClause =
-            st.findings.filter((r) => r.system === sys.id).length +
-            (st.unsure || []).filter((r) => r.system === sys.id).length;
+          // the packages of a repo have their versions, so its findings are
+          // certain without a tag: only what the product itself leaves to
+          // check by hand waits for it
           addRepo = !!sys.repo;
+          addClause =
+            (addRepo ? 0 : st.findings.filter((r) => r.system === sys.id).length) +
+            (st.unsure || []).filter((r) => r.system === sys.id).length;
           // a product repo whose lookup has not answered yet: nothing has
           // moved, and its CVEs are on the way
           const info = st.systemInfo && st.systemInfo.get(sys.id);

@@ -41,10 +41,10 @@ test('a place is the one that names the kind, or "Other software"', () => {
   assert.equal(placeIdOf({}), 'other');
 });
 
-test('every row of the three mock overviews lands on one way and one place', () => {
+test('every row of the four mock overviews lands on one way and one place', () => {
   const wayIds = new Set(WAYS.map((w) => w.id));
   const placeIds = new Set(PLACES.map((p) => p.id));
-  for (const period of ['week', 'month', 'year']) {
+  for (const period of ['day', 'week', 'month', 'year']) {
     const first = overview(period).first;
     assert.ok(first.length > 0, period + ' has rows');
     const levels = buildLevels(first);

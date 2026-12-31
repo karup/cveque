@@ -271,8 +271,9 @@ test('getOverview answers the operation file, and guards the period', async () =
   assert.deepEqual(a, OVERVIEW);
   assert.deepEqual(b, OVERVIEW);
   assert.equal(server.seen.filter((r) => r.url.includes('overview-week.')).length, 1);
-  await assert.rejects(worker.dispatch('getOverview', ['day']), isWorkerError(422, 'validation'));
-  // the set has no month file: 503 no_data, as the API does
+  await assert.rejects(worker.dispatch('getOverview', ['decade']), isWorkerError(422, 'validation'));
+  // the set has no day and no month file: 503 no_data, as the API does
+  await assert.rejects(worker.dispatch('getOverview', ['day']), isWorkerError(503, 'no_data'));
   await assert.rejects(worker.dispatch('getOverview', ['month']), isWorkerError(503, 'no_data'));
 });
 

@@ -14,7 +14,7 @@ export default async function ({ open, check, servers, ports }) {
       const lede = await w14.ev(`document.getElementById('latest-lede').textContent`);
       check(
         'the line under the headline names the period',
-        lede.includes('since 15 Dec') && lede.includes('Attacked ones first'),
+        /^Updated \d+ [A-Z][a-z]+( \d{4})?\. /.test(lede) && lede.includes('since 15 Dec') && lede.includes('Attacked ones first'),
         lede
       );
       const oldDo = await w14.ev(

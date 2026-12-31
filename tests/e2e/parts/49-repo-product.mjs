@@ -183,7 +183,7 @@ export default async function ({ open, check, servers }) {
       const effect = await effectText(pg);
       check(
         'the line under the headline says the repo was added and waits for its tag',
-        effect.includes('php-src added. Give its tag to see which of 35 CVEs apply.') &&
+        effect.includes('php-src added. Give its tag to see which of 34 CVEs apply.') &&
           !effect.includes('0 CVEs') &&
           !effect.includes('not checked') &&
           !/nothing/i.test(effect),

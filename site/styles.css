@@ -51,33 +51,18 @@ button,input,textarea,progress{font:inherit;color:inherit}
 :focus-visible{outline:3px solid var(--p3);outline-offset:2px}
 .wrap{max-width:1320px;margin:auto;padding:0 clamp(1rem,3vw,2rem)}
 .bar{display:flex;align-items:center;gap:1rem;padding-block:.75rem}
-.brand{white-space:nowrap;flex:none;display:flex;align-items:center;gap:.6rem;font-weight:650;text-decoration:none;color:inherit}
-.brand-logo{height:32px;width:auto}
-.brand-icon{height:24px;width:24px}
-.brand-logo-dark,.brand-icon{display:none}
-/* the scheme picks which mark shows */
-@media(prefers-color-scheme:dark){
-  :root:not([data-theme]) .brand-logo-light{display:none}
-  :root:not([data-theme]) .brand-logo-dark{display:inline}
-}
-:root[data-theme=light] .brand-logo-light,:root[data-theme=light] .brand-icon-light{display:inline}
-:root[data-theme=light] .brand-logo-dark,:root[data-theme=light] .brand-icon-dark{display:none}
-:root[data-theme=dark] .brand-logo-light,:root[data-theme=dark] .brand-icon-light{display:none}
-:root[data-theme=dark] .brand-logo-dark,:root[data-theme=dark] .brand-icon-dark{display:inline}
-/* the width picks the mark: the logo above 480 px, one icon below. This block
-   comes last so it wins the ties with the scheme rules above it */
-@media(max-width:480px){
-  :root .brand .brand-logo,:root .brand .brand-logo-light,:root .brand .brand-logo-dark{display:none}
-  :root .brand .brand-icon-light{display:inline}
-  :root[data-theme=dark] .brand .brand-icon-light{display:none}
-}
-@media(max-width:480px) and (prefers-color-scheme:dark){
-  :root:not([data-theme]) .brand-icon-light{display:none}
-  :root:not([data-theme]) .brand-icon-dark{display:inline}
-}
-@media(min-width:481px){
-  :root .brand .brand-icon{display:none}
-}
+.brand{flex:none;display:flex;align-items:center}
+/* four pictures, one shows: every rule here only hides. The theme hides the
+   colours of the other one; the width hides the name or the sign alone */
+.brand img{height:36px;width:auto}
+:root[data-theme=light] :is(.brand-logo-dark,.brand-icon-dark),
+:root[data-theme=dark] :is(.brand-logo-light,.brand-icon-light){display:none}
+@media(prefers-color-scheme:dark){:root:not([data-theme]) :is(.brand-logo-light,.brand-icon-light){display:none}}
+@media not (prefers-color-scheme:dark){:root:not([data-theme]) :is(.brand-logo-dark,.brand-icon-dark){display:none}}
+/* the sign stands alone between a phone and a wide window, where the menu
+   needs the room, and on the narrowest phones */
+@media(max-width:345px),(min-width:701px) and (max-width:960px){.brand .brand-logo{display:none}}
+@media not ((max-width:345px) or ((min-width:701px) and (max-width:960px))){.brand .brand-icon{display:none}}
 .viewnav{display:flex;gap:.25rem}
 .viewnav a{color:var(--ink-2);text-decoration:none;padding:.45rem .8rem;border-radius:999px;font-weight:600;min-height:40px;display:inline-flex;align-items:center;white-space:nowrap}
 .viewnav a[aria-current=page]{color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--ink)}
@@ -93,7 +78,6 @@ button,input,textarea,progress{font:inherit;color:inherit}
     -webkit-mask-image:linear-gradient(90deg,#000 0,#000 calc(100% - 24px),transparent);
   }
 }
-.brand svg{width:22px;height:22px}
 .meta-date{color:var(--ink-2);white-space:nowrap;margin-inline-start:auto}
 /* the date stands in the foot below 1100 px, where the header has no room */
 .foot-date{display:none}
@@ -460,15 +444,11 @@ body[data-view] header.bar{padding-inline:32px;width:100%;max-width:none}
 /* The button stands before "Export" in every view; on a phone the bar wraps
    and it keeps the first line, as the mock shows it. */
 .git-btn{display:inline-flex;align-items:center;gap:.5rem;min-height:44px;white-space:nowrap}
-/* between a phone and a wide window the menu needs the room of the word: the
-   sign stands alone, and its name stays for a reader */
-@media(min-width:701px) and (max-width:960px){.brand{font-size:0;gap:0}}
 @media(min-width:701px) and (max-width:840px){
   header.bar{gap:.4rem}
   .viewnav{gap:0}
   .viewnav a{padding-inline:.5rem;font-size:.92rem}
 }
-@media(max-width:345px){.brand{font-size:0;gap:0}}
 @media(max-width:840px){.git-btn,.export-wrap>.quiet{padding-inline:.45rem}}
 /* the branch sign, as in the rows of the list; the tightest bars go without */
 .git-btn .icon{width:20px;height:20px;background:none;box-shadow:none;border-radius:0}

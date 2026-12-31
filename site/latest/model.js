@@ -11,8 +11,9 @@ import { fmtDay } from '../env-page/dom.js';
 // the row words and their tests.
 export { fmtDay };
 
-export const PERIODS = ['week', 'month', 'year'];
+export const PERIODS = ['day', 'week', 'month', 'year'];
 export const PERIOD_WORDS = {
+  day: 'in 24 hours',
   week: 'this week',
   month: 'this month',
   year: 'this year',
@@ -127,12 +128,15 @@ export const YEAR_WHY = 'A year, because one week is too thin for this picture.'
 // and the order of the list. The date is the first day of the period, as the
 // answer gives it. When that day is not in the data's year, the year is
 // written with it. `autoYear` is true when the page chose the year itself,
-// and then the line says why.
-export function ledeText(since, year, autoYear) {
+// and then the line says why. `builtAt` is the day the data was made: the line
+// begins with it, so the first day of the period is not read as the last one.
+// It stays on one line of a wide window; the line below it names the order.
+export function ledeText(since, year, autoYear, builtAt = null) {
   const base = since
-    ? 'Worldwide: new, or newly attacked, since ' + fmtDayYear(since, year) + '. Attacked ones first, then the most likely.'
+    ? 'Worldwide: new, or newly attacked, since ' + fmtDayYear(since, year) + '. Attacked ones first.'
     : 'Worldwide: attacked ones first, then the most likely.';
-  return autoYear ? base + ' ' + YEAR_WHY : base;
+  const updated = builtAt ? 'Updated ' + fmtDayYear(builtAt, year) + '. ' : '';
+  return updated + (autoYear ? base + ' ' + YEAR_WHY : base);
 }
 
 // The year of the data, the newest CVE year in it, so a day outside it is told

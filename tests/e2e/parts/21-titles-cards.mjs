@@ -81,6 +81,24 @@ export default async function ({ open, check, servers, ports }) {
         when.cursor === 'pointer' && when.underline.includes('underline') && parseFloat(when.bw) > 0 && parseFloat(when.rw) > 0,
         JSON.stringify(when)
       );
+      // the last 24 hours: chosen with the select, kept in the address
+      const dayBefore = await t48.ev('location.hash');
+      await t48.ev(`(() => { const s = document.getElementById('latest-when'); s.value = 'day'; s.dispatchEvent(new Event('change')); })()`);
+      const mockDay = JSON.parse(readFileSync(path.join(REPO, 'mock', 'overview-day.json'), 'utf8'));
+      await waitFor(t48, `document.querySelector('.lt-total').textContent === '${mockDay.total}'`, 15000);
+      const day48 = await t48.ev(`(() => ({
+        head: document.getElementById('latest-h1').textContent,
+        chosen: document.getElementById('latest-when').selectedOptions[0].textContent,
+        lede: document.getElementById('latest-lede').textContent,
+        hash: location.hash,
+      }))()`);
+      check(
+        'the headline can count the last 24 hours',
+        day48.hash.endsWith('/day') && day48.chosen === 'in 24 hours' && day48.head.includes('Fix these ' + mockDay.first_total + ' first.') && day48.lede.includes('since 18 Dec'),
+        JSON.stringify(day48)
+      );
+      await t48.ev(`location.hash = '${dayBefore || '#latest'}'`);
+      await waitFor(t48, `document.getElementById('latest-when').value === 'week'`, 15000);
       const phone48 = await open(servers.main + '/?theme=light#latest', { w: 390, h: 844 });
       try {
         await waitFor(phone48, `document.querySelectorAll('#latest-rows .lt-row').length > 0`);

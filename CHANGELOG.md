@@ -7,9 +7,20 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+### Added
+
+- The first page can count the last 24 hours: choose "in 24 hours" where the headline says "this week".
+
 ### Changed
 
+- A new logo: the name with the sign in it, CVE and then a C that holds a red Q with a 1, and "ue". The old sign read as "O123". The browser tab and the app icon show the C with the Q.
+- The line under the first headline begins with the day of the data ("Updated 31 Dec."), so "since 24 Dec" is not read as the last update.
+- The line is shorter, so it still fits on one line; the line below it names the order as before.
 - The public site counts visits now (GoatCounter): one small picture when the page opens, no cookies, nothing about your list, systems or views, and none for a browser that asks not to be tracked. The footer says so. Forks and copies count nothing.
+
+### Fixed
+
+- A checked repo whose CVEs are certain no longer reads "Give its tag to see which of 27 CVEs apply". Only a repo that is a product itself, like php/php-src, is asked for its tag, and only for the CVEs that wait for it.
 
 ## [1.0.2] - 2026-12-30
 

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   PERIODS,
+  PERIOD_WORDS,
   WAY_TEXT,
   emptyText,
   fmtDay,
@@ -57,7 +58,7 @@ test('the hash carries the view and the period, and falls back quietly', () => {
   assert.deepEqual(parseHash('#latest/rank/month'), { view: 'latest', layout: 'rank', period: 'month' });
   assert.deepEqual(parseHash('#latest/rank/year'), { view: 'latest', layout: 'rank', period: 'year' });
   // an unknown period or layout falls back to the defaults, never to an error
-  assert.deepEqual(parseHash('#latest/rank/day'), { view: 'latest', layout: 'rank', period: null });
+  assert.deepEqual(parseHash('#latest/rank/decade'), { view: 'latest', layout: 'rank', period: null });
   // an unknown layout falls back to Levels; the period is kept when it is one
   assert.deepEqual(parseHash('#latest/now/week'), { view: 'latest', layout: 'levels', period: 'week' });
   // the old "#latest/way/..." opens Levels with that period
@@ -73,6 +74,9 @@ test('the hash carries the view and the period, and falls back quietly', () => {
   assert.deepEqual(parseHash('#how/anything'), { view: 'how' });
   assert.equal(latestHash('rank', 'month'), '#latest/rank/month');
   assert.equal(latestHash('nope', 'nope'), '#latest/levels/week');
+  assert.deepEqual(parseHash('#latest/rank/day'), { view: 'latest', layout: 'rank', period: 'day' });
+  assert.equal(latestHash('saas', 'day'), '#latest/saas/day');
+  assert.deepEqual(PERIODS.map((p) => PERIOD_WORDS[p]), ['in 24 hours', 'this week', 'this month', 'this year']);
   // the levels and ranked views start on the week, the layouts on the year
   assert.equal(defaultPeriod('levels'), 'week');
   assert.equal(defaultPeriod('rank'), 'week');
@@ -81,7 +85,7 @@ test('the hash carries the view and the period, and falls back quietly', () => {
   assert.equal(tabName('rank'), 'Ranked');
   assert.equal(tabName('deps'), 'Dependencies');
   assert.equal(tabName('office', [{ id: 'office', name: 'Company' }]), 'Company');
-  assert.equal(PERIODS.length, 3);
+  assert.equal(PERIODS.length, 4);
 });
 
 test('a place holds its accepts, and the picture holds what they hold', () => {
@@ -116,7 +120,7 @@ test('the dependencies view shows every library, and the list follows it', () =>
 test('the line under the headline names the period and the order', () => {
   assert.equal(
     ledeText('2026-12-15'),
-    'Worldwide: new, or newly attacked, since 15 Dec. Attacked ones first, then the most likely.'
+    'Worldwide: new, or newly attacked, since 15 Dec. Attacked ones first.'
   );
   assert.equal(ledeText(null), 'Worldwide: attacked ones first, then the most likely.');
   // an old CVE that CISA listed inside the period says so; a new one does not
@@ -131,14 +135,25 @@ test('the line under the headline names the period and the order', () => {
   // a day outside the data's year carries the year with it
   assert.equal(
     ledeText('2025-12-22', 2026),
-    'Worldwide: new, or newly attacked, since 22 Dec 2025. Attacked ones first, then the most likely.'
+    'Worldwide: new, or newly attacked, since 22 Dec 2025. Attacked ones first.'
   );
   const oldYear = rowModel({ cve: 'CVE-2022-0342', kev_added: '2025-12-20' }, '2025-12-22', 2026);
   assert.equal(oldYear.oldText, 'attacked since 20 Dec 2025');
 });
 
+test('the line under the headline begins with the day of the data', () => {
+  const week = 'Worldwide: new, or newly attacked, since 24 Dec. Attacked ones first.';
+  assert.equal(ledeText('2026-12-24', 2026, false, '2026-12-31T17:46:18Z'), 'Updated 31 Dec. ' + week);
+  assert.equal(ledeText('2026-12-24', 2026, false, null), week, 'no day before the page knows it');
+  assert.equal(
+    ledeText('2026-12-27', 2026, false, '2027-01-03T09:12:00Z'),
+    'Updated 3 Jan 2027. Worldwide: new, or newly attacked, since 27 Dec. Attacked ones first.'
+  );
+  assert.ok(ledeText('2025-12-31', 2026, true, '2026-12-31T17:46:18Z').endsWith(YEAR_WHY));
+});
+
 test('a view that opened on the year by the page\'s own choice says why', () => {
-  const base = 'Worldwide: new, or newly attacked, since 22 Dec 2025. Attacked ones first, then the most likely.';
+  const base = 'Worldwide: new, or newly attacked, since 22 Dec 2025. Attacked ones first.';
   assert.equal(YEAR_WHY, 'A year, because one week is too thin for this picture.');
   assert.equal(ledeText('2025-12-22', 2026, true), base + ' A year, because one week is too thin for this picture.');
   assert.equal(ledeText('2025-12-22', 2026, false), base, 'a period that was chosen says nothing');

@@ -486,6 +486,7 @@ async function boot() {
   // the date goes through the bar: while its words stand, the date waits for
   // the end (site/load-bar.js)
   loadBar.setDate(dateText);
+  if (latestPage) latestPage.dated();
   const footDate = $('data-from-foot');
   if (footDate) footDate.textContent = dateText;
   // the old-data notice is a state: it stands while the data is old and
@@ -3169,6 +3170,7 @@ function init() {
     },
     onSuccess: () => hideBanner(),
     onSay: announce,
+    builtAt: () => (state.meta && state.meta.built_at) || null,
   });
   applyView();
   window.addEventListener('hashchange', applyView);

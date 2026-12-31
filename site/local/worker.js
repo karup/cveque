@@ -42,7 +42,7 @@ export const FUNCTIONS = Object.freeze([
   'getDetail',
 ]);
 
-const PERIODS = Object.freeze(['week', 'month', 'year']);
+const PERIODS = Object.freeze(['day', 'week', 'month', 'year']);
 const STALE_MS = 48 * 60 * 60 * 1000;
 
 // The rows of one part message. A result of 10,000 rows goes in parts of this
@@ -498,7 +498,7 @@ export function createWorker(options = {}) {
 
   async function handleGetOverview(period) {
     if (!PERIODS.includes(period)) {
-      throw new WorkerError(422, 'validation', 'period must be week, month or year');
+      throw new WorkerError(422, 'validation', 'period must be day, week, month or year');
     }
     await ensureIndex();
     const set = tableSet();

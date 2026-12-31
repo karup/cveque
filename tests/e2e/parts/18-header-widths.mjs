@@ -1,4 +1,4 @@
-// Part 18: the header at seven widths, 19-2, and the phone bar with its pause
+// Part 18: the header at eight widths, 19-2, and the phone bar with its pause
 // and its switches gone, 19-3.
 // estimate: 24 seconds (the runner runs the longest parts first)
 
@@ -6,10 +6,10 @@ import { sleep, waitFor } from '../helpers.mjs';
 
 export default async function ({ open, check, servers, ports }) {
   {
-    // 19-2: the header at seven widths: one line, the logo kept, nothing
+    // 19-2: the header at eight widths: one line, the logo kept, nothing
     // overlapping, the date out of the header below 1100 and in the foot, the
     // selected link whole, and the fade only where the row goes on
-    for (const width of [390, 601, 768, 900, 1010, 1100, 1440]) {
+    for (const width of [345, 390, 601, 768, 900, 1010, 1100, 1440]) {
       const hp = await open(servers.main + '/?theme=light#compare', { w: width, h: 900 });
       try {
         await waitFor(hp, `document.body.dataset.view === 'compare'`);
@@ -33,7 +33,7 @@ export default async function ({ open, check, servers, ports }) {
           const nb = nav.getBoundingClientRect();
           const cur = document.querySelector('.viewnav a[aria-current=page]');
           const curBox = cur ? cur.getBoundingClientRect() : null;
-          const img = [...document.querySelectorAll('.brand img')].find((i) => i.getBoundingClientRect().width > 0);
+          const imgs = [...document.querySelectorAll('.brand img')].map((i) => i.getBoundingClientRect()).filter((r) => r.width > 0);
           const visId = (id) => {
             const n = document.getElementById(id);
             const r = n && n.getBoundingClientRect();
@@ -43,7 +43,7 @@ export default async function ({ open, check, servers, ports }) {
             overlaps,
             links,
             curWhole: !curBox || (curBox.left >= nb.left - 1 && curBox.right <= nb.right + 1),
-            logo: img ? { w: Math.round(img.getBoundingClientRect().width), h: Math.round(img.getBoundingClientRect().height) } : null,
+            logo: imgs.map((r) => ({ w: Math.round(r.width), h: Math.round(r.height) })),
             dateHeader: visId('data-from'),
             dateFoot: visId('data-from-foot'),
             mask: getComputedStyle(nav).maskImage !== 'none' || getComputedStyle(nav).webkitMaskImage !== 'none',
@@ -55,11 +55,9 @@ export default async function ({ open, check, servers, ports }) {
         check('every link stands on one line at ' + width, geo.links.every((h) => h <= 48), geo.links.join(','));
         check('the selected link is whole at ' + width, geo.curWhole);
         check('the page does not scroll sideways at ' + width, geo.scrollX <= 0, String(geo.scrollX));
-        if (width >= 481) {
-          check('the logo keeps its size at ' + width, !!geo.logo && geo.logo.h === 32 && geo.logo.w >= 32, JSON.stringify(geo.logo));
-        } else {
-          check('the phone carries its icon at ' + width, !!geo.logo && geo.logo.h === 24, JSON.stringify(geo.logo));
-        }
+        // the name with the sign in it, or the sign alone where the menu needs the room
+        const wide = width <= 345 || (width > 700 && width <= 960) ? 36 : 106;
+        check('one logo in its size at ' + width, geo.logo.length === 1 && geo.logo[0].h === 36 && Math.abs(geo.logo[0].w - wide) <= 1, JSON.stringify(geo.logo));
         if (width < 1100) {
           check('the date moves to the foot below 1100 at ' + width, !geo.dateHeader && geo.dateFoot);
         } else {

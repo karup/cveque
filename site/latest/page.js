@@ -56,9 +56,10 @@ const $ = (id) => document.getElementById(id);
  * the products a person does not have: the rows of those products are out of
  * the tiles, the counts,
  * the list and the exports, and the line under the list heading says how many
- * and offers them back.
+ * and offers them back. builtAt() is the day the data was made, null until the
+ * page knows it; dated() writes the line under the headline again then.
  */
-export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChooseMany, onGoList, onRunLayout, onLayoutAsk, onError, onSuccess, onSay, notMine = null }) {
+export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChooseMany, onGoList, onRunLayout, onLayoutAsk, onError, onSuccess, onSay, notMine = null, builtAt = () => null }) {
   let data = null;
   let dataYear = null; // the year of the data, so a day outside it is told
   let period = 'week';
@@ -724,6 +725,15 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
 
   // --- the render -------------------------------------------------------------
 
+  // the line under the headline names the day of the data, whose CVEs these
+  // are, the period and the order; a view that opened on the year by the
+  // page's own choice says why (YEAR_WHY in model.js)
+  function renderLede() {
+    if (!data) return;
+    const autoYear = autoPeriod && (data.period || period) === 'year';
+    $('latest-lede').textContent = ledeText(data.since, dataYear, autoYear, builtAt());
+  }
+
   function renderHeadline() {
     const h1 = $('latest-h1');
     if (!data) {
@@ -731,11 +741,7 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
       h1.textContent = 'Which CVEs should you fix first?';
       return;
     }
-    // the line under the headline names whose CVEs these are, the period and
-    // the order; a view that opened on the year by the page's own choice says
-    // why (YEAR_WHY in model.js)
-    const autoYear = autoPeriod && (data.period || period) === 'year';
-    $('latest-lede').textContent = ledeText(data.since, dataYear, autoYear);
+    renderLede();
     h1.replaceChildren();
     const total = data.total || 0;
     const totalNode = document.createElement('span');
@@ -1418,6 +1424,8 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
     // the layouts arrive with the environment, after the first page has
     // already drawn its tabs: this re-draws them when they land
     refresh,
+    // the day of the data is known now
+    dated: renderLede,
     // the list changed: draw everything again from the rows that
     // are shown, wherever the view stands
     redraw: () => render(),

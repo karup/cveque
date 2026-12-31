@@ -3,6 +3,20 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## The last 24 hours, a new logo and the day of the data, 2026-12-31
+
+Checked by the lead, no separate reviewer. Asked for by the owner after using the page.
+
+| Seat | Severity | Finding | Result |
+|---|---|---|---|
+| Product | Medium | "since 24 Dec" was read as the day of the last update | Fixed: the line begins with "Updated 31 Dec." |
+| Product | Medium | With that day in front the line broke in two and pushed the last row off a 1440 x 900 screen | Fixed: shorter, one line again |
+| Product | Medium | After a repo check the line asked for a tag "to see which of 27 CVEs apply", though all 27 do | Fixed, with a check; the count for php/php-src leaves out what is certain |
+| Product | Low | The menu has too little room for the name between 701 and 960 px and below 346 px | There the sign stands alone |
+| Security | None | The logo is a file of the page and the period a fixed word; nothing more is asked or sent | Checked |
+| Code | Low | Four rules showed and four hid the pictures of the logo, and their order decided | Fixed: every rule only hides |
+| Code | Low | A set of data without the new file would leave a choice that fails | The site build stops when one of the four periods is missing |
+
 ## 1.0.2: ask instead of guessing, 2026-12-30
 
 Tried with the real data in every field: 11 unclear names ask, 21 typed names and all 173 products of ours still go in with one Enter.

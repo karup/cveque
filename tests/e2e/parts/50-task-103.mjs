@@ -67,7 +67,7 @@ export default async function ({ open, check, servers, ports }) {
         const lede = await pg.ev(`document.getElementById('latest-lede').textContent`);
         check(
           'the lede says "Worldwide" at ' + hash,
-          lede.startsWith('Worldwide: new, or newly attacked, since ') && lede.includes('Attacked ones first'),
+          /^Updated \d+ [A-Z][a-z]+( \d{4})?\. Worldwide: new, or newly attacked, since /.test(lede) && lede.includes('Attacked ones first'),
           lede
         );
       }

@@ -4,7 +4,7 @@ cut from a real snapshot, for `node dev.mjs --mock` and the browser checks.
     python mock/make-data.py <snapshot.db>
 
 Needs the CVEQue library in the Python that runs it (`pip install` it from its
-own repository). The set holds the CVEs that the files in mock/ and the three
+own repository). The set holds the CVEs that the files in mock/ and the four
 periods of the first page name, their details, and the products they affect.
 The output is one gzip file, {"files": {name: base64}}, so the repository does
 not carry hundreds of small files.

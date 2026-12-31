@@ -123,6 +123,7 @@ export async function verify(outDir) {
     if (!LEFT_OUT.has(name)) await reader.getFile(name); // size and checksum
   }
   const worker = createWorker({ fetch, baseUrl: BASE });
+  for (const period of ['day', 'month', 'year']) await worker.dispatch('getOverview', [period]); // throws when one is missing
   const week = await worker.dispatch('getOverview', ['week']);
   const sourcesName = Object.keys(index.files).find((n) => /^sources\.[0-9a-f]+\.json$/.test(n));
   const sources = sourcesName ? await reader.getJson(sourcesName) : null;

@@ -51,7 +51,7 @@ export default async function ({ open, check, servers, ports }) {
   }
 
   {
-    // the phone header carries the icon, not the logo, and no saved theme
+    // the phone header carries the name with the sign in it, once, and no saved theme
     const p14 = await open(servers.main + '/', { w: 390, h: 844 });
     try {
       await waitFor(p14, `document.querySelectorAll('#latest-rows .lt-row').length > 0`);
@@ -62,12 +62,13 @@ export default async function ({ open, check, servers, ports }) {
           light: vis('.brand-icon-light'),
           dark: vis('.brand-icon-dark'),
           logo: vis('.brand-logo-light') + vis('.brand-logo-dark'),
+          shown: [...document.querySelectorAll('.brand img')].filter((i) => i.getBoundingClientRect().width > 0).map((i) => i.alt).join('+'),
         };
       })()`
       );
       check(
-        'the phone header carries the icon and not the logo',
-        brand.logo === 0 && brand.light + brand.dark > 0,
+        'the phone header carries the name once and not the sign beside it',
+        brand.logo > 90 && brand.light + brand.dark === 0 && brand.shown === 'CVEQue',
         JSON.stringify(brand)
       );
     } finally {

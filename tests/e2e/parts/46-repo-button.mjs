@@ -807,6 +807,9 @@ export default async function ({ open, check, servers }) {
         deltaOk,
         JSON.stringify({ before, after, grows, repoCves })
       );
+      // the packages have their versions: nobody is asked for a tag
+      const said = await pg.ev(`document.getElementById('env-effect-text').textContent`);
+      check('a checked repo with certain CVEs is not asked for its tag', said.includes('eleven added') && !/Give its/.test(said), said);
       // the P1+ stands where the order of the page puts it
       const groups = await fixGroups(pg);
       const at = groups.findIndex((g) => g.rows.some((r) => r.cve === 'CVE-2021-44228' && r.reason.includes('xstream')));
