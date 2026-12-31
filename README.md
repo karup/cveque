@@ -63,8 +63,9 @@ copy (see Setup) if that matters to you. The
 footer says the first sentence, from one constant (`site/privacy.js`). The
 drawing stays in `localStorage` (`cveque-environment`), with your two
 limits (`cveque-thresholds`) and how the drawing is shown (`cveque-env-form`,
-`cveque-env-arrange`). There are no cookies. Visits are not counted, not on the public site either.
-A build can switch on a counter ([GoatCounter](https://www.goatcounter.com/help/privacy)):
+`cveque-env-arrange`). There are no cookies. The public site
+counts visits with [GoatCounter](https://www.goatcounter.com/help/privacy); a
+fork or your own copy counts none unless you name a counter for its build. It is
 one small picture when the page opens, which says that somebody opened it and
 nothing about your list, your systems or the view; the footer then says so, and
 a browser that asks not to be tracked is not counted. Apart from that the page makes no

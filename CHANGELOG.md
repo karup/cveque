@@ -5,6 +5,12 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- The public site counts visits now (GoatCounter): one small picture when the page opens, no cookies, nothing about your list, systems or views, and none for a browser that asks not to be tracked. The footer says so. Forks and copies count nothing.
+
 ## [1.0.2] - 2026-12-30
 
 ### Changed
