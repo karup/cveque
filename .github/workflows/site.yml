@@ -46,7 +46,8 @@ jobs:
       - name: Install the library
         run: |
           python -m pip install --require-hashes -r library/requirements.lock
-          python -m pip install --no-deps --no-build-isolation -e ./library/lib
+          # the priority rules (our fork of CVE_Prioritizer) and the library
+          python -m pip install --no-deps --no-build-isolation -r library/requirements-core.txt -e ./library/lib
       # Yesterday's data: a source that does not answer today keeps its last
       # good rows, and only changed files are downloaded again. If a run
       # refuses the new data as too small although it is right, delete the
