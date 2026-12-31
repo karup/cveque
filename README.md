@@ -53,8 +53,8 @@ page as text, never as markup.
 
 ## Privacy
 
-Your list, your systems and your searches stay in this browser. Only the
-buttons that check repos ask others: GitHub and OSV. The host of the page can
+Your list, your systems and your searches stay in this browser. Only
+adding or checking a repo asks others: GitHub and OSV. The host of the page can
 see which of 256 product files and which blocks of 1,000 CVEs a browser loads. That hints
 at what someone looks at; the list, the versions and the searches never reach
 it. A public host should keep no access log for `/data/p/` and `/data/c/`;
@@ -69,9 +69,9 @@ fork or your own copy counts none unless you name a counter for its build. It is
 one small picture when the page opens, which says that somebody opened it and
 nothing about your list, your systems or the view; the footer then says so, and
 a browser that asks not to be tracked is not counted. Apart from that the page makes no
-third-party request except when you press a button that checks repos ("Check
-repos" on the list, "Check" on a repo system, the Check in the "+ Git repos"
-list), which asks GitHub and OSV about the repos you typed, with no cookies
+third-party request except when you add a repo or press a button that checks
+repos ("+ Add" and the Check in the "+ Git repos" list, a GitHub link added as
+a system, "Check repos" on the list, "Check" on a repo system), which asks GitHub and OSV about the repos you typed, with no cookies
 and no referrer. The only external links are the NVD link in the row details, the CISA and EPSS links of the CVE panel, the five
 links of the "How this works" page (NVD, the CISA list, EPSS, OSV and the
 directive) and the credit links in the footer, which you click yourself. The

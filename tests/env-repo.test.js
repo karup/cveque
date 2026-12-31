@@ -1492,6 +1492,27 @@ test('an added repo stands on the internet, so its CVEs keep the priority of the
   assert.equal(store.state.drawing.systems.filter((s) => s.kind === 'internet').length, 1);
 });
 
+test('a repo asked for while a check runs is checked right after it, unless the check is stopped', async () => {
+  for (const stop of [false, true]) {
+    const owner = stop ? 'que2' : 'que1';
+    const sw = switchableFetch();
+    sw.set([sbomOf(owner, ['pkg:npm/left-pad@1.0.0']), osvVulns([]), osvDetails({})]);
+    const { store, clock } = repoStore({ fetchOutside: sw.fetch });
+    await store.start();
+    store.addRepos([{ owner, name: 'first', ref: null }]);
+    store.addRepos([{ owner, name: 'second', ref: null }]);
+    const [first, second] = store.state.drawing.systems.filter((s) => s.repo).map((s) => s.id);
+    store.checkRepos([first]);
+    store.checkRepos([first, second]);
+    assert.deepEqual(store.state.repoCheck.ids, [first], 'one check at a time');
+    if (stop) store.stopCheck();
+    await settle(clock);
+    const checked = store.state.drawing.systems.filter((s) => s.repo && s.repo.checked).map((s) => s.id);
+    assert.deepEqual(checked, stop ? [] : [first, second]);
+    assert.equal(store.state.repoCheck, null);
+  }
+});
+
 test('a ref that GitHub could not have never enters the drawing', () => {
   const drawing = addRepoSystem(emptyDrawing(), { owner: 'odd1', name: 'flask', ref: 'v1' });
   const id = drawing.systems[0].id;

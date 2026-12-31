@@ -1,5 +1,5 @@
 // Part 49: the environment page says that a repo is a product. php/php-src is
-// PHP: added through "+ Git repos", nobody outside is asked, and the row of the
+// PHP: added through "+ Git repos" only GitHub and OSV are asked, and the row of the
 // list, the card and the list beside the drawing say what the repo is, what its
 // CVEs wait for and which of them the data holds. "Give php-src a tag" puts the
 // focus in the tag field; a version typed is judged and everything follows;
@@ -11,10 +11,14 @@ import { sleep, waitFor, answerRepos } from '../helpers.mjs';
 
 // the away asks of a page: everything that is not the dev server
 const away = (pg) => pg.requests.map((r) => r.url).filter((u) => !/^http:\/\/127\.0\.0\.1:/.test(u));
+const REPO_HOSTS = ['api.github.com', 'raw.githubusercontent.com', 'api.osv.dev'];
+const onlyRepoHosts = (pg) => away(pg).length > 0 && away(pg).every((u) => REPO_HOSTS.includes(new URL(u).hostname));
+// an added repo is checked at once: this waits for the end of it
+const CHECKED = `window.__cpv.store.state.repoCheck === null && window.__cpv.store.state.drawing.systems.filter((s) => s.repo).every((s) => s.repo.checked)`;
 
 // the row of the list of the top bar, the card and the list beside the drawing
 const ROW_NO_TAG =
-  'PHP itself: 1 CVE, 34 to check by hand, 3 of them attacked, packages not checked. Give a tag, like php-1.2.3.';
+  'PHP itself: 1 CVE, 34 to check by hand, 3 of them attacked, no package list found. Give a tag, like php-1.2.3.';
 const ROW_VERSION = 'PHP itself: 30 CVEs, 5 to check by hand, 1 of them attacked, packages not checked.';
 const CARD_NO_TAG =
   'This repo is PHP itself. Which of its CVEs apply depends on the version: give a tag, like php-1.2.3.';
@@ -85,7 +89,7 @@ export default async function ({ open, check, servers }) {
       await answerRepos(pg);
       await fresh(pg);
       await addLine(pg, 'php/php-src', 1);
-      check('adding the repo asks nobody', away(pg).length === 0, away(pg).join('|'));
+      check('adding the repo asks only the three hosts', await waitFor(pg, CHECKED, 20000) && onlyRepoHosts(pg), away(pg).join('|'));
       check('the lookup of the product answers', await waitFor(pg, settledExpr('t1'), 30000));
 
       // the row of the list says what the repo is and what its CVEs wait for
@@ -101,8 +105,8 @@ export default async function ({ open, check, servers }) {
       const card = await cardText(pg);
       check('the card says the repo is PHP itself and asks for a tag', card.includes(CARD_NO_TAG), card.slice(0, 220));
       check(
-        'only the packages of the card were not checked, not the repo',
-        card.includes('Its packages: not checked yet.') && !card.includes('Not checked yet'),
+        'the card says that the repo has no package list',
+        card.includes('Its packages: no package list found.') && !card.includes('Not checked yet'),
         card.slice(0, 220)
       );
       const quiet = await pg.ev(
@@ -270,7 +274,7 @@ export default async function ({ open, check, servers }) {
       check('the card says "main" names no version and asks for a release tag', card3.includes(CARD_MAIN), card3.slice(0, 220));
       check(
         'the row asks for a tag again',
-        await waitFor(pg, rowIsExpr('t1', ROW_NO_TAG), 10000),
+        await waitFor(pg, rowIsExpr('t1', ROW_NO_TAG.replace('no package list found', 'packages not checked')), 10000),
         String(await rowState(pg, 't1'))
       );
       await closeCard(pg);
@@ -287,7 +291,7 @@ export default async function ({ open, check, servers }) {
         handAgain && btnAgain === 'Give php-src a tag',
         JSON.stringify({ handAgain, btnAgain })
       );
-      check('the whole way asks nobody outside', away(pg).length === 0, away(pg).join('|'));
+      check('the whole way asks only the three hosts', onlyRepoHosts(pg), away(pg).join('|'));
     } finally {
       pg.close();
     }
@@ -302,11 +306,11 @@ export default async function ({ open, check, servers }) {
       await addLine(pg, 'php/php-src', 1);
       check('the lookup of the product answers', await waitFor(pg, settledExpr('t1'), 30000));
       await addLine(pg, 'me/php-src', 2);
-      check('adding the fork asks nobody', away(pg).length === 0, away(pg).join('|'));
+      check('adding the fork asks only the three hosts', await waitFor(pg, CHECKED, 20000) && onlyRepoHosts(pg), away(pg).join('|'));
       // the row of the fork reads as any repo, and says nothing about PHP
       const forkRow = await waitFor(
         pg,
-        `(() => { const li = [...document.querySelectorAll('#git-repos-pop .git-row')].find((x) => x.dataset.id === 't3'); return !!li && li.querySelector('.git-state').textContent === 'Not checked yet'; })()`,
+        `(() => { const li = [...document.querySelectorAll('#git-repos-pop .git-row')].find((x) => x.dataset.id === 't3'); return !!li && li.querySelector('.git-state').textContent === 'No package list found, so nothing could be checked.'; })()`,
         10000
       );
       check('the fork reads as any repo, and says nothing about PHP', forkRow, String(await rowState(pg, 't3')));
@@ -320,7 +324,7 @@ export default async function ({ open, check, servers }) {
           !forkCard.includes('PHP itself') &&
           !forkCard.includes('Its packages') &&
           forkCard.includes('GitHub repo me/php-src') &&
-          forkCard.includes('Not checked yet'),
+          forkCard.includes('No package list found'),
         forkCard.slice(0, 220)
       );
       // and the row of the product stands beside it, unchanged
@@ -364,10 +368,10 @@ export default async function ({ open, check, servers }) {
       const card = await cardText(pg);
       check(
         'the phone shows the card of the product, and nothing scrolls sideways',
-        cardFit <= 0 && card.includes(CARD_NO_TAG) && card.includes('Its packages: not checked yet.'),
+        cardFit <= 0 && card.includes(CARD_NO_TAG) && card.includes('Its packages: no package list found.'),
         JSON.stringify({ cardFit })
       );
-      check('the phone asks no other host', away(pg).length === 0, away(pg).join('|'));
+      check('the phone asks no other host', onlyRepoHosts(pg), away(pg).join('|'));
     } finally {
       pg.close();
     }

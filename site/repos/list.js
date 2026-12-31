@@ -129,15 +129,20 @@ function productRowText(st, system, entry, product) {
   if (sure.size) parts.push(fmtInt(sure.size) + (sure.size === 1 ? ' CVE' : ' CVEs'));
   if (hand.size) parts.push(fmtInt(hand.size) + ' to check by hand');
   if (attacked) parts.push(fmtInt(attacked) + ' of them attacked');
-  // the packages of the repo were not checked: the row says so
-  if (!entry.checked) parts.push('packages not checked');
+  // the packages of the repo were not checked: the row says so, and also when
+  // there is no list of them
+  const noPackages =
+    entry.repo && entry.repo.status === 'no-packages' && !unreadNoteText(entry.repo)
+      ? 'no package list found'
+      : 'packages not checked';
+  if (!entry.checked) parts.push(noPackages);
   const example = tagExampleOf(st.environment && st.environment.products, product);
   const packages = inPackages.size
     ? fmtInt(inPackages.size) + (inPackages.size === 1 ? ' CVE' : ' CVEs') + ' in its packages.'
     : '';
   if (!parts.length && !packages) {
     if (!entry.checked) {
-      const nothing = product.name + ' itself: packages not checked.';
+      const nothing = product.name + ' itself: ' + noPackages + '.';
       return product.version ? nothing : nothing + ' Give a tag, like ' + example + '.';
     }
     // "No known CVEs" only when the check was clean and the product answered
@@ -292,7 +297,7 @@ export function startRepoList(ctx) {
   removed.hidden = true;
   const foot = el('p', 'git-foot');
   foot.textContent =
-    'They also stand in "Your environment". Checking asks GitHub and OSV, only when you press Check.';
+    'They also stand in "Your environment". Adding or checking a repo asks GitHub and OSV.';
   pop.append(title, form, notice, rows, empty, progress, acts, removed, foot);
 
   const bar = document.querySelector('header.bar');
@@ -300,7 +305,8 @@ export function startRepoList(ctx) {
   document.body.append(pop);
 
   let skipFocus = false; // a press closes the list on purpose: focus goes on
-  let ourRun = null; // {ids, stopped} for a check the list asked for
+  const ours = new Set(); // the repos the list asked for, until they are answered
+  let stopped = false; // the list's Stop was pressed
   let seenRun = null; // the state.repoCheck object last seen
   let progressTimer = 0;
 
@@ -427,7 +433,8 @@ export function startRepoList(ctx) {
 
   // The field reads with readRepoLines: @tag and several pasted lines too. A
   // line that is no repo is told and the text stays; the repos that are there
-  // already are told; the ones over the limit are told. Nobody is asked.
+  // already are told; the ones over the limit are told. The new ones
+  // are checked at once, after a check that runs already.
   async function add() {
     // the saved drawing is open first, else the repos would join an empty
     // drawing that the saved drawing then replaces
@@ -461,8 +468,15 @@ export function startRepoList(ctx) {
       // the page hears of the add: its line under the headline says what was
       // added, and a repo that is a product waits for its tag
       if (ctx.noteAdded) ctx.noteAdded(addedList);
+      ask(addedList.map((s) => s.id));
     }
     sync();
+  }
+
+  function ask(ids) {
+    for (const id of ids) ours.add(id);
+    stopped = false;
+    store.checkRepos(ids);
   }
 
   // The check asks for the repos that are not checked yet or checked more than
@@ -471,15 +485,14 @@ export function startRepoList(ctx) {
   checkBtn.addEventListener('click', () => {
     const plan = checkPlan(store.state, Date.now());
     if (!plan.ids.length) return;
-    ourRun = { ids: plan.ids, stopped: false };
     showNotice(null);
-    store.checkRepos(plan.ids);
+    ask(plan.ids);
     sync();
     stopBtn.focus(); // the pressed button is gone while the check runs
   });
 
   stopBtn.addEventListener('click', () => {
-    if (ourRun) ourRun.stopped = true;
+    stopped = true;
     store.stopCheck();
   });
 
@@ -553,11 +566,13 @@ export function startRepoList(ctx) {
   // most four draws a second, and the page is not redrawn for it.
   function onStore(st, only) {
     const run = st.repoCheck;
-    if (seenRun && !run && ourRun) {
+    if (seenRun && !run && seenRun.ids.some((id) => ours.has(id))) {
       // an older result stays when nobody answered, so the reason stands here
       if (st.repoFailed) showNotice(st.repoFailed);
-      ctx.say(endWords(st.repoFailed, ourRun.stopped, ourRun.ids.length));
-      ourRun = null;
+      ctx.say(endWords(st.repoFailed, stopped, seenRun.ids.length));
+      if (stopped) ours.clear();
+      for (const id of seenRun.ids) ours.delete(id);
+      stopped = false;
     }
     seenRun = run;
     if (only) {

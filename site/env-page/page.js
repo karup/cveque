@@ -392,13 +392,15 @@ export function startEnvPage({ api, onState, save, fillWorld, panel, openWorld, 
   }
 
   // The repo of an add field's choice: it joins on the internet, as every repo
-  // of the list joins, and the list of the top bar opens on it. Nobody is
-  // asked. The saved drawing is open first, else the repo would join an empty
+  // of the list joins, it is checked at once, and the list of the top bar opens
+  // on it. The saved drawing is open first, else the repo would join an empty
   // drawing that the saved drawing then replaces.
   async function addRepoFromOption(repo) {
     if (!store.state.ready) await store.start();
     const before = store.state.drawing;
+    const had = new Set(before.systems.map((s) => s.id));
     store.addRepos([repo]);
+    store.checkRepos(store.state.drawing.systems.filter((s) => s.repo && !had.has(s.id)).map((s) => s.id));
     say(repo.name + (store.state.drawing === before ? ' was not added: it is there already, or the list is full.' : ' added.'));
     if (openRepoList) openRepoList();
   }

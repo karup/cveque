@@ -365,6 +365,16 @@ test('a product repo with a version says its CVEs, and the attacked part only wh
     rowStateText(unchecked, unchecked.drawing.systems[0]),
     'PHP itself: 63 CVEs, 7 to check by hand, 2 of them attacked, packages not checked.'
   );
+  // the check found no package list: that is no missing check
+  const noList = productSt(
+    repoOf('php', 'php-src', 'php-8.1.10', { status: 'no-packages', cves: [] }),
+    phpInfo(phpProduct({ version: '8.1.10' })),
+    { findings, unsure }
+  );
+  assert.equal(
+    rowStateText(noList, noList.drawing.systems[0]),
+    'PHP itself: 63 CVEs, 7 to check by hand, 2 of them attacked, no package list found.'
+  );
 });
 
 test('the CVEs of the packages are never called the CVEs of the product', () => {

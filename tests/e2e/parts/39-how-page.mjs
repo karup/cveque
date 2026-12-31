@@ -95,7 +95,7 @@ export default async function ({ open, check, servers }) {
           repoHow[0] ===
             'The page asks GitHub for the list of packages in a public repo. That list also counts test and example folders. It names the package lists it cannot read. For a tag, a release or a commit it reads the package files as they were then. It then asks OSV, a public database, which known flaws those versions have, and ranks the CVEs like all others.' &&
           repoHow[1] ===
-            'GitHub sees which repos you check. OSV sees the names and versions of the packages. Nothing is asked before you press the button.' &&
+            'GitHub sees which repos you check. OSV sees the names and versions of the packages. Nothing is asked before you add or check a repo.' &&
           repoHow[2] ===
             'A match means the version has the flaw. It does not mean that your code uses that part. Tools for tests and development count too. Packages without an exact version, the operating system and copied code cannot be checked this way.',
         JSON.stringify(repoHow)

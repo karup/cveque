@@ -15,6 +15,10 @@ Checked by the lead, no separate reviewer. Asked for by the owner after using th
 | Product | Low | The menu has too little room for the name between 701 and 960 px and below 346 px | There the sign stands alone |
 | Security | None | The logo is a file of the page and the period a fixed word; nothing more is asked or sent | Checked |
 | Code | Low | Four rules showed and four hid the pictures of the logo, and their order decided | Fixed: every rule only hides |
+| Product | High | A repo added with "+ Add" waited for "Check", so its owner saw no CVEs and thought there were none | Fixed: adding checks at once, in the list and as a system; tried with two real repos, 27 CVEs without a second press |
+| Product | Medium | php/php-src said "packages: not checked yet" after a check that found no package list | Fixed: "no package list found", with checks |
+| Security | Low | Adding now asks GitHub and OSV, so every text that said "only when you press Check" was wrong | Fixed: list, footer, "How this works" and README. Typing, opening a file and adding from results still ask nobody, and the request proof holds that |
+| Code | Medium | A repo added while a check ran would have been left out | Fixed: it comes right after; Stop drops the waiting ones too; with a test |
 | Code | Low | A set of data without the new file would leave a choice that fails | The site build stops when one of the four periods is missing |
 
 ## 1.0.2: ask instead of guessing, 2026-12-30

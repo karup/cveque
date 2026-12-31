@@ -11,6 +11,7 @@ import {
   quietLines,
   notCheckedText,
   packageText,
+  packagesLine,
   isClean,
   nothingChecked,
   clock,
@@ -206,7 +207,10 @@ export function productLineText(product, ref, example) {
 // contradicts the list of CVEs below it: its packages, and their own state,
 // and never a word for the whole repo. `entry` is the entry of entryFor. Pure.
 export function packagesLineText(entry) {
-  if (!entry.checked) return 'Its packages: not checked yet.';
+  if (!entry.checked) {
+    // a check that found no package list, or that failed, says so
+    return entry.repo && entry.repo.status ? packagesLine(entry.repo) : 'Its packages: not checked yet.';
+  }
   if (isClean(entry)) return 'Its packages: no known CVEs.';
   if (nothingChecked(entry)) {
     return 'Its packages: nothing could be checked, no package has an exact version.';

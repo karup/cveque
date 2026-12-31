@@ -15,9 +15,6 @@
 
 import { sleep, waitFor, answerRepos } from '../helpers.mjs';
 
-// the away asks of a page: everything that is not the dev server
-const away = (pg) => pg.requests.map((r) => r.url).filter((u) => !/^http:\/\/127\.0\.0\.1:/.test(u));
-
 export default async function ({ open, check, servers }) {
   // --- "Your list": the broken word, the plain lines, the repo of no tag -----
   {
@@ -136,9 +133,7 @@ export default async function ({ open, check, servers }) {
         'the three repos stand as rows',
         await waitFor(pg, `document.querySelectorAll('#git-repos-pop .git-row').length === 3`, 10000)
       );
-      // nobody is asked before the press, as every add says
-      check('adding the repos asks nobody', away(pg).length === 0, away(pg).join('|'));
-      await pg.ev(`document.querySelector('#git-repos-pop [data-focus-key="git-check"]').click()`);
+      // the add is the press: no other one is needed
       check(
         'the check of the three repos ends',
         await waitFor(

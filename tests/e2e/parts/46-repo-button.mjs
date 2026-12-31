@@ -206,12 +206,17 @@ export default async function ({ open, check, servers }) {
         'the repo joins the list',
         await waitFor(pg, `document.querySelectorAll('#git-repos-pop .git-row').length === 1`)
       );
+      // the add is the press: the repo is checked at once
+      check(
+        'an added repo is checked without another press',
+        await waitFor(pg, `[...document.querySelectorAll('#git-repos-pop .git-state')].some((n) => n.textContent === '2 CVEs')`, 15000)
+      );
       const one = (await rowsInfo(pg))[0] || {};
       check(
         'the row wears the sign, the name, the quiet line, the state and the X',
         one.name === 'alpha' &&
           one.quiet === 'a/alpha, latest' &&
-          one.state === 'Not checked yet' &&
+          one.state === '2 CVEs' &&
           one.x === 'Remove alpha',
         JSON.stringify(one)
       );
@@ -227,18 +232,15 @@ export default async function ({ open, check, servers }) {
           `(document.querySelector('#git-repos-pop .git-notice').textContent === 'alpha is in the list already.' && document.querySelectorAll('#git-repos-pop .git-row').length === 1)`
         )
       );
-      // several lines at once
-      await type(pg, '[data-focus-key="git-field"]', 'd/delta\nb/beta\nc/gamma\ne/eleven');
+      // several lines at once; the ones that come while one is checked wait
+      // for the end of that check
+      await type(pg, '[data-focus-key="git-field"]', 'b/beta');
+      await add(pg);
+      await type(pg, '[data-focus-key="git-field"]', 'd/delta\nc/gamma\ne/eleven');
       await add(pg);
       await waitFor(pg, `document.querySelectorAll('#git-repos-pop .git-row').length === 5`);
-      check(
-        'the check button names the repos to ask',
-        await pg.ev(`document.querySelector('[data-focus-key="git-check"]').textContent === 'Check 5 repos'`)
-      );
       check('the tiles agree with the list after the add', await tilesAgree(pg));
-      check('adding asks nobody', away(pg).length === 0, away(pg).join('|'));
       // the check, with the progress and the Stop of the repo check
-      await pg.ev(`document.querySelector('[data-focus-key="git-check"]').click()`);
       await waitFor(pg, `!document.querySelector('#git-repos-pop .git-progress').hidden`);
       const during = await pg.ev(`document.querySelector('#git-repos-pop .git-progress').textContent`);
       check(
@@ -250,16 +252,26 @@ export default async function ({ open, check, servers }) {
         'the check ends and every row says its state',
         await waitFor(
           pg,
-          `window.__cpv.store.state.repoCheck === null && [...document.querySelectorAll('#git-repos-pop .git-row')].length === 5`,
+          `window.__cpv.store.state.repoCheck === null && [...document.querySelectorAll('#git-repos-pop .git-state')].filter((n) => !/^(Being checked|Not checked yet)/.test(n.textContent)).length === 5`,
           30000
         )
       );
       await sleep(300);
+      check(
+        'adding asks only the three hosts',
+        away(pg).length > 0 && away(pg).every((u) => REPO_HOSTS.includes(new URL(u).hostname)),
+        away(pg).join('|')
+      );
+      check(
+        'the button offers the two that gave no answer',
+        await pg.ev(`document.querySelector('[data-focus-key="git-check"]').textContent === 'Check 2 repos'`),
+        await pg.ev(`document.querySelector('[data-focus-key="git-check"]').textContent`)
+      );
       const states = await rowsInfo(pg);
       const of = (name) => (states.find((r) => r.name === name) || {}).state || '';
       check(
         'the row of a checked repo says its CVEs',
-        of('alpha') === '2 CVEs, not all checked' && of('eleven') === '3 CVEs, not all checked',
+        of('alpha') === '2 CVEs' && of('eleven') === '3 CVEs, not all checked',
         JSON.stringify(states)
       );
       // c/gamma met GitHub's limit in this run, so nobody could look for other
@@ -345,7 +357,7 @@ export default async function ({ open, check, servers }) {
       await type(pg, '[data-focus-key="git-field"]', '');
       check(
         'Undo brings the repo and its check back',
-        !!back && back.state === '2 CVEs, not all checked',
+        !!back && back.state === '2 CVEs',
         JSON.stringify(back)
       );
       // let the sleeping answers of the run finish before the page goes
@@ -524,6 +536,10 @@ export default async function ({ open, check, servers }) {
           `document.getElementById('git-repos-pop').matches(':popover-open') && [...document.querySelectorAll('#git-repos-pop .git-row')].some((li) => li.querySelector('.git-quiet').textContent === 'pallets/flask, tag 2.2.0')`,
           10000
         )
+      );
+      check(
+        'a repo added as a system is checked without another press',
+        await waitFor(pg, `window.__cpv.store.state.drawing.systems.some((s) => s.repo && s.repo.checked)`, 15000)
       );
       // the same in the add field of the lists
       await pg.key('Escape');
@@ -716,8 +732,6 @@ export default async function ({ open, check, servers }) {
       await type(pg, '[data-focus-key="git-field"]', 'p/php-src');
       await add(pg);
       await waitFor(pg, `document.querySelectorAll('#git-repos-pop .git-row').length === 1`);
-      check('adding the repo asks nobody', away(pg).length === 0, away(pg).join('|'));
-      await pg.ev(`document.querySelector('[data-focus-key="git-check"]').click()`);
       check(
         'the check of the repo ends',
         await waitFor(

@@ -259,6 +259,15 @@ test('the packages line of a product repo is scoped to its packages', () => {
     packagesLineText(entryFor({}, sys({ cves: [] }))),
     'Its packages: not checked yet.'
   );
+  // checked, and there is no package list, or GitHub did not answer
+  assert.equal(
+    packagesLineText(entryFor({}, sys({ status: 'no-packages', cves: [] }))),
+    'Its packages: no package list found.'
+  );
+  assert.equal(
+    packagesLineText(entryFor({}, sys({ status: 'failed', cves: [] }))),
+    'Its packages were not checked: GitHub did not answer.'
+  );
   // read in full and nothing found: the packages hold no known CVE
   assert.equal(
     packagesLineText(entryFor({}, sys({ status: 'ok', cves: [], packages: 4 }))),

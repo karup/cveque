@@ -226,6 +226,7 @@ export function createStore({
   let lookupAgain = false;
   let withoutProducts = null;
   let repoRun = null; // the running repo check: {controller, ids}
+  const repoNext = new Set(); // the system ids to check when it has ended
   let scoreFailed = false; // the last api.score of the repo CVEs gave no answer
 
   function emit() {
@@ -1012,7 +1013,7 @@ export function createStore({
 
     /**
      * Add repo systems from addresses {owner, name, ref}: they stand as
-     * "not checked yet" and nobody is asked. Beyond the limit of repo systems
+     * "not checked yet"; the caller asks with checkRepos. Beyond the limit of repo systems
      * or with the same repo and ref twice, the one is left out. One step of
      * undo for all of them.
      */
@@ -1041,15 +1042,20 @@ export function createStore({
      * Check the repos of some systems, one call for all of them, through
      * site/repos/ask.js with the fetch given to createStore (fetchOutside,
      * default globalThis.fetch). While one runs, state.repoCheck is
-     * {ids, step, done, total}; a failed check keeps the old CVEs and says
+     * {ids, step, done, total}; repos asked for meanwhile come right after
+     * it, unless it is stopped; a failed check keeps the old CVEs and says
      * state.repoFailed. The answer is no step of its own in the undo
      * history: it belongs to the repo it was asked for.
      */
     checkRepos(ids) {
-      if (repoRun) return; // one check at a time
       const wanted = new Set(
         (Array.isArray(ids) ? ids : []).filter((id) => typeof id === 'string')
       );
+      if (repoRun) {
+        // one check at a time: what it does not ask itself waits for its end
+        for (const id of wanted) if (!repoRun.ids.has(id)) repoNext.add(id);
+        return;
+      }
       const list = [];
       for (const system of state.drawing.systems) {
         if (!system.repo || !wanted.has(system.id)) continue;
@@ -1076,6 +1082,7 @@ export function createStore({
 
     /** Stop the running check; the answers of it are dropped. */
     stopCheck() {
+      repoNext.clear();
       if (repoRun) repoRun.controller.abort();
     },
 
@@ -1166,6 +1173,7 @@ export function createStore({
       // the states come back to what they were, so "being checked" does not stick
       recompute();
       emit();
+      askNext();
       return;
     }
     const results = (out && out.repos) || [];
@@ -1226,6 +1234,15 @@ export function createStore({
     recompute();
     scheduleLookup(); // the new CVE ids go to api.score
     emit();
+    askNext();
+  }
+
+  // The repos that were asked for while a check ran; stopCheck empties it.
+  function askNext() {
+    if (repoRun || !repoNext.size) return;
+    const ids = [...repoNext];
+    repoNext.clear();
+    store.checkRepos(ids);
   }
 
   return store;
