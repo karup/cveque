@@ -10,7 +10,7 @@ import { createTiles } from './tiles.js';
 import { createDock } from './dock.js';
 import { createDrag } from './drag.js';
 import { el, iconNode, glyph, ownSentence, fmtInt, exploitTag, leadsTag, signFor, countsOf, moreButton, lessButton } from './dom.js';
-import { pct } from '../latest/model.js';
+import { likely } from '../latest/model.js';
 import { productsOf } from './could.js';
 import { sourceOf } from './options.js';
 import { reachText, versionField, chipGroup, helpNode, removeButton, kindName, productField, notLookedUp, NOT_LOOKED_UP_TEXT } from './details.js';
@@ -710,8 +710,9 @@ export function createMap(ctx) {
     // the priority in words for the screen reader: "Not rated yet" on the
     // screen, never the inner "Unscored"; the exports keep it
     btn.append(sign, el('span', 'visually-hidden', priorityText(row.priority)), mid);
-    const pc = el('span', 'map-first-pc', pct(row.epss));
-    pc.append(el('small', null, 'likely'));
+    const [chance, word] = likely(row.epss);
+    const pc = el('span', 'map-first-pc', chance);
+    pc.append(el('small', null, word));
     btn.append(pc);
     btn.addEventListener('click', opts.open);
     li.append(btn);

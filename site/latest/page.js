@@ -693,10 +693,10 @@ export function startLatestPage({ api, env, search, onOpenCve, onChoose, onChoos
     mid.append(nm, doLine);
     const pc = document.createElement('span');
     pc.className = 'lt-pc';
-    pc.append(document.createTextNode(model.pctText));
-    const likely = document.createElement('small');
-    likely.textContent = 'likely';
-    pc.append(likely);
+    pc.append(document.createTextNode(model.likely[0]));
+    const small = document.createElement('small');
+    small.textContent = model.likely[1];
+    pc.append(small);
     summary.append(place, box, mid, pc);
     // the row answers the pointer and the keyboard, and on the levels view it
     // holds the spotlight walk while it is hovered or focused

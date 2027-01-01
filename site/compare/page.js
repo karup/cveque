@@ -121,7 +121,7 @@ export function startComparePage({ env, lineIcons, onSay, getWorld, worldIcon, n
         // world rows are P1+ and P1; none of them leads inside P2
         leads: false,
         result: {
-          epss: { score: t.epss },
+          epss: t.epss == null ? null : { score: t.epss },
           cvss: t.cvss == null ? null : { score: t.cvss },
           kev: t.kev_added ? { added: t.kev_added } : null,
           published: null,

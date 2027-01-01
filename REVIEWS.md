@@ -3,6 +3,16 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## A likelihood that is not known yet, 2027-01-01
+
+Checked by the lead, no separate reviewer. It goes with a change of the library: a CVE that CISA lists before NVD publishes it is in the data now.
+
+| Seat | Severity | Finding | Result |
+|---|---|---|---|
+| Product | Medium | Such a CVE has no EPSS score yet, and the first page said "under 1% likely" | Fixed: "not known" in the lists, "Chance of attacks not known yet" in the panel |
+| Security | None | No new input and no new request; CISA's description is shown as text, like NVD's | Checked |
+| Code | Checked | The picture leaves such a CVE out, the list and the counts hold it | Tried with real data at 1440 and 390 px |
+
 ## The last 24 hours, a new logo and the day of the data, 2026-12-31
 
 Checked by the lead, no separate reviewer. Asked for by the owner after using the page.

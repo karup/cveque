@@ -172,6 +172,11 @@ export function pct(value) {
   return Math.round(e * 100) + '%';
 }
 
+/** The chance beside a row and the small word under it. A new CVE can have no chance yet. */
+export function likely(epss) {
+  return epss == null ? ['–', 'not known'] : [pct(epss), 'likely'];
+}
+
 // The day as the page reads it (the one fmtDay, env-page/dom.js), with the
 // year added when it is not the data's year, so "since 22 Dec 2025" is told
 // apart from "since 22 Dec".
@@ -209,7 +214,7 @@ function whyText(t) {
     : SEEN_BY_PRIORITY[t.priority] || 'No known attacks. Not rated yet.';
   const severity = t.cvss == null ? 'not rated yet' : t.cvss + ' of 10';
   // the chance opens its own sentence, so a word like "over" stands capital
-  const chance = capFirst(pct(t.epss)) + ' chance of attacks in the next 30 days, severity ' + severity + '.';
+  const chance = (t.epss == null ? 'Chance of attacks not known yet' : capFirst(pct(t.epss)) + ' chance of attacks in the next 30 days') + ', severity ' + severity + '.';
   return seen + ' ' + chance;
 }
 
@@ -273,14 +278,14 @@ export function rowModel(t, since, year) {
     kind,
     doText: t.can ? 'Attackers can ' + t.can : '',
     oldText: old ? 'attacked since ' + fmtDayYear(t.kev_added, year) : '',
-    pctText: pct(t.epss),
+    likely: likely(t.epss),
     isLib: lib,
     kindText: lib ? LIB_TEXT[kind] || 'library' : '',
     packagesText: packagesText(t),
     whyText: whyText(t),
     wayText: WAY_TEXT[kind === null ? 'none' : t.way] || WAY_TEXT.none,
     descText: description(t),
-    epss: Number(t.epss),
+    epss: t.epss == null ? null : Number(t.epss),
     cvss: t.cvss == null ? null : Number(t.cvss),
     // the public exploit, carried from the row: true or false,
     // and the label function decides where it stands

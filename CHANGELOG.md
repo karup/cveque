@@ -11,6 +11,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 - The first page can count the last 24 hours: choose "in 24 hours" where the headline says "this week".
 
+- A CVE that CISA lists as attacked before NVD publishes it is on the page at once, as P1+ with CISA's description. Before, it came only when NVD had it, which can take days.
+
 ### Changed
 
 - A new logo: the name with the sign in it, CVE and then a C that holds a red Q with a 1, and "ue". The old sign read as "O123". The browser tab and the app icon show the C with the Q.
@@ -21,6 +23,7 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- A CVE without a likelihood says "not known" on the first page and beside your systems; it said "under 1% likely".
 - A checked repo whose CVEs are certain no longer reads "Give its tag to see which of 27 CVEs apply". Only a repo that is a product itself, like php/php-src, is asked for its tag, and only for the CVEs that wait for it.
 - After a check, the card and the row of a repo that is a product said "packages: not checked yet" when GitHub had no package list for it or did not answer. They say which of the two it is now.
 

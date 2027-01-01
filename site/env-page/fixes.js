@@ -21,7 +21,7 @@ import { specialReason } from '../words.js';
 import { WHY_WORDS } from './about.js';
 import { reachText } from './details.js';
 import { branchIcon, displayName as repoName, cardRowWhere } from './repo.js';
-import { pct } from '../latest/model.js';
+import { likely } from '../latest/model.js';
 import { createNotMineLine } from '../env/not-mine-line.js';
 
 // The priorities each counter stands for, as the data writes them.
@@ -308,7 +308,7 @@ export function createFixes(ctx) {
       const exploit = exploitTag(row.exploit, row.priority);
       if (exploit) idSpan.append(exploit);
       btn.append(prioritySign(row.priority), idSpan, el('span', 'fix-cve-reason', row.name));
-      btn.append(el('span', 'fix-cve-days', pct(row.epss) + ' likely'), el('span', 'fix-cve-pr', priorityText(row.priority)));
+      btn.append(el('span', 'fix-cve-days', row.epss == null ? 'chance not known' : likely(row.epss).join(' ')), el('span', 'fix-cve-pr', priorityText(row.priority)));
       btn.addEventListener('click', () => ctx.openWorldCve(row));
       li.append(btn);
       ul.append(li);

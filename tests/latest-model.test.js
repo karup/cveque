@@ -241,7 +241,7 @@ test('a chance is told in whole per cent, with over 99 and under 1 at the ends',
 test('a row in words: the can null shows nothing in its place', () => {
   const m = rowModel(row());
   assert.equal(m.doText, 'Attackers can do things they have no right to');
-  assert.equal(m.pctText, 'over 99%');
+  assert.deepEqual(m.likely, ['over 99%', 'likely']);
   assert.equal(m.isLib, true);
   assert.equal(m.kindText, 'web framework');
   assert.equal(m.wayText, WAY_TEXT.direct);
@@ -268,6 +268,11 @@ test('a row in words: the can null shows nothing in its place', () => {
   // no CVSS: "not rated yet", never a zero
   const unscored = rowModel(row({ cvss: null }));
   assert.equal(unscored.whyText.includes('severity not rated yet.'), true);
+  // no EPSS either, as for a CVE that CISA lists before NVD has it: not known, never "under 1%"
+  const unknown = rowModel(row({ cvss: null, epss: null }));
+  assert.deepEqual(unknown.likely, ['–', 'not known']);
+  assert.equal(unknown.epss, null);
+  assert.equal(unknown.whyText, 'CISA listed it as attacked on 16 Dec. Chance of attacks not known yet, severity not rated yet.');
 });
 
 test('a row carries the public exploit as a fact, and only as one', () => {
